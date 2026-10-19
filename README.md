@@ -42,6 +42,7 @@ python scripts/e2e_smoke.py http://localhost:8088
 | [docs/research.md](docs/research.md) | Разбор кейса, рынок, JTBD, модель процесса |
 | [docs/ideas.md](docs/ideas.md) | Конкуренты, концепция, фичи, сценарий демо |
 | [docs/architecture.md](docs/architecture.md) | Архитектура, ООП-модель, безопасность, айдентика, диаграммы |
+| [docs/business-model.md](docs/business-model.md) | Бизнес-модель: юнит-экономика, сценарии, NPV, пилот (`python business/model.py`) |
 | [docs/api/openapi.json](docs/api/openapi.json) | OpenAPI-спецификация |
 | [backend/README.md](backend/README.md) | Устройство бэкенда, конфигурация, миграции |
 | [frontend/README.md](frontend/README.md) | Экраны и персоны |

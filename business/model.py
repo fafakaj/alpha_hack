@@ -1,0 +1,325 @@
+"""Бизнес-модель «Альфа Вовремя»: эффект для банка на горизонте 3 лет, три сценария.
+
+Запуск:  python business/model.py            → таблицы в консоль (markdown)
+         python business/model.py --csv out   → то же в CSV для слайдов
+
+Все допущения — в ASSUMPTIONS. Источник указан у каждого: [факт] — открытые данные,
+[кейс] — презентация кейса, [гипотеза] — наша оценка, проверяется в пилоте.
+Деньги — в млн ₽, если не сказано иначе.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Допущения (базовый сценарий)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Assumptions:
+    # Рынок и база клиентов
+    sme_clients: int = 1_600_000            # [факт] клиенты МСБ Альфы, 2023 (пресс-релиз банка)
+    active_rko_share: float = 0.35          # [гипотеза] клиенты с регулярными оборотами, к кому применим радар
+    rollout: tuple[float, ...] = (0.10, 0.50, 1.00)  # [гипотеза] охват: пилот → тираж → весь банк
+
+    # Радар кассового разрыва → овердрафт
+    gap_clients_per_year: float = 0.25      # [гипотеза] доля активных клиентов с ≥1 прогнозным разрывом за год
+    radar_eligible: float = 0.60            # [гипотеза] доля, кому движок может одобрить овердрафт автоматически
+    radar_takeup: float = 0.12              # [гипотеза] конверсия карточки радара в подписанный лимит
+    overdraft_limit: float = 0.60           # млн ₽ [гипотеза] средний лимит; у кофейни в демо — 0,45
+    overdraft_utilization: float = 0.35     # [гипотеза] средняя загрузка лимита
+    overdraft_rate: float = 0.20            # [кейс/прототип] ставка: база 19% + надбавка за риск
+    overdraft_limit_fee: float = 0.01       # [гипотеза] комиссия за установление лимита, % от лимита в год
+    overdraft_cor: float = 0.025            # [гипотеза] стоимость риска по овердрафту, % от средней задолженности
+
+    # Онлайн-заявки на небольшие кредиты (экспресс)
+    online_applications: int = 200_000      # [гипотеза] начатых онлайн-заявок МСБ в год при полном охвате
+    completion_asis: float = 0.55           # [гипотеза] доля начатых заявок, которые доходят до отправки
+    completion_uplift: float = 0.07         # [гипотеза] +п.п. за счёт автозаполнения, симулятора и трекера
+    approval_rate: float = 0.45             # [гипотеза] одобрение (в т.ч. контроферты); рынок: отказ 48% (Mastercard)
+    offer_acceptance: float = 0.80          # [гипотеза] доля одобренных, кто подписывает
+    avg_loan: float = 1.59                  # млн ₽ [факт] средняя запрошенная сумма МСБ, I кв. 2026
+    avg_term_years: float = 2.0             # [гипотеза] средний срок экспресс-кредита
+    express_rate: float = 0.21              # [прототип] базовая ставка экспресс-кредита
+    express_cor: float = 0.035              # [гипотеза] стоимость риска по беззалоговым мелким кредитам
+
+    # Стоимость фондирования
+    ftp_rate: float = 0.15                  # [факт+гипотеза] ключевая 14% + 1 п.п. ликвидность/MPP
+
+    # Операционные затраты
+    manual_review_cost: float = 0.006       # млн ₽ (6 тыс.) [гипотеза] 2–3 часа аналитика с накладными
+    manual_share_asis: float = 0.40         # [гипотеза] доля заявок, уходящих на ручной разбор сейчас
+    manual_share_tobe: float = 0.20         # [гипотеза] после конвейера: только крупные/серые
+    auto_processing_cost: float = 0.0004    # млн ₽ (400 ₽) [гипотеза] инфраструктура и запросы в бюро на заявку
+
+    # Риск: cash-flow-скоринг и ранний сигнал
+    cor_reduction: float = 0.003            # [гипотеза] −0,3 п.п. стоимости риска на портфеле канала
+
+    # Затраты на продукт
+    build_cost: float = 60.0                # млн ₽ [гипотеза] год 1: 10 FTE × 6 млн ₽ (полная стоимость)
+    run_team_cost: float = 30.0             # млн ₽/год [гипотеза] 5 FTE на развитие и сопровождение
+    infra_cost: float = 12.0                # млн ₽/год [гипотеза] кластер + 2 GPU-сервера под open-weights LLM
+    discount_rate: float = 0.20             # [гипотеза] ставка дисконтирования ≈ стоимость капитала при ключевой 14%
+
+    years: int = 3
+    notes: dict = field(default_factory=dict, compare=False)
+
+
+SCENARIOS: dict[str, Assumptions] = {
+    "Пессимистичный": replace(
+        Assumptions(),
+        rollout=(0.05, 0.25, 0.50),
+        gap_clients_per_year=0.15,
+        radar_takeup=0.06,
+        completion_uplift=0.03,
+        manual_share_tobe=0.30,
+        cor_reduction=0.0,
+        overdraft_cor=0.035,
+        build_cost=80.0,
+    ),
+    "Базовый": Assumptions(),
+    "Оптимистичный": replace(
+        Assumptions(),
+        gap_clients_per_year=0.30,
+        radar_takeup=0.20,
+        completion_uplift=0.10,
+        manual_share_tobe=0.15,
+        cor_reduction=0.005,
+    ),
+}
+
+# ---------------------------------------------------------------------------
+# Юнит-экономика
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Unit:
+    name: str
+    income: float          # процентный + комиссионный доход в год, млн ₽
+    funding: float         # стоимость фондирования в год
+    risk: float            # стоимость риска в год
+    opex: float            # операционные затраты в год (на одну единицу)
+
+    @property
+    def margin(self) -> float:
+        return self.income - self.funding - self.risk - self.opex
+
+
+def overdraft_unit(a: Assumptions) -> Unit:
+    balance = a.overdraft_limit * a.overdraft_utilization
+    return Unit(
+        "Овердрафт из радара (1 лимит, год)",
+        income=balance * a.overdraft_rate + a.overdraft_limit * a.overdraft_limit_fee,
+        funding=balance * a.ftp_rate,
+        risk=balance * a.overdraft_cor,
+        opex=a.auto_processing_cost,
+    )
+
+
+def express_unit(a: Assumptions) -> Unit:
+    # Средняя задолженность аннуитетного кредита за срок ≈ 55% от суммы
+    balance = a.avg_loan * 0.55
+    return Unit(
+        "Экспресс-кредит (1 кредит, год)",
+        income=balance * a.express_rate,
+        funding=balance * a.ftp_rate,
+        risk=balance * a.express_cor,
+        opex=a.auto_processing_cost / a.avg_term_years,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Эффекты по годам
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class YearResult:
+    year: int
+    coverage: float
+    radar_limits: float = 0
+    extra_loans: float = 0
+    radar_margin: float = 0
+    conversion_margin: float = 0
+    ops_saving: float = 0
+    risk_saving: float = 0
+    costs: float = 0
+
+    @property
+    def benefit(self) -> float:
+        return self.radar_margin + self.conversion_margin + self.ops_saving + self.risk_saving
+
+    @property
+    def net(self) -> float:
+        return self.benefit - self.costs
+
+
+def simulate(a: Assumptions) -> list[YearResult]:
+    od, ex = overdraft_unit(a), express_unit(a)
+    active = a.sme_clients * a.active_rko_share
+    results: list[YearResult] = []
+    od_stock = 0.0      # лимиты, действующие на начало года (овердрафт продлевается ежегодно)
+    loans_stock: list[float] = []  # выданные экспресс-кредиты, живут avg_term_years
+
+    for y in range(a.years):
+        cov = a.rollout[min(y, len(a.rollout) - 1)]
+        r = YearResult(year=y + 1, coverage=cov)
+
+        # 1. Радар: новые лимиты; 80% прошлогодних продлеваются
+        new_limits = active * cov * a.gap_clients_per_year * a.radar_eligible * a.radar_takeup
+        od_stock = od_stock * 0.8 + new_limits
+        r.radar_limits = od_stock
+        r.radar_margin = od_stock * od.margin
+
+        # 2. Рост конверсии онлайн-заявок → дополнительные кредиты
+        apps = a.online_applications * cov
+        r.extra_loans = apps * a.completion_uplift * a.approval_rate * a.offer_acceptance
+        loans_stock.append(r.extra_loans)
+        alive = sum(loans_stock[-int(a.avg_term_years):])
+        r.conversion_margin = alive * ex.margin
+
+        # 3. Меньше ручного андеррайтинга
+        submitted = apps * (a.completion_asis + a.completion_uplift)
+        r.ops_saving = submitted * (a.manual_share_asis - a.manual_share_tobe) * a.manual_review_cost
+
+        # 4. Ниже стоимость риска на портфеле канала (новые кредиты + овердрафты)
+        channel_portfolio = alive * a.avg_loan * 0.55 + od_stock * a.overdraft_limit * a.overdraft_utilization
+        r.risk_saving = channel_portfolio * a.cor_reduction
+
+        r.costs = (a.build_cost if y == 0 else a.run_team_cost) + a.infra_cost
+        results.append(r)
+    return results
+
+
+def npv(values: list[float], rate: float) -> float:
+    return sum(v / (1 + rate) ** (i + 1) for i, v in enumerate(values))
+
+
+def payback_year(results: list[YearResult]) -> str:
+    cumulative = 0.0
+    for r in results:
+        cumulative += r.net
+        if cumulative >= 0:
+            return f"год {r.year}"
+    return "> 3 лет"
+
+
+# ---------------------------------------------------------------------------
+# Вывод
+# ---------------------------------------------------------------------------
+
+
+def fmt(v: float, digits: int = 1) -> str:
+    return f"{v:,.{digits}f}".replace(",", " ").replace(".", ",")
+
+
+def unit_table(a: Assumptions) -> str:
+    rows = ["| Показатель, тыс. ₽ в год | Доход | Фондирование | Риск | Опер. затраты | **Маржа** |", "|---|---:|---:|---:|---:|---:|"]
+    for u in (overdraft_unit(a), express_unit(a)):
+        rows.append(
+            f"| {u.name} | {fmt(u.income * 1000, 0)} | −{fmt(u.funding * 1000, 0)} | −{fmt(u.risk * 1000, 0)} | "
+            f"−{fmt(u.opex * 1000, 1)} | **{fmt(u.margin * 1000, 0)}** |"
+        )
+    return "\n".join(rows)
+
+
+def scenario_table(name: str, a: Assumptions) -> tuple[str, dict]:
+    res = simulate(a)
+    rows = [
+        f"**{name}**",
+        "",
+        "| млн ₽ | " + " | ".join(f"Год {r.year} (охват {int(r.coverage * 100)}%)" for r in res) + " |",
+        "|---|" + "---:|" * len(res),
+        "| Действующих лимитов из радара, шт. | " + " | ".join(fmt(r.radar_limits, 0) for r in res) + " |",
+        "| Доп. кредитов за счёт конверсии, шт. | " + " | ".join(fmt(r.extra_loans, 0) for r in res) + " |",
+        "| Маржа овердрафтов из радара | " + " | ".join(fmt(r.radar_margin) for r in res) + " |",
+        "| Маржа доп. кредитов | " + " | ".join(fmt(r.conversion_margin) for r in res) + " |",
+        "| Экономия на ручном андеррайтинге | " + " | ".join(fmt(r.ops_saving) for r in res) + " |",
+        "| Снижение стоимости риска | " + " | ".join(fmt(r.risk_saving) for r in res) + " |",
+        "| **Эффект** | " + " | ".join(f"**{fmt(r.benefit)}**" for r in res) + " |",
+        "| Затраты (команда + инфраструктура) | " + " | ".join(f"−{fmt(r.costs)}" for r in res) + " |",
+        "| **Чистый эффект** | " + " | ".join(f"**{fmt(r.net)}**" for r in res) + " |",
+    ]
+    nets = [r.net for r in res]
+    total_cost = sum(r.costs for r in res)
+    summary = {
+        "Сценарий": name,
+        "NPV, млн ₽": round(npv(nets, a.discount_rate), 1),
+        "Эффект за 3 года, млн ₽": round(sum(r.benefit for r in res), 1),
+        "Затраты за 3 года, млн ₽": round(total_cost, 1),
+        "ROI": f"{sum(nets) / total_cost:.1f}x",
+        "Окупаемость": payback_year(res),
+    }
+    return "\n".join(rows), summary
+
+
+def sensitivity(base: Assumptions) -> str:
+    """Как меняется NPV базового сценария при сдвиге одного допущения."""
+    levers = [
+        ("radar_takeup", "Конверсия радара", 0.06, 0.20),
+        ("gap_clients_per_year", "Доля клиентов с разрывом", 0.15, 0.35),
+        ("completion_uplift", "Рост доходимости заявок, п.п.", 0.03, 0.10),
+        ("overdraft_cor", "Стоимость риска овердрафта", 0.040, 0.015),
+        ("ftp_rate", "Стоимость фондирования", 0.17, 0.13),
+        ("manual_share_tobe", "Доля ручного разбора после", 0.30, 0.15),
+    ]
+    base_npv = npv([r.net for r in simulate(base)], base.discount_rate)
+    rows = ["| Допущение | Хуже | NPV, млн ₽ | Лучше | NPV, млн ₽ |", "|---|---:|---:|---:|---:|"]
+    for attr, label, worse, better in levers:
+        npv_w = npv([r.net for r in simulate(replace(base, **{attr: worse}))], base.discount_rate)
+        npv_b = npv([r.net for r in simulate(replace(base, **{attr: better}))], base.discount_rate)
+        rows.append(f"| {label} | {worse:g} | {fmt(npv_w)} | {better:g} | {fmt(npv_b)} |")
+    rows.append(f"| *База* | | *{fmt(base_npv)}* | | |")
+    return "\n".join(rows)
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--csv", type=Path, help="папка для CSV-выгрузки")
+    args = parser.parse_args()
+
+    base = SCENARIOS["Базовый"]
+    print("## Юнит-экономика (базовый сценарий)\n")
+    print(unit_table(base), "\n")
+
+    summaries = []
+    print("## Эффект по годам\n")
+    for name, a in SCENARIOS.items():
+        table, summary = scenario_table(name, a)
+        summaries.append(summary)
+        print(table, "\n")
+
+    print("## Итог по сценариям\n")
+    keys = list(summaries[0])
+    print("| " + " | ".join(keys) + " |")
+    print("|" + "---|" * len(keys))
+    for s in summaries:
+        print("| " + " | ".join(str(s[k]).replace(".", ",") for k in keys) + " |")
+    print("\n## Чувствительность NPV (базовый сценарий)\n")
+    print(sensitivity(base))
+
+    if args.csv:
+        args.csv.mkdir(parents=True, exist_ok=True)
+        with open(args.csv / "scenarios.csv", "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.DictWriter(f, fieldnames=keys)
+            writer.writeheader()
+            writer.writerows(summaries)
+        for name, a in SCENARIOS.items():
+            with open(args.csv / f"years_{name}.csv", "w", newline="", encoding="utf-8-sig") as f:
+                w = csv.writer(f)
+                w.writerow(["Год", "Охват", "Лимиты радара", "Доп. кредиты", "Маржа радара", "Маржа кредитов", "Экономия опер.", "Экономия риска", "Затраты", "Чистый эффект"])
+                for r in simulate(a):
+                    w.writerow([r.year, r.coverage, round(r.radar_limits), round(r.extra_loans), round(r.radar_margin, 1), round(r.conversion_margin, 1), round(r.ops_saving, 1), round(r.risk_saving, 1), round(r.costs, 1), round(r.net, 1)])
+        print(f"\nCSV сохранены в {args.csv}")
+
+
+if __name__ == "__main__":
+    main()
