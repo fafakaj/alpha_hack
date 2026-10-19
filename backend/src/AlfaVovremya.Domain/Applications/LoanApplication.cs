@@ -1,0 +1,260 @@
+using AlfaVovremya.Domain.Borrowers;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
+
+namespace AlfaVovremya.Domain.Applications;
+
+public enum ApplicationSource
+{
+    Manual,
+    Radar,
+    Simulator,
+}
+
+/// <summary>Согласия клиента. Без согласия на БКИ и ПДн заявку не отправить.</summary>
+public sealed record ConsentSet(bool CreditBureau, bool PersonalData, bool TaxData)
+{
+    public bool CoversSubmission => CreditBureau && PersonalData && TaxData;
+}
+
+public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note);
+
+public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt);
+
+public enum DocumentKind
+{
+    BankStatement,
+    Other,
+}
+
+public sealed record ApplicationStatusChanged(Guid ApplicationId, ApplicationStatus? From, ApplicationStatus To, DateTimeOffset OccurredAt) : IDomainEvent;
+
+/// <summary>
+/// Корень агрегата «Кредитная заявка». Статус нельзя присвоить напрямую — только через поведение,
+/// которое проверяет допустимость перехода и пишет историю.
+/// </summary>
+public sealed class LoanApplication : AggregateRoot
+{
+    public const string PipelineActor = "Конвейер";
+    public const string EngineActor = "Движок решений";
+
+    private readonly List<ApplicationEvent> _history = [];
+    private readonly List<ApplicationDocument> _documents = [];
+
+    private LoanApplication()
+    {
+        // для EF Core
+        CompanyInn = Purpose = string.Empty;
+        Consents = new ConsentSet(false, false, false);
+    }
+
+    public Guid Id { get; private set; }
+    public long Number { get; private set; }
+    public string CompanyInn { get; private set; }
+    public ProductCode Product { get; private set; }
+    public decimal Amount { get; private set; }
+    public int TermMonths { get; private set; }
+    public string Purpose { get; private set; }
+    public bool Collateral { get; private set; }
+    public bool Umbrella { get; private set; }
+    public ApplicationSource Source { get; private set; }
+    public ConsentSet Consents { get; private set; }
+    public ApplicationStatus Status { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+    public int EnrichmentAttempts { get; private set; }
+    public EnrichmentSnapshot? Snapshot { get; private set; }
+    public Decision? Decision { get; private set; }
+    public string? IdempotencyKey { get; private set; }
+    public uint Version { get; private set; }
+
+    public IReadOnlyList<ApplicationEvent> History => _history;
+    public IReadOnlyList<ApplicationDocument> Documents => _documents;
+
+    public bool IsInPipeline => StatusTransitions.Automatic.Contains(Status);
+    public bool HasBankStatement => _documents.Any(d => d.Kind == DocumentKind.BankStatement);
+    public LoanRequest Request => new(Product, Amount, TermMonths, Collateral, Umbrella);
+
+    public static LoanApplication Submit(
+        Inn companyInn,
+        ProductCode product,
+        decimal amount,
+        int termMonths,
+        string purpose,
+        bool collateral,
+        bool umbrella,
+        ConsentSet consents,
+        ApplicationSource source,
+        string actor,
+        string? idempotencyKey,
+        DateTimeOffset now)
+    {
+        var catalogProduct = ProductCatalog.Get(product);
+        catalogProduct.EnsureTermsAllowed(amount, termMonths);
+        if (!consents.CoversSubmission)
+            throw new DomainException("Для отправки заявки нужны согласия на запрос в БКИ, обработку ПДн и получение данных ФНС");
+        if (string.IsNullOrWhiteSpace(purpose) || purpose.Length > 200)
+            throw new DomainException("Укажите цель кредита (до 200 символов)");
+        if (catalogProduct.Collateral == CollateralPolicy.None && collateral)
+            throw new DomainException($"Продукт «{catalogProduct.Name}» выдаётся без залога");
+
+        var application = new LoanApplication
+        {
+            Id = Guid.CreateVersion7(now),
+            CompanyInn = companyInn.Value,
+            Product = product,
+            Amount = amount,
+            TermMonths = termMonths,
+            Purpose = purpose.Trim(),
+            Collateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required,
+            Umbrella = umbrella,
+            Source = source,
+            Consents = consents,
+            Status = ApplicationStatus.Submitted,
+            CreatedAt = now,
+            UpdatedAt = now,
+            IdempotencyKey = idempotencyKey,
+        };
+        var note = source == ApplicationSource.Radar ? "Из карточки радара в ленте" : null;
+        application._history.Add(new ApplicationEvent(now, null, ApplicationStatus.Submitted, actor, note));
+        application.Raise(new ApplicationStatusChanged(application.Id, null, ApplicationStatus.Submitted, now));
+        return application;
+    }
+
+    // ---------- Шаги конвейера ----------
+
+    public void StartValidation(DateTimeOffset now) => MoveTo(ApplicationStatus.Validation, PipelineActor, null, now);
+
+    /// <summary>Проверка полноты: без данных об оборотах (не клиент РКО и нет выписки) просим документы.</summary>
+    public void CompleteValidation(bool bankSeesTurnover, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.Validation);
+        if (!bankSeesTurnover && !HasBankStatement)
+            MoveTo(ApplicationStatus.NeedInfo, PipelineActor, "Нет данных об оборотах: компания не обслуживается в банке", now);
+        else
+            MoveTo(ApplicationStatus.Enrichment, PipelineActor, null, now);
+    }
+
+    /// <summary>Источник недоступен: заявка остаётся на шаге и будет повторена, а не теряется.</summary>
+    public void RecordEnrichmentFailure(string source, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.Enrichment);
+        EnrichmentAttempts++;
+        UpdatedAt = now;
+        if (EnrichmentAttempts == 1)
+            _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor, $"{source} не отвечает — повторяем запрос"));
+    }
+
+    public void CompleteEnrichment(EnrichmentSnapshot snapshot, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.Enrichment);
+        Snapshot = snapshot;
+        var note = EnrichmentAttempts > 0
+            ? $"Данные получены после {EnrichmentAttempts} повторов"
+            : "ЕГРЮЛ, ГИР БО, «Прозрачный бизнес», БКИ, обороты";
+        MoveTo(ApplicationStatus.Scoring, PipelineActor, note, now);
+    }
+
+    public void ApplyAutomaticDecision(Decision decision, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.Scoring);
+        Decision = decision;
+        var note = decision.Outcome == Outcome.ManualReview
+            ? "Нужен взгляд аналитика"
+            : $"Балл {decision.Score}, класс {decision.RiskClass}";
+        MoveTo(ToStatus(decision.Outcome), EngineActor, note, now);
+    }
+
+    public void CompleteDisbursement(DateTimeOffset now) =>
+        MoveTo(ApplicationStatus.Disbursed, "АБС (симуляция)", "Договор зарегистрирован, средства зачислены", now);
+
+    // ---------- Действия клиента ----------
+
+    public void AttachDocument(ApplicationDocument document, string actor, DateTimeOffset now)
+    {
+        if (Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
+            throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
+        if (_documents.Count >= 20)
+            throw new DomainException("Слишком много документов в заявке");
+        _documents.Add(document);
+        UpdatedAt = now;
+        if (Status == ApplicationStatus.NeedInfo)
+            MoveTo(ApplicationStatus.Validation, actor, $"Загружен документ: {document.FileName}", now);
+        else
+            _history.Add(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
+    }
+
+    public void AcceptOffer(string actor, DateTimeOffset now)
+    {
+        if (Decision?.Offer is null) throw new DomainException("По заявке нет оферты");
+        MoveTo(ApplicationStatus.OfferAccepted, actor, null, now);
+    }
+
+    public void Sign(string actor, DateTimeOffset now) =>
+        MoveTo(ApplicationStatus.Signing, actor, "Оферта подписана (в целевом решении — с подтверждением)", now);
+
+    public void Cancel(string actor, DateTimeOffset now) => MoveTo(ApplicationStatus.Cancelled, actor, null, now);
+
+    // ---------- Действия андеррайтера ----------
+
+    public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.ManualReview);
+        var auto = Decision ?? throw new DomainException("Нет автоматической оценки для ручного решения");
+        var rate = auto.Offer?.Rate ?? ProductCatalog.Get(Product).BaseRate;
+        switch (verdict)
+        {
+            case UnderwriterVerdict.Approve:
+                Decision = auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(Amount, TermMonths, rate), DecidedBy = DecisionMaker.Underwriter };
+                MoveTo(ApplicationStatus.Approved, underwriter, comment, now);
+                break;
+            case UnderwriterVerdict.CounterOffer:
+                var amount = Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
+                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(amount, TermMonths, rate), DecidedBy = DecisionMaker.Underwriter };
+                MoveTo(ApplicationStatus.CounterOffer, underwriter, comment, now);
+                break;
+            case UnderwriterVerdict.RequestInfo:
+                MoveTo(ApplicationStatus.NeedInfo, underwriter, comment ?? "Нужны дополнительные документы", now);
+                break;
+            case UnderwriterVerdict.Reject:
+                Decision = auto with { Outcome = Outcome.Rejected, Offer = null, DecidedBy = DecisionMaker.Underwriter };
+                MoveTo(ApplicationStatus.Rejected, underwriter, comment, now);
+                break;
+            default:
+                throw new DomainException($"Неизвестное решение {verdict}");
+        }
+    }
+
+    private void MoveTo(ApplicationStatus next, string actor, string? note, DateTimeOffset now)
+    {
+        StatusTransitions.EnsureAllowed(Status, next);
+        var previous = Status;
+        Status = next;
+        UpdatedAt = now;
+        _history.Add(new ApplicationEvent(now, previous, next, actor, note));
+        Raise(new ApplicationStatusChanged(Id, previous, next, now));
+    }
+
+    private void EnsureStatus(ApplicationStatus expected)
+    {
+        if (Status != expected)
+            throw new DomainException($"Операция доступна в статусе {expected}, сейчас {Status}");
+    }
+
+    private static ApplicationStatus ToStatus(Outcome outcome) => outcome switch
+    {
+        Outcome.Approved => ApplicationStatus.Approved,
+        Outcome.CounterOffer => ApplicationStatus.CounterOffer,
+        Outcome.ManualReview => ApplicationStatus.ManualReview,
+        _ => ApplicationStatus.Rejected,
+    };
+}
+
+public enum UnderwriterVerdict
+{
+    Approve,
+    CounterOffer,
+    RequestInfo,
+    Reject,
+}

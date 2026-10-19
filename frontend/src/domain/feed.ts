@@ -2,6 +2,8 @@
 // Ранжирование прозрачное: у каждой карточки есть список причин «почему я это вижу».
 import type { CashflowForecast } from './cashflow';
 import { formatDate, formatRubShort } from './money';
+import { productById } from './products';
+import { engine } from './scoring';
 import type { Industry, LoanApplication, Persona, ProductId } from './types';
 import { INDUSTRY_LABEL } from './types';
 
@@ -154,16 +156,18 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
   const active = applications.filter((a) => a.personaId === persona.id);
   const openOverdraft = active.some((a) => a.productId === 'overdraft' && !['REJECTED', 'CANCELLED'].includes(a.status));
 
-  // 1. Радар кассового разрыва
-  if (forecast.gap && forecast.gap.daysAhead <= 30 && !openOverdraft) {
+  // 1. Радар кассового разрыва: сумма = разрыв с запасом, но не больше одобряемого лимита (как на бэкенде)
+  const radar = forecast.gap && forecast.gap.daysAhead <= 30 && !openOverdraft ? radarOffer(persona, forecast.gap.suggestedLimit, today) : null;
+  if (forecast.gap && radar) {
     const g = forecast.gap;
     const causes = [...new Set(g.causes.map((c) => c.name.toLowerCase()))].slice(0, 3).join(', ');
+    const cover = radar.amount >= g.amount ? 'закроет разрыв' : 'закроет большую часть разрыва';
     items.push({
       id: 'radar',
       kind: 'radar',
       title: `Через ${g.daysAhead} дн. может не хватить ~${formatRubShort(g.amount)}`,
-      body: `${formatDate(g.date.getTime())} по графику: ${causes}. Поступлений к этой дате по прогнозу не хватит. Овердрафт на ${formatRubShort(g.suggestedLimit)} закроет разрыв — проценты только за дни в минусе.`,
-      action: { label: 'Оформить овердрафт', to: `/apply/overdraft?amount=${g.suggestedLimit}&source=radar` },
+      body: `${formatDate(g.date.getTime())} по графику: ${causes}. Поступлений к этой дате по прогнозу не хватит. Овердрафт на ${formatRubShort(radar.amount)} уже рассчитан для вас и ${cover} — проценты только за дни в минусе.`,
+      action: { label: 'Оформить овердрафт', to: `/apply/overdraft?amount=${radar.amount}&source=radar` },
       why: ['Прогноз остатка по вашему счёту на 60 дней', 'Регулярные платежи из выписки', `Сезонность: ${INDUSTRY_LABEL[company.industry].toLowerCase()}`],
       weight: 100,
     });
@@ -241,4 +245,16 @@ function statusCard(app: LoanApplication): FeedItem | null {
     default:
       return null;
   }
+}
+
+function radarOffer(persona: Persona, suggested: number, today: Date): { amount: number } | null {
+  const overdraft = productById('overdraft');
+  let amount = Math.min(Math.max(suggested, overdraft.minAmount), overdraft.maxAmount);
+  const request = { productId: 'overdraft' as const, amount, termMonths: overdraft.maxTerm, collateral: false, umbrella: false };
+  let decision = engine.decide(persona, request, today);
+  if (decision.outcome === 'COUNTER_OFFER') {
+    amount = decision.limit;
+    decision = engine.decide(persona, { ...request, amount }, today);
+  }
+  return decision.outcome === 'REJECTED' ? null : { amount };
 }

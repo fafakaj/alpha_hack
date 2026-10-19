@@ -1,0 +1,29 @@
+using AlfaVovremya.Application;
+using AlfaVovremya.Domain.Applications;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlfaVovremya.Infrastructure.Persistence;
+
+public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicationRepository
+{
+    public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) =>
+        db.Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
+
+    public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) =>
+        db.Applications.FirstOrDefaultAsync(a => a.CompanyInn == companyInn && a.IdempotencyKey == key, ct);
+
+    public async Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
+        await db.Applications.Where(a => a.CompanyInn == companyInn).OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
+        await db.Applications
+            .Where(a => status == null || a.Status == status)
+            .OrderByDescending(a => a.Status == ApplicationStatus.ManualReview)
+            .ThenByDescending(a => a.UpdatedAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public void Add(LoanApplication application) => db.Applications.Add(application);
+
+    public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+}

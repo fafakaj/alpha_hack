@@ -1,0 +1,125 @@
+using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AlfaVovremya.Api;
+
+public static class Endpoints
+{
+    // Вход в прототипе отключён (см. docs/architecture.md §3): «кто действует» берём из демо-заголовка.
+    private const string DemoUserHeader = "X-Demo-User";
+    private const string IdempotencyHeader = "Idempotency-Key";
+    private const string Underwriter = "Андеррайтер Е. Волкова";
+
+    public static void MapApi(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1");
+
+        api.MapGet("/products", () => ProductCatalog.All)
+            .WithTags("Каталог").WithSummary("Кредитные продукты для МСБ");
+
+        var companies = api.MapGroup("/companies").WithTags("Компании");
+        companies.MapGet("/", (CompanyInsightsService s, CancellationToken ct) => s.ListDemoCompaniesAsync(ct))
+            .WithSummary("Демо-компании (синтетические персоны)");
+        companies.MapGet("/{inn}", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
+                CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
+            .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
+        companies.MapGet("/{inn}/cashflow", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
+                CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
+            .WithSummary("Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара");
+        companies.MapPost("/{inn}/simulations", (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
+                s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella), ct))
+            .RequireRateLimiting("simulations")
+            .WithSummary("Симулятор «а что если»: тот же движок решений, ничего не сохраняется");
+
+        companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
+                (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.From))
+            .WithTags("Заявки").WithSummary("Заявки компании");
+        companies.MapPost("/{inn}/applications", async (
+                string inn,
+                SubmitApplicationRequest r,
+                [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey,
+                [FromHeader(Name = DemoUserHeader)] string? user,
+                LoanApplicationService s,
+                CancellationToken ct) =>
+            {
+                var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose, r.Collateral, r.Umbrella,
+                    new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source);
+                var application = await s.SubmitAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
+                return Results.Created($"/api/v1/applications/{application.Id}", ApplicationDto.From(application));
+            })
+            .RequireRateLimiting("submissions")
+            .WithTags("Заявки").WithSummary("Отправить заявку (поддерживает заголовок Idempotency-Key)");
+
+        var applications = api.MapGroup("/applications").WithTags("Заявки");
+        applications.MapGet("/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
+            ApplicationDto.From(await s.GetAsync(id, ct)));
+        applications.MapPost("/{id:guid}/documents", async (Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+            {
+                if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
+                using var buffer = new MemoryStream();
+                await file.CopyToAsync(buffer, ct);
+                var application = await s.UploadDocumentAsync(id, new UploadedFile(file.FileName, file.ContentType, buffer.ToArray(), ParseEnum<DocumentKind>(kind)), Actor(user), ct);
+                return Results.Ok(ApplicationDto.From(application));
+            })
+            .DisableAntiforgery()
+            .WithSummary("Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER");
+        applications.MapPost("/{id:guid}/offer/accept", async (Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+            ApplicationDto.From(await s.AcceptOfferAsync(id, Actor(user), ct)));
+        applications.MapPost("/{id:guid}/sign", async (Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.SignAsync(id, Actor(user), ct)))
+            .WithSummary("Подписать оферту (в прототипе без step-up подтверждения)");
+        applications.MapPost("/{id:guid}/cancel", async (Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+            ApplicationDto.From(await s.CancelAsync(id, Actor(user), ct)));
+
+        var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис");
+        backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
+                (await s.ListForBackofficeAsync(ParseEnum<ApplicationStatus>(status), ct)).Select(ApplicationDto.From))
+            .WithSummary("Очередь заявок: сначала ожидающие аналитика");
+        backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
+            {
+                var a = await s.GetAsync(id, ct);
+                return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot);
+            })
+            .WithSummary("Карточка заявки со снимком данных источников");
+        backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, Underwriter, Limit(r.Comment, 500), ct)))
+            .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
+
+        api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
+            {
+                // Прокси к mock-external: переключатель «БКИ недоступно» из демо-панели
+                var client = http.CreateClient();
+                var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
+                using var response = await client.PostAsJsonAsync($"{baseUrl}/admin/faults", r, ct);
+                return Results.Content(await response.Content.ReadAsStringAsync(ct), "application/json", statusCode: (int)response.StatusCode);
+            })
+            .WithTags("Демо").WithSummary("Имитация сбоя внешнего источника (source: bki|egrul|pb|girbo|rko; mode: ok|down|slow)");
+    }
+
+    /// <summary>Enum из query/формы: принимаем и "MANUAL_REVIEW" (как в JSON), и "ManualReview".</summary>
+    private static T? ParseEnum<T>(string? value) where T : struct, Enum =>
+        Enum.TryParse<T>(value?.Replace("_", ""), ignoreCase: true, out var parsed) ? parsed : null;
+
+    /// <summary>Имя в заголовке передаётся URL-кодированным: значения HTTP-заголовков — только ASCII.</summary>
+    private static string Actor(string? header)
+    {
+        if (string.IsNullOrWhiteSpace(header)) return "Клиент";
+        string decoded;
+        try
+        {
+            decoded = Uri.UnescapeDataString(header.Trim());
+        }
+        catch (UriFormatException)
+        {
+            decoded = header.Trim();
+        }
+        var clean = new string(decoded.Where(c => !char.IsControl(c)).ToArray());
+        return Limit(clean, 100) is { Length: > 0 } name ? name : "Клиент";
+    }
+
+    private static string? Limit(string? value, int max) => value is null ? null : value.Length > max ? value[..max] : value;
+}

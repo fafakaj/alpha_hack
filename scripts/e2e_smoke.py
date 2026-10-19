@@ -1,0 +1,169 @@
+"""Сквозные сценарии против поднятого стека (docker compose up). Только стандартная библиотека Python 3.10+.
+
+Запуск:  python scripts/e2e_smoke.py [http://localhost:8088]
+Каждый сценарий соответствует персоне из seed/personas.json и разделу «Сценарий проверки» в README.
+"""
+
+import json
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8088").rstrip("/") + "/api/v1"
+CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
+INN = {
+    "coffee": "165552601875",
+    "logistics": "6316159084",
+    "construction": "7704301663",
+    "retail": "667013186014",
+    "factory": "5260913900",
+}
+
+
+def call(method, path, body=None, headers=None, raw=None, content_type="application/json"):
+    data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if data is not None:
+        req.add_header("Content-Type", content_type)
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            text = resp.read().decode("utf-8")
+            return resp.status, (json.loads(text) if text else None)
+    except urllib.error.HTTPError as e:
+        text = e.read().decode("utf-8")
+        return e.code, (json.loads(text) if text else None)
+
+
+def submit(persona, product, amount, term, purpose, collateral=False, umbrella=False, key=None, source="MANUAL"):
+    headers = {"X-Demo-User": urllib.parse.quote(f"Демо {persona}")}
+    if key:
+        headers["Idempotency-Key"] = key
+    status, app = call("POST", f"/companies/{INN[persona]}/applications", {
+        "product": product, "amount": amount, "termMonths": term, "purpose": purpose,
+        "collateral": collateral, "umbrella": umbrella, "consents": CONSENTS, "source": source,
+    }, headers)
+    assert status == 201, (status, app)
+    return app
+
+
+def wait_for(app_id, statuses, timeout=40):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        _, app = call("GET", f"/applications/{app_id}")
+        if app["status"] in statuses:
+            return app
+        time.sleep(0.5)
+    raise AssertionError(f"{app_id}: ждали {statuses}, сейчас {app['status']}")
+
+
+def multipart(filename, content_type, content, kind="BANK_STATEMENT"):
+    boundary = uuid.uuid4().hex
+    body = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\n{kind}\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{urllib.parse.quote(filename)}\"\r\n"
+        f"Content-Type: {content_type}\r\n\r\n"
+    ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
+    return body, f"multipart/form-data; boundary={boundary}"
+
+
+def scenario(title):
+    def wrap(fn):
+        def run():
+            print(f"▶ {title}")
+            fn()
+            print("  ✓ ok")
+        return run
+    return wrap
+
+
+@scenario("Кофейня: радар → овердрафт → автоодобрение → подпись → выдача (+ идемпотентность)")
+def coffee():
+    _, cash = call("GET", f"/companies/{INN['coffee']}/cashflow")
+    offer = cash["radarOffer"]
+    assert offer, cash["gap"]
+    key = f"radar-{uuid.uuid4()}"
+    first = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
+    again = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
+    assert first["id"] == again["id"], "повтор с тем же Idempotency-Key создал дубль"
+    app = wait_for(first["id"], {"APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW", "REJECTED"})
+    assert app["status"] == "APPROVED", app["status"]
+    call("POST", f"/applications/{app['id']}/offer/accept")
+    call("POST", f"/applications/{app['id']}/sign")
+    app = wait_for(app["id"], {"DISBURSED"})
+    print(f"    {app['number']}: {[h['to'] for h in app['history']]}")
+
+
+@scenario("Розница: клиент другого банка → NEED_INFO → загрузка выписки → одобрение")
+def retail():
+    app = submit("retail", "EXPRESS", 2_000_000, 24, "Закупка товара")
+    wait_for(app["id"], {"NEED_INFO"})
+    body, ctype = multipart("Выписка за 6 мес.pdf", "application/pdf", b"%PDF-1.7 demo statement")
+    status, _ = call("POST", f"/applications/{app['id']}/documents", raw=body, content_type=ctype)
+    assert status == 200, status
+    app = wait_for(app["id"], {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"})
+    assert app["status"] == "APPROVED", app["status"]
+
+
+@scenario("Логистика: БКИ недоступно → заявка ждёт и повторяет → бюро вернулось → контроферта")
+def logistics_with_outage():
+    call("POST", "/demo/faults", {"source": "bki", "mode": "DOWN"})
+    try:
+        app = submit("logistics", "GROWTH", 25_000_000, 36, "Покупка транспорта")
+        app = wait_for(app["id"], {"ENRICHMENT"})
+        time.sleep(4)
+        _, app = call("GET", f"/applications/{app['id']}")
+        assert app["status"] == "ENRICHMENT" and app["enrichmentAttempts"] >= 1, app
+    finally:
+        call("POST", "/demo/faults", {"source": "bki", "mode": "OK"})
+    app = wait_for(app["id"], {"COUNTER_OFFER", "APPROVED", "REJECTED", "MANUAL_REVIEW"}, timeout=60)
+    assert app["status"] == "COUNTER_OFFER", app["status"]
+    print(f"    попыток обогащения: {app['enrichmentAttempts']}, предложено {app['decision']['offer']['amount']:,.0f} ₽")
+
+
+@scenario("Стройка: 8 месяцев бизнесу → отказ по стоп-фактору с планом")
+def construction():
+    app = submit("construction", "EXPRESS", 3_000_000, 24, "Оборудование")
+    app = wait_for(app["id"], {"REJECTED", "APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW"})
+    assert app["status"] == "REJECTED"
+    assert app["decision"]["stopFactors"] and app["decision"]["advice"]
+
+
+@scenario("Бэк-офис: демо-заявка завода у аналитика → контроферта андеррайтера")
+def backoffice():
+    _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW")
+    factory = next((a for a in queue if a["companyInn"] == INN["factory"]), None)
+    if factory is None:
+        factory = wait_for(submit("factory", "SECURED", 60_000_000, 84, "Модернизация", collateral=True)["id"], {"MANUAL_REVIEW"})
+    status, card = call("GET", f"/backoffice/applications/{factory['id']}")
+    assert status == 200 and card["snapshot"]["bureau"] is not None
+    status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "comment": "Снижаем до 70%"})
+    assert status == 200 and app["status"] == "COUNTER_OFFER" and app["decision"]["decidedBy"] == "UNDERWRITER", app
+
+
+@scenario("Негативные проверки: невалидный ИНН, чужой тип файла, несуществующая заявка, битый JSON")
+def negatives():
+    status, problem = call("GET", "/companies/1234567890")
+    assert status == 422 and problem["title"], (status, problem)
+    app = submit("retail", "EXPRESS", 1_000_000, 12, "Ремонт")
+    wait_for(app["id"], {"NEED_INFO"})
+    body, ctype = multipart("statement.pdf", "application/pdf", b"MZ\x00\x01 not a pdf")
+    status, problem = call("POST", f"/applications/{app['id']}/documents", raw=body, content_type=ctype)
+    assert status == 422, (status, problem)
+    status, _ = call("GET", f"/applications/{uuid.uuid4()}")
+    assert status == 404
+    status, problem = call("POST", f"/companies/{INN['coffee']}/applications", raw=b"{not json", content_type="application/json")
+    assert status == 400 and problem is not None, (status, problem)
+    status, _ = call("POST", f"/applications/{app['id']}/sign")
+    assert status == 422, "подписать заявку без одобрения нельзя"
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
+    for run in (coffee, retail, logistics_with_outage, construction, backoffice, negatives):
+        run()
+    print("Все сценарии пройдены")

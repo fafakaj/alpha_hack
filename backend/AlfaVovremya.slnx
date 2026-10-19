@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AlfaVovremya.Domain/AlfaVovremya.Domain.csproj" />
+    <Project Path="src/AlfaVovremya.Application/AlfaVovremya.Application.csproj" />
+    <Project Path="src/AlfaVovremya.Infrastructure/AlfaVovremya.Infrastructure.csproj" />
+    <Project Path="src/AlfaVovremya.Api/AlfaVovremya.Api.csproj" />
+    <Project Path="src/AlfaVovremya.MockExternal/AlfaVovremya.MockExternal.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AlfaVovremya.TestKit/AlfaVovremya.TestKit.csproj" />
+    <Project Path="tests/AlfaVovremya.Domain.Tests/AlfaVovremya.Domain.Tests.csproj" />
+    <Project Path="tests/AlfaVovremya.Application.Tests/AlfaVovremya.Application.Tests.csproj" />
+  </Folder>
+</Solution>

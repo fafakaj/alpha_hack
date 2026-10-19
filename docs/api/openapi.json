@@ -1,0 +1,1834 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Альфа Вовремя — API кредитного конвейера МСБ",
+    "description": "Прототип для Альфа Хак 2026. Вход отключён; внешние системы — mock-external.",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8088/"
+    }
+  ],
+  "paths": {
+    "/api/v1/products": {
+      "get": {
+        "tags": [
+          "Каталог"
+        ],
+        "summary": "Кредитные продукты для МСБ",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditProduct"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/faults": {
+      "post": {
+        "tags": [
+          "Демо"
+        ],
+        "summary": "Имитация сбоя внешнего источника (source: bki|egrul|pb|girbo|rko; mode: ok|down|slow)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/companies": {
+      "get": {
+        "tags": [
+          "Компании"
+        ],
+        "summary": "Демо-компании (синтетические персоны)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanySummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{inn}": {
+      "get": {
+        "tags": [
+          "Компании"
+        ],
+        "summary": "Профиль компании для автозаполнения: ЕГРЮЛ + обороты",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyProfileDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{inn}/cashflow": {
+      "get": {
+        "tags": [
+          "Компании"
+        ],
+        "summary": "Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashflowDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{inn}/simulations": {
+      "post": {
+        "tags": [
+          "Компании"
+        ],
+        "summary": "Симулятор «а что если»: тот же движок решений, ничего не сохраняется",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Decision"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{inn}/applications": {
+      "get": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Заявки компании",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Отправить заявку (поддерживает заголовок Idempotency-Key)",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Demo-User",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitApplicationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/applications/{id}": {
+      "get": {
+        "tags": [
+          "Заявки"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/applications/{id}/documents": {
+      "post": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Demo-User",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "$ref": "#/components/schemas/IFormFile"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/applications/{id}/offer/accept": {
+      "post": {
+        "tags": [
+          "Заявки"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Demo-User",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/applications/{id}/sign": {
+      "post": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Подписать оферту (в прототипе без step-up подтверждения)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Demo-User",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/applications/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Заявки"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Demo-User",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backoffice/applications": {
+      "get": {
+        "tags": [
+          "Бэк-офис"
+        ],
+        "summary": "Очередь заявок: сначала ожидающие аналитика",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backoffice/applications/{id}": {
+      "get": {
+        "tags": [
+          "Бэк-офис"
+        ],
+        "summary": "Карточка заявки со снимком данных источников",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackofficeApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backoffice/applications/{id}/decision": {
+      "post": {
+        "tags": [
+          "Бэк-офис"
+        ],
+        "summary": "Решение андеррайтера по заявке в статусе MANUAL_REVIEW",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnderwriterDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountProfile": {
+        "required": [
+          "balanceToday",
+          "avgDailyIncome",
+          "seasonality",
+          "recurring",
+          "noise",
+          "hasStatements"
+        ],
+        "type": "object",
+        "properties": {
+          "balanceToday": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "avgDailyIncome": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "seasonality": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+              "type": [
+                "number",
+                "string"
+              ],
+              "format": "double"
+            }
+          },
+          "recurring": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringPayment"
+            }
+          },
+          "noise": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "hasStatements": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ApplicationDto": {
+        "required": [
+          "id",
+          "number",
+          "companyInn",
+          "product",
+          "productName",
+          "amount",
+          "termMonths",
+          "purpose",
+          "collateral",
+          "umbrella",
+          "source",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "enrichmentAttempts",
+          "decision",
+          "history",
+          "documents"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "companyInn": {
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "collateral": {
+            "type": "boolean"
+          },
+          "umbrella": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ApplicationSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "enrichmentAttempts": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Decision"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationEvent"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentDto"
+            }
+          }
+        }
+      },
+      "ApplicationEvent": {
+        "required": [
+          "at",
+          "from",
+          "to",
+          "actor",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "from": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApplicationStatus"
+              }
+            ]
+          },
+          "to": {
+            "$ref": "#/components/schemas/ApplicationStatus"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ApplicationSource": {
+        "enum": [
+          "MANUAL",
+          "RADAR",
+          "SIMULATOR"
+        ]
+      },
+      "ApplicationStatus": {
+        "enum": [
+          "DRAFT",
+          "SUBMITTED",
+          "VALIDATION",
+          "NEED_INFO",
+          "ENRICHMENT",
+          "SCORING",
+          "MANUAL_REVIEW",
+          "APPROVED",
+          "COUNTER_OFFER",
+          "REJECTED",
+          "OFFER_ACCEPTED",
+          "SIGNING",
+          "DISBURSED",
+          "CANCELLED"
+        ]
+      },
+      "BackofficeApplicationDto": {
+        "required": [
+          "application",
+          "snapshot"
+        ],
+        "type": "object",
+        "properties": {
+          "application": {
+            "$ref": "#/components/schemas/ApplicationDto"
+          },
+          "snapshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnrichmentSnapshot"
+              }
+            ]
+          }
+        }
+      },
+      "BureauLoan": {
+        "required": [
+          "creditor",
+          "balance",
+          "monthlyPayment"
+        ],
+        "type": "object",
+        "properties": {
+          "creditor": {
+            "type": "string"
+          },
+          "balance": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "monthlyPayment": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "BureauReport": {
+        "required": [
+          "loans",
+          "overdueNow",
+          "overdue30Last12m",
+          "inquiries30d"
+        ],
+        "type": "object",
+        "properties": {
+          "loans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BureauLoan"
+            }
+          },
+          "overdueNow": {
+            "type": "boolean"
+          },
+          "overdue30Last12m": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "inquiries30d": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "monthlyPayments": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "totalDebt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CashflowDto": {
+        "required": [
+          "averageMonthlyTurnover",
+          "gap",
+          "radarOffer",
+          "points"
+        ],
+        "type": "object",
+        "properties": {
+          "averageMonthlyTurnover": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "gap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CashGap"
+              }
+            ]
+          },
+          "radarOffer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RadarOffer"
+              }
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashflowPointDto"
+            }
+          }
+        }
+      },
+      "CashflowPointDto": {
+        "required": [
+          "date",
+          "balance",
+          "isForecast",
+          "payments"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "balance": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "isForecast": {
+            "type": "boolean"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CashGap": {
+        "required": [
+          "date",
+          "daysAhead",
+          "amount",
+          "causes",
+          "suggestedLimit"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "daysAhead": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringPayment"
+            }
+          },
+          "suggestedLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CollateralPolicy": {
+        "enum": [
+          "NONE",
+          "OPTIONAL",
+          "REQUIRED"
+        ]
+      },
+      "CompanyProfileDto": {
+        "required": [
+          "registration",
+          "businessAgeMonths",
+          "bankSeesTurnover",
+          "averageMonthlyTurnover"
+        ],
+        "type": "object",
+        "properties": {
+          "registration": {
+            "$ref": "#/components/schemas/CompanyRegistration"
+          },
+          "businessAgeMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bankSeesTurnover": {
+            "type": "boolean"
+          },
+          "averageMonthlyTurnover": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CompanyRegistration": {
+        "required": [
+          "inn",
+          "ogrn",
+          "name",
+          "form",
+          "okved",
+          "industry",
+          "region",
+          "registeredAt",
+          "director",
+          "employees",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "inn": {
+            "type": "string"
+          },
+          "ogrn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "okved": {
+            "type": "string"
+          },
+          "industry": {
+            "$ref": "#/components/schemas/Industry"
+          },
+          "region": {
+            "type": "string"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "director": {
+            "type": "string"
+          },
+          "employees": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RegistryStatus"
+          }
+        }
+      },
+      "CompanySummary": {
+        "required": [
+          "inn",
+          "name",
+          "shortName",
+          "userName",
+          "userRole"
+        ],
+        "type": "object",
+        "properties": {
+          "inn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "userRole": {
+            "type": "string"
+          }
+        }
+      },
+      "ConsentsDto": {
+        "required": [
+          "creditBureau",
+          "personalData",
+          "taxData"
+        ],
+        "type": "object",
+        "properties": {
+          "creditBureau": {
+            "type": "boolean"
+          },
+          "personalData": {
+            "type": "boolean"
+          },
+          "taxData": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreditProduct": {
+        "required": [
+          "code",
+          "name",
+          "tagline",
+          "minAmount",
+          "maxAmount",
+          "minTerm",
+          "maxTerm",
+          "baseRate",
+          "collateral",
+          "minBusinessAgeMonths",
+          "autoDecisionLimit",
+          "turnoverMultiplier",
+          "minScoreAuto",
+          "minScoreManual",
+          "decisionTime",
+          "purposes"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "minAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "maxAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minTerm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "maxTerm": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "baseRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "collateral": {
+            "$ref": "#/components/schemas/CollateralPolicy"
+          },
+          "minBusinessAgeMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "autoDecisionLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "turnoverMultiplier": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minScoreAuto": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "minScoreManual": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "decisionTime": {
+            "type": "string"
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isRevolving": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Decision": {
+        "required": [
+          "outcome",
+          "score",
+          "riskClass",
+          "reasons",
+          "stopFactors",
+          "limit",
+          "offer",
+          "advice",
+          "policyVersion",
+          "decidedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "riskClass": {
+            "$ref": "#/components/schemas/RiskClass"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "stopFactors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "offer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Offer"
+              }
+            ]
+          },
+          "advice": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/DecisionMaker"
+          }
+        }
+      },
+      "DecisionMaker": {
+        "enum": [
+          "AUTO",
+          "UNDERWRITER"
+        ]
+      },
+      "DocumentDto": {
+        "required": [
+          "id",
+          "fileName",
+          "kind",
+          "sizeBytes",
+          "uploadedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DocumentKind"
+          },
+          "sizeBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentKind": {
+        "enum": [
+          "BANK_STATEMENT",
+          "OTHER"
+        ]
+      },
+      "EnrichmentSnapshot": {
+        "required": [
+          "registration",
+          "flags",
+          "statements",
+          "bureau",
+          "account",
+          "collectedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "registration": {
+            "$ref": "#/components/schemas/CompanyRegistration"
+          },
+          "flags": {
+            "$ref": "#/components/schemas/RiskFlags"
+          },
+          "statements": {
+            "$ref": "#/components/schemas/FinancialStatements"
+          },
+          "bureau": {
+            "$ref": "#/components/schemas/BureauReport"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountProfile"
+          },
+          "collectedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FaultRequest": {
+        "required": [
+          "source",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "FinancialStatements": {
+        "required": [
+          "revenueLastYear",
+          "revenuePrevYear"
+        ],
+        "type": "object",
+        "properties": {
+          "revenueLastYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "revenuePrevYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
+      "Industry": {
+        "enum": [
+          "HORECA",
+          "LOGISTICS",
+          "CONSTRUCTION",
+          "RETAIL",
+          "MANUFACTURING"
+        ]
+      },
+      "Offer": {
+        "required": [
+          "amount",
+          "termMonths",
+          "rate",
+          "monthlyPayment",
+          "overpayment"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "monthlyPayment": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "overpayment": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "Outcome": {
+        "enum": [
+          "APPROVED",
+          "COUNTER_OFFER",
+          "MANUAL_REVIEW",
+          "REJECTED"
+        ]
+      },
+      "ProductCode": {
+        "enum": [
+          "OVERDRAFT",
+          "EXPRESS",
+          "GROWTH",
+          "SECURED"
+        ]
+      },
+      "RadarOffer": {
+        "required": [
+          "product",
+          "amount",
+          "coversGap",
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "coversGap": {
+            "type": "boolean"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          }
+        }
+      },
+      "Reason": {
+        "required": [
+          "code",
+          "text",
+          "points"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "points": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/ReasonImpact"
+          }
+        }
+      },
+      "ReasonImpact": {
+        "enum": [
+          "POSITIVE",
+          "NEGATIVE",
+          "NEUTRAL"
+        ]
+      },
+      "RecurringPayment": {
+        "required": [
+          "name",
+          "amount",
+          "dayOfMonth"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "dayOfMonth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "months": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "RegistryStatus": {
+        "enum": [
+          "ACTIVE",
+          "LIQUIDATING"
+        ]
+      },
+      "RiskClass": {
+        "enum": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ]
+      },
+      "RiskFlags": {
+        "required": [
+          "massAddress",
+          "taxDebt"
+        ],
+        "type": "object",
+        "properties": {
+          "massAddress": {
+            "type": "boolean"
+          },
+          "taxDebt": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SimulationRequest": {
+        "required": [
+          "product",
+          "amount",
+          "termMonths",
+          "collateral",
+          "umbrella"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "collateral": {
+            "type": "boolean"
+          },
+          "umbrella": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SubmitApplicationRequest": {
+        "required": [
+          "product",
+          "amount",
+          "termMonths",
+          "purpose",
+          "collateral",
+          "umbrella",
+          "consents"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "collateral": {
+            "type": "boolean"
+          },
+          "umbrella": {
+            "type": "boolean"
+          },
+          "consents": {
+            "$ref": "#/components/schemas/ConsentsDto"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ApplicationSource"
+          }
+        }
+      },
+      "UnderwriterDecisionRequest": {
+        "required": [
+          "verdict",
+          "comment"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/UnderwriterVerdict"
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "UnderwriterVerdict": {
+        "enum": [
+          "APPROVE",
+          "COUNTER_OFFER",
+          "REQUEST_INFO",
+          "REJECT"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Каталог"
+    },
+    {
+      "name": "Демо"
+    },
+    {
+      "name": "Компании"
+    },
+    {
+      "name": "Заявки"
+    },
+    {
+      "name": "Бэк-офис"
+    }
+  ]
+}

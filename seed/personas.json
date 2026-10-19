@@ -1,0 +1,467 @@
+[
+  {
+    "id": "coffee",
+    "shortName": "Кофейня «Зерно»",
+    "story": "ИП, 3 года, стабильная выручка. В ноябре сезонный спад, а зарплата и налоги по графику — радар видит кассовый разрыв.",
+    "user": {
+      "name": "Анна Смирнова",
+      "role": "Владелица"
+    },
+    "company": {
+      "inn": "165552601875",
+      "ogrn": "323169000123456",
+      "name": "ИП Смирнова Анна Викторовна",
+      "form": "ИП",
+      "okved": "56.10 Деятельность ресторанов и кафе",
+      "industry": "horeca",
+      "region": "Казань",
+      "registeredAt": "2023-09-12",
+      "director": "Смирнова А. В.",
+      "revenueLastYear": 22400000,
+      "revenuePrevYear": 18900000,
+      "employees": 14
+    },
+    "bureau": {
+      "loans": [
+        {
+          "bank": "Альфа-Банк",
+          "balance": 480000,
+          "monthlyPayment": 46000
+        }
+      ],
+      "overdueNow": false,
+      "overdue30Last12m": 0,
+      "inquiries30d": 1
+    },
+    "flags": {
+      "status": "ACTIVE",
+      "massAddress": false,
+      "taxDebt": false
+    },
+    "cash": {
+      "balanceToday": 520000,
+      "avgDailyIncome": 57000,
+      "seasonality": [
+        0.85,
+        0.85,
+        0.95,
+        1,
+        1.1,
+        1.15,
+        1.15,
+        1.1,
+        1.05,
+        1,
+        0.86,
+        1.05
+      ],
+      "recurring": [
+        {
+          "name": "Аренда",
+          "amount": 280000,
+          "dayOfMonth": 1
+        },
+        {
+          "name": "Зарплата (аванс)",
+          "amount": 360000,
+          "dayOfMonth": 20
+        },
+        {
+          "name": "Зарплата",
+          "amount": 520000,
+          "dayOfMonth": 5
+        },
+        {
+          "name": "Поставщик кофе и молока",
+          "amount": 290000,
+          "dayOfMonth": 10
+        },
+        {
+          "name": "Вывод собственнику",
+          "amount": 200000,
+          "dayOfMonth": 25
+        },
+        {
+          "name": "Страховые взносы",
+          "amount": 120000,
+          "dayOfMonth": 28
+        },
+        {
+          "name": "УСН за квартал",
+          "amount": 600000,
+          "dayOfMonth": 28,
+          "months": [
+            0,
+            3,
+            6,
+            9
+          ]
+        },
+        {
+          "name": "Кредит",
+          "amount": 46000,
+          "dayOfMonth": 15
+        }
+      ],
+      "noise": 0.18
+    },
+    "hasStatements": true,
+    "demoRequest": {
+      "productId": "overdraft",
+      "amount": 500000,
+      "termMonths": 12,
+      "purpose": "Кассовый разрыв"
+    }
+  },
+  {
+    "id": "logistics",
+    "shortName": "ООО «ВолгаТрансЛогистик»",
+    "story": "Перевозчик, 5 лет. Хочет 25 млн на новые тягачи, но долговая нагрузка уже заметная — банк предложит меньшую сумму или больший срок.",
+    "user": {
+      "name": "Игорь Белов",
+      "role": "Генеральный директор"
+    },
+    "company": {
+      "inn": "6316159084",
+      "ogrn": "1216300012345",
+      "name": "ООО «ВолгаТрансЛогистик»",
+      "form": "ООО",
+      "okved": "49.41 Деятельность автомобильного грузового транспорта",
+      "industry": "logistics",
+      "region": "Самара",
+      "registeredAt": "2021-04-02",
+      "director": "Белов И. С.",
+      "revenueLastYear": 74000000,
+      "revenuePrevYear": 69500000,
+      "employees": 38
+    },
+    "bureau": {
+      "loans": [
+        {
+          "bank": "Сторонний банк",
+          "balance": 9800000,
+          "monthlyPayment": 610000
+        },
+        {
+          "bank": "Лизинговая компания",
+          "balance": 6200000,
+          "monthlyPayment": 420000
+        }
+      ],
+      "overdueNow": false,
+      "overdue30Last12m": 0,
+      "inquiries30d": 2
+    },
+    "flags": {
+      "status": "ACTIVE",
+      "massAddress": false,
+      "taxDebt": false
+    },
+    "cash": {
+      "balanceToday": 3400000,
+      "avgDailyIncome": 205000,
+      "seasonality": [
+        0.8,
+        0.85,
+        0.95,
+        1,
+        1.05,
+        1.05,
+        1,
+        1,
+        1.1,
+        1.15,
+        1.1,
+        1
+      ],
+      "recurring": [
+        {
+          "name": "Зарплата водителям",
+          "amount": 2300000,
+          "dayOfMonth": 10
+        },
+        {
+          "name": "Топливо",
+          "amount": 1900000,
+          "dayOfMonth": 3
+        },
+        {
+          "name": "Лизинг",
+          "amount": 420000,
+          "dayOfMonth": 12
+        },
+        {
+          "name": "Кредит",
+          "amount": 610000,
+          "dayOfMonth": 18
+        },
+        {
+          "name": "Налоги",
+          "amount": 900000,
+          "dayOfMonth": 28
+        }
+      ],
+      "noise": 0.22
+    },
+    "hasStatements": true,
+    "demoRequest": {
+      "productId": "growth",
+      "amount": 25000000,
+      "termMonths": 36,
+      "purpose": "Покупка транспорта"
+    }
+  },
+  {
+    "id": "construction",
+    "shortName": "ООО «СтройМонолит»",
+    "story": "Компании 8 месяцев. Для кредитов без залога нужен срок бизнеса от 9–12 месяцев — будет отказ по стоп-фактору и план, когда вернуться.",
+    "user": {
+      "name": "Дмитрий Орлов",
+      "role": "Учредитель"
+    },
+    "company": {
+      "inn": "7704301663",
+      "ogrn": "1267700054321",
+      "name": "ООО «СтройМонолит»",
+      "form": "ООО",
+      "okved": "41.20 Строительство жилых и нежилых зданий",
+      "industry": "construction",
+      "region": "Москва",
+      "registeredAt": "2026-02-16",
+      "director": "Орлов Д. А.",
+      "revenueLastYear": 0,
+      "revenuePrevYear": 0,
+      "employees": 9
+    },
+    "bureau": {
+      "loans": [],
+      "overdueNow": false,
+      "overdue30Last12m": 0,
+      "inquiries30d": 4
+    },
+    "flags": {
+      "status": "ACTIVE",
+      "massAddress": true,
+      "taxDebt": false
+    },
+    "cash": {
+      "balanceToday": 900000,
+      "avgDailyIncome": 95000,
+      "seasonality": [
+        0.6,
+        0.7,
+        0.9,
+        1.1,
+        1.2,
+        1.25,
+        1.25,
+        1.2,
+        1.1,
+        1,
+        0.8,
+        0.7
+      ],
+      "recurring": [
+        {
+          "name": "Субподрядчики",
+          "amount": 1200000,
+          "dayOfMonth": 15
+        },
+        {
+          "name": "Зарплата",
+          "amount": 820000,
+          "dayOfMonth": 5
+        },
+        {
+          "name": "Аренда техники",
+          "amount": 350000,
+          "dayOfMonth": 1
+        },
+        {
+          "name": "Налоги",
+          "amount": 260000,
+          "dayOfMonth": 28
+        }
+      ],
+      "noise": 0.35
+    },
+    "hasStatements": true,
+    "demoRequest": {
+      "productId": "express",
+      "amount": 3000000,
+      "termMonths": 24,
+      "purpose": "Оборудование"
+    }
+  },
+  {
+    "id": "retail",
+    "shortName": "ИП Ковалёв «Дом и сад»",
+    "story": "Магазин товаров для дачи, 2 года, обслуживается в другом банке. Банку не хватает выписки — заявка уйдёт в «Нужна информация», после загрузки будет одобрение.",
+    "user": {
+      "name": "Сергей Ковалёв",
+      "role": "Владелец"
+    },
+    "company": {
+      "inn": "667013186014",
+      "ogrn": "324665800098765",
+      "name": "ИП Ковалёв Сергей Петрович",
+      "form": "ИП",
+      "okved": "47.52 Торговля розничная скобяными изделиями и садовым инвентарём",
+      "industry": "retail",
+      "region": "Екатеринбург",
+      "registeredAt": "2024-05-20",
+      "director": "Ковалёв С. П.",
+      "revenueLastYear": 15600000,
+      "revenuePrevYear": 11200000,
+      "employees": 6
+    },
+    "bureau": {
+      "loans": [],
+      "overdueNow": false,
+      "overdue30Last12m": 0,
+      "inquiries30d": 1
+    },
+    "flags": {
+      "status": "ACTIVE",
+      "massAddress": false,
+      "taxDebt": false
+    },
+    "cash": {
+      "balanceToday": 640000,
+      "avgDailyIncome": 46000,
+      "seasonality": [
+        0.5,
+        0.6,
+        0.9,
+        1.4,
+        1.6,
+        1.5,
+        1.3,
+        1.1,
+        0.9,
+        0.8,
+        0.6,
+        0.9
+      ],
+      "recurring": [
+        {
+          "name": "Аренда",
+          "amount": 160000,
+          "dayOfMonth": 1
+        },
+        {
+          "name": "Зарплата",
+          "amount": 300000,
+          "dayOfMonth": 5
+        },
+        {
+          "name": "Закупка товара",
+          "amount": 420000,
+          "dayOfMonth": 12
+        },
+        {
+          "name": "Налоги",
+          "amount": 90000,
+          "dayOfMonth": 28
+        }
+      ],
+      "noise": 0.25
+    },
+    "hasStatements": false,
+    "demoRequest": {
+      "productId": "express",
+      "amount": 2000000,
+      "termMonths": 24,
+      "purpose": "Закупка товара"
+    }
+  },
+  {
+    "id": "factory",
+    "shortName": "ООО «ТехПрофиль»",
+    "story": "Производство металлопрофиля, 7 лет. Просит 60 млн под залог цеха на модернизацию — такие сделки всегда смотрит андеррайтер.",
+    "user": {
+      "name": "Марина Ларина",
+      "role": "Финансовый директор"
+    },
+    "company": {
+      "inn": "5260913900",
+      "ogrn": "1195275011223",
+      "name": "ООО «ТехПрофиль»",
+      "form": "ООО",
+      "okved": "25.11 Производство строительных металлических конструкций",
+      "industry": "manufacturing",
+      "region": "Нижний Новгород",
+      "registeredAt": "2019-03-14",
+      "director": "Гусев П. Н.",
+      "revenueLastYear": 182000000,
+      "revenuePrevYear": 171000000,
+      "employees": 120
+    },
+    "bureau": {
+      "loans": [
+        {
+          "bank": "Альфа-Банк",
+          "balance": 14000000,
+          "monthlyPayment": 780000
+        }
+      ],
+      "overdueNow": false,
+      "overdue30Last12m": 1,
+      "inquiries30d": 1
+    },
+    "flags": {
+      "status": "ACTIVE",
+      "massAddress": false,
+      "taxDebt": false
+    },
+    "cash": {
+      "balanceToday": 11800000,
+      "avgDailyIncome": 500000,
+      "seasonality": [
+        0.8,
+        0.85,
+        1,
+        1.1,
+        1.15,
+        1.1,
+        1.05,
+        1.05,
+        1.05,
+        1,
+        0.95,
+        0.9
+      ],
+      "recurring": [
+        {
+          "name": "Металл (поставщик)",
+          "amount": 6500000,
+          "dayOfMonth": 8
+        },
+        {
+          "name": "Зарплата",
+          "amount": 5400000,
+          "dayOfMonth": 10
+        },
+        {
+          "name": "Кредит",
+          "amount": 780000,
+          "dayOfMonth": 20
+        },
+        {
+          "name": "Налоги",
+          "amount": 1900000,
+          "dayOfMonth": 28
+        }
+      ],
+      "noise": 0.2
+    },
+    "hasStatements": true,
+    "demoRequest": {
+      "productId": "secured",
+      "amount": 60000000,
+      "termMonths": 84,
+      "purpose": "Модернизация производства",
+      "collateral": true
+    }
+  }
+]

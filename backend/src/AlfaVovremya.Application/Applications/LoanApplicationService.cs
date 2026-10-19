@@ -1,0 +1,98 @@
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Products;
+
+namespace AlfaVovremya.Application.Applications;
+
+public sealed record SubmitApplicationCommand(
+    ProductCode Product,
+    decimal Amount,
+    int TermMonths,
+    string Purpose,
+    bool Collateral,
+    bool Umbrella,
+    ConsentSet Consents,
+    ApplicationSource Source);
+
+public sealed record UploadedFile(string FileName, string ContentType, byte[] Content, DocumentKind? DeclaredKind = null);
+
+/// <summary>Сценарии клиента и андеррайтера над заявкой. Бизнес-правила — в агрегате, здесь оркестрация.</summary>
+public sealed class LoanApplicationService(
+    ILoanApplicationRepository repository,
+    IBorrowerDataGateway gateway,
+    DocumentPolicy documentPolicy,
+    TimeProvider clock)
+{
+    public async Task<LoanApplication> SubmitAsync(string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
+    {
+        var companyInn = new Inn(inn);
+        if (idempotencyKey is not null)
+        {
+            // Повторная отправка с тем же ключом (двойной клик, ретрай сети) не создаёт дубль
+            var existing = await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct);
+            if (existing is not null) return existing;
+        }
+
+        _ = await gateway.FindRegistrationAsync(companyInn.Value, ct)
+            ?? throw new NotFoundException($"Компания с ИНН {companyInn} не найдена в реестре");
+
+        var application = LoanApplication.Submit(
+            companyInn,
+            command.Product,
+            command.Amount,
+            command.TermMonths,
+            command.Purpose,
+            command.Collateral,
+            command.Umbrella,
+            command.Consents,
+            command.Source,
+            actor,
+            idempotencyKey,
+            clock.GetUtcNow());
+        repository.Add(application);
+        await repository.SaveChangesAsync(ct);
+        return application;
+    }
+
+    public async Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, string actor, CancellationToken ct)
+    {
+        var application = await LoadAsync(id, ct);
+        var kind = file.DeclaredKind ?? documentPolicy.Validate(file);
+        if (file.DeclaredKind is not null) documentPolicy.Validate(file);
+        var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow());
+        application.AttachDocument(document, actor, clock.GetUtcNow());
+        await repository.SaveChangesAsync(ct);
+        return application;
+    }
+
+    public Task<LoanApplication> AcceptOfferAsync(Guid id, string actor, CancellationToken ct) =>
+        MutateAsync(id, a => a.AcceptOffer(actor, clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> SignAsync(Guid id, string actor, CancellationToken ct) =>
+        MutateAsync(id, a => a.Sign(actor, clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> CancelAsync(Guid id, string actor, CancellationToken ct) =>
+        MutateAsync(id, a => a.Cancel(actor, clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct) =>
+        MutateAsync(id, a => a.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> GetAsync(Guid id, CancellationToken ct) => LoadAsync(id, ct);
+
+    public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string inn, CancellationToken ct) =>
+        repository.ListByCompanyAsync(new Inn(inn).Value, ct);
+
+    public Task<IReadOnlyList<LoanApplication>> ListForBackofficeAsync(ApplicationStatus? status, CancellationToken ct) =>
+        repository.ListAsync(status, 200, ct);
+
+    private async Task<LoanApplication> MutateAsync(Guid id, Action<LoanApplication> action, CancellationToken ct)
+    {
+        var application = await LoadAsync(id, ct);
+        action(application);
+        await repository.SaveChangesAsync(ct);
+        return application;
+    }
+
+    private async Task<LoanApplication> LoadAsync(Guid id, CancellationToken ct) =>
+        await repository.FindAsync(id, ct) ?? throw new NotFoundException($"Заявка {id} не найдена");
+}

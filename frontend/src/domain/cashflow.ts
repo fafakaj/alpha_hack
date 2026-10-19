@@ -66,7 +66,8 @@ function paymentsOn(persona: Persona, date: Date): RecurringPayment[] {
 }
 
 export function buildForecast(persona: Persona, today: Date = new Date()): CashflowForecast {
-  const rnd = mulberry32(seedOf(persona.id));
+  // Ключ — ИНН, как на бэкенде (CashflowForecaster): фронт и бэк видят одинаковые цифры
+  const rnd = mulberry32(seedOf(persona.company.inn));
   const day0 = startOfDay(today);
 
   // История: сначала считаем движения, потом сдвигаем так, чтобы сегодня был известный остаток

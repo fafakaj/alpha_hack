@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AlfaVovremya.Application\AlfaVovremya.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\..\seed\personas.json" Link="seed\personas.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

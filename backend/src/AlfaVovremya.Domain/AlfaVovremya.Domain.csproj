@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Домен без зависимостей от фреймворков: только BCL -->
+</Project>

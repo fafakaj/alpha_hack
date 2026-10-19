@@ -155,7 +155,7 @@ export const PERSONAS: Persona[] = [
     flags: { status: 'ACTIVE', massAddress: false, taxDebt: false },
     cash: {
       balanceToday: 640_000,
-      avgDailyIncome: 43_000,
+      avgDailyIncome: 46_000,
       seasonality: [0.5, 0.6, 0.9, 1.4, 1.6, 1.5, 1.3, 1.1, 0.9, 0.8, 0.6, 0.9],
       recurring: [
         { name: 'Аренда', amount: 160_000, dayOfMonth: 1 },

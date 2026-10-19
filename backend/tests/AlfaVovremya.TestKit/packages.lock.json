@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "alfavovremya.application": {
+        "type": "Project",
+        "dependencies": {
+          "AlfaVovremya.Domain": "[1.0.0, )"
+        }
+      },
+      "alfavovremya.domain": {
+        "type": "Project"
+      }
+    }
+  }
+}

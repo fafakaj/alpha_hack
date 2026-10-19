@@ -1,0 +1,129 @@
+using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
+using AlfaVovremya.TestKit;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace AlfaVovremya.Application.Tests;
+
+public class PipelineTests
+{
+    private readonly FixedTimeProvider _clock = new();
+    private readonly InMemoryApplicationRepository _repository = new();
+    private readonly FakeBorrowerGateway _gateway;
+    private readonly LoanApplicationService _service;
+    private readonly PipelineProcessor _pipeline;
+
+    public PipelineTests()
+    {
+        _gateway = new FakeBorrowerGateway(_clock);
+        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
+        _pipeline = new PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
+    }
+
+    private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, string? key = null) =>
+        _service.SubmitAsync(
+            SeedPersonas.Get(persona).Inn,
+            new SubmitApplicationCommand(product, amount, term, "Тест", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Клиент",
+            key,
+            CancellationToken.None);
+
+    private async Task RunPipelineAsync(Guid id, int maxSteps = 10)
+    {
+        for (var i = 0; i < maxSteps; i++)
+        {
+            var result = await _pipeline.AdvanceAsync(id, CancellationToken.None);
+            if (result is not StepResult.Advanced) return;
+        }
+    }
+
+    [Fact]
+    public async Task Radar_overdraft_goes_from_submit_to_disbursement()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(DecisionMaker.Auto, app.Decision!.DecidedBy);
+
+        await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+        await _service.SignAsync(app.Id, "Клиент", CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Disbursed, app.Status);
+        Assert.Equal(
+            [ApplicationStatus.Submitted, ApplicationStatus.Validation, ApplicationStatus.Enrichment, ApplicationStatus.Scoring, ApplicationStatus.Approved, ApplicationStatus.OfferAccepted, ApplicationStatus.Signing, ApplicationStatus.Disbursed],
+            app.History.Select(h => h.To).ToArray());
+    }
+
+    [Fact]
+    public async Task Client_of_other_bank_is_asked_for_statement_then_approved()
+    {
+        var app = await SubmitAsync("retail", ProductCode.Express, 2_000_000, 24);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
+
+        var pdf = "%PDF-1.7 demo"u8.ToArray();
+        await _service.UploadDocumentAsync(app.Id, new UploadedFile("Выписка за 6 мес.pdf", "application/pdf", pdf), "Клиент", CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
+    public async Task Bureau_outage_keeps_application_waiting_instead_of_failing()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.BureauDown = true;
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Enrichment, app.Status);
+
+        Assert.Equal(StepResult.RetryLater, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None));
+        Assert.Equal(2, app.EnrichmentAttempts);
+
+        _gateway.BureauDown = false;
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Contains(app.History, h => h.Note?.Contains("после 2 повторов") == true);
+    }
+
+    [Fact]
+    public async Task Same_idempotency_key_returns_same_application()
+    {
+        var first = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, key: "k-1");
+        var second = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, key: "k-1");
+        Assert.Same(first, second);
+    }
+
+    [Fact]
+    public async Task Underwriter_decides_large_secured_loan()
+    {
+        var factory = SeedPersonas.Get("factory");
+        var app = await _service.SubmitAsync(
+            factory.Inn,
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Клиент", null, CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", "Снижаем до 70%", CancellationToken.None);
+        Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
+        Assert.Equal(DecisionMaker.Underwriter, app.Decision!.DecidedBy);
+        Assert.Equal(42_000_000, app.Decision.Offer!.Amount);
+    }
+
+    [Theory]
+    [InlineData("virus.exe", "application/octet-stream")]
+    [InlineData("fake.pdf", "application/pdf")]
+    public async Task Unsafe_documents_are_rejected(string name, string contentType)
+    {
+        var app = await SubmitAsync("retail", ProductCode.Express, 2_000_000, 24);
+        await RunPipelineAsync(app.Id);
+        var content = new byte[] { 0x4D, 0x5A, 0x00, 0x01 }; // сигнатура EXE, а не PDF
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.UploadDocumentAsync(app.Id, new UploadedFile(name, contentType, content), "Клиент", CancellationToken.None));
+    }
+}

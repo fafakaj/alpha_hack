@@ -106,6 +106,8 @@ sequenceDiagram
 
 ### Стек
 
+> **Решение (20.10.2026):** бэкенд пишем на **.NET 10 / ASP.NET Core** (EF Core, Npgsql, Polly, xUnit v3): этот вариант был заложен как равноценный, на машине команды есть .NET SDK, а C# знаком по курсу ООП. Spring-названия ниже соответствуют .NET-аналогам 1:1; Keycloak, MinIO и Ollama пока не подключены (вход отключён, файлы не хранятся, LLM нет).
+
 | Слой | Выбор | Почему |
 |---|---|---|
 | Backend | **Java 21 + Spring Boot 3** (Web, Security/OAuth2 Resource Server, Data JPA, Validation, Actuator), Flyway, Resilience4j, springdoc-openapi | Банковский стандарт в РФ, строгая ООП, зрелые библиотеки безопасности. *Если команда сильнее в C#: **.NET 10 + ASP.NET Core + EF Core + Polly**, архитектура 1:1 та же.* |

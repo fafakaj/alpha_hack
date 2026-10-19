@@ -1,0 +1,132 @@
+using AlfaVovremya.Domain.Borrowers;
+
+namespace AlfaVovremya.Domain.Cashflow;
+
+public sealed record DayPoint(DateOnly Date, decimal Balance, decimal Income, IReadOnlyList<RecurringPayment> Outflows, bool IsForecast);
+
+public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit);
+
+public sealed record CashflowForecast(
+    IReadOnlyList<DayPoint> History,
+    IReadOnlyList<DayPoint> Forecast,
+    CashGap? Gap,
+    IReadOnlyList<decimal> MonthlyTurnover)
+{
+    public decimal AverageMonthlyTurnover => MonthlyTurnover.Count == 0 ? 0 : MonthlyTurnover.Average();
+
+    /// <summary>Коэффициент вариации помесячных поступлений — мера стабильности выручки.</summary>
+    public double TurnoverVariation
+    {
+        get
+        {
+            var avg = (double)AverageMonthlyTurnover;
+            if (avg == 0) return 0;
+            var variance = MonthlyTurnover.Average(v => Math.Pow((double)v - avg, 2));
+            return Math.Sqrt(variance) / avg;
+        }
+    }
+}
+
+/// <summary>
+/// Прогноз остатка: история по выписке + прогноз по сезонности, дню недели и регулярным платежам.
+/// Алгоритм и ГПСЧ совпадают с frontend/src/domain/cashflow.ts — фронт и бэк видят одинаковые цифры.
+/// </summary>
+public sealed class CashflowForecaster
+{
+    public const int HistoryDays = 60;
+    public const int ForecastDays = 60;
+    private const int GapWindowDays = 10;
+
+    public CashflowForecast Build(string seedKey, Industry industry, AccountProfile account, DateOnly today)
+    {
+        var random = new Mulberry32(SeedOf(seedKey));
+
+        var raw = new List<DayPoint>(HistoryDays);
+        decimal running = 0;
+        for (var i = HistoryDays; i >= 1; i--)
+        {
+            var date = today.AddDays(-i);
+            var income = ExpectedIncome(industry, account, date) * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise);
+            var outflows = PaymentsOn(account, date);
+            running += income - outflows.Sum(p => p.Amount);
+            raw.Add(new DayPoint(date, running, income, outflows, false));
+        }
+        var shift = account.BalanceToday - running;
+        var history = raw.Select(p => p with { Balance = p.Balance + shift }).ToList();
+
+        var forecast = new List<DayPoint>(ForecastDays);
+        var balance = account.BalanceToday;
+        for (var i = 1; i <= ForecastDays; i++)
+        {
+            var date = today.AddDays(i);
+            var income = ExpectedIncome(industry, account, date);
+            var outflows = PaymentsOn(account, date);
+            balance += income - outflows.Sum(p => p.Amount);
+            forecast.Add(new DayPoint(date, balance, income, outflows, true));
+        }
+
+        var monthly = new List<decimal>(12);
+        for (var k = 0; k < 12; k++)
+        {
+            var month = new DateOnly(today.Year, today.Month, 15).AddMonths(k - 12);
+            var baseTurnover = account.AvgDailyIncome * 30.4m * account.Seasonality[month.Month - 1];
+            monthly.Add(baseTurnover * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise * 0.5m));
+        }
+
+        return new CashflowForecast(history, forecast, DetectGap(forecast, today), monthly);
+    }
+
+    private static CashGap? DetectGap(List<DayPoint> forecast, DateOnly today)
+    {
+        var firstNegative = forecast.FirstOrDefault(p => p.Balance < 0);
+        if (firstNegative is null) return null;
+        var trough = forecast
+            .Where(p => p.Date >= firstNegative.Date && p.Date <= firstNegative.Date.AddDays(GapWindowDays))
+            .Min(p => p.Balance);
+        var causes = forecast
+            .Where(p => p.Date > firstNegative.Date.AddDays(-6) && p.Date <= firstNegative.Date)
+            .SelectMany(p => p.Outflows)
+            .ToList();
+        var amount = -trough;
+        var suggested = Math.Ceiling(amount * 1.2m / 50_000m) * 50_000m;
+        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested);
+    }
+
+    private static decimal ExpectedIncome(Industry industry, AccountProfile account, DateOnly date) =>
+        account.AvgDailyIncome * account.Seasonality[date.Month - 1] * WeekdayFactor(industry, date);
+
+    private static decimal WeekdayFactor(Industry industry, DateOnly date)
+    {
+        var weekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        return industry is Industry.Horeca or Industry.Retail
+            ? (weekend ? 1.35m : 0.86m)
+            : (weekend ? 0.35m : 1.26m);
+    }
+
+    private static IReadOnlyList<RecurringPayment> PaymentsOn(AccountProfile account, DateOnly date) =>
+        account.Recurring.Where(p => p.DueOn(date)).ToList();
+
+    private static uint SeedOf(string text)
+    {
+        var h = 2166136261u;
+        foreach (var ch in text) h = unchecked((h ^ ch) * 16777619u);
+        return h;
+    }
+
+    /// <summary>Детерминированный ГПСЧ (порт mulberry32 из JS), чтобы история персонажа не менялась от запуска к запуску.</summary>
+    private sealed class Mulberry32(uint seed)
+    {
+        private uint _state = seed;
+
+        public double Next()
+        {
+            unchecked
+            {
+                _state += 0x6D2B79F5u;
+                var t = (_state ^ (_state >> 15)) * (1u | _state);
+                t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
+                return (t ^ (t >> 14)) / 4294967296.0;
+            }
+        }
+    }
+}
