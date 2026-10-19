@@ -2,7 +2,7 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { usePersona } from '../App';
+import { usePersona } from '../state/usePersona';
 import { averageMonthlyTurnover } from '../domain/cashflow';
 import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
@@ -25,7 +25,10 @@ export function Apply() {
   const [step, setStep] = useState(0);
   const [amount, setAmount] = useState(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
   const [term, setTerm] = useState(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
-  const [purpose, setPurpose] = useState(source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]);
+  const [purpose, setPurpose] = useState(
+    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
+  );
+  const [sending, setSending] = useState(false);
   const [umbrella] = useState(params.get('umbrella') === '1');
   const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
   const [consents, setConsents] = useState({ bki: true, pd: true, fns: true });
@@ -49,9 +52,14 @@ export function Apply() {
   ];
   const allConsents = consents.bki && consents.pd && consents.fns;
 
-  const send = () => {
-    const id = submit({ productId: product.id, amount, termMonths: term, purpose, collateral, umbrella, source });
-    navigate(`/applications/${id}`);
+  const send = async () => {
+    setSending(true);
+    try {
+      const id = await submit({ productId: product.id, amount, termMonths: term, purpose, collateral, umbrella, source });
+      navigate(`/app/applications/${id}`);
+    } catch {
+      setSending(false); // текст ошибки покажет общий тост
+    }
   };
 
   return (
@@ -201,7 +209,7 @@ export function Apply() {
               Далее
             </Button>
           ) : (
-            <Button view="accent" size={48} disabled={!allConsents} onClick={send}>
+            <Button view="accent" size={48} disabled={!allConsents || sending} loading={sending} onClick={() => void send()}>
               Отправить заявку
             </Button>
           )}

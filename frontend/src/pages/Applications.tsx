@@ -1,6 +1,6 @@
 import { Typography } from '@alfalab/core-components/typography';
 import { useNavigate } from 'react-router-dom';
-import { usePersona } from '../App';
+import { usePersona } from '../state/usePersona';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
@@ -35,8 +35,8 @@ export function Applications() {
             </thead>
             <tbody>
               {mine.map((a) => (
-                <tr key={a.id} className="clickable" onClick={() => navigate(`/applications/${a.id}`)}>
-                  <td>{a.id}</td>
+                <tr key={a.id} className="clickable" onClick={() => navigate(`/app/applications/${a.id}`)}>
+                  <td>{a.number}</td>
                   <td>{productById(a.productId).name}</td>
                   <td className="num">{formatRubShort(a.amount)}</td>
                   <td>{a.purpose}</td>

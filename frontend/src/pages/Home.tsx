@@ -1,7 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
-import { Typography } from '@alfalab/core-components/typography';
 import { Link, useNavigate } from 'react-router-dom';
-import { usePersona } from '../App';
+import { usePersona } from '../state/usePersona';
 import { CashflowChart } from '../components/CashflowChart';
 import { StatusBadge } from '../components/StatusBadge';
 import { buildFeed, type FeedItem } from '../domain/feed';
@@ -29,14 +28,36 @@ export function Home() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <Typography.Title tag="h1" view="medium">
-          Добрый день, {greeting}
-        </Typography.Title>
-        <p>
-          {persona.company.name} · {INDUSTRY_LABEL[persona.company.industry]} · {persona.company.region}
-        </p>
-      </div>
+      <section className="home-hero">
+        <div className="hh-main">
+          <span className="hh-hello">Добрый день, {greeting} 👋</span>
+          <h1>{persona.company.name}</h1>
+          <p>
+            {INDUSTRY_LABEL[persona.company.industry]} · {persona.company.region} · {businessAgeMonths} мес. на рынке
+          </p>
+          <div className="hh-balance">
+            <span>Остаток на счёте</span>
+            <b>{formatRubShort(persona.cash.balanceToday)}</b>
+          </div>
+        </div>
+        <div className={`hh-radar ${forecast.gap ? 'alert' : 'calm'}`}>
+          <span className="hh-radar-title">Радар · 60 дней</span>
+          {forecast.gap ? (
+            <>
+              <b>−{formatRubShort(forecast.gap.amount)}</b>
+              <span>возможный разрыв {formatDate(forecast.gap.date.getTime())}</span>
+            </>
+          ) : (
+            <>
+              <b>Всё спокойно</b>
+              <span>поступлений хватает на все платежи</span>
+            </>
+          )}
+          <Link to="/app/simulator" className="hh-link">
+            Проверить условия кредита →
+          </Link>
+        </div>
+      </section>
 
       <div className="grid-2">
         <section className="stack" aria-label="Персональная лента">
@@ -70,24 +91,8 @@ export function Home() {
         <aside className="stack">
           <div className="card">
             <div className="row between">
-              <div>
-                <div className="label">Остаток на счёте сегодня</div>
-                <div className="kpi">{formatRubShort(persona.cash.balanceToday)}</div>
-              </div>
-              {forecast.gap ? (
-                <div style={{ textAlign: 'right' }}>
-                  <div className="label">Прогноз разрыва</div>
-                  <div className="kpi" style={{ color: 'var(--accent)' }}>
-                    −{formatRubShort(forecast.gap.amount)}
-                  </div>
-                  <div className="small muted">{formatDate(forecast.gap.date.getTime())}</div>
-                </div>
-              ) : (
-                <div style={{ textAlign: 'right' }}>
-                  <div className="label">Прогноз на 60 дней</div>
-                  <div style={{ color: '#0a8f3a', fontWeight: 600 }}>Разрывов не видно</div>
-                </div>
-              )}
+              <h3>Деньги на счёте</h3>
+              <span className="small muted">факт и прогноз</span>
             </div>
             <div style={{ marginTop: 12 }}>
               <CashflowChart data={forecast} />
@@ -100,7 +105,7 @@ export function Home() {
           <div className="card">
             <div className="row between">
               <h3>Заявки</h3>
-              <Link to="/products" className="small">
+              <Link to="/app/products" className="small">
                 Новая заявка
               </Link>
             </div>
@@ -109,12 +114,12 @@ export function Home() {
             ) : (
               <div className="stack" style={{ gap: 10, marginTop: 10 }}>
                 {mine.map((a) => (
-                  <Link key={a.id} to={`/applications/${a.id}`} className="row between" style={{ textDecoration: 'none' }}>
+                  <Link key={a.id} to={`/app/applications/${a.id}`} className="row between" style={{ textDecoration: 'none' }}>
                     <span>
                       <b>{productById(a.productId).name}</b>
                       <br />
                       <span className="small muted">
-                        {a.id} · {formatRubShort(a.amount)}
+                        {a.number} · {formatRubShort(a.amount)}
                       </span>
                     </span>
                     <StatusBadge status={a.status} />

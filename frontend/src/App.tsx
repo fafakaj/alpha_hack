@@ -1,53 +1,45 @@
-import { useMemo } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { buildForecast } from './domain/cashflow';
-import { PERSONAS, personaById } from './domain/personas';
-import { useStore } from './state/store';
-import { Home } from './pages/Home';
-import { Products } from './pages/Products';
-import { Simulator } from './pages/Simulator';
-import { Apply } from './pages/Apply';
+import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AssistantPanel } from './components/AssistantPanel';
+import { Logo } from './components/Brand';
+import { BriefcaseIcon, DocIcon, HomeIcon, LogoutIcon, SearchIcon, ShieldIcon, SlidersIcon } from './components/Icons';
+import { PERSONAS } from './domain/personas';
 import { ApplicationPage } from './pages/ApplicationPage';
 import { Applications } from './pages/Applications';
+import { Apply } from './pages/Apply';
 import { Backoffice } from './pages/Backoffice';
 import { BackofficeCard } from './pages/BackofficeCard';
+import { Home } from './pages/Home';
+import { Landing } from './pages/Landing';
+import { Onboarding } from './pages/Onboarding';
+import { Products } from './pages/Products';
+import { Simulator } from './pages/Simulator';
+import { useStore } from './state/store';
+import { usePersona } from './state/usePersona';
 
-export function usePersona() {
-  const { personaId } = useStore();
-  return useMemo(() => {
-    const persona = personaById(personaId);
-    const forecast = buildForecast(persona);
-    const reg = new Date(persona.company.registeredAt);
-    const now = new Date();
-    const businessAgeMonths = (now.getFullYear() - reg.getFullYear()) * 12 + now.getMonth() - reg.getMonth() - (now.getDate() < reg.getDate() ? 1 : 0);
-    return { persona, forecast, businessAgeMonths };
-  }, [personaId]);
-}
+export { usePersona };
 
-/** Роль определяется разделом: вход в прототипе отключён, переключение — в демо-панели */
-function useIsBank() {
-  return useLocation().pathname.startsWith('/backoffice');
-}
-
+/** Панель демо: сбой БКИ, сброс данных, переход в бэк-офис. Видна в кабинете и бэк-офисе, но не на лендинге */
 function DemoBar() {
   const store = useStore();
   const navigate = useNavigate();
-  const bank = useIsBank();
+  const bank = useLocation().pathname.startsWith('/backoffice');
   return (
     <div className="demo-bar">
-      <b>Режим демо</b>
-      <label>
-        Клиент:{' '}
-        <select value={store.personaId} onChange={(e) => store.setPersona(e.target.value)}>
-          {PERSONAS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.emoji} {p.shortName}
-            </option>
-          ))}
-        </select>
-      </label>
+      <b>Демо</b>
+      {store.session && (
+        <label>
+          Компания:{' '}
+          <select value={store.personaId} onChange={(e) => store.switchCompany(e.target.value)}>
+            {PERSONAS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.emoji} {p.shortName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <span className="seg" role="group" aria-label="Роль">
-        <button className={bank ? '' : 'on'} onClick={() => navigate('/')}>
+        <button className={bank ? '' : 'on'} onClick={() => navigate(store.session ? '/app' : '/start')}>
           Кабинет клиента
         </button>
         <button className={bank ? 'on' : ''} onClick={() => navigate('/backoffice')}>
@@ -55,79 +47,134 @@ function DemoBar() {
         </button>
       </span>
       <label title="Имитация сбоя внешнего источника: заявка не падает, а ждёт и повторяет запрос">
-        <input type="checkbox" checked={store.bkiDown} onChange={(e) => store.setBkiDown(e.target.checked)} /> БКИ недоступно
+        <input type="checkbox" checked={store.bkiDown} onChange={(e) => void store.setBkiDown(e.target.checked)} /> БКИ недоступно
       </label>
       {store.bkiDown && <span className="warn">● конвейер повторяет запросы к бюро</span>}
       <span className="spacer" />
-      <span style={{ opacity: 0.6 }} title="Вход, роли и подтверждение кодом описаны в docs/architecture.md §3 и в прототипе отключены для удобства демо">Вход отключён (прототип)</span>
-      <button onClick={() => store.reset()}>Сбросить данные</button>
+      <span className={`api-dot ${store.online ? 'ok' : store.online === false ? 'bad' : ''}`}>{store.online === false ? 'API недоступно' : 'API'}</span>
+      <button onClick={() => void store.reset()}>Сбросить данные</button>
     </div>
   );
 }
 
-function Header() {
-  const bank = useIsBank();
-  const { persona } = usePersona();
-  const links =
-    !bank
-      ? [
-          { to: '/', label: 'Главная', end: true },
-          { to: '/products', label: 'Подобрать кредит' },
-          { to: '/simulator', label: 'Симулятор' },
-          { to: '/applications', label: 'Мои заявки' },
-        ]
-      : [{ to: '/backoffice', label: 'Очередь заявок', end: false }];
+function ErrorToast() {
+  const { error, clearError } = useStore();
+  if (!error) return null;
   return (
-    <header className="header">
-      <div className="header-inner">
-        <NavLink to={bank ? '/backoffice' : '/'} className="logo">
-          <span className="logo-mark">А</span>
-          <span>
-            Альфа Вовремя
-            <small>прототип для Альфа Хак 2026</small>
-          </span>
-        </NavLink>
-        <nav className="nav">
-          {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end}>
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="user">
-          {!bank ? (
-            <>
-              <b>{persona.user.name}</b>
-              {persona.company.name}
-            </>
-          ) : (
-            <>
-              <b>Елена Волкова</b>
-              Кредитный аналитик МСБ
-            </>
-          )}
+    <div className="toast" role="alert" onClick={clearError}>
+      {error}
+      <span>×</span>
+    </div>
+  );
+}
+
+function CabinetLayout() {
+  const store = useStore();
+  const { persona } = usePersona();
+  const navigate = useNavigate();
+  if (!store.session) return <Navigate to="/start" replace />;
+  const links = [
+    { to: '/app', label: 'Главная', icon: <HomeIcon />, end: true },
+    { to: '/app/products', label: 'Подобрать кредит', icon: <SearchIcon /> },
+    { to: '/app/simulator', label: 'Симулятор', icon: <SlidersIcon /> },
+    { to: '/app/applications', label: 'Мои заявки', icon: <DocIcon /> },
+  ];
+  return (
+    <>
+      <DemoBar />
+      <div className="shell">
+        <aside className="sidebar">
+          <Logo to="/" />
+          <nav>
+            {links.map((l) => (
+              <NavLink key={l.to} to={l.to} end={l.end}>
+                {l.icon}
+                <span>{l.label}</span>
+              </NavLink>
+            ))}
+          </nav>
+          <div className="sidebar-foot">
+            <div className="who">
+              <span className="avatar">{persona.user.name.slice(0, 1)}</span>
+              <span>
+                <b>{persona.user.name}</b>
+                <small>{persona.shortName}</small>
+              </span>
+            </div>
+            <button
+              className="link-btn"
+              onClick={() => {
+                store.logout();
+                navigate('/');
+              }}
+            >
+              <LogoutIcon size={18} /> Выйти
+            </button>
+          </div>
+        </aside>
+        <div className="content">
+          <Outlet />
         </div>
       </div>
-    </header>
+      <AssistantPanel />
+      <ErrorToast />
+    </>
+  );
+}
+
+function BankLayout() {
+  return (
+    <>
+      <DemoBar />
+      <div className="shell bank">
+        <aside className="sidebar dark">
+          <Logo to="/" inverted subtitle="бэк-офис банка" />
+          <nav>
+            <NavLink to="/backoffice" end>
+              <BriefcaseIcon />
+              <span>Очередь заявок</span>
+            </NavLink>
+          </nav>
+          <div className="sidebar-foot">
+            <div className="who">
+              <span className="avatar dark">Е</span>
+              <span>
+                <b>Елена Волкова</b>
+                <small>Кредитный аналитик МСБ</small>
+              </span>
+            </div>
+            <span className="small" style={{ opacity: 0.6, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <ShieldIcon size={16} /> Роли и вход — в целевой версии
+            </span>
+          </div>
+        </aside>
+        <div className="content">
+          <Outlet />
+        </div>
+      </div>
+      <ErrorToast />
+    </>
   );
 }
 
 export function App() {
   return (
-    <>
-      <DemoBar />
-      <Header />
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/products" element={<Products />} />
-        <Route path="/simulator" element={<Simulator />} />
-        <Route path="/apply/:productId" element={<Apply />} />
-        <Route path="/applications" element={<Applications />} />
-        <Route path="/applications/:id" element={<ApplicationPage />} />
-        <Route path="/backoffice" element={<Backoffice />} />
-        <Route path="/backoffice/:id" element={<BackofficeCard />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </>
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/start" element={<Onboarding />} />
+      <Route path="/app" element={<CabinetLayout />}>
+        <Route index element={<Home />} />
+        <Route path="products" element={<Products />} />
+        <Route path="simulator" element={<Simulator />} />
+        <Route path="apply/:productId" element={<Apply />} />
+        <Route path="applications" element={<Applications />} />
+        <Route path="applications/:id" element={<ApplicationPage />} />
+      </Route>
+      <Route path="/backoffice" element={<BankLayout />}>
+        <Route index element={<Backoffice />} />
+        <Route path=":id" element={<BackofficeCard />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }

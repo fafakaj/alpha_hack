@@ -35,13 +35,7 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var service = scope.ServiceProvider.GetRequiredService<LoanApplicationService>();
-                await service.SubmitAsync(
-                    FactoryInn,
-                    new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
-                    "Марина Ларина",
-                    "demo-seed-factory",
-                    ct);
+                await SeedFactoryAsync(scope.ServiceProvider.GetRequiredService<LoanApplicationService>(), ct);
                 logger.LogInformation("Демо-заявка завода в очереди бэк-офиса");
                 return;
             }
@@ -52,6 +46,14 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
             }
         }
     }
+
+    public static Task SeedFactoryAsync(LoanApplicationService service, CancellationToken ct) =>
+        service.SubmitAsync(
+            FactoryInn,
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Марина Ларина",
+            "demo-seed-factory",
+            ct);
 
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
 }

@@ -121,10 +121,10 @@ export function Products() {
                 </span>
               </div>
               <div className="row" style={{ marginTop: 6 }}>
-                <Button view="primary" size={40} onClick={() => navigate(`/apply/${p.id}?source=manual${amountParam}`)}>
+                <Button view="primary" size={40} onClick={() => navigate(`/app/apply/${p.id}?source=manual${amountParam}`)}>
                   Оформить
                 </Button>
-                <Button view="secondary" size={40} onClick={() => navigate(`/simulator?product=${p.id}${amountParam}`)}>
+                <Button view="secondary" size={40} onClick={() => navigate(`/app/simulator?product=${p.id}${amountParam}`)}>
                   Проверить шансы
                 </Button>
               </div>

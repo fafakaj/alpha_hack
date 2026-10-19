@@ -1,6 +1,8 @@
 import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { api, type AiText } from '../api/client';
 import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
@@ -17,7 +19,7 @@ export function ApplicationPage() {
     return (
       <main className="page">
         <p>
-          Заявка не найдена. <Link to="/applications">К списку заявок</Link>
+          {store.online === null ? 'Загружаем заявку…' : 'Заявка не найдена.'} <Link to="/app/applications">К списку заявок</Link>
         </p>
       </main>
     );
@@ -32,7 +34,7 @@ export function ApplicationPage() {
             {product.name} · {formatRubShort(app.amount)}
           </Typography.Title>
           <p>
-            Заявка {app.id} · {app.purpose} · {app.termMonths} мес.
+            Заявка {app.number} · {app.purpose} · {app.termMonths} мес.
           </p>
         </div>
         <StatusBadge status={app.status} />
@@ -159,6 +161,41 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
   );
 }
 
+/** Небольшой PDF-файл для демо-загрузки выписки (проходит проверку сигнатуры на бэкенде) */
+function demoStatement(): File {
+  return new File(['%PDF-1.4\n% демо-выписка за 6 месяцев\n'], 'Выписка_за_6_мес.pdf', { type: 'application/pdf' });
+}
+
+/** «Объясните простыми словами»: LLM пересказывает паспорт решения (или шаблон, если модель недоступна) */
+function Explain({ applicationId }: { applicationId: string }) {
+  const [state, setState] = useState<{ loading: boolean; result?: AiText; error?: string }>({ loading: false });
+  if (state.result) {
+    return (
+      <div className="explain">
+        <span className="ai-mode llm-tag">{state.result.mode === 'llm' ? `ИИ · ${state.result.model}` : 'по правилам'}</span>
+        <p>{state.result.text}</p>
+      </div>
+    );
+  }
+  return (
+    <button
+      className="explain-btn"
+      disabled={state.loading}
+      onClick={async () => {
+        setState({ loading: true });
+        try {
+          setState({ loading: false, result: await api.explain(applicationId) });
+        } catch (e) {
+          setState({ loading: false, error: (e as Error).message });
+        }
+      }}
+    >
+      ✦ {state.loading ? 'Формулируем объяснение…' : 'Объяснить простыми словами'}
+      {state.error && <span className="small"> — {state.error}</span>}
+    </button>
+  );
+}
+
 function ActionPanel({ app }: { app: LoanApplication }) {
   const store = useStore();
   const d = app.decision;
@@ -186,11 +223,11 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) store.uploadDocument(app.id, `Выписка: ${f.name}`);
+                if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
               }}
             />
           </label>
-          <Button view="primary" size={48} onClick={() => store.uploadDocument(app.id, 'Выписка за 6 мес. (демо-файл)')}>
+          <Button view="primary" size={48} onClick={() => void store.uploadStatement(app.id, demoStatement()).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
         </div>
@@ -223,10 +260,10 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           {app.status === 'COUNTER_OFFER' && <p className="small">Вы просили {formatRubShort(app.amount)}. Эта сумма — максимум при вашей текущей нагрузке.</p>}
           {app.status !== 'REJECTED' && (
             <div className="row" style={{ marginTop: 14 }}>
-              <Button view="accent" size={48} onClick={() => store.acceptOffer(app.id)}>
+              <Button view="accent" size={48} onClick={() => void store.acceptOffer(app.id).catch(() => undefined)}>
                 Принять условия
               </Button>
-              <Button view="secondary" size={48} onClick={() => store.cancel(app.id)}>
+              <Button view="secondary" size={48} onClick={() => void store.cancel(app.id).catch(() => undefined)}>
                 Отказаться
               </Button>
             </div>
@@ -234,6 +271,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         </div>
         <div className="card">
           <h3 style={{ marginBottom: 12 }}>Паспорт решения</h3>
+          <Explain applicationId={app.id} />
           <DecisionPassport decision={d} />
         </div>
       </>
@@ -249,7 +287,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           Нажимая «Подписать», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение кодом отключено; в целевом решении
           — повторное подтверждение (step-up) внутри кабинета, без SMS.
         </p>
-        <Button view="accent" size={48} onClick={() => store.sign(app.id)}>
+        <Button view="accent" size={48} onClick={() => void store.sign(app.id).catch(() => undefined)}>
           Подписать договор
         </Button>
       </div>

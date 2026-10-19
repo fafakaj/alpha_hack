@@ -39,7 +39,7 @@ services:
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
       Ai__BaseUrl: http://ollama:11434/
-      Ai__Model: ${AI_MODEL:-qwen3:4b}
+      Ai__Model: ${AI_MODEL:-qwen3:4b-instruct}
     ports:
       - "${API_PORT:-8088}:8080"
     depends_on:
@@ -77,7 +77,7 @@ services:
     depends_on: [ollama]
     environment:
       OLLAMA_HOST: ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${AI_MODEL:-qwen3:4b}"]
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${AI_MODEL:-qwen3:4b-instruct}"]
     volumes:
       - ollama:/root/.ollama
     restart: "no"

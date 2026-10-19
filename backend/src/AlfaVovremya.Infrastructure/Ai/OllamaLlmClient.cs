@@ -14,10 +14,13 @@ public sealed class AiOptions
     /// <summary>Пусто — ИИ выключен, ассистент работает в режиме правил.</summary>
     public string? BaseUrl { get; set; }
 
-    public string Model { get; set; } = "qwen3:4b";
+    public string Model { get; set; } = "qwen3:4b-instruct";
     public int TimeoutSeconds { get; set; } = 90;
-    public int ContextTokens { get; set; } = 6144;
+    public int ContextTokens { get; set; } = 4096;
     public double Temperature { get; set; } = 0.2;
+
+    /// <summary>Потолок длины ответа: на CPU каждый токен ~0,1 с, а ответ ассистента — 3–5 предложений.</summary>
+    public int MaxTokens { get; set; } = 320;
 
     /// <summary>Сколько не обращаться к модели после сбоя — чтобы не ждать таймаут на каждом вопросе.</summary>
     public int CooldownSeconds { get; set; } = 60;
@@ -75,7 +78,7 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
             tools.Count == 0 ? null : tools.Select(t => new ToolDefinition("function", new FunctionDefinition(t.Name, t.Description, t.Parameters))).ToList(),
             Stream: false,
             Think: false,
-            new ChatOptions(o.Temperature, o.ContextTokens));
+            new ChatOptions(o.Temperature, o.ContextTokens, o.MaxTokens));
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(o.TimeoutSeconds));
@@ -104,7 +107,7 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
         bool Think,
         ChatOptions Options);
 
-    private sealed record ChatOptions(double Temperature, [property: JsonPropertyName("num_ctx")] int NumCtx);
+    private sealed record ChatOptions(double Temperature, [property: JsonPropertyName("num_ctx")] int NumCtx, [property: JsonPropertyName("num_predict")] int NumPredict);
 
     private sealed record ChatMessage(
         string Role,

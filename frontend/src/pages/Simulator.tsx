@@ -3,7 +3,7 @@ import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { usePersona } from '../App';
+import { usePersona } from '../state/usePersona';
 import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import { PRODUCTS, productById } from '../domain/products';
@@ -22,8 +22,8 @@ export function Simulator() {
   const [productId, setProductId] = useState<ProductId>(initialProduct);
   const product = productById(productId);
   const [amount, setAmount] = useState(() => clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
-  const [term, setTerm] = useState(() => clamp(persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
-  const [umbrella, setUmbrella] = useState(false);
+  const [term, setTerm] = useState(() => clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const [umbrella, setUmbrella] = useState(params.get('umbrella') === '1');
   const [collateral, setCollateral] = useState(product.collateral === 'required');
 
   const pick = (id: ProductId) => {
@@ -170,7 +170,7 @@ export function Simulator() {
             size={56}
             block
             disabled={decision.outcome === 'REJECTED'}
-            onClick={() => navigate(`/apply/${productId}?amount=${amount}&term=${term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}&source=simulator`)}
+            onClick={() => navigate(`/app/apply/${productId}?amount=${amount}&term=${term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}&source=simulator`)}
           >
             Подать заявку с этими параметрами
           </Button>

@@ -154,6 +154,9 @@ export interface AppEvent {
 
 export interface LoanApplication {
   id: string;
+  /** Человекочитаемый номер «A-1001» */
+  number: string;
+  companyInn: string;
   personaId: string;
   productId: ProductId;
   amount: number;

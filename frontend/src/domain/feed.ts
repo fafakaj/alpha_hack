@@ -167,7 +167,7 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
       kind: 'radar',
       title: `Через ${g.daysAhead} дн. может не хватить ~${formatRubShort(g.amount)}`,
       body: `${formatDate(g.date.getTime())} по графику: ${causes}. Поступлений к этой дате по прогнозу не хватит. Овердрафт на ${formatRubShort(radar.amount)} уже рассчитан для вас и ${cover} — проценты только за дни в минусе.`,
-      action: { label: 'Оформить овердрафт', to: `/apply/overdraft?amount=${radar.amount}&source=radar` },
+      action: { label: 'Оформить овердрафт', to: `/app/apply/overdraft?amount=${radar.amount}&source=radar` },
       why: ['Прогноз остатка по вашему счёту на 60 дней', 'Регулярные платежи из выписки', `Сезонность: ${INDUSTRY_LABEL[company.industry].toLowerCase()}`],
       weight: 100,
     });
@@ -218,7 +218,7 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
       title: a.title,
       body: a.body,
       source: a.source,
-      action: a.productHint ? { label: 'Рассчитать условия', to: `/simulator?product=${a.productHint}` } : a.kind === 'program' ? { label: 'Проверить в симуляторе', to: '/simulator' } : undefined,
+      action: a.productHint ? { label: 'Рассчитать условия', to: `/app/simulator?product=${a.productHint}` } : a.kind === 'program' ? { label: 'Проверить в симуляторе', to: '/app/simulator' } : undefined,
       why,
       weight,
     });
@@ -228,7 +228,7 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
 }
 
 function statusCard(app: LoanApplication): FeedItem | null {
-  const to = `/applications/${app.id}`;
+  const to = `/app/applications/${app.id}`;
   const base = { id: `status-${app.id}`, kind: 'status' as const, why: ['Ваша активная заявка'] };
   switch (app.status) {
     case 'NEED_INFO':

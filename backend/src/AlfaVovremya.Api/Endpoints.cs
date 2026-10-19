@@ -4,7 +4,9 @@ using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
+using AlfaVovremya.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AlfaVovremya.Api;
 
@@ -107,6 +109,17 @@ public static class Endpoints
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
+
+        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, CancellationToken ct) =>
+            {
+                // Только для демо-стенда: на проде выключается Demo:AllowReset=false
+                if (!config.GetValue("Demo:AllowReset", true)) return Results.NotFound();
+                await db.Outbox.ExecuteDeleteAsync(ct);
+                await db.Applications.ExecuteDeleteAsync(ct);
+                await DemoSeeder.SeedFactoryAsync(s, ct);
+                return Results.NoContent();
+            })
+            .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
             {

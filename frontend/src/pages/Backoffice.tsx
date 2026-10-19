@@ -53,7 +53,7 @@ export function Backoffice() {
               const p = personaById(a.personaId);
               return (
                 <tr key={a.id} className="clickable" onClick={() => navigate(`/backoffice/${a.id}`)}>
-                  <td>{a.id}</td>
+                  <td>{a.number}</td>
                   <td>
                     {p.emoji} {p.company.name}
                     <div className="small muted">ИНН {p.company.inn}</div>
