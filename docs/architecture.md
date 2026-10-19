@@ -1,0 +1,465 @@
+# План решения: архитектура, ООП, безопасность, айдентика
+
+> Продолжение [research.md](research.md) и [ideas.md](ideas.md). Здесь технический и продуктовый план, по которому строим прототип.
+> Рабочее название продукта: **«Альфа Вовремя»** (кредит, который приходит вовремя); варианты см. в §7.
+
+---
+
+## 0. Принципы решения (стиль, которого держимся везде)
+
+1. **Explainable by design.** Каждое число на экране (лимит, ставка, отказ) объяснимо: у решения есть причины, версия политики и источники данных.
+2. **Одна правда.** Клиент, андеррайтер и риск-менеджер смотрят на один и тот же объект заявки в разных проекциях. Симулятор, конвейер и бэктест используют **один и тот же** движок решений.
+3. **Человек в контуре.** Правила решают типовое, человек решает нестандартное. LLM ничего не решает, она только объясняет и помогает.
+4. **ИИ опционален.** Без LLM весь основной сценарий работает (шаблонные тексты). ИИ — надстройка, а не несущая стена.
+5. **Безопасность по умолчанию.** Минимальные права, валидация на границе, аудит каждого перехода, никаких секретов в репозитории.
+6. **Воспроизводимость.** `docker compose up` → seed → тестовые учётки → сценарий из README. Без платных API и без интернета (кроме скачивания образов).
+
+## 1. Архитектурный стиль: модульный монолит + гексагональная архитектура
+
+### Почему не микросервисы
+Нас трое, срок короткий, проверять будут на обычном ПК. Десять микросервисов дадут сетевую сложность, медленный старт и много точек отказа на демо. При этом банк ждёт, что мы понимаем enterprise. Поэтому выбор такой:
+
+- **Модульный монолит**: один деплой ядра. Внутри строгие модули (bounded contexts) с явными публичными API, общаются **доменными событиями через outbox**. Любой модуль потом выносится в отдельный сервис без переписывания логики.
+- **Гексагональная архитектура (ports & adapters)** в каждом модуле: домен не знает о БД, HTTP и моках. Внешний мир подключается адаптерами.
+- **Отдельные процессы только там, где это оправдано**: моки внешних систем (имитируют чужие системы), ИИ-сервис (другой рантайм и тяжёлые зависимости), Keycloak.
+
+### Контейнеры (docker compose)
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    WC[Кабинет клиента<br/>React + TS + @alfalab/core-components]
+    BO[Бэк-офис: андеррайтер / риск<br/>тот же SPA, другие роли]
+  end
+  GW[Nginx / Caddy<br/>TLS, security headers, rate limit]
+  KC[Keycloak<br/>OIDC, роли, TOTP]
+  subgraph Core["core-api (Spring Boot, модульный монолит)"]
+    direction TB
+    M1[identity-access]
+    M2[company]
+    M3[product-catalog]
+    M4[application<br/>агрегат + state machine]
+    M5[decision-engine<br/>scorecard + policy]
+    M6[enrichment<br/>порты к БКИ/ФНС/РКО]
+    M7[cashflow<br/>прогноз, радар]
+    M8[feed<br/>персональная лента]
+    M9[documents]
+    M10[notifications<br/>in-app, SSE]
+    M11[audit]
+  end
+  WK[core-worker<br/>тот же код, профиль worker:<br/>outbox, ретраи, асинхронные шаги]
+  MK[mock-external<br/>ЕГРЮЛ, ГИР БО, «Прозрачный бизнес»,<br/>БКИ, РКО, подпись, АБС + fault injection]
+  AI[ai-service, опционально<br/>FastAPI + Ollama: Qwen / T-lite]
+  PG[(PostgreSQL)]
+  S3[(MinIO: документы)]
+  WC & BO --> GW --> Core
+  WC & BO -. OIDC PKCE .-> KC
+  Core --> PG
+  WK --> PG
+  Core --> S3
+  WK --> MK
+  WK -. circuit breaker + fallback .-> AI
+  Core -. JWT validation .-> KC
+```
+
+| Контейнер | Зачем отдельно |
+|---|---|
+| `web` | статика SPA за nginx |
+| `core-api` | синхронный API для UI |
+| `core-worker` | асинхронные шаги конвейера: если упадёт, API живёт, а заявки ждут, а не теряются |
+| `mock-external` | честная имитация чужих систем с задержками и ошибками (WireMock или маленький сервис) |
+| `ai-service` | `--profile ai`: базовый запуск не требует GPU и гигабайтов весов |
+| `keycloak` | стандартный IdP, realm и тестовые учётки импортируются из репо |
+| `postgres`, `minio` | данные и файлы |
+| `prometheus` + `grafana` | `--profile obs`, по желанию |
+
+### Как идёт заявка (последовательность)
+
+```mermaid
+sequenceDiagram
+  participant C as Клиент (SPA)
+  participant API as core-api
+  participant DB as Postgres (+outbox)
+  participant W as core-worker
+  participant X as mock-external
+  participant AI as ai-service
+  C->>API: POST /applications/{id}/submit (Idempotency-Key)
+  API->>DB: status=SUBMITTED + событие в outbox (одна транзакция)
+  API-->>C: 202 Accepted
+  W->>DB: забирает событие
+  W->>X: ЕГРЮЛ / ГИР БО / «Прозрачный бизнес» / БКИ / обороты
+  X-->>W: данные (или timeout → retry с backoff)
+  W->>DB: ENRICHMENT done → SCORING → DECISION
+  W->>AI: объяснить reason codes (необязательно)
+  AI-->>W: текст (или fallback-шаблон)
+  W->>DB: статус + паспорт решения + событие
+  API-->>C: SSE: статус изменён
+```
+
+**Ключевые enterprise-приёмы:**
+- **Transactional outbox**: изменение статуса и событие пишутся атомарно, события не теряются. Очередь живёт в самой Postgres (`SELECT … FOR UPDATE SKIP LOCKED`), без Kafka. Kafka — шаг масштабирования в roadmap.
+- **Идемпотентность**: заголовок `Idempotency-Key` на `submit`, `accept-offer`, `sign`. Повторный клик не создаёт дубль.
+- **Retry + circuit breaker + timeout** (Resilience4j) на каждом внешнем порте.
+- **Optimistic locking** (`@Version`) на агрегате заявки: два андеррайтера не перезапишут друг друга.
+- **Correlation-ID** сквозной от браузера до мока, в каждом логе.
+- **Health/readiness** (Actuator) и `depends_on: condition: service_healthy` в compose.
+
+### Стек
+
+| Слой | Выбор | Почему |
+|---|---|---|
+| Backend | **Java 21 + Spring Boot 3** (Web, Security/OAuth2 Resource Server, Data JPA, Validation, Actuator), Flyway, Resilience4j, springdoc-openapi | Банковский стандарт в РФ, строгая ООП, зрелые библиотеки безопасности. *Если команда сильнее в C#: **.NET 10 + ASP.NET Core + EF Core + Polly**, архитектура 1:1 та же.* |
+| Сборка и lock | Gradle с version catalog + `gradle.lockfile`, Gradle wrapper | Требование ТЗ о фиксации версий |
+| Frontend | **React 18 + TypeScript + Vite + `@alfalab/core-components`** (MIT), TanStack Query, react-hook-form + zod | Нативный вид продукта Альфы, см. §7 |
+| БД | PostgreSQL 16 | JSONB для снимков ответов внешних источников |
+| Файлы | MinIO (S3 API) | Как в облаке, а не файлы на диске контейнера |
+| Auth | Keycloak (OIDC) | Роли, TOTP для step-up, realm-export = тестовые учётки |
+| ИИ | Python 3.12 + FastAPI + Ollama; модели Qwen2.5-7B-Instruct / T-lite (Apache 2.0), эмбеддинги bge-m3; lock через `uv.lock` | Только open-weights (ограничение кейса) |
+| Тесты | JUnit 5, Testcontainers, ArchUnit, Playwright | См. §6 |
+| CI | GitHub Actions: build, test, Trivy, gitleaks, CycloneDX SBOM | Supply chain |
+
+## 2. Доменная модель и ООП
+
+### 2.1 Модули (bounded contexts) и их ответственность
+
+| Модуль | Агрегаты / главные классы | Публикует события |
+|---|---|---|
+| `company` | `Company`, `Inn`, `Ogrn`, `Okved`, `CompanyMember` (роль и полномочия, МЧД) | `CompanyProfileUpdated` |
+| `product-catalog` | `CreditProduct`, `ProductLimits`, `ProductPolicyRef` | — |
+| `application` | **`LoanApplication`** (корень агрегата), `ApplicationStatus`, `RequestedTerms`, `ConsentSet` | `ApplicationSubmitted`, `ApplicationStatusChanged`, `InfoRequested` |
+| `enrichment` | `EnrichmentStep`, `CompanyRegistryPort`, `CreditBureauPort`, `TurnoverPort`, `FinancialStatementsPort`, `EnrichmentSnapshot` | `EnrichmentCompleted` |
+| `decision-engine` | `Scorecard`, `ScoringFactor`, `DecisionPolicy`, `StopFactorRule`, `Decision`, `ReasonCode`, `PolicyVersion` | `DecisionMade` |
+| `offer` | `Offer`, `OfferFactory`, `RepaymentSchedule`, `AnnuityCalculator` | `OfferAccepted` |
+| `cashflow` | `CashflowForecast`, `ForecastModel`, `CashGap` | `CashGapDetected` |
+| `feed` | `FeedItem`, `FeedRanker`, `RankingSignal`, `Explanation` | — |
+| `documents` | `Document`, `DocumentType`, `FileScanner` | `DocumentUploaded` |
+| `audit` | `AuditRecord` (hash chain) | — |
+
+Модули видят друг друга **только через публичные интерфейсы** (`*.api`-пакеты). Правило проверяется тестом ArchUnit, так что нарушение валит сборку.
+
+### 2.2 Где какие принципы и паттерны (для защиты на питче)
+
+| Принцип или паттерн | Где применяем | Что это даёт |
+|---|---|---|
+| **Инкапсуляция** | `LoanApplication` не имеет сеттера статуса: только методы `submit()`, `requestInfo()`, `approve()`, `reject()`, которые проверяют допустимость перехода | Невалидный переход невозможен на уровне кода, а не «по договорённости» |
+| **Value Objects** (неизменяемые) | `Money`, `Inn` (с проверкой контрольной суммы), `Ogrn`, `Term`, `InterestRate`, `Percent` | Нельзя сложить рубли со сроком; валидация в одном месте |
+| **State** | `ApplicationStatus` + таблица допустимых переходов | Диаграмма состояний из ТЗ = код |
+| **Strategy** | `DecisionPolicy` на продукт (`ExpressLoanPolicy`, `OverdraftPolicy`, `SecuredLoanPolicy`); `ForecastModel`; `FeedRanker` | «Одна оценка риска → разные условия для разных продуктов» (слайд 14) |
+| **Composite** | `Scorecard` = набор `ScoringFactor` | Новый фактор = новый класс, движок не меняется (**OCP**) |
+| **Chain of Responsibility / Specification** | `StopFactorRule` (ликвидация, текущая просрочка, бизнес < N мес.) | Правила независимы, их легко тестировать и включать в конфиг |
+| **Ports & Adapters** | `CreditBureauPort` ← `MockCreditBureauAdapter` / (будущий) `NbkiAdapter` | **DIP**: домен зависит от абстракции; моки заменяются на реальные без правок домена |
+| **Decorator** | `ResilientCreditBureau` (retry/circuit breaker) поверх любого адаптера; `CachingCompanyRegistry` | Надёжность добавляется, а не вшивается |
+| **Null Object / Fallback** | `TemplateExplainer` вместо `LlmExplainer` при недоступности ИИ | Основной сценарий не зависит от ИИ |
+| **Factory** | `OfferFactory` (из `Decision` + `CreditProduct`), `ApplicationFactory.fromCashGap(...)` | Сложное создание в одном месте |
+| **Observer / Domain Events** | `ApplicationStatusChanged` → лента, уведомления, аудит | Модули не связаны напрямую |
+| **Template Method** | `EnrichmentStep.execute()`: общий каркас (таймаут, снимок, аудит) + абстрактный `fetch()` | Одинаковое поведение всех источников |
+| **Repository** | `LoanApplicationRepository` (интерфейс в домене, JPA-реализация в инфраструктуре) | Домен не знает о БД |
+| **SRP / ISP** | Узкие порты: `CompanyRegistryPort` ≠ `FinancialStatementsPort` | Мок реализует только нужное |
+| **LSP** | Любой `ScoringFactor` возвращает `FactorResult` в одном контракте; тест-контракт общий для всех реализаций | Подстановка без сюрпризов |
+
+### 2.3 Набросок ключевых классов
+
+```java
+// Value object: неизменяемый, валидирует себя сам
+public record Inn(String value) {
+    private static final int[] K10 = {2, 4, 10, 3, 5, 9, 4, 6, 8};
+    private static final int[] K11 = {7, 2, 4, 10, 3, 5, 9, 4, 6, 8};
+    private static final int[] K12 = {3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8};
+
+    public Inn {
+        if (value == null || !value.matches("\\d{10}|\\d{12}") || !checksumOk(value))
+            throw new InvalidInnException(value);
+    }
+
+    public boolean isIndividualEntrepreneur() { return value.length() == 12; }
+
+    private static boolean checksumOk(String v) {
+        if (v.length() == 10) return digit(v, K10) == v.charAt(9) - '0';
+        return digit(v, K11) == v.charAt(10) - '0' && digit(v, K12) == v.charAt(11) - '0';
+    }
+
+    private static int digit(String v, int[] k) {
+        int s = 0;
+        for (int i = 0; i < k.length; i++) s += k[i] * (v.charAt(i) - '0');
+        return s % 11 % 10;
+    }
+}
+
+// Корень агрегата: статус меняется только через поведение
+public class LoanApplication {
+    private final ApplicationId id;
+    private final CompanyId companyId;
+    private ApplicationStatus status = ApplicationStatus.DRAFT;
+    private RequestedTerms terms;
+    private final List<DomainEvent> events = new ArrayList<>();
+    @Version private long version;
+
+    public void submit(ConsentSet consents, Clock clock) {
+        if (!consents.covers(Consent.CREDIT_BUREAU, Consent.PERSONAL_DATA))
+            throw new MissingConsentException();
+        moveTo(ApplicationStatus.SUBMITTED, clock);
+    }
+
+    public void applyDecision(Decision decision, Clock clock) {
+        moveTo(decision.outcome().targetStatus(), clock);
+    }
+
+    private void moveTo(ApplicationStatus next, Clock clock) {
+        status.assertCanMoveTo(next);            // таблица переходов в enum
+        var prev = status;
+        status = next;
+        events.add(new ApplicationStatusChanged(id, prev, next, clock.instant()));
+    }
+}
+
+// Strategy + Composite: скоринг расширяется новыми классами, а не if-ами
+public interface ScoringFactor {
+    FactorResult evaluate(ScoringContext ctx);   // баллы + ReasonCode
+}
+
+public interface DecisionPolicy {
+    boolean supports(CreditProduct product);
+    Decision decide(ScoreResult score, ScoringContext ctx, PolicyVersion version);
+}
+```
+
+### 2.4 Диаграмма состояний заявки
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT
+  DRAFT --> SUBMITTED: submit (согласия)
+  DRAFT --> CANCELLED
+  SUBMITTED --> VALIDATION
+  VALIDATION --> NEED_INFO: не хватает данных
+  NEED_INFO --> VALIDATION: клиент дозагрузил
+  VALIDATION --> ENRICHMENT
+  ENRICHMENT --> SCORING
+  ENRICHMENT --> ENRICHMENT: retry (источник недоступен)
+  SCORING --> APPROVED
+  SCORING --> COUNTER_OFFER
+  SCORING --> MANUAL_REVIEW
+  SCORING --> REJECTED: стоп-фактор / низкий балл
+  MANUAL_REVIEW --> APPROVED
+  MANUAL_REVIEW --> COUNTER_OFFER
+  MANUAL_REVIEW --> NEED_INFO
+  MANUAL_REVIEW --> REJECTED
+  APPROVED --> OFFER_ACCEPTED: клиент принял
+  COUNTER_OFFER --> OFFER_ACCEPTED: клиент принял
+  APPROVED --> EXPIRED: не принято за N дней
+  COUNTER_OFFER --> CANCELLED: клиент отказался
+  OFFER_ACCEPTED --> SIGNING
+  SIGNING --> DISBURSED: OTP / step-up подтверждён
+  DISBURSED --> [*]
+  REJECTED --> [*]
+  CANCELLED --> [*]
+  EXPIRED --> [*]
+```
+
+### 2.5 Модель данных (ядро)
+
+```mermaid
+erDiagram
+  COMPANY ||--o{ COMPANY_MEMBER : has
+  USER_ACCOUNT ||--o{ COMPANY_MEMBER : is
+  COMPANY ||--o{ LOAN_APPLICATION : files
+  CREDIT_PRODUCT ||--o{ LOAN_APPLICATION : for
+  LOAN_APPLICATION ||--o{ APPLICATION_EVENT : history
+  LOAN_APPLICATION ||--o{ ENRICHMENT_SNAPSHOT : enriched_by
+  LOAN_APPLICATION ||--o| DECISION : gets
+  DECISION ||--o{ DECISION_REASON : explains
+  DECISION ||--o| OFFER : produces
+  OFFER ||--o{ REPAYMENT_ITEM : schedule
+  LOAN_APPLICATION ||--o{ DOCUMENT : has
+  LOAN_APPLICATION ||--o{ CONSENT : requires
+  COMPANY ||--o{ ACCOUNT_TRANSACTION : turnover
+  COMPANY ||--o{ FEED_IMPRESSION : sees
+  POLICY_VERSION ||--o{ DECISION : applied
+  OUTBOX_EVENT }o--|| LOAN_APPLICATION : about
+  AUDIT_RECORD }o--|| USER_ACCOUNT : actor
+```
+
+`ENRICHMENT_SNAPSHOT` хранит **неизменяемый снимок** ответа источника (JSONB + время + источник). Решение всегда воспроизводимо: «на каких данных решали» видно в любой момент.
+
+### 2.6 API (черновик, `/api/v1`, OpenAPI генерируется из кода)
+
+| Метод | Путь | Роль |
+|---|---|---|
+| GET | `/me`, `/companies/{id}` | client |
+| GET | `/companies/lookup?inn=` | client (автозаполнение) |
+| GET | `/products`, `/products/{id}` | все |
+| POST | `/simulations` | client: симулятор «а что если», ничего не сохраняет и не ходит в БКИ |
+| POST | `/applications` · PATCH `/applications/{id}` | client (черновик) |
+| POST | `/applications/{id}/submit` | client, `Idempotency-Key` |
+| POST | `/applications/{id}/documents` | client (multipart) |
+| GET | `/applications/{id}` · `/applications/{id}/timeline` · `/applications/{id}/decision` | client своей компании, underwriter |
+| POST | `/applications/{id}/offer/accept` · `/applications/{id}/sign` | client, step-up OTP |
+| GET | `/feed` | client |
+| GET | `/cashflow/forecast` | client |
+| GET | `/events/stream` | SSE |
+| GET | `/backoffice/queue` · POST `/backoffice/applications/{id}/decision` | underwriter |
+| POST | `/risk/policies/{v}/backtest` | risk_manager |
+| GET | `/audit?applicationId=` | risk_manager, admin |
+
+Ошибки отдаются в формате **RFC 9457 `application/problem+json`**, без стектрейсов. Пагинация курсорная.
+
+## 3. Безопасность (минимум, который не стыдно показать банку)
+
+Ориентиры: **OWASP ASVS L1 (+ часть L2)**, **OWASP API Security Top 10**, **OWASP Top 10 for LLM Apps**, идеи **ГОСТ Р 57580.1** (обязателен для банков через 851-П) и **152-ФЗ** (персональные данные). Полное соответствие на хакатоне недостижимо. Честно пишем, что сделано и что в roadmap.
+
+| Угроза / требование | Мера в прототипе |
+|---|---|
+| **Аутентификация** | Keycloak OIDC, Authorization Code + **PKCE**. Access-токен живёт 5 мин, refresh с ротацией. Пароли хранит только Keycloak. Лимит попыток входа и блокировка |
+| **Step-up для критичных действий** | Подписание оферты и согласие с условиями требуют **повторного подтверждения TOTP** (Keycloak OTP). SMS и email не используем: это и запрет кейса, и лучше по безопасности |
+| **Авторизация (BOLA, API1)** | RBAC: `CLIENT_OWNER`, `CLIENT_ACCOUNTANT`, `UNDERWRITER`, `RISK_MANAGER`, `ADMIN`. **Проверка владения объектом** на каждом запросе: клиент видит только заявки своей компании. Отдельный тест «чужая заявка → 404» |
+| **Полномочия в компании** | Бухгалтер готовит заявку, подписать может только директор или держатель доверенности (МЧД, симулируется) |
+| **Разделение обязанностей** | «Четыре глаза»: решение выше порога требует второго андеррайтера. Нельзя одобрить заявку, где ты заявитель |
+| **Валидация ввода** | Bean Validation + Value Objects на границе. Запросы к БД только параметризованные (JPA). Лимиты длины и размера |
+| **Загрузка файлов** | Whitelist MIME + проверка magic bytes, лимит размера, случайное имя, хранение в MinIO (не в webroot), `Content-Disposition: attachment`; опционально ClamAV |
+| **Транспорт и заголовки** | TLS на прокси, HSTS, CSP (`default-src 'self'`), `X-Content-Type-Options`, `frame-ancestors 'none'`, `Referrer-Policy`; CORS только для своего origin |
+| **Токены в браузере** | Только в памяти, не в localStorage. Roadmap: **BFF-паттерн** (токены вообще не попадают в браузер, httpOnly cookie + CSRF) |
+| **Rate limiting / anti-automation** | На прокси и Bucket4j: login, submit, simulations, lookup по ИНН (защита от перебора и массового сбора данных) |
+| **Идемпотентность и гонки** | `Idempotency-Key`, optimistic locking, уникальные ограничения в БД |
+| **Персональные данные (152-ФЗ)** | Минимизация (паспортные данные не собираем), **центр согласий** с отзывом, сроки хранения, **маскирование ПДн в логах** (ИНН физлица, ФИО, телефон), шифрование чувствительных полей (AES-GCM, ключ из env). Все данные в демо синтетические |
+| **Аудит (57580: регистрация событий)** | Append-only `audit_record`: кто, что, когда, откуда, correlation-id. **Hash-chain** (каждая запись хранит хеш предыдущей), поэтому подмена истории обнаруживается. Отдельная роль на чтение |
+| **Секреты** | Только env, `.env.example` без значений, **gitleaks** в CI, разные креды БД для приложения (least privilege) и миграций |
+| **Supply chain** | Lock-файлы, Renovate/Dependabot, **Trivy** (образы и зависимости), **CycloneDX SBOM** (из него же собираем THIRD_PARTY_NOTICES), образы с фиксированными версиями |
+| **Контейнеры** | Non-root user, read-only FS где возможно, `no-new-privileges`, только нужные порты наружу (БД, MinIO и моки не публикуются) |
+| **Ошибки и логи** | problem+json без деталей реализации. Структурированные JSON-логи. Без ПДн и токенов в логах |
+| **LLM-риски (LLM01 prompt injection и др.)** | LLM **не имеет инструментов, меняющих состояние**: только текст. Вход строится из reason codes, а не из сырого текста документов. Выход экранируется и ограничивается по длине. Модель локальная, ПДн никуда не уходят. Любое действие из чата требует явного подтверждения в UI |
+| **Fraud-сигналы (лёгкие)** | Velocity-проверки (много заявок с одного аккаунта или IP), несовпадение пользователя с руководителем по ЕГРЮЛ без доверенности → MANUAL_REVIEW |
+
+**Чек-лист «безопасность» для README:** таблица выше + ссылка на тесты безопасности (BOLA, роли, загрузка файлов, idempotency) + «что не сделано и почему» (настоящая ЭП, HSM/KMS, WAF, пентест, сертификация 57580).
+
+## 4. Данные и интеграции (моки)
+
+| Источник | Мок (`mock-external`) | Что имитируем для демо |
+|---|---|---|
+| ЕГРЮЛ/ЕГРИП | `GET /egrul/{inn}` | статус (действующая, ликвидация), дата регистрации, ОКВЭД, руководитель |
+| ГИР БО (бухотчётность) | `GET /girbo/{inn}` | выручка, прибыль, активы за 2 года |
+| «Прозрачный бизнес» | `GET /pb/{inn}` | массовый адрес, недостоверность, налоговая задолженность |
+| БКИ | `POST /bki/report` | обязательства, просрочки, запросы за 30 дней, балл бюро |
+| РКО (обороты) | `GET /accounts/{inn}/transactions` | 12 мес. синтетических транзакций с сезонностью и регулярными платежами |
+| Подпись | `POST /sign` | подтверждение OTP |
+| АБС / выдача | `POST /disburse` | зачисление, номер договора |
+| Госпрограммы | `GET /programs` | справочник + критерии |
+
+**Fault injection**: `POST /admin/faults {source:"bki", mode:"timeout"|"500"|"slow", durationSec}`. Кнопка в бэк-офисе (режим демо) нужна, чтобы показать отказоустойчивость вживую.
+
+**Seed-генератор**: детерминированный (фиксированный seed), 5 «сюжетных» персонажей + ~1000 фоновых компаний для бэктеста политики.
+
+## 5. Сильные и слабые стороны решения
+
+### Сильные
+| | Почему это сильно для жюри |
+|---|---|
+| **Проактивность (радар → лента → заявка)** | Закрывает «от возникновения потребности» (слайд 2) и обязательную ленту (слайд 7) одной механикой. На рынке такого связного решения нет, у Альфы это только в планах «Альфа-Интеллекта» |
+| **Один движок для симулятора, конвейера и бэктеста** | Прямо закрывает критерий «согласованность модулей»; невозможно «обещать в калькуляторе одно, а решить другое» |
+| **Объяснимость** | Банку нужно объяснять отказы; клиенту нужно понимать. Паспорт решения + версия политики + снимки данных |
+| **Enterprise без оверинжиниринга** | Outbox, идемпотентность, retry, аудит, RBAC/BOLA, SBOM, при этом один `docker compose up` |
+| **Чистая ООП-модель** | Расширение через новые классы (факторы, политики, адаптеры), это легко защищать и показывать в коде |
+| **Нативный вид Альфы** | `@alfalab/core-components`: прототип выглядит как часть их экосистемы |
+| **ИИ там, где он полезен, с fallback** | Не «чат ради чата»; работает и без GPU |
+
+### Слабые (и как закрываем)
+| Слабость | Риск | Митигация |
+|---|---|---|
+| Скоринг на правилах, не ML | «Слишком просто» | Слайд 14 сам говорит, что ML не обязателен; показываем бэктест политики и путь к логрегрессии/WoE при появлении реальных данных |
+| Синтетические обороты делают прогноз «идеальным» | Радар выглядит подстроенным | Добавляем шум и нерегулярные платежи; показываем доверительный интервал и честно говорим об ограничении |
+| Модульный монолит, а не микросервисы | «Не масштабируется» | Показываем границы модулей (ArchUnit), события через outbox и план выноса (cashflow и decision-engine первыми) |
+| Широкий скоуп у команды из 3 человек | Не успеть P0 | Жёсткие приоритеты P0 → P1 → P2 (ideas.md §7); фича-флаги, чтобы недоделанное скрывалось, а не ломало демо |
+| LLM тяжёлая для ПК жюри | Медленно или не запускается | `--profile ai`, модель ≤ 8B Q4, шаблонный fallback; демо-видео как запасной вариант |
+| Keycloak утяжеляет запуск | Долгий старт | Realm import, healthcheck; в README точное время старта |
+| Шрифт и логотип Альфы — их собственность | Юридическая аккуратность | Только MIT-компоненты; фирменный шрифт не встраиваем (fallback-шрифт); пометка «прототип для Альфа Хак» |
+| Нет реальной ЭП и HSM | Безопасность «не до конца» | Явно в README: что симулировано, что в roadmap |
+
+## 6. Качество и тесты
+
+- **Unit**: каждый `ScoringFactor`, `DecisionPolicy`, `StopFactorRule`, VO (`Inn`, `Money`), таблица переходов статусов (параметризованный тест «все запрещённые переходы бросают исключение»).
+- **Контрактные**: общий абстрактный тест для всех реализаций порта (LSP).
+- **Интеграционные** (Testcontainers, Postgres): конвейер от `submit` до `DISBURSED` для каждого персонажа; outbox при падении воркера; retry при падении мока.
+- **Безопасность**: BOLA (чужая заявка), роли, step-up на подписи, загрузка `.exe` под видом `.pdf`, повторный submit.
+- **Архитектурные** (ArchUnit): домен не зависит от Spring и JPA; модули общаются только через `api`.
+- **E2E** (Playwright): основной сценарий из README; этот же скрипт = «пошаговый сценарий проверки» для жюри.
+- **Коллекция запросов** (Bruno или Postman) с окружением для локального запуска.
+
+## 7. Айдентика и UX
+
+### Название (на выбор команды)
+- **«Альфа Вовремя»**: кредит, который приходит вовремя (главная идея радара).
+- **«Альфа Навигатор»**: подбор, симулятор и сопровождение.
+- **«Пульс бизнеса»**: акцент на денежном потоке и ленте.
+
+### Визуальный стиль
+- **Дизайн-система Альфы `@alfalab/core-components`**: открыта под **MIT**, версия 50.36.0 обновлена 19.10.2026, поддерживает React 16–19. Иконки берём из `@alfalab/icons`. Выглядим как «родной» модуль Альфа-Бизнеса, и жюри видит, что мы встроимся в их экосистему без переделки.
+- Палитра: белый и графитовый фон, **фирменный красный только как акцент** (главная кнопка, важные статусы). Цвета статусов: зелёный (одобрено), янтарный (нужно действие), серый (в работе), красный (отказ) + иконка и текст, а не только цвет (доступность).
+- Шрифт: фирменный Styrene проприетарный, его не встраиваем; используем то, что даёт конфиг core-components, иначе системный sans-serif или Inter.
+- Логотип Альфы не используем как свой; в шапке пишем «прототип для Альфа Хак 2026».
+
+### Тон и UX-правила
+- Обращаемся на «вы», простым языком, без жаргона. Банковские термины (ПСК, аннуитет, ковенант) снабжаем подсказкой-глоссарием по наведению.
+- **Одно главное действие на экран**; прогресс виден всегда; каждое число объяснено («почему 3,5 млн?»).
+- Пустые состояния, ошибки и ожидания — это тоже контент: «ждём ответ кредитного бюро, обычно до 2 минут».
+- Адаптивный веб (это не мобильное приложение, оно запрещено кейсом), клавиатурная навигация, контраст AA.
+
+### Ключевые экраны
+1. **Главная**: персональная лента + виджет денежного потока с радаром + активные заявки.
+2. **Подбор**: «зачем вам деньги?» (свободный текст или плитки целей) → 2–3 продукта с объяснением.
+3. **Симулятор**: ползунки + живой исход + факторы.
+4. **Заявка**: 3 шага, предзаполнено, счётчик «вы ввели 4 поля из 38».
+5. **Трекер**: таймлайн как у доставки + чек-лист «нужно от вас».
+6. **Паспорт решения + оферта**: факторы, сравнение вариантов, график платежей, подписание.
+7. **Центр согласий и команда компании**.
+8. **Бэк-офис**: очередь, карточка с копилотом, решение; **риск-панель**: политика и бэктест; **режим демо**: fault injection, переключение персон.
+
+## 8. Структура репозитория
+
+```
+alfa-hack/
+├── README.md                 # назначение, запуск, сценарий проверки
+├── THIRD_PARTY_NOTICES.md
+├── docker-compose.yml        # + profiles: ai, obs
+├── .env.example
+├── docs/
+│   ├── research.md  ideas.md  architecture.md
+│   ├── diagrams/             # mermaid / plantuml: C4, states, ER, sequence
+│   ├── api/openapi.yaml      # экспорт springdoc
+│   ├── api/collection/       # Bruno / Postman
+│   └── test-scenarios.md
+├── backend/                  # Gradle multi-module
+│   ├── app/                  # Spring Boot main, профили api / worker
+│   ├── modules/{company,application,decision-engine,enrichment,offer,cashflow,feed,documents,audit,...}/
+│   │   └── src/main/java/.../{api,domain,application,infrastructure}
+│   └── gradle/libs.versions.toml, gradle.lockfile
+├── frontend/                 # React + TS + Vite + core-components, package-lock.json
+├── mock-external/            # стабы + fault injection
+├── ai-service/               # FastAPI + Ollama client, uv.lock
+├── keycloak/realm-export.json
+└── seed/                     # генератор синтетики (детерминированный)
+```
+
+## 9. Распределение на троих и порядок работ
+
+| Кто | Зона |
+|---|---|
+| **A: бэкенд-ядро** | `application` (агрегат, state machine), outbox и воркер, `enrichment`, моки, безопасность (Keycloak, RBAC, BOLA), аудит |
+| **B: фронтенд и UX** | SPA на core-components: кабинет клиента, трекер, симулятор, лента, бэк-офис; Playwright |
+| **C: решения, данные и ИИ** | `decision-engine` (scorecard, политики, бэктест), `cashflow` (радар), `feed` (ранжирование), seed-генератор, ai-service, документация и питч |
+
+**Порядок (без привязки к датам, дедлайн уточнить):**
+1. **Скелет**: compose со всеми контейнерами, Keycloak с учётками, пустые модули, CI. Цель: «hello world» сквозь все слои.
+2. **Ходячий скелет конвейера**: заявка DRAFT → DISBURSED на заглушечном решении, UI с таймлайном. **После этого шага у нас всегда есть рабочее демо.**
+3. **Настоящий движок решений + моки + персонажи** → все 5 исходов.
+4. **Лента + радар + симулятор** (P1).
+5. **Бэк-офис, копилот, бэктест, fault injection** (P2).
+6. **Документация для сдачи**: README, OpenAPI, коллекция, диаграммы, THIRD_PARTY_NOTICES, тег версии.
+7. **Репетиция демо** на чистой машине: `git clone` → `docker compose up` → сценарий.
+
+---
+
+## Источники
+- [`@alfalab/core-components` на npm (MIT)](https://www.npmjs.com/package/@alfalab/core-components), [GitHub core-ds/core-components](https://github.com/core-ds/core-components), [jsDelivr](https://www.jsdelivr.com/package/npm/@alfalab/core-components?tab=files)
+- [Sostav: новый логотип и шрифт Альфа-Банка (Styrene)](https://www.sostav.ru/publication/alfa-bank-ofitsialno-predstavil-novyj-logo-i-firmennyj-shrift-37056.html)
+- [Положение ЦБ № 851-П (ссылается на ГОСТ Р 57580.1)](https://www.kontur-extern.ru/info/normativ/document/1/491056-polozhenie-tsb-rf-ot-30-01-2025-n-851-p), [Yandex Cloud: ГОСТ Р 57580](https://yandex.cloud/ru/security/standards/gost-p-57580)
+- [OWASP API Security Top 10 (рус.)](https://owasp.org/API-Security/editions/2019/ru/0x01-about-owasp/), [OWASP ASVS (обзор)](https://secureframe.com/frameworks-glossary/owasp-asvs.md)
+- [Habr: микросервисы в банке, Java/Kotlin](https://habr.com/ru/hubs/java/articles/page84)
