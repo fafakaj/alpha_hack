@@ -1,0 +1,212 @@
+import { Button } from '@alfalab/core-components/button';
+import { Typography } from '@alfalab/core-components/typography';
+import { useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { usePersona } from '../App';
+import { averageMonthlyTurnover } from '../domain/cashflow';
+import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
+import { productById } from '../domain/products';
+import type { LoanApplication, ProductId } from '../domain/types';
+import { useStore } from '../state/store';
+
+const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
+const TOTAL_FIELDS = 38;
+
+export function Apply() {
+  const { productId = 'express' } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { submit } = useStore();
+  const { persona, forecast, businessAgeMonths } = usePersona();
+  const product = productById(productId as ProductId);
+  const source = (params.get('source') as LoanApplication['source']) || 'manual';
+
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const [step, setStep] = useState(0);
+  const [amount, setAmount] = useState(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
+  const [term, setTerm] = useState(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const [purpose, setPurpose] = useState(source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]);
+  const [umbrella] = useState(params.get('umbrella') === '1');
+  const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
+  const [consents, setConsents] = useState({ bki: true, pd: true, fns: true });
+  const [typed, setTyped] = useState(0);
+
+  const c = persona.company;
+  const autofilled: Array<[string, string, string]> = [
+    ['Наименование', c.name, 'ЕГРЮЛ/ЕГРИП'],
+    ['ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, 'ЕГРЮЛ/ЕГРИП'],
+    ['Руководитель', c.director, 'ЕГРЮЛ/ЕГРИП'],
+    ['Основной ОКВЭД', c.okved, 'ЕГРЮЛ/ЕГРИП'],
+    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, 'ЕГРЮЛ/ЕГРИП'],
+    ['Регион', c.region, 'ЕГРЮЛ/ЕГРИП'],
+    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', 'ГИР БО (бухотчётность ФНС)'],
+    ['Сотрудников', String(c.employees), 'СФР / отчётность'],
+    [
+      'Средние поступления в месяц',
+      persona.hasStatements ? formatRubShort(averageMonthlyTurnover(forecast)) : 'нужна выписка из другого банка',
+      persona.hasStatements ? 'Выписка по счёту в банке' : '—',
+    ],
+  ];
+  const allConsents = consents.bki && consents.pd && consents.fns;
+
+  const send = () => {
+    const id = submit({ productId: product.id, amount, termMonths: term, purpose, collateral, umbrella, source });
+    navigate(`/applications/${id}`);
+  };
+
+  return (
+    <main className="page" style={{ maxWidth: 860 }}>
+      <div className="page-head">
+        <Typography.Title tag="h1" view="medium">
+          {product.name}
+        </Typography.Title>
+        <p>
+          {source === 'radar' && 'Заявка из радара: сумма уже рассчитана по прогнозу разрыва. '}
+          Вы заполнили <b>{typed}</b> из {TOTAL_FIELDS} полей — остальное мы подставили из открытых источников и выписки.
+        </p>
+      </div>
+
+      <div className="row" style={{ marginBottom: 16, gap: 8 }}>
+        {STEPS.map((s, i) => (
+          <span key={s} className="chip" style={i === step ? { background: 'var(--text)', color: '#fff' } : undefined}>
+            {i + 1}. {s}
+          </span>
+        ))}
+      </div>
+
+      <div className="card">
+        {step === 0 && (
+          <div>
+            <div className="field">
+              <div className="row">
+                <span className="label">Сумма</span>
+                <b>{formatRub(amount)}</b>
+              </div>
+              <input
+                className="range"
+                type="range"
+                min={product.minAmount}
+                max={product.maxAmount}
+                step={product.maxAmount > 30_000_000 ? 1_000_000 : 50_000}
+                value={amount}
+                onChange={(e) => {
+                  setAmount(Number(e.target.value));
+                  setTyped((t) => Math.max(t, 1));
+                }}
+              />
+            </div>
+            <div className="field">
+              <div className="row">
+                <span className="label">Срок</span>
+                <b>{term} мес.</b>
+              </div>
+              <input
+                className="range"
+                type="range"
+                min={product.minTerm}
+                max={product.maxTerm}
+                step={6}
+                disabled={product.minTerm === product.maxTerm}
+                value={term}
+                onChange={(e) => {
+                  setTerm(Number(e.target.value));
+                  setTyped((t) => Math.max(t, 2));
+                }}
+              />
+            </div>
+            <div className="label" style={{ marginBottom: 8 }}>
+              Цель
+            </div>
+            <div className="chips" style={{ marginBottom: 18 }}>
+              {[...new Set([purpose, ...product.purposes])].map((p) => (
+                <Button
+                  key={p}
+                  size={32}
+                  view={p === purpose ? 'primary' : 'secondary'}
+                  onClick={() => {
+                    setPurpose(p);
+                    setTyped((t) => Math.max(t, 3));
+                  }}
+                >
+                  {p}
+                </Button>
+              ))}
+            </div>
+            <p className="small muted">
+              {product.id === 'overdraft' ? (
+                <>
+                  Проценты начисляются только за дни в минусе: если весь лимит занят 10 дней — около{' '}
+                  <b>{formatRub((amount * product.baseRate * 10) / 365)}</b>.
+                </>
+              ) : (
+                <>
+                  Ориентировочный платёж: <b>{formatRub(annuityPayment(amount, product.baseRate, term))}</b> в месяц (по базовой ставке; точные условия —
+                  после решения).
+                </>
+              )}
+              {umbrella && ' С поручительством Корпорации МСП.'}
+              {collateral && ' С залогом.'}
+            </p>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div>
+            <p className="muted small" style={{ marginTop: 0 }}>
+              Проверьте данные — их не нужно вводить вручную.
+            </p>
+            <div className="prefilled">
+              {autofilled.map(([label, value, src]) => (
+                <div key={label}>
+                  <span>
+                    {label}
+                    {src !== '—' && <span className="badge-auto">{src}</span>}
+                  </span>
+                  {value}
+                </div>
+              ))}
+            </div>
+            {!persona.hasStatements && (
+              <p className="small" style={{ marginTop: 16, color: '#b25e00' }}>
+                Вы обслуживаетесь в другом банке, поэтому обороты нам не видны. Заявку можно отправить сейчас — выписку попросим на этапе проверки.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            <label className="check">
+              <input type="checkbox" checked={consents.bki} onChange={(e) => setConsents({ ...consents, bki: e.target.checked })} />
+              <span>Согласие на запрос кредитной истории в бюро кредитных историй</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={consents.pd} onChange={(e) => setConsents({ ...consents, pd: e.target.checked })} />
+              <span>Согласие на обработку персональных данных руководителя и поручителей (152-ФЗ)</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={consents.fns} onChange={(e) => setConsents({ ...consents, fns: e.target.checked })} />
+              <span>Согласие на получение сведений из ФНС и бухгалтерской отчётности</span>
+            </label>
+            <p className="small muted">Все согласия можно отозвать в разделе «Согласия». Отправка заявки не обязывает брать кредит.</p>
+          </div>
+        )}
+
+        <div className="row between" style={{ marginTop: 20 }}>
+          <Button view="secondary" size={48} onClick={() => (step === 0 ? navigate(-1) : setStep(step - 1))}>
+            Назад
+          </Button>
+          {step < 2 ? (
+            <Button view="primary" size={48} onClick={() => setStep(step + 1)}>
+              Далее
+            </Button>
+          ) : (
+            <Button view="accent" size={48} disabled={!allConsents} onClick={send}>
+              Отправить заявку
+            </Button>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
