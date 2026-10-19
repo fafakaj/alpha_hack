@@ -1,10 +1,13 @@
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Ai;
+using AlfaVovremya.Infrastructure.Ai;
 using AlfaVovremya.Infrastructure.External;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.Infrastructure.Pipeline;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 
 namespace AlfaVovremya.Infrastructure;
@@ -34,6 +37,20 @@ public static class DependencyInjection
                 o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
                 o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(5);
             });
+
+        var ai = configuration.GetSection(AiOptions.Section);
+        services.Configure<AiOptions>(ai);
+        var aiBaseUrl = ai["BaseUrl"];
+        if (!string.IsNullOrWhiteSpace(aiBaseUrl))
+        {
+            // Без стандартного retry: повтор долгого запроса к LLM на CPU только удвоит ожидание
+            services.AddHttpClient<OllamaLlmClient>(c =>
+            {
+                c.BaseAddress = new Uri(aiBaseUrl.EndsWith('/') ? aiBaseUrl : aiBaseUrl + "/");
+                c.Timeout = Timeout.InfiniteTimeSpan;
+            });
+            services.Replace(ServiceDescriptor.Singleton<ILlmClient>(sp => sp.GetRequiredService<OllamaLlmClient>()));
+        }
 
         if (configuration.GetValue("Pipeline:RunWorker", true))
             services.AddHostedService<OutboxWorker>();

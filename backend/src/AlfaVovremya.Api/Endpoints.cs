@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Applications;
@@ -88,6 +89,24 @@ public static class Endpoints
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, LoanApplicationService s, CancellationToken ct) =>
                 ApplicationDto.From(await s.DecideAsync(id, r.Verdict, Underwriter, Limit(r.Comment, 500), ct)))
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
+
+        var ai = api.MapGroup("").WithTags("ИИ");
+        ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>
+            {
+                var available = await llm.IsAvailableAsync(ct);
+                return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
+            })
+            .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
+        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, CreditAssistant assistant, CancellationToken ct) =>
+                assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
+            .RequireRateLimiting("assistant")
+            .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
+        ai.MapGet("/applications/{id:guid}/explanation", async (Guid id, LoanApplicationService s, DecisionExplainer explainer, CancellationToken ct) =>
+                await explainer.ExplainAsync(await s.GetAsync(id, ct), ct))
+            .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
+        ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
+                await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
+            .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
             {

@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Pipeline;
@@ -28,6 +29,18 @@ public static class DependencyInjection
         services.AddScoped<LoanApplicationService>();
         services.AddScoped<CompanyInsightsService>();
         services.AddScoped<PipelineProcessor>();
+
+        // ИИ: агент с инструментами + объяснения. LLM по умолчанию выключена (режим правил),
+        // Infrastructure подменяет ILlmClient на Ollama, если задан Ai:BaseUrl.
+        services.AddSingleton<ILlmClient, DisabledLlmClient>();
+        services.AddScoped<IAssistantTool, CashflowTool>();
+        services.AddScoped<IAssistantTool, SimulateTool>();
+        services.AddScoped<IAssistantTool, ProductsTool>();
+        services.AddScoped<IAssistantTool, ApplicationsTool>();
+        services.AddScoped<IAssistantTool, PrepareApplicationTool>();
+        services.AddScoped<CreditAssistant>();
+        services.AddScoped<DecisionExplainer>();
+        services.AddScoped<UnderwriterCopilot>();
         return services;
     }
 }

@@ -1,4 +1,5 @@
 # Единый запуск прототипа: docker compose up --build
+# С ИИ-ассистентом (локальная open-weights LLM, ~2,5 ГБ модель, CPU): docker compose --profile ai up --build
 # web: http://localhost:3000 · API и Swagger (Scalar): http://localhost:8088/docs
 name: alfa-vovremya
 
@@ -36,6 +37,9 @@ services:
       External__BaseUrl: http://mock-external:5080/
       Pipeline__RunWorker: "true"
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
+      # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
+      Ai__BaseUrl: http://ollama:11434/
+      Ai__Model: ${AI_MODEL:-qwen3:4b}
     ports:
       - "${API_PORT:-8088}:8080"
     depends_on:
@@ -56,5 +60,28 @@ services:
       - api
     security_opt: ["no-new-privileges:true"]
 
+  # Профиль ai: локальная LLM с открытыми весами. Данные клиентов не покидают контур.
+  ollama:
+    image: ollama/ollama:0.35.1
+    profiles: ["ai"]
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    security_opt: ["no-new-privileges:true"]
+
+  # Одноразово скачивает модель в volume (повторный запуск — мгновенный)
+  ollama-pull:
+    image: ollama/ollama:0.35.1
+    profiles: ["ai"]
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${AI_MODEL:-qwen3:4b}"]
+    volumes:
+      - ollama:/root/.ollama
+    restart: "no"
+
 volumes:
   pgdata:
+  ollama:

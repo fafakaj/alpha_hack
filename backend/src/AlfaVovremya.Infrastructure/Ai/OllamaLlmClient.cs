@@ -1,0 +1,128 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using AlfaVovremya.Application.Ai;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace AlfaVovremya.Infrastructure.Ai;
+
+public sealed class AiOptions
+{
+    public const string Section = "Ai";
+
+    /// <summary>Пусто — ИИ выключен, ассистент работает в режиме правил.</summary>
+    public string? BaseUrl { get; set; }
+
+    public string Model { get; set; } = "qwen3:4b";
+    public int TimeoutSeconds { get; set; } = 90;
+    public int ContextTokens { get; set; } = 6144;
+    public double Temperature { get; set; } = 0.2;
+
+    /// <summary>Сколько не обращаться к модели после сбоя — чтобы не ждать таймаут на каждом вопросе.</summary>
+    public int CooldownSeconds { get; set; } = 60;
+}
+
+/// <summary>
+/// Адаптер к Ollama (локальная LLM с открытыми весами, данные клиентов не покидают контур).
+/// Tool calling через /api/chat; reasoning-режим выключен (think=false) ради скорости на CPU.
+/// </summary>
+public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options, TimeProvider clock, ILogger<OllamaLlmClient> logger) : ILlmClient
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private DateTimeOffset _unavailableUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastProbe = DateTimeOffset.MinValue;
+    private bool _lastProbeOk;
+
+    public string? Model => options.Value.Model;
+
+    public async Task<bool> IsAvailableAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (now < _unavailableUntil) return false;
+        if (now - _lastProbe < TimeSpan.FromSeconds(30)) return _lastProbeOk;
+        try
+        {
+            using var probe = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            probe.CancelAfter(TimeSpan.FromSeconds(2));
+            var tags = await http.GetFromJsonAsync<TagsResponse>("api/tags", Json, probe.Token);
+            _lastProbeOk = tags?.Models?.Any(m => m.Name.StartsWith(options.Value.Model, StringComparison.OrdinalIgnoreCase)) == true;
+            if (!_lastProbeOk) logger.LogInformation("Ollama доступна, но модель {Model} ещё не скачана", options.Value.Model);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            _lastProbeOk = false;
+        }
+        _lastProbe = now;
+        return _lastProbeOk;
+    }
+
+    public async Task<LlmResponse> ChatAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, CancellationToken ct)
+    {
+        var o = options.Value;
+        var request = new ChatRequest(
+            o.Model,
+            messages.Select(m => new ChatMessage(
+                m.Role,
+                m.Content,
+                m.ToolCalls?.Select(c => new ToolCall(new ToolFunction(c.Name, c.Arguments))).ToList(),
+                m.ToolName)).ToList(),
+            tools.Count == 0 ? null : tools.Select(t => new ToolDefinition("function", new FunctionDefinition(t.Name, t.Description, t.Parameters))).ToList(),
+            Stream: false,
+            Think: false,
+            new ChatOptions(o.Temperature, o.ContextTokens));
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(o.TimeoutSeconds));
+        try
+        {
+            using var response = await http.PostAsJsonAsync("api/chat", request, Json, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            var body = await response.Content.ReadFromJsonAsync<ChatResponse>(Json, timeout.Token)
+                ?? throw new LlmUnavailableException("Пустой ответ Ollama");
+            var calls = body.Message?.ToolCalls?.Select(c => new LlmToolCall(c.Function.Name, c.Function.Arguments)).ToList() ?? [];
+            return new LlmResponse(body.Message?.Content ?? string.Empty, calls);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
+        {
+            _unavailableUntil = clock.GetUtcNow().AddSeconds(o.CooldownSeconds);
+            logger.LogWarning("Ollama не ответила ({Error}); {Seconds} с работаем в режиме правил", ex.Message, o.CooldownSeconds);
+            throw new LlmUnavailableException("LLM недоступна", ex);
+        }
+    }
+
+    private sealed record ChatRequest(
+        string Model,
+        List<ChatMessage> Messages,
+        List<ToolDefinition>? Tools,
+        bool Stream,
+        bool Think,
+        ChatOptions Options);
+
+    private sealed record ChatOptions(double Temperature, [property: JsonPropertyName("num_ctx")] int NumCtx);
+
+    private sealed record ChatMessage(
+        string Role,
+        string? Content,
+        [property: JsonPropertyName("tool_calls")] List<ToolCall>? ToolCalls = null,
+        [property: JsonPropertyName("tool_name")] string? ToolName = null);
+
+    private sealed record ToolCall(ToolFunction Function);
+
+    private sealed record ToolFunction(string Name, JsonElement Arguments);
+
+    private sealed record ToolDefinition(string Type, FunctionDefinition Function);
+
+    private sealed record FunctionDefinition(string Name, string Description, JsonElement Parameters);
+
+    private sealed record ChatResponse(ChatMessage? Message);
+
+    private sealed record TagsResponse(List<TagModel>? Models);
+
+    private sealed record TagModel(string Name);
+}

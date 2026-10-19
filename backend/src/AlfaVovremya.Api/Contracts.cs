@@ -92,3 +92,7 @@ public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, R
             .Select(p => new CashflowPointDto(p.Date, Math.Round(p.Balance), p.IsForecast, p.Outflows.Select(o => $"{o.Name}: −{o.Amount:N0} ₽").ToList()))
             .ToList());
 }
+
+public sealed record AssistantRequest(string Message, IReadOnlyList<AlfaVovremya.Application.Ai.ChatTurn>? History);
+
+public sealed record AiStatusDto(bool LlmAvailable, string? Model, string Mode);
