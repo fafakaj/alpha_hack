@@ -62,7 +62,7 @@ public class PipelineTests
     [Fact]
     public async Task Client_of_other_bank_is_asked_for_statement_then_approved()
     {
-        var app = await SubmitAsync("retail", ProductCode.Express, 2_000_000, 24);
+        var app = await SubmitAsync("retail", ProductCode.Express, 1_000_000, 24);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
 
@@ -120,7 +120,7 @@ public class PipelineTests
     [InlineData("fake.pdf", "application/pdf")]
     public async Task Unsafe_documents_are_rejected(string name, string contentType)
     {
-        var app = await SubmitAsync("retail", ProductCode.Express, 2_000_000, 24);
+        var app = await SubmitAsync("retail", ProductCode.Express, 1_000_000, 24);
         await RunPipelineAsync(app.Id);
         var content = new byte[] { 0x4D, 0x5A, 0x00, 0x01 }; // сигнатура EXE, а не PDF
         await Assert.ThrowsAsync<DomainException>(() =>

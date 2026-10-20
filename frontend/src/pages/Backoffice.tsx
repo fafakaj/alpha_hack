@@ -1,7 +1,7 @@
 import { Typography } from '@alfalab/core-components/typography';
 import { useNavigate } from 'react-router-dom';
 import { StatusBadge } from '../components/StatusBadge';
-import { formatRubShort, formatTime } from '../domain/money';
+import { formatPercent, formatRubShort, formatTime } from '../domain/money';
 import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
 import { useStore } from '../state/store';
@@ -43,7 +43,7 @@ export function Backoffice() {
               <th>Клиент</th>
               <th>Продукт</th>
               <th className="num">Сумма</th>
-              <th className="num">Балл</th>
+              <th className="num">Риск</th>
               <th>Статус</th>
               <th>Обновлена</th>
             </tr>
@@ -60,7 +60,7 @@ export function Backoffice() {
                   </td>
                   <td>{productById(a.productId).name}</td>
                   <td className="num">{formatRubShort(a.amount)}</td>
-                  <td className="num">{a.decision ? `${a.decision.score} · ${a.decision.riskClass}` : '—'}</td>
+                  <td className="num">{a.decision ? `${a.decision.riskClass} · PD ${formatPercent(a.decision.pd)}` : '—'}</td>
                   <td>
                     <StatusBadge status={a.status} />
                   </td>

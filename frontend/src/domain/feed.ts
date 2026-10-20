@@ -2,8 +2,6 @@
 // Ранжирование прозрачное: у каждой карточки есть список причин «почему я это вижу».
 import type { CashflowForecast } from './cashflow';
 import { formatDate, formatRubShort } from './money';
-import { productById } from './products';
-import { engine } from './scoring';
 import type { Industry, LoanApplication, Persona, ProductId } from './types';
 import { INDUSTRY_LABEL } from './types';
 
@@ -159,8 +157,8 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
   const openOverdraft = active.some((a) => a.productId === 'overdraft' && !['REJECTED', 'CANCELLED'].includes(a.status));
 
   // 1. Радар кассового разрыва: сумма = разрыв с запасом, но не больше одобряемого лимита (как на бэкенде)
-  const localRadar = () => (forecast.gap ? radarOffer(persona, forecast.gap.suggestedLimit, today) : null);
-  const radar = forecast.gap && forecast.gap.daysAhead <= 30 && !openOverdraft ? (bankRadar === undefined ? localRadar() : bankRadar) : null;
+  // Сумму радара считает только банк (тот же движок решений); пока ответа нет — карточку не показываем
+  const radar = forecast.gap && forecast.gap.daysAhead <= 30 && !openOverdraft ? (bankRadar ?? null) : null;
   if (forecast.gap && radar) {
     const g = forecast.gap;
     const causes = [...new Set(g.causes.map((c) => c.name.toLowerCase()))].slice(0, 3).join(', ');
@@ -248,16 +246,4 @@ function statusCard(app: LoanApplication): FeedItem | null {
     default:
       return null;
   }
-}
-
-function radarOffer(persona: Persona, suggested: number, today: Date): { amount: number } | null {
-  const overdraft = productById('overdraft');
-  let amount = Math.min(Math.max(suggested, overdraft.minAmount), overdraft.maxAmount);
-  const request = { productId: 'overdraft' as const, amount, termMonths: overdraft.maxTerm, collateral: false, umbrella: false };
-  let decision = engine.decide(persona, request, today);
-  if (decision.outcome === 'COUNTER_OFFER') {
-    amount = decision.limit;
-    decision = engine.decide(persona, { ...request, amount }, today);
-  }
-  return decision.outcome === 'REJECTED' ? null : { amount };
 }

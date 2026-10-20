@@ -370,7 +370,7 @@
     "hasStatements": false,
     "demoRequest": {
       "productId": "express",
-      "amount": 2000000,
+      "amount": 1000000,
       "termMonths": 24,
       "purpose": "Закупка товара"
     }

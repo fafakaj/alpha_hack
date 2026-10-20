@@ -31,7 +31,7 @@ def call(method, path, body=None, headers=None, raw=None, content_type="applicat
     for k, v in (headers or {}).items():
         req.add_header(k, v)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=120) as resp:  # с LLM первый ответ дольше
             text = resp.read().decode("utf-8")
             return resp.status, (json.loads(text) if text else None)
     except urllib.error.HTTPError as e:
@@ -106,7 +106,7 @@ def coffee():
 
 @scenario("Розница: клиент другого банка → NEED_INFO → загрузка выписки → одобрение")
 def retail():
-    app = submit("retail", "EXPRESS", 2_000_000, 24, "Закупка товара")
+    app = submit("retail", "EXPRESS", 1_000_000, 24, "Закупка товара")
     wait_for(app, {"NEED_INFO"})
     body, ctype = multipart("Выписка за 6 мес.pdf", "application/pdf", b"%PDF-1.7 demo statement")
     status, _ = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
@@ -128,6 +128,10 @@ def logistics_with_outage():
         call("POST", "/demo/faults", {"source": "bki", "mode": "OK"})
     app = wait_for(app, {"COUNTER_OFFER", "APPROVED", "REJECTED", "MANUAL_REVIEW"}, timeout=60)
     assert app["status"] == "COUNTER_OFFER", app["status"]
+    d = app["decision"]
+    assert d["modelVersion"].startswith("scorecard-") and d["dscr"] < 1 and d["alternatives"], d
+    assert all(a["dscr"] >= 1.09 for a in d["alternatives"]), d["alternatives"]
+    print(f"    PD {d['pd']:.1%}, DSCR {d['dscr']}, вариантов: {len(d['alternatives'])}")
     print(f"    попыток обогащения: {app['enrichmentAttempts']}, предложено {app['decision']['offer']['amount']:,.0f} ₽")
 
 
@@ -149,6 +153,20 @@ def backoffice():
     assert status == 200 and card["snapshot"]["bureau"] is not None
     status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "comment": "Снижаем до 70%"})
     assert status == 200 and app["status"] == "COUNTER_OFFER" and app["decision"]["decidedBy"] == "UNDERWRITER", app
+
+
+@scenario("Подбор: текст → цель и сумма → ранжирование P(одобрения) × ценность; тендер → гарантия")
+def recommendations():
+    status, r = call("POST", f"/companies/{INN['coffee']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
+    assert status == 200, (status, r)
+    assert r["need"]["purpose"] == "CASH_GAP" and r["need"]["amount"] == 400_000, r["need"]
+    top = r["products"][0]
+    assert top["product"] == "OVERDRAFT" and top["outcome"] == "APPROVED", top
+    scores = [p["score"] for p in r["products"]]
+    assert scores == sorted(scores, reverse=True), scores
+    status, r = call("POST", f"/companies/{INN['construction']}/recommendations", {"text": "нужно обеспечение контракта по 44-ФЗ"})
+    assert status == 200 and "гарантия" in (r["nothingFits"] or ""), r
+    print(f"    разбор: {r['need']['source']}")
 
 
 @scenario("Негативные проверки: невалидный ИНН, подмена файла, чужая заявка, битый JSON, подпись без одобрения")
@@ -173,6 +191,6 @@ def negatives():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, logistics_with_outage, construction, backoffice, negatives):
+    for run in (coffee, retail, logistics_with_outage, construction, backoffice, recommendations, negatives):
         run()
     print("Все сценарии пройдены")

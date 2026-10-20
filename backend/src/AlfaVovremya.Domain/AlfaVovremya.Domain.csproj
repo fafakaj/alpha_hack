@@ -1,3 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Домен без зависимостей от фреймворков: только BCL -->
+  <ItemGroup>
+    <!-- Обученная скоркарта из ml/train.py -->
+    <EmbeddedResource Include="Scoring\scorecard.json" LogicalName="scorecard.json" />
+  </ItemGroup>
 </Project>

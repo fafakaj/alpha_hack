@@ -46,7 +46,13 @@ public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal
 
 public sealed record LoanRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella);
 
-/// <summary>Паспорт решения: исход, балл, причины, стоп-факторы, лимит, оферта, советы и версия политики.</summary>
+/// <summary>Вариант контрпредложения из перебора сетки «сумма × срок × обеспечение».</summary>
+public sealed record Alternative(string Title, Offer Offer, bool Umbrella, double Pd, double Dscr);
+
+/// <summary>
+/// Паспорт решения: исход, балл и PD скоркарты, причины, стоп-факторы, DSCR и лимит, оферта и варианты,
+/// советы, версии модели и политики (по ним решение можно воспроизвести).
+/// </summary>
 public sealed record Decision(
     Outcome Outcome,
     int Score,
@@ -57,4 +63,9 @@ public sealed record Decision(
     Offer? Offer,
     IReadOnlyList<string> Advice,
     string PolicyVersion,
-    DecisionMaker DecidedBy);
+    DecisionMaker DecidedBy,
+    double Pd = 0,
+    double Dscr = 0,
+    decimal MaxAmountByDscr = 0,
+    string ModelVersion = "",
+    IReadOnlyList<Alternative>? Alternatives = null);

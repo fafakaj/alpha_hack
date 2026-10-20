@@ -164,6 +164,38 @@
           ]
         },
         {
+          "name": "Подбор продукта по тексту (LLM по JSON-схеме или правила)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/recommendations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"не хватает на зарплату 400 тыс\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Цель и сумма разобраны', () => { pm.expect(r.need.purpose).to.eql('CASH_GAP'); pm.expect(r.need.amount).to.eql(400000); });",
+                  "pm.test('Первым — овердрафт', () => pm.expect(r.products[0].product).to.eql('OVERDRAFT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Симулятор (мягкая проверка)",
           "request": {
             "method": "POST",
@@ -187,7 +219,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Одобрение', () => pm.expect(pm.response.json().outcome).to.eql('APPROVED'));"
+                  "const d = pm.response.json();",
+                  "pm.test('Одобрение', () => pm.expect(d.outcome).to.eql('APPROVED'));",
+                  "pm.test('Паспорт: PD, DSCR, версия модели', () => { pm.expect(d.pd).to.be.below(0.06); pm.expect(d.dscr).to.be.above(1.25); pm.expect(d.modelVersion).to.include('scorecard'); });"
                 ]
               }
             }
@@ -370,7 +404,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 2000000,\n  \"termMonths\": 24,\n  \"purpose\": \"Закупка товара\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"MANUAL\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 1000000,\n  \"termMonths\": 24,\n  \"purpose\": \"Закупка товара\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"MANUAL\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
             }
           },
           "event": [
@@ -785,6 +819,59 @@
                   "}",
                   "pm.collectionVariables.set('tries', 0);",
                   "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Контроферта: DSCR и варианты",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().decision;",
+                  "pm.test('На 25 млн поток не покрывает платежи', () => pm.expect(d.dscr).to.be.below(1));",
+                  "pm.test('Каждый вариант проходит по DSCR', () => d.alternatives.forEach(a => pm.expect(a.dscr).to.be.at.least(1.09)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Тендер → кредит не подходит, нужна гарантия",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/recommendations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"нужно обеспечение контракта по 44-ФЗ\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Честное «ничего не подходит»', () => pm.expect(pm.response.json().nothingFits).to.include('гарантия'));"
                 ]
               }
             }

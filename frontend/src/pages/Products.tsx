@@ -1,51 +1,82 @@
 import { Button } from '@alfalab/core-components/button';
 import { Input } from '@alfalab/core-components/input';
 import { Typography } from '@alfalab/core-components/typography';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { api, type LoanPurpose, type ParsedNeed, type RecommendationResult } from '../api/client';
 import { formatPercent, formatRubShort } from '../domain/money';
-import { PRODUCTS } from '../domain/products';
+import { productById } from '../domain/products';
 import type { ProductId } from '../domain/types';
+import { usePersona } from '../state/usePersona';
 
 interface Goal {
-  id: string;
+  purpose: LoanPurpose;
   emoji: string;
   title: string;
-  products: ProductId[];
-  keywords: string[];
 }
 
 const GOALS: Goal[] = [
-  { id: 'gap', emoji: '⏳', title: 'Не хватает на зарплату или налоги', products: ['overdraft'], keywords: ['зарплат', 'налог', 'разрыв', 'аренд', 'ндс'] },
-  { id: 'stock', emoji: '📦', title: 'Закупить товар или сырьё', products: ['express', 'overdraft'], keywords: ['закуп', 'товар', 'сырь', 'поставщ'] },
-  { id: 'equipment', emoji: '⚙️', title: 'Купить оборудование', products: ['express', 'growth'], keywords: ['оборуд', 'кофемашин', 'станок', 'печь', 'техник'] },
-  { id: 'growth', emoji: '🏪', title: 'Открыть новую точку', products: ['growth'], keywords: ['точк', 'филиал', 'открыт', 'ремонт', 'расшир'] },
-  { id: 'transport', emoji: '🚚', title: 'Купить транспорт', products: ['growth', 'secured'], keywords: ['машин', 'тягач', 'грузовик', 'транспорт', 'авто'] },
-  { id: 'realty', emoji: '🏭', title: 'Недвижимость или модернизация', products: ['secured'], keywords: ['помещ', 'недвиж', 'цех', 'склад', 'модерниз'] },
+  { purpose: 'CASH_GAP', emoji: '⏳', title: 'Не хватает на зарплату или налоги' },
+  { purpose: 'INVENTORY', emoji: '📦', title: 'Закупить товар или сырьё' },
+  { purpose: 'EQUIPMENT', emoji: '⚙️', title: 'Купить оборудование' },
+  { purpose: 'NEW_LOCATION', emoji: '🏪', title: 'Открыть новую точку' },
+  { purpose: 'VEHICLE', emoji: '🚚', title: 'Купить транспорт' },
+  { purpose: 'REAL_ESTATE', emoji: '🏭', title: 'Недвижимость или модернизация' },
 ];
 
-/** Простое извлечение суммы и цели из текста. В целевом решении — LLM с открытыми весами + та же схема полей */
-function parseNeed(text: string): { goal?: Goal; amount?: number } {
-  const t = text.toLowerCase();
-  const goal = GOALS.find((g) => g.keywords.some((k) => t.includes(k)));
-  const m = t.match(/(\d+[.,]?\d*)\s*(млн|миллион|тыс|к\b)?/);
-  let amount: number | undefined;
-  if (m) {
-    const n = parseFloat(m[1].replace(',', '.'));
-    amount = m[2]?.startsWith('млн') || m[2]?.startsWith('миллион') ? n * 1_000_000 : m[2] === 'тыс' || m[2] === 'к' ? n * 1_000 : n;
-  }
-  return { goal, amount };
-}
+const PURPOSE_TITLE: Record<LoanPurpose, string> = {
+  CASH_GAP: 'кассовый разрыв',
+  INVENTORY: 'закупка товара',
+  EQUIPMENT: 'оборудование',
+  NEW_LOCATION: 'новая точка',
+  VEHICLE: 'транспорт',
+  REAL_ESTATE: 'недвижимость',
+  REFINANCE: 'рефинансирование',
+  TENDER: 'госзакупка',
+  OTHER: 'другое',
+};
+
+const OUTCOME_CHIP: Record<string, { text: string; tone: string }> = {
+  APPROVED: { text: 'Предварительно одобряем', tone: 'positive' },
+  COUNTER_OFFER: { text: 'На других условиях', tone: 'attention' },
+  MANUAL_REVIEW: { text: 'Решит аналитик', tone: 'attention' },
+  REJECTED: { text: 'Сейчас не одобрим', tone: 'negative' },
+};
 
 export function Products() {
   const navigate = useNavigate();
-  const [goalId, setGoalId] = useState<string | null>(null);
+  const { persona } = usePersona();
+  const inn = persona.company.inn;
   const [text, setText] = useState('');
-  const parsed = useMemo(() => parseNeed(text), [text]);
-  const goal = GOALS.find((g) => g.id === goalId) ?? parsed.goal;
-  const recommended = goal?.products ?? [];
-  const sorted = [...PRODUCTS].sort((a, b) => Number(recommended.includes(b.id)) - Number(recommended.includes(a.id)));
-  const amountParam = parsed.amount ? `&amount=${Math.round(parsed.amount)}` : '';
+  const [goal, setGoal] = useState<LoanPurpose | null>(null);
+  const [result, setResult] = useState<RecommendationResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    (need: { text?: string; purpose?: LoanPurpose }) => {
+      setLoading(true);
+      setError(null);
+      api
+        .recommend(inn, need)
+        .then(setResult)
+        .catch((e: Error) => setError(e.message))
+        .finally(() => setLoading(false));
+    },
+    [inn],
+  );
+
+  // Без запроса — персональные шансы по всем продуктам
+  useEffect(() => load({}), [load]);
+
+  const submitText = () => {
+    if (!text.trim()) return;
+    setGoal(null);
+    load({ text: text.trim() });
+  };
+
+  const amountParam = result?.need.amount ? `&amount=${Math.round(result.need.amount)}` : '';
+  const termParam = result?.need.termMonths ? `&term=${result.need.termMonths}` : '';
 
   return (
     <main className="page">
@@ -53,34 +84,34 @@ export function Products() {
         <Typography.Title tag="h1" view="medium">
           Зачем вам деньги?
         </Typography.Title>
-        <p>Опишите задачу своими словами или выберите цель — подскажем подходящий продукт.</p>
+        <p>Опишите задачу своими словами или выберите цель — подберём продукт под ваш бизнес и сразу покажем шансы.</p>
       </div>
 
       <div className="card" style={{ marginBottom: 20 }}>
-        <Input
-          block
-          size={56}
-          label="Например: нужно 2 млн на кофемашину и ремонт"
-          value={text}
-          onChange={(_, { value }) => {
-            setText(value);
-            setGoalId(null);
+        <form
+          className="need-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitText();
           }}
-        />
-        {text && (
-          <p className="small muted" style={{ margin: '10px 0 0' }}>
-            Поняли так: цель — <b>{parsed.goal?.title ?? 'не распознана'}</b>
-            {parsed.amount ? (
-              <>
-                , сумма — <b>{formatRubShort(parsed.amount)}</b>
-              </>
-            ) : null}
-            . <span style={{ opacity: 0.7 }}>(Разбор правилами; в целевой версии — локальная LLM с открытыми весами.)</span>
-          </p>
-        )}
+        >
+          <Input block size={56} label="Например: нужно 2 млн на вторую кофейню на 3 года" value={text} onChange={(_, { value }) => setText(value)} />
+          <Button view="primary" size={56} type="submit" loading={loading && !!text} disabled={!text.trim()}>
+            Подобрать
+          </Button>
+        </form>
+        {result && result.need.source !== 'form' && <NeedSummary need={result.need} />}
         <div className="grid-3" style={{ marginTop: 16 }}>
           {GOALS.map((g) => (
-            <button key={g.id} className={`goal ${goal?.id === g.id ? 'on' : ''}`} onClick={() => setGoalId(g.id)}>
+            <button
+              key={g.purpose}
+              className={`goal ${goal === g.purpose ? 'on' : ''}`}
+              onClick={() => {
+                setGoal(g.purpose);
+                setText('');
+                load({ purpose: g.purpose });
+              }}
+            >
               <span className="emoji">{g.emoji}</span>
               <div style={{ marginTop: 6, fontWeight: 600 }}>{g.title}</div>
             </button>
@@ -88,50 +119,101 @@ export function Products() {
         </div>
       </div>
 
-      <div className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-        {sorted.map((p) => {
-          const top = recommended.includes(p.id);
-          return (
-            <div key={p.id} className="card product" style={top ? { outline: '2px solid var(--accent)' } : undefined}>
-              {top && <span className="chip" style={{ alignSelf: 'flex-start', background: 'var(--color-light-bg-negative-muted)', color: 'var(--accent)' }}>Подходит под вашу задачу</span>}
-              <h3>{p.name}</h3>
-              <p className="muted" style={{ margin: 0 }}>
-                {p.tagline}
-              </p>
-              <div className="facts">
-                <span>
-                  <span className="label">Сумма</span>
-                  <br />
-                  {formatRubShort(p.minAmount)} – {formatRubShort(p.maxAmount)}
-                </span>
-                <span>
-                  <span className="label">Ставка</span>
-                  <br />
-                  от {formatPercent(p.baseRate)}
-                </span>
-                <span>
-                  <span className="label">Срок</span>
-                  <br />
-                  {p.minTerm === p.maxTerm ? `${p.maxTerm} мес.` : `${p.minTerm}–${p.maxTerm} мес.`}
-                </span>
-                <span>
-                  <span className="label">Решение</span>
-                  <br />
-                  {p.decisionTime}
-                </span>
-              </div>
-              <div className="row" style={{ marginTop: 6 }}>
-                <Button view="primary" size={40} onClick={() => navigate(`/app/apply/${p.id}?source=manual${amountParam}`)}>
-                  Оформить
-                </Button>
-                <Button view="secondary" size={40} onClick={() => navigate(`/app/simulator?product=${p.id}${amountParam}`)}>
-                  Проверить шансы
-                </Button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {error && <div className="card muted">Не получилось подобрать: {error}</div>}
+      {result?.nothingFits && <div className="nothing-fits">{result.nothingFits}</div>}
+
+      {result && (
+        <>
+          <div className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
+            {result.products.map((r, index) => {
+              const id = r.product.toLowerCase() as ProductId;
+              const p = productById(id);
+              const chip = r.outcome ? OUTCOME_CHIP[r.outcome] : null;
+              const best = index === 0 && r.eligible;
+              return (
+                <div key={r.product} className={`card product ${r.eligible ? '' : 'ineligible'}`} style={best ? { outline: '2px solid var(--accent)' } : undefined}>
+                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                    {best ? <span className="chip best">Лучший вариант для вас</span> : <span />}
+                    {chip && <span className={`chip tone-${chip.tone}`}>{chip.text}</span>}
+                  </div>
+                  <h3>{p.name}</h3>
+                  {r.eligible && (
+                    <div className="match" title={`Шанс одобрения ${Math.round(r.approvalChance * 100)}% × ценность для вас ${Math.round(r.clientValue * 100)}%`}>
+                      <div className="match-bar">
+                        <span style={{ width: `${Math.round(r.score * 100)}%` }} />
+                      </div>
+                      <span className="small muted">Соответствие {Math.round(r.score * 100)}%</span>
+                    </div>
+                  )}
+                  <ul className="why-list">
+                    {(r.eligible ? r.why : r.whyNot).map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                  <div className="facts">
+                    <span>
+                      <span className="label">Сумма</span>
+                      <br />
+                      {formatRubShort(p.minAmount)} – {formatRubShort(p.maxAmount)}
+                    </span>
+                    <span>
+                      <span className="label">Ставка</span>
+                      <br />
+                      {r.offer ? formatPercent(r.offer.rate) : `от ${formatPercent(p.baseRate)}`}
+                    </span>
+                    <span>
+                      <span className="label">Срок</span>
+                      <br />
+                      {p.minTerm === p.maxTerm ? `${p.maxTerm} мес.` : `${p.minTerm}–${p.maxTerm} мес.`}
+                    </span>
+                    <span>
+                      <span className="label">Решение</span>
+                      <br />
+                      {p.decisionTime}
+                    </span>
+                  </div>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <Button view="primary" size={40} disabled={!r.eligible} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
+                      Оформить
+                    </Button>
+                    <Button view="secondary" size={40} onClick={() => navigate(`/app/simulator?product=${id}${amountParam}${termParam}`)}>
+                      Проверить шансы
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="small muted" style={{ marginTop: 16 }}>
+            Как считаем: соответствие = шанс одобрения (тот же движок решений, что у заявки) × ценность для вас — цель{' '}
+            {Math.round(result.weights.fit * 100)}%, стоимость {Math.round(result.weights.cost * 100)}%, скорость {Math.round(result.weights.speed * 100)}%, без залога{' '}
+            {Math.round(result.weights.noCollateral * 100)}%. Продукты, которые не подходят по условиям, показываем с причиной.
+          </p>
+        </>
+      )}
     </main>
+  );
+}
+
+function NeedSummary({ need }: { need: ParsedNeed }) {
+  return (
+    <p className="small muted" style={{ margin: '10px 0 0' }}>
+      Поняли так: цель — <b>{need.purpose ? PURPOSE_TITLE[need.purpose] : 'не распознана'}</b>
+      {need.amount ? (
+        <>
+          , сумма — <b>{formatRubShort(need.amount)}</b>
+        </>
+      ) : null}
+      {need.termMonths ? (
+        <>
+          , срок — <b>{need.termMonths} мес.</b>
+        </>
+      ) : null}
+      {need.termMonths ? ' ' : '. '}
+      <span style={{ opacity: 0.75 }}>
+        {need.source === 'llm' ? 'Разобрала локальная модель с открытыми весами по JSON-схеме; числа сверены с текстом.' : 'Разобрано правилами (локальная модель выключена).'}
+        {need.missing.length > 0 && ` Не хватает: ${need.missing.join(', ')}.`}
+      </span>
+    </p>
   );
 }

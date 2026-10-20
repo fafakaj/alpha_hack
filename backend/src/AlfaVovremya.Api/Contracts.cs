@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
@@ -20,6 +21,8 @@ public sealed record SubmitApplicationRequest(
     ApplicationSource Source = ApplicationSource.Manual);
 
 public sealed record ConsentsDto(bool CreditBureau, bool PersonalData, bool TaxData);
+
+public sealed record RecommendationRequest(string? Text, LoanPurpose? Purpose, decimal? Amount, int? TermMonths, bool? Collateral);
 
 public sealed record SimulationRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella);
 

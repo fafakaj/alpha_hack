@@ -121,7 +121,13 @@ public sealed class UnderwriterCopilot(ILlmClient llm, CashflowForecaster foreca
         if (s.Bureau.Overdue30Last12m > 0) rules.Add($"В БКИ {s.Bureau.Overdue30Last12m} просрочка 30+ за 12 мес. — уточнить причину");
         if (s.Flags.MassAddress) rules.Add("ФНС: адрес массовой регистрации — запросить договор аренды");
         if (a.Collateral) rules.Add("Заявлен залог — нужна оценка и проверка обременений");
-        if (a.Decision is { } d && d.Limit < a.Amount) rules.Add($"Расчётный лимит по нагрузке {d.Limit:N0} ₽ ниже запрошенной суммы");
+        if (a.Decision is { } d)
+        {
+            var ru = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+            var minDscr = CreditPolicy.MinDscrFor(new LoanRequest(a.Product, a.Amount, a.TermMonths, a.Collateral, a.Umbrella));
+            rules.Add($"PD по скоркарте {(d.Pd * 100).ToString("0.#", ru)}% (грейд {d.RiskClass}), DSCR {d.Dscr.ToString("0.00", ru)} при пороге {minDscr.ToString("0.00", ru)}");
+            if (d.MaxAmountByDscr < a.Amount) rules.Add($"По DSCR бизнес обслужит не больше {d.MaxAmountByDscr:N0} ₽ на этот срок");
+        }
         if (forecast.TurnoverVariation > 0.3) rules.Add("Сильные колебания выручки — проверить сезонность и крупных контрагентов");
 
         var data = new
@@ -135,7 +141,7 @@ public sealed class UnderwriterCopilot(ILlmClient llm, CashflowForecaster foreca
             averageMonthlyTurnover = Math.Round(avg),
             bureau = new { debt = s.Bureau.TotalDebt, monthlyPayments = s.Bureau.MonthlyPayments, s.Bureau.Overdue30Last12m, s.Bureau.Inquiries30d },
             flags = s.Flags,
-            scoring = a.Decision is null ? null : new { a.Decision.Score, riskClass = a.Decision.RiskClass.ToString(), a.Decision.Limit, factors = a.Decision.Reasons.Select(r => $"{r.Text} ({r.Points:+#;-#;0})") },
+            scoring = a.Decision is null ? null : new { a.Decision.Score, a.Decision.Pd, a.Decision.Dscr, a.Decision.MaxAmountByDscr, riskClass = a.Decision.RiskClass.ToString(), a.Decision.Limit, a.Decision.ModelVersion, factors = a.Decision.Reasons.Select(r => $"{r.Text} ({r.Points:+#;-#;0})") },
         };
         return (data, rules);
     }

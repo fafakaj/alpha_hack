@@ -56,7 +56,7 @@ app.MapGet("/egrul/{inn}", (string inn, PersonaStore store) => store.Find(inn) i
     : Results.NotFound());
 
 app.MapGet("/pb/{inn}", (string inn, PersonaStore store) => store.Find(inn) is { } p
-    ? Results.Ok(new { p.Flags.MassAddress, p.Flags.TaxDebt })
+    ? Results.Ok(new { p.Flags.MassAddress, p.Flags.TaxDebt, p.Flags.Bankrupt, p.Flags.AccountsSuspended, p.Flags.EnforcementDebt })
     : Results.NotFound());
 
 app.MapGet("/girbo/{inn}", (string inn, PersonaStore store) => store.Find(inn) is { } p
@@ -140,7 +140,7 @@ namespace AlfaVovremya.MockExternal
     public sealed record CompanySeed(string Inn, string Ogrn, string Name, string Form, string Okved, string Industry, string Region, string RegisteredAt, string Director, decimal RevenueLastYear, decimal RevenuePrevYear, int Employees);
     public sealed record BureauSeed(List<LoanSeed> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d);
     public sealed record LoanSeed(string Bank, decimal Balance, decimal MonthlyPayment);
-    public sealed record FlagsSeed(string Status, bool MassAddress, bool TaxDebt);
+    public sealed record FlagsSeed(string Status, bool MassAddress, bool TaxDebt, bool Bankrupt = false, bool AccountsSuspended = false, decimal EnforcementDebt = 0);
     public sealed record CashSeed(decimal BalanceToday, decimal AvgDailyIncome, List<decimal> Seasonality, List<RecurringSeed> Recurring, decimal Noise);
     public sealed record RecurringSeed(string Name, decimal Amount, int DayOfMonth, List<int>? Months);
 }

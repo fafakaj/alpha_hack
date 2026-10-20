@@ -58,9 +58,45 @@ interface ReasonDto {
   impact: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
 }
 
-export interface DecisionDto extends Omit<Decision, 'reasons' | 'decidedBy'> {
+export interface DecisionDto extends Omit<Decision, 'reasons' | 'decidedBy' | 'alternatives' | 'modelVersion'> {
   reasons: ReasonDto[];
   decidedBy: 'AUTO' | 'UNDERWRITER';
+  alternatives?: Decision['alternatives'];
+  modelVersion?: string;
+}
+
+export type LoanPurpose = 'CASH_GAP' | 'INVENTORY' | 'EQUIPMENT' | 'NEW_LOCATION' | 'VEHICLE' | 'REAL_ESTATE' | 'REFINANCE' | 'TENDER' | 'OTHER';
+
+export interface ParsedNeed {
+  purpose?: LoanPurpose;
+  amount?: number;
+  termMonths?: number;
+  collateral?: boolean;
+  confidence: number;
+  missing: string[];
+  /** llm — разобрала локальная модель по JSON-схеме, rules — правила, form — выбор плитки */
+  source: 'llm' | 'rules' | 'form';
+}
+
+export interface ProductRecommendation {
+  product: string;
+  name: string;
+  eligible: boolean;
+  score: number;
+  approvalChance: number;
+  clientValue: number;
+  outcome?: Decision['outcome'];
+  offer?: Decision['offer'];
+  pd?: number;
+  why: string[];
+  whyNot: string[];
+}
+
+export interface RecommendationResult {
+  need: ParsedNeed;
+  products: ProductRecommendation[];
+  nothingFits?: string;
+  weights: { fit: number; cost: number; speed: number; noCollateral: number };
 }
 
 export interface ApplicationDto {
@@ -87,6 +123,8 @@ export interface ApplicationDto {
 export function toDecision(d: DecisionDto): Decision {
   return {
     ...d,
+    alternatives: d.alternatives ?? [],
+    modelVersion: d.modelVersion ?? '',
     reasons: d.reasons.map((r): Reason => ({ code: r.code, text: r.text, points: r.points, impact: r.impact.toLowerCase() as Reason['impact'] })),
     decidedBy: d.decidedBy === 'AUTO' ? 'auto' : 'underwriter',
   };
@@ -199,6 +237,8 @@ export const api = {
       }),
     ),
   cashflow: (inn: string) => request<CashflowDto>('GET', `/companies/${inn}/cashflow`),
+  recommend: (inn: string, need: { text?: string; purpose?: LoanPurpose; amount?: number; termMonths?: number; collateral?: boolean }) =>
+    request<RecommendationResult>('POST', `/companies/${inn}/recommendations`, need),
 
   submit: async (inn: string, input: SubmitInput, idempotencyKey: string) =>
     toApplication(

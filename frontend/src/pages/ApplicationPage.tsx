@@ -1,9 +1,9 @@
 import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
-import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
+import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
@@ -198,6 +198,7 @@ function Explain({ applicationId, inn }: { applicationId: string; inn: string })
 
 function ActionPanel({ app }: { app: LoanApplication }) {
   const store = useStore();
+  const navigate = useNavigate();
   const d = app.decision;
 
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
@@ -257,7 +258,10 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
             </div>
           )}
-          {app.status === 'COUNTER_OFFER' && <p className="small">Вы просили {formatRubShort(app.amount)}. Эта сумма — максимум при вашей текущей нагрузке.</p>}
+          {app.status === 'COUNTER_OFFER' && (
+            <p className="small">Вы просили {formatRubShort(app.amount)}. Банк подобрал вариант, при котором поток бизнеса покрывает платежи с запасом.</p>
+          )}
+          <RiskStats decision={d} />
           {app.status !== 'REJECTED' && (
             <div className="row" style={{ marginTop: 14 }}>
               <Button view="accent" size={48} onClick={() => void store.acceptOffer(app.id).catch(() => undefined)}>
@@ -274,6 +278,17 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           <Explain applicationId={app.id} inn={app.companyInn} />
           <DecisionPassport decision={d} />
         </div>
+        {app.status === 'COUNTER_OFFER' && d.alternatives.length > 1 && (
+          <div className="card">
+            <Alternatives
+              decision={d}
+              onPick={(a) => navigate(`/app/simulator?product=${app.productId}&amount=${a.offer.amount}&term=${a.offer.termMonths}&umbrella=${a.umbrella ? 1 : 0}`)}
+            />
+            <p className="small muted" style={{ margin: '8px 0 0' }}>
+              Другой вариант откроется в симуляторе — оттуда можно подать заявку на него.
+            </p>
+          </div>
+        )}
       </>
     );
   }

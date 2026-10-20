@@ -65,7 +65,14 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
         return _lastProbeOk;
     }
 
-    public async Task<LlmResponse> ChatAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, CancellationToken ct)
+    public async Task<LlmResponse> ChatAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, CancellationToken ct) =>
+        await SendAsync(messages, tools, null, ct);
+
+    /// <summary>Structured outputs Ollama: параметр format с JSON-схемой, модель не может ответить не по схеме.</summary>
+    public async Task<string> CompleteJsonAsync(IReadOnlyList<LlmMessage> messages, JsonElement schema, CancellationToken ct) =>
+        (await SendAsync(messages, [], schema, ct)).Content;
+
+    private async Task<LlmResponse> SendAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, JsonElement? format, CancellationToken ct)
     {
         var o = options.Value;
         var request = new ChatRequest(
@@ -78,7 +85,8 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
             tools.Count == 0 ? null : tools.Select(t => new ToolDefinition("function", new FunctionDefinition(t.Name, t.Description, t.Parameters))).ToList(),
             Stream: false,
             Think: false,
-            new ChatOptions(o.Temperature, o.ContextTokens, o.MaxTokens));
+            format,
+            new ChatOptions(format is null ? o.Temperature : 0, o.ContextTokens, o.MaxTokens));
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(o.TimeoutSeconds));
@@ -105,6 +113,7 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
         List<ToolDefinition>? Tools,
         bool Stream,
         bool Think,
+        JsonElement? Format,
         ChatOptions Options);
 
     private sealed record ChatOptions(double Temperature, [property: JsonPropertyName("num_ctx")] int NumCtx, [property: JsonPropertyName("num_predict")] int NumPredict);

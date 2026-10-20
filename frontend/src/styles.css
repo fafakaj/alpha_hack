@@ -350,6 +350,72 @@ a {
 .goal .emoji {
   font-size: 22px;
 }
+.need-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: stretch;
+}
+.product.ineligible {
+  opacity: 0.6;
+}
+.product h3 {
+  margin: 0;
+}
+.chip.best {
+  background: var(--color-light-bg-negative-muted, #ffebeb);
+  color: var(--accent);
+  font-weight: 600;
+}
+.chip.tone-positive {
+  background: var(--color-light-bg-positive-muted, #e6f9ec);
+  color: #0a7a33;
+}
+.chip.tone-attention {
+  background: var(--color-light-bg-attention-muted, #ffefd9);
+  color: #9a5300;
+}
+.chip.tone-negative {
+  background: var(--color-light-bg-negative-muted, #ffebeb);
+  color: #b3140a;
+}
+.match {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.match-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.match-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.why-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.nothing-fits {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--color-light-bg-attention-muted, #ffefd9);
+  font-size: 15px;
+}
+@media (max-width: 640px) {
+  .need-form {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* ---------- Симулятор ---------- */
 .range {
@@ -384,6 +450,55 @@ a {
 }
 .outcome h3 {
   margin: 0 0 4px;
+}
+.risk-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.risk-stats > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: help;
+}
+.risk-stats b.warn {
+  color: var(--negative);
+}
+
+/* ---------- Варианты контрпредложения ---------- */
+.alternatives {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.alternatives li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--chip);
+}
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--info);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  white-space: nowrap;
+}
+.link-button:hover {
+  text-decoration: underline;
 }
 
 /* ---------- Причины решения ---------- */

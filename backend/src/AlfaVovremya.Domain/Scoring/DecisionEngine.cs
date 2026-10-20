@@ -17,6 +17,18 @@ public sealed class LiquidationRule : IStopRule
         ctx.Borrower.Registration.Status != RegistryStatus.Active ? "Компания в процессе ликвидации" : null;
 }
 
+public sealed class BankruptcyRule : IStopRule
+{
+    public string? Check(ScoringContext ctx) =>
+        ctx.Borrower.Flags.Bankrupt ? "ЕФРСБ: в отношении компании ведётся дело о банкротстве" : null;
+}
+
+public sealed class AccountsSuspendedRule : IStopRule
+{
+    public string? Check(ScoringContext ctx) =>
+        ctx.Borrower.Flags.AccountsSuspended ? "ФНС приостановила операции по счетам компании" : null;
+}
+
 public sealed class CurrentOverdueRule : IStopRule
 {
     public string? Check(ScoringContext ctx) =>
@@ -26,6 +38,22 @@ public sealed class CurrentOverdueRule : IStopRule
 public sealed class TaxDebtRule : IStopRule
 {
     public string? Check(ScoringContext ctx) => ctx.Borrower.Flags.TaxDebt ? "Задолженность перед бюджетом" : null;
+}
+
+/// <summary>Исполнительные производства ФССП больше 5% годовой выручки — бизнес уже не справляется с долгами.</summary>
+public sealed class EnforcementDebtRule : IStopRule
+{
+    public const decimal MaxShareOfRevenue = 0.05m;
+
+    public string? Check(ScoringContext ctx)
+    {
+        var debt = ctx.Borrower.Flags.EnforcementDebt;
+        if (debt <= 0) return null;
+        var revenue = Math.Max(ctx.Borrower.Statements.RevenueLastYear, ctx.AvgMonthlyTurnover * 12);
+        return debt > revenue * MaxShareOfRevenue
+            ? $"Долги по исполнительным производствам ФССП: {Text.RubShort(debt)} — больше 5% выручки"
+            : null;
+    }
 }
 
 public sealed class MinBusinessAgeRule : IStopRule
@@ -42,54 +70,93 @@ public sealed class CollateralRequiredRule : IStopRule
 }
 
 /// <summary>
-/// Движок решений: стоп-факторы → балл → лимит → исход по политике продукта → оферта и советы.
-/// Скоринг даёт оценку риска, а итог определяет кредитная политика: один и тот же балл
-/// может дать разные исходы для разных продуктов (слайд 14 кейса).
+/// Движок решений по слоям (research/02 §A.0): стоп-факторы → скоркарта (балл, PD, грейд) → финансовая ёмкость
+/// (DSCR) → кредитная политика продукта → контрпредложение перебором сетки «сумма × срок × обеспечение».
+/// Модель оценивает риск, решение принимает политика: один и тот же PD даёт разные исходы для разных продуктов.
 /// </summary>
 public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule> stopRules, CashflowForecaster forecaster)
 {
-    public const string PolicyVersion = "policy-2026.10.1";
+    public const string PolicyVersion = CreditPolicy.Version;
 
-    public DecisionEngine() : this(
-        Scorecard.Default,
-        [new LiquidationRule(), new CurrentOverdueRule(), new TaxDebtRule(), new MinBusinessAgeRule(), new CollateralRequiredRule()],
-        new CashflowForecaster())
+    public static IReadOnlyList<IStopRule> DefaultStopRules { get; } =
+    [
+        new LiquidationRule(),
+        new BankruptcyRule(),
+        new AccountsSuspendedRule(),
+        new CurrentOverdueRule(),
+        new TaxDebtRule(),
+        new EnforcementDebtRule(),
+        new MinBusinessAgeRule(),
+        new CollateralRequiredRule(),
+    ];
+
+    public DecisionEngine() : this(Scorecard.Default, DefaultStopRules, new CashflowForecaster())
     {
     }
+
+    public ScorecardModel Model => scorecard.Model;
 
     public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today)
     {
         var product = ProductCatalog.Get(request.Product);
         var cashflow = forecaster.Build(borrower.Registration.Inn, borrower.Registration.Industry, borrower.Account, today);
-        var ctx = new ScoringContext(
+        var umbrellaAvailable = CreditPolicy.UmbrellaAvailable(borrower.Registration, product);
+        var assessment = new Assessment(
+            scorecard,
             borrower,
             product,
-            request,
             Finance.MonthsBetween(borrower.Registration.RegisteredAt, today),
             cashflow,
-            Finance.AnnuityPayment(request.Amount, product.BaseRate, request.TermMonths));
+            DebtCapacity.MonthlyCfads(cashflow.AverageMonthlyTurnover, scorecard.Model.MarginFor(borrower.Registration.Industry)));
 
-        var stopFactors = stopRules.Select(r => r.Check(ctx)).OfType<string>().ToList();
-        var (score, reasons) = scorecard.Evaluate(ctx);
-        var riskClass = ToRiskClass(score);
-        var rate = RateFor(product, riskClass, request);
-        var limit = LimitFor(product, ctx, rate);
-        var outcome = ChooseOutcome(product, request, score, limit, stopFactors);
-        var offer = outcome == Outcome.Rejected
-            ? null
-            : MakeOffer(outcome == Outcome.CounterOffer ? limit : request.Amount, request.TermMonths, rate);
+        var effective = request with { Umbrella = request.Umbrella && umbrellaAvailable };
+        var asked = assessment.Evaluate(effective);
+        var stopFactors = stopRules.Select(r => r.Check(asked.Context)).OfType<string>().ToList();
+        var maxByDscr = assessment.MaxAmountByDscr(effective);
+        var cap = assessment.Cap(effective);
+
+        Outcome outcome;
+        Offer? offer = null;
+        IReadOnlyList<Alternative> alternatives = [];
+        var limit = cap;
+        if (stopFactors.Count > 0)
+        {
+            outcome = Outcome.Rejected;
+            limit = 0;
+        }
+        else if (effective.Amount <= cap && asked.Score.Pd <= CreditPolicy.MaxPdManual(product, effective))
+        {
+            outcome = effective.Amount > product.AutoDecisionLimit || asked.Score.Pd > CreditPolicy.MaxPdAuto(product, effective)
+                ? Outcome.ManualReview
+                : Outcome.Approved;
+            offer = MakeOffer(effective.Amount, effective.TermMonths, CreditPolicy.RateFor(product, asked.Score.Grade, effective));
+        }
+        else
+        {
+            alternatives = assessment.CounterOffers(effective, umbrellaAvailable);
+            var main = alternatives.FirstOrDefault();
+            outcome = main is null ? Outcome.Rejected : Outcome.CounterOffer;
+            offer = main?.Offer;
+            // Лимит — сколько проходит на запрошенных сроке и обеспечении (радар берёт именно его)
+            limit = alternatives.FirstOrDefault(a => a.Offer.TermMonths == effective.TermMonths && a.Umbrella == effective.Umbrella)?.Offer.Amount ?? 0;
+        }
 
         return new Decision(
             outcome,
-            score,
-            riskClass,
-            reasons.OrderByDescending(r => Math.Abs(r.Points)).ToList(),
+            asked.Score.Score,
+            asked.Score.Grade,
+            asked.Score.Reasons.OrderByDescending(r => Math.Abs(r.Points)).ToList(),
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, ctx, stopFactors, reasons, limit),
+            AdviceFor(outcome, asked, stopFactors, request, umbrellaAvailable, offer),
             PolicyVersion,
-            DecisionMaker.Auto);
+            DecisionMaker.Auto,
+            Math.Round(asked.Score.Pd, 4),
+            Math.Round(asked.Context.Dscr, 2),
+            maxByDscr,
+            scorecard.Model.Version,
+            alternatives);
     }
 
     public static Offer MakeOffer(decimal amount, int termMonths, decimal rate)
@@ -98,69 +165,104 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         return new Offer(amount, termMonths, rate, payment, Math.Round(payment * termMonths - amount, 2));
     }
 
-    private static Outcome ChooseOutcome(CreditProduct product, LoanRequest request, int score, decimal limit, List<string> stopFactors)
-    {
-        if (stopFactors.Count > 0) return Outcome.Rejected;
-        var minAuto = product.MinScoreAuto - (request.Umbrella ? 30 : 0);
-        if (score < product.MinScoreManual) return Outcome.Rejected;
-        if (request.Amount > limit) return limit >= product.MinAmount ? Outcome.CounterOffer : Outcome.Rejected;
-        if (request.Amount > product.AutoDecisionLimit || score < minAuto) return Outcome.ManualReview;
-        return Outcome.Approved;
-    }
+    private sealed record Evaluation(ScoringContext Context, ScoreResult Score);
 
-    /// <summary>Лимит = минимум из: максимума продукта, кратности обороту, допустимой долговой нагрузки.</summary>
-    private static decimal LimitFor(CreditProduct product, ScoringContext ctx, decimal rate)
+    /// <summary>Оценка одного заёмщика при разных параметрах кредита: всё, что не зависит от суммы и срока, считается один раз.</summary>
+    private sealed class Assessment(
+        Scorecard scorecard,
+        EnrichmentSnapshot borrower,
+        CreditProduct product,
+        int businessAgeMonths,
+        CashflowForecast cashflow,
+        decimal cfads)
     {
-        var byTurnover = ctx.AvgMonthlyTurnover * product.TurnoverMultiplier * (ctx.Request.Umbrella ? 1.3m : 1m);
-        var freePayment = Math.Max(0, ctx.AvgMonthlyTurnover * (decimal)DebtLoadFactor.MaxDebtLoad - ctx.ExistingPayments);
-        var byLoad = Finance.PrincipalForPayment(freePayment, rate, ctx.Request.TermMonths);
-        var limit = Math.Min(product.MaxAmount, Math.Min(byTurnover, byLoad));
-        return Math.Max(0, Math.Floor(limit / 100_000m) * 100_000m);
-    }
+        private const int MaxAlternatives = 3;
 
-    private static decimal RateFor(CreditProduct product, RiskClass riskClass, LoanRequest request)
-    {
-        var premium = riskClass switch
+        public Evaluation Evaluate(LoanRequest request)
         {
-            RiskClass.A => 0m,
-            RiskClass.B => 0.015m,
-            RiskClass.C => 0.035m,
-            _ => 0.06m,
-        };
-        var support = request.Umbrella ? -0.02m
-            : request.Collateral && product.Collateral != CollateralPolicy.Required ? -0.01m
-            : 0m;
-        return product.BaseRate + premium + support;
+            var payment = Finance.AnnuityPayment(request.Amount, CreditPolicy.StressRate(product), request.TermMonths);
+            var ctx = new ScoringContext(borrower, product, request, businessAgeMonths, cashflow, payment, cfads);
+            return new Evaluation(ctx, scorecard.Evaluate(ctx));
+        }
+
+        public decimal MaxAmountByDscr(LoanRequest request)
+        {
+            var payment = DebtCapacity.MaxNewPayment(cfads, borrower.Bureau.MonthlyPayments, CreditPolicy.MinDscrFor(request));
+            return CreditPolicy.RoundDown(Finance.PrincipalForPayment(payment, CreditPolicy.StressRate(product), request.TermMonths));
+        }
+
+        /// <summary>Потолок суммы: максимум продукта, кратность обороту и DSCR не ниже порога политики.</summary>
+        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(Math.Min(
+            product.MaxAmount,
+            Math.Min(CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella), MaxAmountByDscr(request))));
+
+        /// <summary>Наибольшая сумма не больше запрошенной, которая проходит и по потолку, и по PD.</summary>
+        public Evaluation? Feasible(LoanRequest request)
+        {
+            var amount = CreditPolicy.RoundDown(Math.Min(request.Amount, Cap(request)));
+            while (amount >= product.MinAmount)
+            {
+                var evaluation = Evaluate(request with { Amount = amount });
+                if (evaluation.Score.Pd <= CreditPolicy.MaxPdManual(product, request)) return evaluation;
+                var next = CreditPolicy.RoundDown(amount * 0.9m);
+                amount = next < amount ? next : amount - 100_000m;
+            }
+            return null;
+        }
+
+        public IReadOnlyList<Alternative> CounterOffers(LoanRequest request, bool umbrellaAvailable)
+        {
+            var found = new List<Alternative>();
+
+            void Try(LoanRequest variant, Func<decimal, string> title)
+            {
+                if (Feasible(variant) is not { } e) return;
+                var r = e.Context.Request;
+                var rate = CreditPolicy.RateFor(product, e.Score.Grade, r);
+                found.Add(new Alternative(title(r.Amount), MakeOffer(r.Amount, r.TermMonths, rate), r.Umbrella, Math.Round(e.Score.Pd, 4), Math.Round(e.Context.Dscr, 2)));
+            }
+
+            Try(request, a => $"{Text.RubShort(a)} на {request.TermMonths} мес.");
+            foreach (var term in CreditPolicy.LongerTerms(product, request.TermMonths))
+                Try(request with { TermMonths = term }, a => a == request.Amount ? $"Вся сумма на {term} мес." : $"{Text.RubShort(a)} на {term} мес.");
+            if (!request.Umbrella && umbrellaAvailable)
+                Try(request with { Umbrella = true }, a => $"{Text.RubShort(a)} с поручительством Корпорации МСП");
+
+            // Вариант имеет смысл, только если даёт больше денег, чем основной (на запрошенных условиях)
+            var main = found.FirstOrDefault(a => a.Offer.TermMonths == request.TermMonths && a.Umbrella == request.Umbrella);
+            return found
+                .Where(a => a == main || main is null || a.Offer.Amount > main.Offer.Amount)
+                .OrderByDescending(a => a == main)
+                .ThenByDescending(a => a.Offer.Amount)
+                .Take(MaxAlternatives)
+                .ToList();
+        }
     }
 
-    private static RiskClass ToRiskClass(int score) => score switch
+    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer)
     {
-        >= 720 => RiskClass.A,
-        >= 650 => RiskClass.B,
-        >= 580 => RiskClass.C,
-        _ => RiskClass.D,
-    };
-
-    private static List<string> AdviceFor(Outcome outcome, ScoringContext ctx, List<string> stopFactors, IReadOnlyList<Reason> reasons, decimal limit)
-    {
+        var ctx = asked.Context;
         var advice = new List<string>();
         if (stopFactors.Any(s => s.StartsWith("Срок бизнеса", StringComparison.Ordinal)))
         {
             var wait = ctx.Product.MinBusinessAgeMonths - ctx.BusinessAgeMonths;
-            advice.Add($"Вернитесь через {wait} мес. — мы напомним в ленте. Или попробуйте овердрафт: для него хватает 6 месяцев.");
+            var overdraft = ProductCatalog.Get(ProductCode.Overdraft);
+            var alt = ctx.Product.Code != ProductCode.Overdraft && ctx.BusinessAgeMonths >= overdraft.MinBusinessAgeMonths
+                ? $" Или попробуйте овердрафт: для него хватает {overdraft.MinBusinessAgeMonths} месяцев."
+                : "";
+            advice.Add($"Вернитесь через {wait} мес. — мы напомним в ленте.{alt}");
         }
-        if (outcome == Outcome.CounterOffer)
-        {
-            var how = ctx.Request.Umbrella ? "увеличьте срок" : "увеличьте срок или добавьте поручительство Корпорации МСП";
-            advice.Add($"Сейчас можем дать {Text.RubShort(limit)}. Чтобы получить больше — {how}.");
-        }
-        if (reasons.Any(r => r.Code is "DEBT_EXCESSIVE" or "DEBT_HIGH"))
-            advice.Add("Снизьте долговую нагрузку: досрочно погасите часть текущих кредитов или лизинга.");
-        if (reasons.Any(r => r.Code == "MASS_ADDRESS"))
+        if (outcome == Outcome.CounterOffer && offer is not null)
+            advice.Add($"На запрошенных условиях не проходит, но можем дать {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес. Ниже — другие варианты, которые проходят по политике банка.");
+        if (asked.Score.Reasons.Any(r => r.Code is "DSCR_LOW" or "DSCR_THIN"))
+            advice.Add("Платёж съедает почти весь свободный поток бизнеса: возьмите меньше, на более долгий срок или снизьте текущие долги.");
+        if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))
             advice.Add("Подтвердите фактический адрес: договор аренды снимет флаг ФНС.");
         if (outcome == Outcome.ManualReview)
             advice.Add("Заявку смотрит кредитный аналитик. Обычно это занимает до 1 рабочего дня.");
-        if (!ctx.Request.Umbrella && outcome != Outcome.Approved)
+        if (request.Umbrella && !umbrellaAvailable)
+            advice.Add("Поручительство Корпорации МСП недоступно для этого продукта или при основном ОКВЭД 47 — посчитали без него.");
+        else if (!request.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)
             advice.Add("Проверьте госпрограммы: зонтичное поручительство повышает шанс одобрения и снижает ставку.");
         return advice;
     }

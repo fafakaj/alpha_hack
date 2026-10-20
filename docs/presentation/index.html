@@ -239,10 +239,26 @@
     <div class="a d2"><img class="shot" src="img/simulator.jpg" alt="Симулятор"></div>
     <div class="a d3"><img class="shot" src="img/decision.jpg" alt="Решение">
       <ul class="clean small" style="margin-top:18px">
-        <li>Скоринговая карта из 8 факторов + стоп-факторы + политика продукта</li>
+        <li>Стоп-факторы → обученная скоркарта (PD, грейд) → DSCR → политика продукта</li>
         <li>Исход не бинарный: одобрено, контроферта, аналитик, отказ с планом</li>
-        <li>Поручительство Корпорации МСП прямо в симуляторе поднимает лимит</li>
+        <li>Контроферта с вариантами «меньше · дольше · с поручительством МСП» — каждый заново проходит модель и политику</li>
       </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 6б. Модель риска и подбор -->
+<section class="slide tight">
+  <div class="kicker a">Методика из ресёрча команды</div>
+  <h2 class="a d1">Скоркарта <em>обучена</em>, а продукт подбирается по шансу одобрения</h2>
+  <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:28px">
+    <div class="a d2"><img class="shot" src="img/products.jpg" alt="Подбор продукта"><p class="small muted" style="margin-top:12px">Текст разбирает Qwen3 по JSON-схеме, суммы сверяются с текстом. Порядок — шанс одобрения тем же движком × ценность для клиента; тендер честно уводит в банковскую гарантию</p></div>
+    <div class="grid g2" style="gap:14px;align-content:start">
+      <div class="card a d3"><div class="big"><span data-count="0.5" data-dec="2">0,50</span></div><p class="muted">Gini вне времени при потолке генератора 0,57</p></div>
+      <div class="card a d4"><div class="big">0,006</div><p class="muted">PSI баллов: модель стабильна по 8 кварталам</p></div>
+      <div class="card a d5"><div class="big">×1,25</div><p class="muted">минимальный DSCR: поток бизнеса против всех платежей по кредитам</p></div>
+      <div class="card a d6"><div class="big"><span data-count="8">8</span></div><p class="muted">стоп-факторов, в том числе ЕФРСБ, ФССП и блокировки ФНС</p></div>
+      <div class="card a d7" style="grid-column:1 / -1"><p class="muted" style="margin:0">Генератор синтетики с заранее заданными коэффициентами риска: WoE + логрегрессия восстанавливает их, а прогноз PD по грейдам A–D совпадает с фактом. На реальных данных тот же <b>ml/train.py</b> обучается на истории выдач.</p></div>
     </div>
   </div>
 </section>
@@ -270,7 +286,7 @@
     <ul class="clean a d3">
       <li>Очередь: сначала заявки у аналитика, KPI «решено без человека»</li>
       <li>Карточка: данные ЕГРЮЛ, «Прозрачного бизнеса», ГИР БО, БКИ — снимок, на котором принято решение</li>
-      <li>Скоринг с баллами по факторам и версией политики</li>
+      <li>Скоринг: балл, PD, грейд, DSCR, версии модели и политики</li>
       <li>Решение: одобрить / меньше / документы / отказ — с комментарием в аудите</li>
       <li>Сбой БКИ в демо-панели: заявка ждёт и сама продолжается</li>
     </ul>
@@ -340,7 +356,7 @@
   <div class="grid g3" style="margin-top:24px">
     <div class="card a d3"><h3>Дальше · 6 мес.</h3><p class="muted">Открытые API для клиентов других банков, ранний сигнал после выдачи</p></div>
     <div class="card a d4"><h3>Дальше · 12 мес.</h3><p class="muted">Кредитный агент внутри «Альфа-Интеллекта», гарантии под тендеры</p></div>
-    <div class="card a d5"><h3>Риск-модель</h3><p class="muted">На реальных данных — логрегрессия/WoE, бэктест политики champion/challenger</p></div>
+    <div class="card a d5"><h3>Риск-модель</h3><p class="muted">Переобучение скоркарты на реальной истории выдач, DSCR по выписке, CatBoost как challenger</p></div>
   </div>
 </section>
 
@@ -350,11 +366,11 @@
   <h2 class="a d1" style="max-width:1100px">Одна команда — и жюри проходит весь путь: от ИНН до денег на счёте и решения аналитика</h2>
   <div class="grid g4" style="margin-top:30px">
     <div class="a d2"><div class="big" style="color:#fff">1</div><p>команда запуска:<br><b>docker compose up</b></p></div>
-    <div class="a d3"><div class="big" style="color:#fff"><span data-count="52">52</span></div><p>автотеста: домен, конвейер, ИИ-слой с проверкой фактов, радар на 70 днях</p></div>
-    <div class="a d4"><div class="big" style="color:#fff"><span data-count="6">6</span></div><p>сквозных сценариев в scripts/e2e_smoke.py</p></div>
+    <div class="a d3"><div class="big" style="color:#fff"><span data-count="82">82</span></div><p>автотеста: домен, скоркарта и DSCR, конвейер, подбор, ИИ-слой, радар на 70 днях</p></div>
+    <div class="a d4"><div class="big" style="color:#fff"><span data-count="7">7</span></div><p>сквозных сценариев в scripts/e2e_smoke.py</p></div>
     <div class="a d5"><div class="big" style="color:#fff"><span data-count="5">5</span></div><p>синтетических компаний с разными сюжетами</p></div>
   </div>
-  <p class="a d6" style="margin-top:46px;font-size:18px;opacity:.9">README · OpenAPI + Scalar · Postman-коллекция на 31 запрос · диаграммы состояний и данных по коду · экспертное ревью с исправлениями · THIRD_PARTY_NOTICES · lock-файлы</p>
+  <p class="a d6" style="margin-top:46px;font-size:18px;opacity:.9">README · OpenAPI + Scalar · Postman-коллекция на 34 запроса · отчёт модели ml/report.md · диаграммы состояний и данных по коду · экспертное ревью с исправлениями · THIRD_PARTY_NOTICES · lock-файлы</p>
   <div class="logo a d7" style="position:absolute;left:72px;bottom:54px"><i>А</i> Альфа Вовремя — спасибо!</div>
 </section>
 

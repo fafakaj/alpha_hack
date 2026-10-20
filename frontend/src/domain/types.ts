@@ -92,8 +92,10 @@ export interface CreditProduct {
   autoDecisionLimit: number;
   /** Множитель лимита к среднемесячному обороту */
   turnoverMultiplier: number;
-  minScoreAuto: number;
-  minScoreManual: number;
+  /** До какой вероятности дефолта (PD) решение принимается автоматически */
+  maxPdAuto: number;
+  /** Выше этой PD заявку не рассматриваем */
+  maxPdManual: number;
   decisionTime: string;
   purposes: string[];
 }
@@ -131,16 +133,33 @@ export interface Offer {
   overpayment: number;
 }
 
+/** Вариант контрпредложения из перебора сетки «сумма × срок × обеспечение» */
+export interface Alternative {
+  title: string;
+  offer: Offer;
+  umbrella: boolean;
+  pd: number;
+  dscr: number;
+}
+
 export interface Decision {
   outcome: Outcome;
+  /** Балл обученной скоркарты (WoE + логрегрессия) */
   score: number;
+  /** Вероятность дефолта за 12 месяцев */
+  pd: number;
   riskClass: 'A' | 'B' | 'C' | 'D';
+  /** Во сколько раз поток бизнеса покрывает платежи по кредитам */
+  dscr: number;
+  maxAmountByDscr: number;
   reasons: Reason[];
   stopFactors: string[];
   limit: number;
   offer?: Offer;
+  alternatives: Alternative[];
   advice: string[];
   policyVersion: string;
+  modelVersion: string;
   decidedBy: 'auto' | 'underwriter';
 }
 

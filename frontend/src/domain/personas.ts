@@ -166,7 +166,7 @@ export const PERSONAS: Persona[] = [
       noise: 0.25,
     },
     hasStatements: false,
-    demoRequest: { productId: 'express', amount: 2_000_000, termMonths: 24, purpose: 'Закупка товара' },
+    demoRequest: { productId: 'express', amount: 1_000_000, termMonths: 24, purpose: 'Закупка товара' },
   },
   {
     id: 'factory',

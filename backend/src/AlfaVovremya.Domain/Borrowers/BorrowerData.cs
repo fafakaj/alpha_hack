@@ -31,8 +31,11 @@ public sealed record CompanyRegistration(
     int Employees,
     RegistryStatus Status);
 
-/// <summary>«Прозрачный бизнес» ФНС.</summary>
-public sealed record RiskFlags(bool MassAddress, bool TaxDebt);
+/// <summary>
+/// «Прозрачный бизнес» ФНС, ЕФРСБ, сервис ФНС о приостановке операций по счетам, ФССП (research/01 §A).
+/// В моке приходят одним ответом; в целевом решении — отдельные адаптеры.
+/// </summary>
+public sealed record RiskFlags(bool MassAddress, bool TaxDebt, bool Bankrupt = false, bool AccountsSuspended = false, decimal EnforcementDebt = 0);
 
 /// <summary>ГИР БО — годовая бухотчётность.</summary>
 public sealed record FinancialStatements(decimal RevenueLastYear, decimal RevenuePrevYear);

@@ -2,6 +2,7 @@ using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,8 @@ public static class DependencyInjection
         services.AddSingleton<DocumentPolicy>();
         services.AddScoped<LoanApplicationService>();
         services.AddScoped<CompanyInsightsService>();
+        services.AddScoped<NeedParser>();
+        services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
 
         // ИИ: агент с инструментами + объяснения. LLM по умолчанию выключена (режим правил),

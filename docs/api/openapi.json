@@ -193,6 +193,46 @@
         }
       }
     },
+    "/api/v1/companies/{inn}/recommendations": {
+      "post": {
+        "tags": [
+          "Компании"
+        ],
+        "summary": "Подбор продуктов: текст разбирает локальная LLM по JSON-схеме (или правила), ранжирование P(одобрения) × ценность для клиента",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/companies/{inn}/applications": {
       "get": {
         "tags": [
@@ -878,6 +918,43 @@
           }
         }
       },
+      "Alternative": {
+        "required": [
+          "title",
+          "offer",
+          "umbrella",
+          "pd",
+          "dscr"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/Offer"
+          },
+          "umbrella": {
+            "type": "boolean"
+          },
+          "pd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "dscr": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "ApplicationDto": {
         "required": [
           "id",
@@ -1543,8 +1620,8 @@
           "minBusinessAgeMonths",
           "autoDecisionLimit",
           "turnoverMultiplier",
-          "minScoreAuto",
-          "minScoreManual",
+          "maxPdAuto",
+          "maxPdManual",
           "decisionTime",
           "purposes"
         ],
@@ -1626,21 +1703,21 @@
             ],
             "format": "double"
           },
-          "minScoreAuto": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "maxPdAuto": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
-              "integer",
+              "number",
               "string"
             ],
-            "format": "int32"
+            "format": "double"
           },
-          "minScoreManual": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "maxPdManual": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
-              "integer",
+              "number",
               "string"
             ],
-            "format": "int32"
+            "format": "double"
           },
           "decisionTime": {
             "type": "string"
@@ -1726,6 +1803,46 @@
           },
           "decidedBy": {
             "$ref": "#/components/schemas/DecisionMaker"
+          },
+          "pd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
+          },
+          "dscr": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
+          },
+          "maxAmountByDscr": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
+          },
+          "modelVersion": {
+            "type": "string",
+            "default": ""
+          },
+          "alternatives": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Alternative"
+            }
           }
         }
       },
@@ -1860,6 +1977,20 @@
           "MANUFACTURING"
         ]
       },
+      "LoanPurpose": {
+        "enum": [
+          "CASH_GAP",
+          "INVENTORY",
+          "EQUIPMENT",
+          "NEW_LOCATION",
+          "VEHICLE",
+          "REAL_ESTATE",
+          "REFINANCE",
+          "TENDER",
+          "OTHER",
+          null
+        ]
+      },
       "Offer": {
         "required": [
           "amount",
@@ -1920,6 +2051,81 @@
           "REJECTED"
         ]
       },
+      "ParsedNeed": {
+        "required": [
+          "purpose",
+          "amount",
+          "termMonths",
+          "collateral",
+          "urgencyDays",
+          "confidence",
+          "missing",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LoanPurpose"
+              }
+            ]
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "collateral": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "urgencyDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "confidence": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "ProductCode": {
         "enum": [
           "OVERDRAFT",
@@ -1927,6 +2133,98 @@
           "GROWTH",
           "SECURED"
         ]
+      },
+      "ProductRecommendation": {
+        "required": [
+          "product",
+          "name",
+          "eligible",
+          "score",
+          "approvalChance",
+          "clientValue",
+          "outcome",
+          "offer",
+          "pd",
+          "why",
+          "whyNot"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "name": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "approvalChance": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "clientValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Outcome"
+              }
+            ]
+          },
+          "offer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Offer"
+              }
+            ]
+          },
+          "pd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "why": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "whyNot": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "RadarOffer": {
         "required": [
@@ -1989,6 +2287,130 @@
           "NEGATIVE",
           "NEUTRAL"
         ]
+      },
+      "RecommendationRequest": {
+        "required": [
+          "text",
+          "purpose",
+          "amount",
+          "termMonths",
+          "collateral"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "purpose": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LoanPurpose"
+              }
+            ]
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "collateral": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "RecommendationResult": {
+        "required": [
+          "need",
+          "products",
+          "nothingFits",
+          "weights"
+        ],
+        "type": "object",
+        "properties": {
+          "need": {
+            "$ref": "#/components/schemas/ParsedNeed"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductRecommendation"
+            }
+          },
+          "nothingFits": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "weights": {
+            "$ref": "#/components/schemas/RecommendationWeights"
+          }
+        }
+      },
+      "RecommendationWeights": {
+        "required": [
+          "fit",
+          "cost",
+          "speed",
+          "noCollateral"
+        ],
+        "type": "object",
+        "properties": {
+          "fit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "cost": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "speed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "noCollateral": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
       },
       "RecurringPayment": {
         "required": [
@@ -2059,6 +2481,23 @@
           },
           "taxDebt": {
             "type": "boolean"
+          },
+          "bankrupt": {
+            "type": "boolean",
+            "default": false
+          },
+          "accountsSuspended": {
+            "type": "boolean",
+            "default": false
+          },
+          "enforcementDebt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
           }
         }
       },

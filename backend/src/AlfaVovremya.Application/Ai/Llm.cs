@@ -28,6 +28,10 @@ public interface ILlmClient
     Task<bool> IsAvailableAsync(CancellationToken ct);
 
     Task<LlmResponse> ChatAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, CancellationToken ct);
+
+    /// <summary>Ответ строго по JSON-схеме (structured outputs). Если модель так не умеет — LlmUnavailableException.</summary>
+    Task<string> CompleteJsonAsync(IReadOnlyList<LlmMessage> messages, JsonElement schema, CancellationToken ct) =>
+        throw new LlmUnavailableException("Модель не поддерживает ответ по схеме");
 }
 
 /// <summary>LLM не ответила или ответила не по формату — вызывающий код переходит на правила.</summary>

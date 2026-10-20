@@ -162,7 +162,7 @@ public sealed class LoanApplication : AggregateRoot
         Decision = decision;
         var note = decision.Outcome == Outcome.ManualReview
             ? "Нужен взгляд аналитика"
-            : $"Балл {decision.Score}, класс {decision.RiskClass}";
+            : $"Балл {decision.Score}, PD {Text.Percent(decision.Pd)}, грейд {decision.RiskClass}";
         MoveTo(ToStatus(decision.Outcome), EngineActor, note, now);
     }
 
@@ -206,7 +206,7 @@ public sealed class LoanApplication : AggregateRoot
         switch (verdict)
         {
             case UnderwriterVerdict.Approve:
-                Decision = auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(Amount, TermMonths, rate), DecidedBy = DecisionMaker.Underwriter };
+                Decision = auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.Approved, underwriter, comment, now);
                 break;
             case UnderwriterVerdict.CounterOffer:
@@ -214,14 +214,14 @@ public sealed class LoanApplication : AggregateRoot
                 var amount = Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
                 if (amount < product.MinAmount)
                     throw new DomainException($"Доступный лимит ниже минимальной суммы продукта ({product.MinAmount:N0} ₽): запросите документы или откажите");
-                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(amount, TermMonths, rate), DecidedBy = DecisionMaker.Underwriter };
+                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.CounterOffer, underwriter, comment, now);
                 break;
             case UnderwriterVerdict.RequestInfo:
                 MoveTo(ApplicationStatus.NeedInfo, underwriter, comment ?? "Нужны дополнительные документы", now);
                 break;
             case UnderwriterVerdict.Reject:
-                Decision = auto with { Outcome = Outcome.Rejected, Offer = null, DecidedBy = DecisionMaker.Underwriter };
+                Decision = auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.Rejected, underwriter, comment, now);
                 break;
             default:

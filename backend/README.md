@@ -6,18 +6,18 @@
 
 | Проект | Что внутри | Зависимости |
 |---|---|---|
-| `AlfaVovremya.Domain` | Агрегат `LoanApplication` и таблица переходов статусов, value objects (`Inn` с контрольной суммой), каталог продуктов, прогноз денежного потока, скоринговая карта (факторы — отдельные классы), стоп-факторы, движок решений | только BCL |
-| `AlfaVovremya.Application` | Сценарии: подача заявки (идемпотентность), загрузка документов (политика файлов), оферта, подпись, решение андеррайтера, симулятор, радар. Порты `ILoanApplicationRepository`, `IBorrowerDataGateway`. `PipelineProcessor` — один шаг конвейера | Domain |
+| `AlfaVovremya.Domain` | Агрегат `LoanApplication` и таблица переходов статусов, value objects (`Inn` с контрольной суммой), каталог продуктов, прогноз денежного потока. Движок решений: стоп-факторы (`IStopRule`), обученная скоркарта (`Scorecard` + вшитый `scorecard.json` из `ml/train.py`, признаки — классы `IScoringFeature`), `DebtCapacity` (DSCR), `CreditPolicy` (пороги PD и DSCR, ставки), перебор контрпредложений | только BCL |
+| `AlfaVovremya.Application` | Сценарии: подача заявки (идемпотентность), загрузка документов (политика файлов), оферта, подпись, решение андеррайтера, симулятор, радар, рекомендатор продуктов (`ProductRecommender`) и разбор свободного текста (`NeedParser`: LLM по JSON-схеме + правила). Порты `ILoanApplicationRepository`, `IBorrowerDataGateway`. `PipelineProcessor` — один шаг конвейера | Domain |
 | `AlfaVovremya.Infrastructure` | EF Core + PostgreSQL (миграции, jsonb-снимки, xmin-блокировка), transactional outbox, `OutboxWorker` (`FOR UPDATE SKIP LOCKED`, экспоненциальный backoff, dead letter), HTTP-адаптер к внешним системам с retry/timeout/circuit breaker | Application |
 | `AlfaVovremya.Api` | Minimal API `/api/v1`, OpenAPI + Scalar (`/docs`), problem+json, rate limiting, CORS, заголовки безопасности, health checks, демо-сидер | Infrastructure |
 | `AlfaVovremya.MockExternal` | Имитация ЕГРЮЛ/ЕГРИП, «Прозрачного бизнеса», ГИР БО, БКИ, РКО по `seed/personas.json` + `POST /admin/faults` для имитации сбоев | — |
-| `tests/*` | xUnit v3: домен (ИНН, переходы, исходы по персонам, прогноз), сценарии конвейера, устойчивость радара на 70 днях, ИИ-слой (роутер, проверка фактов, fallback, защита истории) | TestKit |
+| `tests/*` | xUnit v3: домен (ИНН, переходы, исходы по персонам, прогноз), скоркарта (монотонность баллов, шкала PDO), DSCR и варианты контрпредложения, стоп-факторы, сценарии конвейера, устойчивость радара на 70 днях, разбор текста и рекомендатор, ИИ-слой (роутер, проверка фактов, fallback, защита истории) | TestKit |
 
 ## Как заявка идёт по конвейеру
 
 1. `POST /companies/{inn}/applications` → агрегат в статусе `SUBMITTED`. В той же транзакции в `outbox_messages` пишется сообщение «следующий шаг».
 2. `OutboxWorker` забирает сообщение (`FOR UPDATE SKIP LOCKED`, поэтому несколько экземпляров не возьмут одно и то же) и вызывает `PipelineProcessor.AdvanceAsync`.
-3. Шаги: `VALIDATION` (видим ли обороты; если нет — `NEED_INFO`) → `ENRICHMENT` (параллельный сбор из 5 источников) → `SCORING` (движок решений) → `APPROVED | COUNTER_OFFER | MANUAL_REVIEW | REJECTED`.
+3. Шаги: `VALIDATION` (видим ли обороты; если нет — `NEED_INFO`) → `ENRICHMENT` (параллельный сбор из 5 источников) → `SCORING` (движок решений, см. [architecture.md §2.7](../docs/architecture.md)) → `APPROVED | COUNTER_OFFER | MANUAL_REVIEW | REJECTED`. В паспорте решения — балл, PD, грейд, DSCR, варианты, версии модели и политики.
 4. Если источник недоступен, заявка остаётся в `ENRICHMENT`, а сообщение откладывается с backoff (2, 4, 8… до 30 с). Заявка не теряется и не падает.
 5. После подписи (`SIGNING`) worker симулирует выдачу → `DISBURSED`.
 
@@ -30,7 +30,7 @@ cd backend
 dotnet tool restore
 dotnet run --project src/AlfaVovremya.MockExternal          # :5080
 dotnet run --project src/AlfaVovremya.Api                   # :8080, Swagger — /docs
-dotnet test --solution AlfaVovremya.slnx                    # 52 теста
+dotnet test --solution AlfaVovremya.slnx                    # 82 теста
 ```
 
 Строка подключения — `ConnectionStrings:Postgres` в `appsettings.json` (или переменная окружения `ConnectionStrings__Postgres`).

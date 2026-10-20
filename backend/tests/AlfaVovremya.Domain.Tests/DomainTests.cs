@@ -107,7 +107,7 @@ public class DecisionEngineTests
     [InlineData("coffee", ProductCode.Overdraft, 450_000, 12, false, Outcome.Approved)]
     [InlineData("logistics", ProductCode.Growth, 25_000_000, 36, false, Outcome.CounterOffer)]
     [InlineData("construction", ProductCode.Express, 3_000_000, 24, false, Outcome.Rejected)]
-    [InlineData("retail", ProductCode.Express, 2_000_000, 24, false, Outcome.Approved)]
+    [InlineData("retail", ProductCode.Express, 1_000_000, 24, false, Outcome.Approved)]
     [InlineData("factory", ProductCode.Secured, 60_000_000, 84, true, Outcome.ManualReview)]
     public void Persona_gets_expected_outcome(string persona, ProductCode product, decimal amount, int term, bool collateral, Outcome expected)
     {

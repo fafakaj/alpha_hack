@@ -70,6 +70,7 @@ internal static class ToolJson
         rate = d.Offer?.Rate,
         monthlyPayment = d.Offer?.MonthlyPayment,
         offeredAmount = d.Offer?.Amount,
+        alternatives = (d.Alternatives ?? []).Select(a => new { a.Title, a.Offer.Amount, a.Offer.TermMonths, a.Offer.Rate, a.Offer.MonthlyPayment }),
         topFactors = d.Reasons.Where(r => r.Points != 0).Take(4).Select(r => new { r.Text, effect = r.Points > 0 ? "плюс" : "минус" }),
         stopFactors = d.StopFactors,
         advice = d.Advice,

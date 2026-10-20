@@ -1,14 +1,13 @@
 import { Button } from '@alfalab/core-components/button';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersona } from '../state/usePersona';
-import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
+import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import { PRODUCTS, productById } from '../domain/products';
-import { engine } from '../domain/scoring';
 import type { Decision, ProductId } from '../domain/types';
 
 function clamp(v: number, lo: number, hi: number) {
@@ -35,11 +34,7 @@ export function Simulator() {
     setCollateral(p.collateral === 'required');
   };
 
-  // Решение считает API — тот же движок, что и конвейер заявки. Локальный расчёт — мгновенный черновик и запасной вариант без сети
-  const local = useMemo(
-    () => engine.decide(persona, { productId, amount, termMonths: term, collateral, umbrella }),
-    [persona, productId, amount, term, collateral, umbrella],
-  );
+  // Решение считает только API — тот же движок, что и конвейер заявки. Пока идёт пересчёт, показываем прошлый ответ
   const [remote, setRemote] = useState<{ key: string; decision: Decision } | null>(null);
   const [offline, setOffline] = useState(false);
   const key = `${persona.company.inn}|${productId}|${amount}|${term}|${collateral}|${umbrella}`;
@@ -61,7 +56,7 @@ export function Simulator() {
     };
   }, [key, persona.company.inn, productId, amount, term, collateral, umbrella]);
   const fresh = remote?.key === key;
-  const decision = fresh ? remote.decision : local;
+  const decision = remote?.decision;
   const step = product.maxAmount > 30_000_000 ? 1_000_000 : product.maxAmount > 5_000_000 ? 500_000 : 50_000;
 
   return (
@@ -72,7 +67,7 @@ export function Simulator() {
         </Typography.Title>
         <p>
           Решение считает тот же движок банка, что и настоящую заявку. Мягкая проверка — на кредитную историю не влияет.{' '}
-          <span className="small" style={{ opacity: 0.7 }}>{offline ? '(сервер недоступен — предварительный расчёт в браузере)' : fresh ? '✓ рассчитано банком' : 'считаем…'}</span>
+          <span className="small" style={{ opacity: 0.7 }}>{offline ? '(сервер недоступен — запустите docker compose up)' : fresh ? '✓ рассчитано банком' : 'считаем…'}</span>
         </p>
       </div>
 
@@ -145,7 +140,10 @@ export function Simulator() {
           </div>
         </div>
 
-        <div className="stack">
+        {!decision ? (
+          <div className="card muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</div>
+        ) : (
+        <div className="stack" style={{ opacity: fresh ? 1 : 0.6, transition: 'opacity .2s' }}>
           <div className={`outcome ${decision.outcome}`}>
             <h3>{outcomeTitle(decision.outcome)}</h3>
             {decision.offer ? (
@@ -179,12 +177,26 @@ export function Simulator() {
                 Посмотрите, что можно изменить — ниже конкретные шаги.
               </p>
             )}
-            {decision.outcome === 'COUNTER_OFFER' && (
+            {decision.outcome === 'COUNTER_OFFER' && decision.offer && (
               <p className="small" style={{ margin: '10px 0 0' }}>
-                Вы просите {formatRubShort(amount)}, при текущей нагрузке доступно {formatRubShort(decision.limit)}.
+                Вы просите {formatRubShort(amount)} — на этих условиях поток бизнеса не покрывает платежи с запасом. Проходит {formatRubShort(decision.offer.amount)} на {decision.offer.termMonths} мес.
               </p>
             )}
+            <RiskStats decision={decision} />
           </div>
+
+          {decision.alternatives.length > 0 && (
+            <div className="card">
+              <Alternatives
+                decision={decision}
+                onPick={(a) => {
+                  setAmount(a.offer.amount);
+                  setTerm(a.offer.termMonths);
+                  setUmbrella(a.umbrella);
+                }}
+              />
+            </div>
+          )}
 
           <div className="card">
             <DecisionPassport decision={decision} compact />
@@ -200,6 +212,7 @@ export function Simulator() {
             Подать заявку с этими параметрами
           </Button>
         </div>
+        )}
       </div>
     </main>
   );

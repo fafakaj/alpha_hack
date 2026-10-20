@@ -99,7 +99,7 @@ public class AiTests
     public async Task Rules_mode_reports_application_status()
     {
         await _applications.SubmitAsync(Inn("retail"),
-            new SubmitApplicationCommand(ProductCode.Express, 2_000_000, 24, "Закупка", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Express, 1_000_000, 24, "Закупка", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
             "Клиент", null, CancellationToken.None);
         var reply = await Assistant(new DisabledLlmClient()).AskAsync(Inn("retail"), "где моя заявка?", [], CancellationToken.None);
         Assert.Contains("A-", reply.Text);
@@ -110,7 +110,7 @@ public class AiTests
     public async Task Llm_rephrases_verified_draft_keeping_numbers()
     {
         var llm = new EchoDraftLlm();
-        var reply = await Assistant(llm).AskAsync(Inn("retail"), "Дадут 2 млн на закупку?", [], CancellationToken.None);
+        var reply = await Assistant(llm).AskAsync(Inn("retail"), "Дадут 1 млн на закупку?", [], CancellationToken.None);
 
         Assert.Equal("llm", reply.Mode);
         Assert.StartsWith("Конечно!", reply.Text);
@@ -134,7 +134,7 @@ public class AiTests
     public async Task Unrecognized_question_goes_to_agent_loop_with_tool_calling()
     {
         var llm = new ScriptedLlm(
-            ScriptedLlm.Call("simulate_loan", new { product = "EXPRESS", amount = 2_000_000, termMonths = 24 }),
+            ScriptedLlm.Call("simulate_loan", new { product = "EXPRESS", amount = 1_000_000, termMonths = 24 }),
             ScriptedLlm.Say("Можно рассмотреть экспресс-кредит."));
         var reply = await Assistant(llm).AskAsync(Inn("retail"), "Посоветуйте что-нибудь для развития магазина", [], CancellationToken.None);
 
