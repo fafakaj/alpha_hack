@@ -1,3 +1,10 @@
 .env
-*.pdf
+.env.*
+!.env.example
 tz.txt
+# исходник кейса лежит в task/; прочие PDF добавляются явно (презентация)
+*.pdf
+__pycache__/
+node_modules/
+.venv/
+.DS_Store
