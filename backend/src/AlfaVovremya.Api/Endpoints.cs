@@ -57,12 +57,15 @@ public static class Endpoints
             .RequireRateLimiting("submissions")
             .WithTags("Заявки").WithSummary("Отправить заявку (поддерживает заголовок Idempotency-Key)");
 
-        var applications = api.MapGroup("/applications").WithTags("Заявки");
-        applications.MapGet("/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
-            ApplicationDto.From(await s.GetAsync(id, ct)));
-        applications.MapPost("/{id:guid}/documents", async (Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+        // Заявка всегда адресуется через компанию: чужая заявка → 404 (защита от BOLA/IDOR).
+        // В прототипе компания берётся из пути; в целевой версии — из токена OIDC, и путь сверяется с ним.
+        var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки");
+        owned.MapGet("", async (string inn, Guid id, LoanApplicationService s, CancellationToken ct) =>
+            ApplicationDto.From(await s.GetOwnedAsync(inn, id, ct)));
+        owned.MapPost("/documents", async (string inn, Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
+                await s.GetOwnedAsync(inn, id, ct);
                 using var buffer = new MemoryStream();
                 await file.CopyToAsync(buffer, ct);
                 var application = await s.UploadDocumentAsync(id, new UploadedFile(file.FileName, file.ContentType, buffer.ToArray(), ParseEnum<DocumentKind>(kind)), Actor(user), ct);
@@ -70,13 +73,26 @@ public static class Endpoints
             })
             .DisableAntiforgery()
             .WithSummary("Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER");
-        applications.MapPost("/{id:guid}/offer/accept", async (Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-            ApplicationDto.From(await s.AcceptOfferAsync(id, Actor(user), ct)));
-        applications.MapPost("/{id:guid}/sign", async (Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.SignAsync(id, Actor(user), ct)))
+        owned.MapPost("/offer/accept", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+        {
+            await s.GetOwnedAsync(inn, id, ct);
+            return ApplicationDto.From(await s.AcceptOfferAsync(id, Actor(user), ct));
+        });
+        owned.MapPost("/sign", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+            {
+                await s.GetOwnedAsync(inn, id, ct);
+                return ApplicationDto.From(await s.SignAsync(id, Actor(user), ct));
+            })
             .WithSummary("Подписать оферту (в прототипе без step-up подтверждения)");
-        applications.MapPost("/{id:guid}/cancel", async (Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-            ApplicationDto.From(await s.CancelAsync(id, Actor(user), ct)));
+        owned.MapPost("/cancel", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+        {
+            await s.GetOwnedAsync(inn, id, ct);
+            return ApplicationDto.From(await s.CancelAsync(id, Actor(user), ct));
+        });
+        owned.MapGet("/explanation", async (string inn, Guid id, LoanApplicationService s, DecisionExplainer explainer, CancellationToken ct) =>
+                await explainer.ExplainAsync(await s.GetOwnedAsync(inn, id, ct), ct))
+            .WithTags("ИИ")
+            .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
 
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис");
         backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
@@ -103,9 +119,6 @@ public static class Endpoints
                 assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
             .RequireRateLimiting("assistant")
             .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
-        ai.MapGet("/applications/{id:guid}/explanation", async (Guid id, LoanApplicationService s, DecisionExplainer explainer, CancellationToken ct) =>
-                await explainer.ExplainAsync(await s.GetAsync(id, ct), ct))
-            .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
@@ -113,7 +126,7 @@ public static class Endpoints
         api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, CancellationToken ct) =>
             {
                 // Только для демо-стенда: на проде выключается Demo:AllowReset=false
-                if (!config.GetValue("Demo:AllowReset", true)) return Results.NotFound();
+                if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 await db.Outbox.ExecuteDeleteAsync(ct);
                 await db.Applications.ExecuteDeleteAsync(ct);
                 await DemoSeeder.SeedFactoryAsync(s, ct);

@@ -167,7 +167,7 @@ function demoStatement(): File {
 }
 
 /** «Объясните простыми словами»: LLM пересказывает паспорт решения (или шаблон, если модель недоступна) */
-function Explain({ applicationId }: { applicationId: string }) {
+function Explain({ applicationId, inn }: { applicationId: string; inn: string }) {
   const [state, setState] = useState<{ loading: boolean; result?: AiText; error?: string }>({ loading: false });
   if (state.result) {
     return (
@@ -184,7 +184,7 @@ function Explain({ applicationId }: { applicationId: string }) {
       onClick={async () => {
         setState({ loading: true });
         try {
-          setState({ loading: false, result: await api.explain(applicationId) });
+          setState({ loading: false, result: await api.explain(inn, applicationId) });
         } catch (e) {
           setState({ loading: false, error: (e as Error).message });
         }
@@ -271,7 +271,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         </div>
         <div className="card">
           <h3 style={{ marginBottom: 12 }}>Паспорт решения</h3>
-          <Explain applicationId={app.id} />
+          <Explain applicationId={app.id} inn={app.companyInn} />
           <DecisionPassport decision={d} />
         </div>
       </>

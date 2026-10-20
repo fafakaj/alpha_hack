@@ -51,14 +51,20 @@ def submit(persona, product, amount, term, purpose, collateral=False, umbrella=F
     return app
 
 
-def wait_for(app_id, statuses, timeout=40):
+def path(app):
+    """Заявка адресуется через компанию: /companies/{inn}/applications/{id}"""
+    return f"/companies/{app['companyInn']}/applications/{app['id']}"
+
+
+def wait_for(app_ref, statuses, timeout=40):
     deadline = time.time() + timeout
+    app = app_ref
     while time.time() < deadline:
-        _, app = call("GET", f"/applications/{app_id}")
+        _, app = call("GET", path(app_ref))
         if app["status"] in statuses:
             return app
         time.sleep(0.5)
-    raise AssertionError(f"{app_id}: ждали {statuses}, сейчас {app['status']}")
+    raise AssertionError(f"{app_ref['id']}: ждали {statuses}, сейчас {app['status']}")
 
 
 def multipart(filename, content_type, content, kind="BANK_STATEMENT"):
@@ -90,22 +96,22 @@ def coffee():
     first = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
     again = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
     assert first["id"] == again["id"], "повтор с тем же Idempotency-Key создал дубль"
-    app = wait_for(first["id"], {"APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW", "REJECTED"})
+    app = wait_for(first, {"APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW", "REJECTED"})
     assert app["status"] == "APPROVED", app["status"]
-    call("POST", f"/applications/{app['id']}/offer/accept")
-    call("POST", f"/applications/{app['id']}/sign")
-    app = wait_for(app["id"], {"DISBURSED"})
+    call("POST", path(app) + "/offer/accept")
+    call("POST", path(app) + "/sign")
+    app = wait_for(app, {"DISBURSED"})
     print(f"    {app['number']}: {[h['to'] for h in app['history']]}")
 
 
 @scenario("Розница: клиент другого банка → NEED_INFO → загрузка выписки → одобрение")
 def retail():
     app = submit("retail", "EXPRESS", 2_000_000, 24, "Закупка товара")
-    wait_for(app["id"], {"NEED_INFO"})
+    wait_for(app, {"NEED_INFO"})
     body, ctype = multipart("Выписка за 6 мес.pdf", "application/pdf", b"%PDF-1.7 demo statement")
-    status, _ = call("POST", f"/applications/{app['id']}/documents", raw=body, content_type=ctype)
+    status, _ = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
     assert status == 200, status
-    app = wait_for(app["id"], {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"})
+    app = wait_for(app, {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"})
     assert app["status"] == "APPROVED", app["status"]
 
 
@@ -114,21 +120,21 @@ def logistics_with_outage():
     call("POST", "/demo/faults", {"source": "bki", "mode": "DOWN"})
     try:
         app = submit("logistics", "GROWTH", 25_000_000, 36, "Покупка транспорта")
-        app = wait_for(app["id"], {"ENRICHMENT"})
+        app = wait_for(app, {"ENRICHMENT"})
         time.sleep(4)
-        _, app = call("GET", f"/applications/{app['id']}")
+        _, app = call("GET", path(app))
         assert app["status"] == "ENRICHMENT" and app["enrichmentAttempts"] >= 1, app
     finally:
         call("POST", "/demo/faults", {"source": "bki", "mode": "OK"})
-    app = wait_for(app["id"], {"COUNTER_OFFER", "APPROVED", "REJECTED", "MANUAL_REVIEW"}, timeout=60)
+    app = wait_for(app, {"COUNTER_OFFER", "APPROVED", "REJECTED", "MANUAL_REVIEW"}, timeout=60)
     assert app["status"] == "COUNTER_OFFER", app["status"]
     print(f"    попыток обогащения: {app['enrichmentAttempts']}, предложено {app['decision']['offer']['amount']:,.0f} ₽")
 
 
-@scenario("Стройка: 8 месяцев бизнесу → отказ по стоп-фактору с планом")
+@scenario("Стройка: полгода бизнесу → отказ по стоп-фактору с планом")
 def construction():
     app = submit("construction", "EXPRESS", 3_000_000, 24, "Оборудование")
-    app = wait_for(app["id"], {"REJECTED", "APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW"})
+    app = wait_for(app, {"REJECTED", "APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW"})
     assert app["status"] == "REJECTED"
     assert app["decision"]["stopFactors"] and app["decision"]["advice"]
 
@@ -138,27 +144,30 @@ def backoffice():
     _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW")
     factory = next((a for a in queue if a["companyInn"] == INN["factory"]), None)
     if factory is None:
-        factory = wait_for(submit("factory", "SECURED", 60_000_000, 84, "Модернизация", collateral=True)["id"], {"MANUAL_REVIEW"})
+        factory = wait_for(submit("factory", "SECURED", 60_000_000, 84, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
     status, card = call("GET", f"/backoffice/applications/{factory['id']}")
     assert status == 200 and card["snapshot"]["bureau"] is not None
     status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "comment": "Снижаем до 70%"})
     assert status == 200 and app["status"] == "COUNTER_OFFER" and app["decision"]["decidedBy"] == "UNDERWRITER", app
 
 
-@scenario("Негативные проверки: невалидный ИНН, чужой тип файла, несуществующая заявка, битый JSON")
+@scenario("Негативные проверки: невалидный ИНН, подмена файла, чужая заявка, битый JSON, подпись без одобрения")
 def negatives():
     status, problem = call("GET", "/companies/1234567890")
     assert status == 422 and problem["title"], (status, problem)
     app = submit("retail", "EXPRESS", 1_000_000, 12, "Ремонт")
-    wait_for(app["id"], {"NEED_INFO"})
+    wait_for(app, {"NEED_INFO"})
     body, ctype = multipart("statement.pdf", "application/pdf", b"MZ\x00\x01 not a pdf")
-    status, problem = call("POST", f"/applications/{app['id']}/documents", raw=body, content_type=ctype)
+    status, problem = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
     assert status == 422, (status, problem)
-    status, _ = call("GET", f"/applications/{uuid.uuid4()}")
-    assert status == 404
+    # Заявка розницы, запрошенная от имени кофейни, неотличима от несуществующей
+    status, _ = call("GET", f"/companies/{INN['coffee']}/applications/{app['id']}")
+    assert status == 404, "чужая заявка доступна другой компании"
+    status, _ = call("POST", f"/companies/{INN['coffee']}/applications/{app['id']}/cancel")
+    assert status == 404, "чужую заявку можно отменить"
     status, problem = call("POST", f"/companies/{INN['coffee']}/applications", raw=b"{not json", content_type="application/json")
     assert status == 400 and problem is not None, (status, problem)
-    status, _ = call("POST", f"/applications/{app['id']}/sign")
+    status, _ = call("POST", path(app) + "/sign")
     assert status == 422, "подписать заявку без одобрения нельзя"
 
 

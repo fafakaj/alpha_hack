@@ -271,19 +271,19 @@ export function Landing() {
           <div className="bank-stats">
             <Reveal>
               <b>
-                <CountUp to={358} /> млн ₽
+                <CountUp to={63} /> млн ₽
               </b>
-              <span>NPV за 3 года (базовый сценарий)</span>
+              <span>NPV за 3 года: базовый сценарий после налога и платы за капитал</span>
             </Reveal>
             <Reveal delay={100}>
               <b>
-                <CountUp to={3.8} decimals={1} />x
+                ≈ <CountUp to={50} />%
               </b>
-              <span>ROI, окупаемость на 2-й год</span>
+              <span>эффекта даёт экономия на ручном разборе — самый надёжный рычаг</span>
             </Reveal>
             <Reveal delay={200}>
               <b>
-                40% → <CountUp to={20} />%
+                40% → <CountUp to={25} />%
               </b>
               <span>доля заявок на ручном разборе</span>
             </Reveal>

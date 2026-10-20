@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { Logo } from './components/Brand';
@@ -123,6 +124,11 @@ function CabinetLayout() {
 }
 
 function BankLayout() {
+  const { setBankView } = useStore();
+  useEffect(() => {
+    setBankView(true);
+    return () => setBankView(false);
+  }, [setBankView]);
   return (
     <>
       <DemoBar />

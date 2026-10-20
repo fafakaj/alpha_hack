@@ -98,7 +98,7 @@ export const PERSONAS: Persona[] = [
     id: 'construction',
     emoji: '🏗️',
     shortName: 'ООО «СтройМонолит»',
-    story: 'Компании 8 месяцев. Для кредитов без залога нужен срок бизнеса от 9–12 месяцев — будет отказ по стоп-фактору и план, когда вернуться.',
+    story: 'Компании полгода. Для кредитов без залога нужен срок бизнеса от 9–12 месяцев — будет отказ по стоп-фактору и план, когда вернуться.',
     user: { name: 'Дмитрий Орлов', role: 'Учредитель' },
     company: {
       inn: '7704301663',
@@ -108,7 +108,7 @@ export const PERSONAS: Persona[] = [
       okved: '41.20 Строительство жилых и нежилых зданий',
       industry: 'construction',
       region: 'Москва',
-      registeredAt: '2026-02-16',
+      registeredAt: '2026-05-01',
       director: 'Орлов Д. А.',
       revenueLastYear: 0,
       revenuePrevYear: 0,

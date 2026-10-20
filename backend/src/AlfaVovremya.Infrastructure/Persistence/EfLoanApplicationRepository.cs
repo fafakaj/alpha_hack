@@ -25,5 +25,15 @@ public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicat
 
     public void Add(LoanApplication application) => db.Applications.Add(application);
 
-    public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+    public async Task SaveChangesAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            throw new DuplicateRequestException(ex);
+        }
+    }
 }

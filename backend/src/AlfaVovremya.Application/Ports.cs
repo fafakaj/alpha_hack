@@ -43,3 +43,6 @@ public sealed class ExternalSourceUnavailableException(string source, Exception?
 }
 
 public sealed class NotFoundException(string message) : Exception(message);
+
+/// <summary>Параллельный запрос с тем же Idempotency-Key успел сохранить заявку раньше.</summary>
+public sealed class DuplicateRequestException(Exception? inner = null) : Exception("Повторный запрос", inner);

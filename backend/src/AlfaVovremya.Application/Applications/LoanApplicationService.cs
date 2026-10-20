@@ -50,7 +50,24 @@ public sealed class LoanApplicationService(
             idempotencyKey,
             clock.GetUtcNow());
         repository.Add(application);
-        await repository.SaveChangesAsync(ct);
+        try
+        {
+            await repository.SaveChangesAsync(ct);
+        }
+        catch (DuplicateRequestException) when (idempotencyKey is not null)
+        {
+            // Двойной клик: два одинаковых запроса пришли одновременно — отдаём ту заявку, что сохранилась первой
+            return await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct)
+                ?? throw new DomainException("Повторите запрос");
+        }
+        return application;
+    }
+
+    /// <summary>Заявка компании: чужая заявка неотличима от несуществующей (404), чтобы не раскрывать её наличие.</summary>
+    public async Task<LoanApplication> GetOwnedAsync(string inn, Guid id, CancellationToken ct)
+    {
+        var application = await LoadAsync(id, ct);
+        if (application.CompanyInn != new Inn(inn).Value) throw new NotFoundException($"Заявка {id} не найдена");
         return application;
     }
 

@@ -107,7 +107,7 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
           {hp.outflows.length > 0 && (
             <>
               <br />
-              {hp.outflows.map((o) => `${o.name}: −${formatRubShort(o.amount)}`).join(', ')}
+              {hp.outflows.map((o) => (o.amount ? `${o.name}: −${formatRubShort(o.amount)}` : o.name)).join(', ')}
             </>
           )}
         </div>

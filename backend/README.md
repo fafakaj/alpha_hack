@@ -11,7 +11,7 @@
 | `AlfaVovremya.Infrastructure` | EF Core + PostgreSQL (миграции, jsonb-снимки, xmin-блокировка), transactional outbox, `OutboxWorker` (`FOR UPDATE SKIP LOCKED`, экспоненциальный backoff, dead letter), HTTP-адаптер к внешним системам с retry/timeout/circuit breaker | Application |
 | `AlfaVovremya.Api` | Minimal API `/api/v1`, OpenAPI + Scalar (`/docs`), problem+json, rate limiting, CORS, заголовки безопасности, health checks, демо-сидер | Infrastructure |
 | `AlfaVovremya.MockExternal` | Имитация ЕГРЮЛ/ЕГРИП, «Прозрачного бизнеса», ГИР БО, БКИ, РКО по `seed/personas.json` + `POST /admin/faults` для имитации сбоев | — |
-| `tests/*` | xUnit v3: домен (ИНН, переходы, исходы по персонам, прогноз), сценарии конвейера, устойчивость радара на 70 днях | TestKit |
+| `tests/*` | xUnit v3: домен (ИНН, переходы, исходы по персонам, прогноз), сценарии конвейера, устойчивость радара на 70 днях, ИИ-слой (роутер, проверка фактов, fallback, защита истории) | TestKit |
 
 ## Как заявка идёт по конвейеру
 
@@ -30,7 +30,7 @@ cd backend
 dotnet tool restore
 dotnet run --project src/AlfaVovremya.MockExternal          # :5080
 dotnet run --project src/AlfaVovremya.Api                   # :8080, Swagger — /docs
-dotnet test --solution AlfaVovremya.slnx                    # 37 тестов
+dotnet test --solution AlfaVovremya.slnx                    # 52 теста
 ```
 
 Строка подключения — `ConnectionStrings:Postgres` в `appsettings.json` (или переменная окружения `ConnectionStrings__Postgres`).
@@ -46,6 +46,8 @@ dotnet test --solution AlfaVovremya.slnx                    # 37 тестов
 | `Pipeline:MaxAttempts` | `8` | после этого сообщение уходит в dead letter |
 | `Database:MigrateOnStartup` | `true` | применять миграции при старте |
 | `Demo:Seed` | `true` | положить в очередь бэк-офиса демо-заявку завода |
+| `Demo:AllowReset` | `false` | разрешить `POST /demo/reset` (в compose включено для демо-стенда) |
+| `Ai:BaseUrl` / `Ai:Model` | `localhost:11434` / `qwen3:4b-instruct` | локальная LLM (Ollama); пусто — режим правил |
 | `Cors:Origins` | `localhost:5173`, `localhost:3000` | разрешённые источники |
 
 ## Миграции
@@ -56,7 +58,8 @@ dotnet ef migrations add <Name> -p src/AlfaVovremya.Infrastructure -s src/AlfaVo
 
 ## Что упрощено (и где это учтено)
 
-- **Вход и роли отключены** по решению команды. Действующее лицо передаётся заголовком `X-Demo-User` (URL-кодированным). Целевая схема — Keycloak OIDC, RBAC и проверка владения объектом (см. architecture.md §3).
+- **Вход и роли отключены** по решению команды. Действующее лицо передаётся заголовком `X-Demo-User` (URL-кодированным), поэтому в журнале его можно подделать. Проверка владельца уже есть: заявка адресуется через `/companies/{inn}/applications/{id}`, чужая — 404. Целевая схема — OIDC: ИНН берётся из токена, а не из пути (см. architecture.md §3).
+- **Повторы при сбое источника не ограничены по времени**: заявка ждёт в ENRICHMENT с backoff до 30 с, dead letter срабатывает только для ошибок шага. Эскалация к аналитику по таймауту — в планах.
 - **Подпись без step-up**: в целевом решении это повторное подтверждение в кабинете.
 - **Файлы**: хранятся только метаданные, содержимое проверяется и не сохраняется. Целевое хранилище — MinIO/S3 и антивирус.
 - **Аудит**: история переходов есть в `application_history`, hash-chain запланирован.

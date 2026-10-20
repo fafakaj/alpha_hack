@@ -16,6 +16,7 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
             NotFoundException => (StatusCodes.Status404NotFound, "Не найдено"),
             ExternalSourceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Внешний источник временно недоступен"),
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Заявку одновременно изменили — обновите страницу"),
+            DuplicateRequestException => (StatusCodes.Status409Conflict, "Такой запрос уже обрабатывается"),
             BadHttpRequestException => (StatusCodes.Status400BadRequest, "Некорректный запрос"),
             _ => (StatusCodes.Status500InternalServerError, "Внутренняя ошибка"),
         };

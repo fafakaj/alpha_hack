@@ -36,6 +36,24 @@ internal sealed class ScriptedLlm(params LlmResponse[] script) : ILlmClient
     public static LlmResponse Say(string text) => new(text, []);
 }
 
+/// <summary>Подставная LLM, которая честно пересказывает черновик (как хорошая модель)</summary>
+internal sealed class EchoDraftLlm : ILlmClient
+{
+    public List<IReadOnlyList<LlmMessage>> Requests { get; } = [];
+    public string? Model => "echo";
+
+    public Task<bool> IsAvailableAsync(CancellationToken ct) => Task.FromResult(true);
+
+    public Task<LlmResponse> ChatAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, CancellationToken ct)
+    {
+        Requests.Add(messages.ToList());
+        var user = messages[^1].Content;
+        var start = user.IndexOf("Черновик ответа (факты в нём верны):", StringComparison.Ordinal) + "Черновик ответа (факты в нём верны):".Length;
+        var end = user.IndexOf("Перепиши", start, StringComparison.Ordinal);
+        return Task.FromResult(new LlmResponse("Конечно! " + user[start..end].Trim(), []));
+    }
+}
+
 public class AiTests
 {
     private readonly FixedTimeProvider _clock = new();
@@ -89,19 +107,48 @@ public class AiTests
     }
 
     [Fact]
-    public async Task Llm_mode_calls_tools_and_returns_actions()
+    public async Task Llm_rephrases_verified_draft_keeping_numbers()
     {
-        var llm = new ScriptedLlm(
-            ScriptedLlm.Call("simulate_loan", new { product = "EXPRESS", amount = 2_000_000, termMonths = 24 }),
-            ScriptedLlm.Say("<think>скрытые рассуждения</think>Предварительно одобрение вероятно."));
+        var llm = new EchoDraftLlm();
         var reply = await Assistant(llm).AskAsync(Inn("retail"), "Дадут 2 млн на закупку?", [], CancellationToken.None);
 
         Assert.Equal("llm", reply.Mode);
-        Assert.Equal("Предварительно одобрение вероятно.", reply.Text);
+        Assert.StartsWith("Конечно!", reply.Text);
         Assert.Contains(reply.Steps, s => s.Tool == "simulate_loan");
         Assert.Contains(reply.Actions, a => a.Kind == "simulator");
-        // Во второй запрос к модели ушёл результат инструмента
+        Assert.Single(llm.Requests);
+        Assert.Contains(llm.Requests[0], m => m.Role == "user" && m.Content.Contains("одобрение вероятно"));
+    }
+
+    [Fact]
+    public async Task Llm_answer_that_loses_numbers_is_replaced_by_verified_draft()
+    {
+        var llm = new ScriptedLlm(ScriptedLlm.Say("<think>…</think>Да, всё одобрят, не переживайте!"));
+        var reply = await Assistant(llm).AskAsync(Inn("coffee"), "Хватит ли денег на зарплату?", [], CancellationToken.None);
+
+        Assert.Equal("rules", reply.Mode);
+        Assert.Contains("может не хватить", reply.Text);
+    }
+
+    [Fact]
+    public async Task Unrecognized_question_goes_to_agent_loop_with_tool_calling()
+    {
+        var llm = new ScriptedLlm(
+            ScriptedLlm.Call("simulate_loan", new { product = "EXPRESS", amount = 2_000_000, termMonths = 24 }),
+            ScriptedLlm.Say("Можно рассмотреть экспресс-кредит."));
+        var reply = await Assistant(llm).AskAsync(Inn("retail"), "Посоветуйте что-нибудь для развития магазина", [], CancellationToken.None);
+
+        Assert.Equal("llm", reply.Mode);
+        Assert.Contains(reply.Steps, s => s.Tool == "simulate_loan");
         Assert.Contains(llm.Requests[1], m => m.Role == "tool" && m.Content.Contains("Approved"));
+    }
+
+    [Fact]
+    public async Task Bureau_outage_does_not_break_assistant()
+    {
+        _gateway.BureauDown = true;
+        var reply = await Assistant(new DisabledLlmClient()).AskAsync(Inn("coffee"), "Хватит ли денег на зарплату?", [], CancellationToken.None);
+        Assert.Contains("не получилось получить данные", reply.Text);
     }
 
     [Fact]
@@ -126,8 +173,8 @@ public class AiTests
     [Fact]
     public async Task Unknown_tool_does_not_break_the_agent()
     {
-        var llm = new ScriptedLlm(ScriptedLlm.Call("submit_application", new { }), ScriptedLlm.Say("Отправить заявку могу только помочь подготовить."));
-        var reply = await Assistant(llm).AskAsync(Inn("coffee"), "отправь заявку сам", [], CancellationToken.None);
+        var llm = new ScriptedLlm(ScriptedLlm.Call("submit_application", new { }), ScriptedLlm.Say("Отправить могу только помочь подготовить."));
+        var reply = await Assistant(llm).AskAsync(Inn("coffee"), "сделай всё за меня", [], CancellationToken.None);
         Assert.Equal("llm", reply.Mode);
         Assert.Empty(reply.Steps);
     }
@@ -145,4 +192,15 @@ public class AiTests
         Assert.Equal("rules", text.Mode);
         Assert.Contains("срок бизнеса", text.Text);
     }
+}
+
+public class FactGuardTests
+{
+    [Theory]
+    [InlineData("Через 16 дн. может не хватить около 373 359 ₽.", "Через 16 дней вам может не хватить 373 359 ₽ — банк готов помочь.", true)]
+    [InlineData("Через 16 дн. может не хватить около 373 359 ₽.", "Да, денег хватит, всё в порядке.", false)]
+    [InlineData("Овердрафт на 450 000 ₽ под 19,5%.", "Предлагаем овердрафт 450 000 ₽ по ставке 19,5%.", true)]
+    [InlineData("Овердрафт на 450 000 ₽ под 19,5%.", "Предлагаем овердрафт 500 000 ₽ по ставке 19,5%.", false)]
+    public void Answer_must_keep_all_numbers_of_the_draft(string draft, string answer, bool ok) =>
+        Assert.Equal(ok, FactGuard.KeepsNumbers(draft, answer));
 }

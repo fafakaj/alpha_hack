@@ -89,7 +89,7 @@ export function AssistantPanel() {
             </div>
           )}
           {messages.map((m, i) => (
-            <div key={i} className={`bubble ${m.role}`}>
+            <div key={i} className={`bubble from-${m.role}`}>
               {m.reply && m.reply.steps.length > 0 && (
                 <div className="steps">
                   {m.reply.steps.map((s, k) => (
@@ -110,7 +110,7 @@ export function AssistantPanel() {
             </div>
           ))}
           {busy && (
-            <div className="bubble assistant typing">
+            <div className="bubble from-assistant typing">
               <span />
               <span />
               <span />

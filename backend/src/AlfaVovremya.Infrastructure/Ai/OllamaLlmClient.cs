@@ -17,7 +17,7 @@ public sealed class AiOptions
     public string Model { get; set; } = "qwen3:4b-instruct";
     public int TimeoutSeconds { get; set; } = 90;
     public int ContextTokens { get; set; } = 4096;
-    public double Temperature { get; set; } = 0.2;
+    public double Temperature { get; set; } = 0.05;
 
     /// <summary>Потолок длины ответа: на CPU каждый токен ~0,1 с, а ответ ассистента — 3–5 предложений.</summary>
     public int MaxTokens { get; set; } = 320;

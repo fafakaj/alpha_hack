@@ -1,6 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
 import { Link, useNavigate } from 'react-router-dom';
-import { usePersona } from '../state/usePersona';
+import { useBankCashflow, usePersona } from '../state/usePersona';
 import { CashflowChart } from '../components/CashflowChart';
 import { StatusBadge } from '../components/StatusBadge';
 import { buildFeed, type FeedItem } from '../domain/feed';
@@ -19,10 +19,11 @@ const KIND_LABEL: Record<FeedItem['kind'], string> = {
 };
 
 export function Home() {
-  const { persona, forecast, businessAgeMonths } = usePersona();
+  const { persona, businessAgeMonths } = usePersona();
+  const { forecast, radar } = useBankCashflow();
   const { applications } = useStore();
   const navigate = useNavigate();
-  const feed = buildFeed({ persona, forecast, applications, businessAgeMonths });
+  const feed = buildFeed({ persona, forecast, applications, businessAgeMonths, radar });
   const mine = applications.filter((a) => a.personaId === persona.id);
   const greeting = persona.user.name.split(' ')[0];
 

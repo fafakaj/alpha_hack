@@ -147,17 +147,20 @@ export interface FeedInput {
   forecast: CashflowForecast;
   applications: LoanApplication[];
   businessAgeMonths: number;
+  /** Предложение радара от банка (API). undefined — посчитать локально, null — предложения нет */
+  radar?: { amount: number } | null;
   today?: Date;
 }
 
-export function buildFeed({ persona, forecast, applications, businessAgeMonths, today = new Date() }: FeedInput): FeedItem[] {
+export function buildFeed({ persona, forecast, applications, businessAgeMonths, radar: bankRadar, today = new Date() }: FeedInput): FeedItem[] {
   const items: FeedItem[] = [];
   const { company } = persona;
   const active = applications.filter((a) => a.personaId === persona.id);
   const openOverdraft = active.some((a) => a.productId === 'overdraft' && !['REJECTED', 'CANCELLED'].includes(a.status));
 
   // 1. Радар кассового разрыва: сумма = разрыв с запасом, но не больше одобряемого лимита (как на бэкенде)
-  const radar = forecast.gap && forecast.gap.daysAhead <= 30 && !openOverdraft ? radarOffer(persona, forecast.gap.suggestedLimit, today) : null;
+  const localRadar = () => (forecast.gap ? radarOffer(persona, forecast.gap.suggestedLimit, today) : null);
+  const radar = forecast.gap && forecast.gap.daysAhead <= 30 && !openOverdraft ? (bankRadar === undefined ? localRadar() : bankRadar) : null;
   if (forecast.gap && radar) {
     const g = forecast.gap;
     const causes = [...new Set(g.causes.map((c) => c.name.toLowerCase()))].slice(0, 3).join(', ');

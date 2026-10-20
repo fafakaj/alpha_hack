@@ -12,9 +12,11 @@ public sealed record AssistantStep(string Tool, string Label);
 public sealed record AssistantReply(string Text, string Mode, string? Model, IReadOnlyList<AssistantStep> Steps, IReadOnlyList<AssistantAction> Actions);
 
 /// <summary>
-/// Кредитный ассистент предпринимателя: LLM с открытыми весами выбирает инструменты (tool calling),
-/// инструменты берут данные из того же конвейера и движка решений. Если LLM недоступна или ошиблась,
-/// отвечает детерминированный режим правил — основной сценарий от ИИ не зависит.
+/// Кредитный ассистент предпринимателя. Гибридная схема, рассчитанная на небольшую локальную модель на CPU:
+/// 1) детерминированный роутер выбирает и выполняет инструменты (данные берутся из конвейера и движка решений);
+/// 2) LLM с открытыми весами одним вызовом формулирует ответ строго по этим данным;
+/// 3) если роутер не узнал вопрос — LLM сама выбирает инструменты (tool calling).
+/// Без LLM тот же роутер отвечает шаблонами — основной сценарий от ИИ не зависит.
 /// </summary>
 public sealed partial class CreditAssistant(
     ILlmClient llm,
@@ -23,12 +25,16 @@ public sealed partial class CreditAssistant(
     TimeProvider clock,
     ILogger<CreditAssistant> logger)
 {
-    private const int MaxRounds = 4;
+    private const int MaxRounds = 3;
     private const int MaxToolCallsPerRound = 3;
-    private const int MaxHistory = 8;
+    private const int MaxHistory = 6;
     private const int MaxMessageLength = 1000;
 
     private readonly IReadOnlyDictionary<string, IAssistantTool> _tools = tools.ToDictionary(t => t.Name);
+
+    private sealed record ToolRun(string Name, JsonElement Result);
+
+    private sealed record PlannedCall(string Tool, object Args);
 
     public async Task<AssistantReply> AskAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct)
     {
@@ -37,37 +43,113 @@ public sealed partial class CreditAssistant(
 
         var company = await companies.GetProfileAsync(inn, ct);
         var ctx = new AssistantContext(company.Registration.Inn, company.Registration.Name);
+        var plan = Plan(question);
+
+        var steps = new List<AssistantStep>();
+        var actions = new List<AssistantAction>();
+        var runs = new List<ToolRun>();
+        foreach (var call in plan)
+            runs.Add(await RunToolAsync(ctx, call.Tool, JsonSerializer.SerializeToElement(call.Args), steps, actions, ct));
 
         if (await llm.IsAvailableAsync(ct))
         {
             try
             {
-                return await AskLlmAsync(ctx, question, history, ct);
+                return plan.Count > 0
+                    ? await ComposeWithLlmAsync(ctx, question, history, runs, steps, actions, ct)
+                    : await AgentLoopAsync(ctx, question, history, steps, actions, ct);
             }
             catch (Exception ex) when (ex is LlmUnavailableException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
             {
-                logger.LogWarning("LLM не справилась, переключаемся на правила: {Error}", ex.Message);
+                logger.LogWarning("LLM не справилась, отвечаем по правилам: {Error}", ex.Message);
             }
         }
-        return await AskRulesAsync(ctx, question, ct);
+        return new AssistantReply(ComposeWithRules(question, runs), "rules", null, steps, Distinct(actions));
     }
 
-    private async Task<AssistantReply> AskLlmAsync(AssistantContext ctx, string question, IReadOnlyList<ChatTurn> history, CancellationToken ct)
-    {
-        var messages = new List<LlmMessage> { LlmMessage.System(SystemPrompt(ctx)) };
-        foreach (var turn in history.TakeLast(MaxHistory))
-        {
-            // Из истории принимаем только реплики пользователя и ассистента; системные и tool-сообщения клиент подделать не может
-            if (turn.Role == "user") messages.Add(LlmMessage.User(Trim(turn.Content)));
-            else if (turn.Role == "assistant") messages.Add(LlmMessage.Assistant(Trim(turn.Content)));
-        }
-        messages.Add(LlmMessage.User(question));
+    // ---------- 1. Роутер: какие данные нужны для ответа ----------
 
+    private static List<PlannedCall> Plan(string question)
+    {
+        var q = question.ToLowerInvariant();
+        if (Has(q, "заявк", "статус", "рассмотр", "одобрил", "где мо")) return [new("get_my_applications", new { })];
+        if (Has(q, "почему", "отказ", "причин")) return [new("get_my_applications", new { })];
+        if (ExtractAmount(q) is { } amount)
+        {
+            var product = GuessProduct(q, amount);
+            var calls = new List<PlannedCall> { new("simulate_loan", new { product, amount, umbrella = Has(q, "поручит", "мсп", "госпрограм") }) };
+            if (Has(q, "оформ", "подать", "подай", "заявку", "хочу")) calls.Add(new("prepare_application", new { product, amount }));
+            return calls;
+        }
+        if (Has(q, "хватит", "разрыв", "денег", "деньги", "зарплат", "налог", "остат", "прогноз")) return [new("get_cashflow_forecast", new { })];
+        if (Has(q, "продукт", "какой кредит", "что есть", "варианты", "услов", "овердрафт")) return [new("list_products", new { })];
+        return [];
+    }
+
+    private async Task<ToolRun> RunToolAsync(AssistantContext ctx, string name, JsonElement args, List<AssistantStep> steps, List<AssistantAction> actions, CancellationToken ct)
+    {
+        var tool = _tools[name];
+        ToolResult result;
+        try
+        {
+            result = await tool.ExecuteAsync(ctx, args, ct);
+        }
+        catch (ExternalSourceUnavailableException ex)
+        {
+            // Сбой внешнего источника не должен ронять ассистента — честно говорим, что данных сейчас нет
+            result = new ToolResult(JsonSerializer.Serialize(new { error = $"{ex.SourceName} временно недоступен, данные получить не удалось" }), tool.Label);
+        }
+        steps.Add(new AssistantStep(tool.Name, result.Label));
+        if (result.Action is not null) actions.Add(result.Action);
+        return new ToolRun(name, JsonDocument.Parse(result.Json).RootElement);
+    }
+
+    // ---------- 2. LLM формулирует ответ по данным (один вызов) ----------
+
+    private async Task<AssistantReply> ComposeWithLlmAsync(
+        AssistantContext ctx, string question, IReadOnlyList<ChatTurn> history, List<ToolRun> runs,
+        List<AssistantStep> steps, List<AssistantAction> actions, CancellationToken ct)
+    {
+        // Черновик собирают правила — в нём факты гарантированно верные. Модель только делает текст человечнее
+        var draft = ComposeWithRules(question, runs);
+        // Без чисел проверить пересказ нечем — короткий служебный ответ правил надёжнее
+        if (!FactGuard.HasFacts(draft)) return new AssistantReply(draft, "rules", null, steps, Distinct(actions));
+        var messages = new List<LlmMessage> { LlmMessage.System(SystemPrompt(ctx)) };
+        AppendHistory(messages, history);
+        messages.Add(LlmMessage.User($"""
+            Вопрос клиента: {question}
+
+            Черновик ответа (факты в нём верны):
+            {draft}
+
+            Перепиши черновик как ответ живого консультанта: на «вы», дружелюбно, 2–4 предложения.
+            Сохрани все числа, суммы и даты без изменений и тот же вывод. Ничего не добавляй от себя:
+            никаких новых обещаний, сроков, причин и данных, которых нет в черновике.
+            """));
+        var response = await llm.ChatAsync(messages, [], ct);
+        var text = LlmText.Clean(response.Content);
+        if (text.Length == 0) throw new LlmUnavailableException("Пустой ответ модели");
+        if (!FactGuard.KeepsNumbers(draft, text))
+        {
+            // Модель потеряла или исказила цифры — показываем проверенный черновик, а не убедительную ошибку
+            logger.LogWarning("Ответ LLM не прошёл проверку фактов, используем черновик правил");
+            return new AssistantReply(draft, "rules", null, steps, Distinct(actions));
+        }
+        return new AssistantReply(text, "llm", llm.Model, steps, Distinct(actions));
+    }
+
+    // ---------- 3. Агентный цикл: модель сама выбирает инструменты ----------
+
+    private async Task<AssistantReply> AgentLoopAsync(
+        AssistantContext ctx, string question, IReadOnlyList<ChatTurn> history,
+        List<AssistantStep> steps, List<AssistantAction> actions, CancellationToken ct)
+    {
+        var messages = new List<LlmMessage> { LlmMessage.System(SystemPrompt(ctx) + "\nЕсли для ответа нужны данные клиента — вызови подходящий инструмент.") };
+        AppendHistory(messages, history);
+        messages.Add(LlmMessage.User(question));
         var definitions = _tools.Values
             .Select(t => new LlmToolDefinition(t.Name, t.Description, JsonDocument.Parse(t.ParametersSchema).RootElement))
             .ToList();
-        var steps = new List<AssistantStep>();
-        var actions = new List<AssistantAction>();
 
         for (var round = 0; round < MaxRounds; round++)
         {
@@ -78,114 +160,87 @@ public sealed partial class CreditAssistant(
                 if (text.Length == 0) throw new LlmUnavailableException("Пустой ответ модели");
                 return new AssistantReply(text, "llm", llm.Model, steps, Distinct(actions));
             }
-
             messages.Add(LlmMessage.Assistant(response.Content, response.ToolCalls));
             foreach (var call in response.ToolCalls.Take(MaxToolCallsPerRound))
             {
-                if (!_tools.TryGetValue(call.Name, out var tool))
+                if (!_tools.ContainsKey(call.Name))
                 {
                     messages.Add(LlmMessage.Tool(call.Name, "{\"error\":\"нет такого инструмента\"}"));
                     continue;
                 }
-                var result = await tool.ExecuteAsync(ctx, call.Arguments, ct);
-                steps.Add(new AssistantStep(tool.Name, result.Label));
-                if (result.Action is not null) actions.Add(result.Action);
-                messages.Add(LlmMessage.Tool(call.Name, result.Json));
+                var run = await RunToolAsync(ctx, call.Name, call.Arguments, steps, actions, ct);
+                messages.Add(LlmMessage.Tool(call.Name, run.Result.GetRawText()));
             }
         }
         throw new LlmUnavailableException("Модель не завершила ответ за отведённое число шагов");
+    }
+
+    private static void AppendHistory(List<LlmMessage> messages, IReadOnlyList<ChatTurn> history)
+    {
+        foreach (var turn in history.TakeLast(MaxHistory))
+        {
+            // Из истории принимаем только реплики пользователя и ассистента: системную роль клиент подделать не может
+            if (turn.Role == "user") messages.Add(LlmMessage.User(Trim(turn.Content)));
+            else if (turn.Role == "assistant") messages.Add(LlmMessage.Assistant(Trim(turn.Content)));
+        }
     }
 
     private string SystemPrompt(AssistantContext ctx) => $"""
         Ты — кредитный ассистент Альфа-Банка для малого бизнеса в кабинете «Альфа Вовремя».
         Клиент: {ctx.CompanyName}. Сегодня {DateOnly.FromDateTime(clock.GetLocalNow().DateTime).ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"))}.
         Правила:
-        - Отвечай по-русски, коротко (до 5 предложений), простым языком, без банковского жаргона.
-        - Любые цифры (суммы, ставки, даты, лимиты) бери ТОЛЬКО из результатов инструментов. Не выдумывай.
-        - Не обещай одобрение: решение принимает банк, ты называешь предварительную оценку симулятора.
-        - Ты не можешь отправлять заявки, подписывать договоры или менять решения. Можешь подготовить черновик — клиент отправит его сам.
-        - Если вопрос не про финансы бизнеса клиента и продукты банка — вежливо скажи, что помогаешь только с этим.
-        - Суммы пиши в рублях с разделителями тысяч, например «450 000 ₽» или «1,6 млн ₽».
-        /no_think
+        - Отвечай по-русски, на «вы», коротко: 2–4 предложения, простым языком, без жаргона и без markdown.
+        - Любые цифры (суммы, ставки, даты, лимиты) бери ТОЛЬКО из данных банка. Не выдумывай. Если данных нет — так и скажи.
+        - Не обещай одобрение: решение принимает банк, ты называешь предварительную оценку.
+        - Ты не можешь отправлять заявки, подписывать договоры или менять решения. Кнопки действий клиент увидит под ответом.
+        - Если вопрос не про финансы бизнеса и продукты банка — вежливо скажи, что помогаешь только с этим.
+        - Суммы пиши так: «450 000 ₽» или «1,6 млн ₽».
         """;
 
-    // ---------- Режим правил: тот же набор инструментов, выбор по ключевым словам ----------
+    // ---------- Режим правил: тот же роутер, ответ шаблонами ----------
 
-    private async Task<AssistantReply> AskRulesAsync(AssistantContext ctx, string question, CancellationToken ct)
+    private static string ComposeWithRules(string question, List<ToolRun> runs)
     {
         var q = question.ToLowerInvariant();
-        var steps = new List<AssistantStep>();
-        var actions = new List<AssistantAction>();
+        var run = runs.FirstOrDefault();
+        if (run is null)
+            return "Я помогаю с финансами бизнеса: могу проверить, хватит ли денег в ближайшие два месяца, посчитать условия кредита («сколько дадут на 2 млн?»), рассказать о статусе заявки и объяснить решение банка.";
+        if (run.Result.ValueKind == JsonValueKind.Object && run.Result.TryGetProperty("error", out var err))
+            return $"Сейчас не получилось получить данные: {err.GetString()}. Попробуйте через минуту — заявки при этом не теряются.";
 
-        async Task<JsonElement> Run(string toolName, object? args = null)
+        switch (run.Name)
         {
-            var tool = _tools[toolName];
-            var element = JsonSerializer.SerializeToElement(args ?? new { });
-            var result = await tool.ExecuteAsync(ctx, element, ct);
-            steps.Add(new AssistantStep(tool.Name, result.Label));
-            if (result.Action is not null) actions.Add(result.Action);
-            return JsonDocument.Parse(result.Json).RootElement;
-        }
-
-        string text;
-        if (Has(q, "заявк", "статус", "рассмотр", "одобрил", "где мо"))
-        {
-            var apps = await Run("get_my_applications");
-            text = apps.GetArrayLength() == 0
-                ? "У вас пока нет заявок. Могу посчитать условия или подготовить черновик — назовите цель и сумму."
-                : string.Join("\n", apps.EnumerateArray().Take(3).Select(a =>
-                    $"• {a.GetProperty("number").GetString()} — {a.GetProperty("product").GetString()} на {Rub(a.GetProperty("amount").GetDecimal())}: {a.GetProperty("status").GetString()}" +
-                    (a.TryGetProperty("nextStep", out var n) && n.ValueKind == JsonValueKind.String ? $". Что сделать: {n.GetString()}." : ".")));
-        }
-        else if (Has(q, "почему", "отказ", "причин"))
-        {
-            var apps = await Run("get_my_applications");
-            var withDecision = apps.EnumerateArray().FirstOrDefault(a => a.TryGetProperty("decision", out var d) && d.ValueKind == JsonValueKind.Object);
-            if (withDecision.ValueKind == JsonValueKind.Undefined)
+            case "get_my_applications" when Has(q, "почему", "отказ", "причин"):
             {
-                text = "По вашим заявкам решения пока нет.";
-            }
-            else
-            {
+                var withDecision = run.Result.EnumerateArray().FirstOrDefault(a => a.TryGetProperty("decision", out var d) && d.ValueKind == JsonValueKind.Object);
+                if (withDecision.ValueKind == JsonValueKind.Undefined) return "По вашим заявкам решения пока нет.";
                 var d = withDecision.GetProperty("decision");
                 var factors = d.GetProperty("topFactors").EnumerateArray().Select(f => $"{(f.GetProperty("effect").GetString() == "плюс" ? "+" : "−")} {f.GetProperty("text").GetString()}");
                 var advice = d.GetProperty("advice").EnumerateArray().Select(a => a.GetString()).FirstOrDefault();
-                text = $"По заявке {withDecision.GetProperty("number").GetString()} главное: {string.Join("; ", factors)}." + (advice is null ? "" : $" Что можно сделать: {advice}");
+                return $"По заявке {withDecision.GetProperty("number").GetString()} главное: {string.Join("; ", factors)}." + (advice is null ? "" : $" Что можно сделать: {advice}");
             }
-        }
-        else if (ExtractAmount(q) is { } amount)
-        {
-            var product = GuessProduct(q, amount);
-            var d = await Run("simulate_loan", new { product, amount, umbrella = Has(q, "поручит", "мсп", "госпрограм") });
-            text = DescribeDecision(d, amount);
-            if (Has(q, "оформ", "подать", "подай", "заявку", "хочу")) await Run("prepare_application", new { product, amount });
-        }
-        else if (Has(q, "хватит", "разрыв", "денег", "зарплат", "налог", "остат", "прогноз"))
-        {
-            var c = await Run("get_cashflow_forecast");
-            if (c.GetProperty("gap").ValueKind == JsonValueKind.Null)
+            case "get_my_applications":
+                return run.Result.GetArrayLength() == 0
+                    ? "У вас пока нет заявок. Могу посчитать условия или подготовить черновик — назовите цель и сумму."
+                    : string.Join("\n", run.Result.EnumerateArray().Take(3).Select(a =>
+                        $"• {a.GetProperty("number").GetString()} — {a.GetProperty("product").GetString()} на {Rub(a.GetProperty("amount").GetDecimal())}: {a.GetProperty("status").GetString()}" +
+                        (a.TryGetProperty("nextStep", out var n) && n.ValueKind == JsonValueKind.String ? $". Что сделать: {n.GetString()}." : ".")));
+            case "simulate_loan":
+                return DescribeDecision(run.Result, ExtractAmount(q) ?? 0);
+            case "get_cashflow_forecast":
             {
-                text = "По прогнозу на 60 дней разрывов не видно: поступлений хватает на все регулярные платежи.";
-            }
-            else
-            {
-                var gap = c.GetProperty("gap");
-                text = $"Через {gap.GetProperty("daysAhead").GetInt32()} дн. ({gap.GetProperty("date").GetString()}) может не хватить около {Rub(gap.GetProperty("shortage").GetDecimal())}: " +
-                       $"в это время по графику {string.Join(", ", gap.GetProperty("payments").EnumerateArray().Select(p => p.GetString()!.ToLowerInvariant()))}.";
-                if (c.GetProperty("bankOffer") is { ValueKind: JsonValueKind.Object } offer)
+                if (run.Result.GetProperty("gap").ValueKind == JsonValueKind.Null)
+                    return "По прогнозу на 60 дней разрывов не видно: поступлений хватает на все регулярные платежи.";
+                var gap = run.Result.GetProperty("gap");
+                var text = $"Через {gap.GetProperty("daysAhead").GetInt32()} дн. ({gap.GetProperty("date").GetString()}) может не хватить около {Rub(gap.GetProperty("shortage").GetDecimal())}: " +
+                           $"в это время по графику {string.Join(", ", gap.GetProperty("payments").EnumerateArray().Select(p => p.GetString()!.ToLowerInvariant()))}.";
+                if (run.Result.GetProperty("bankOffer") is { ValueKind: JsonValueKind.Object } offer)
                     text += $" Банк уже рассчитал овердрафт на {Rub(offer.GetProperty("amount").GetDecimal())} — проценты только за дни в минусе.";
+                return text;
             }
+            default:
+                return "Есть четыре варианта: овердрафт — закрыть кассовый разрыв; экспресс-кредит до 5 млн без залога; кредит на развитие до 30 млн; инвестиционный под залог до 150 млн. Назовите цель и сумму — посчитаю условия.";
         }
-        else if (Has(q, "продукт", "какой кредит", "что есть", "варианты", "услов"))
-        {
-            await Run("list_products");
-            text = "Есть четыре варианта: овердрафт — закрыть кассовый разрыв; экспресс-кредит до 5 млн без залога; кредит на развитие до 30 млн; инвестиционный под залог до 150 млн. Назовите цель и сумму — посчитаю условия.";
-        }
-        else
-        {
-            text = "Я помогаю с финансами бизнеса: могу проверить, хватит ли денег в ближайшие два месяца, посчитать условия кредита («сколько дадут на 2 млн?»), рассказать о статусе заявки и объяснить решение банка.";
-        }
-        return new AssistantReply(text, "rules", null, steps, Distinct(actions));
     }
 
     private static string DescribeDecision(JsonElement d, decimal amount)
@@ -207,7 +262,7 @@ public sealed partial class CreditAssistant(
     {
         if (Has(q, "залог", "недвиж", "цех", "модерниз")) return "SECURED";
         if (Has(q, "разрыв", "зарплат", "налог", "овердрафт")) return "OVERDRAFT";
-        if (amount > 5_000_000 || Has(q, "точк", "транспорт", "развит", "расшир")) return amount > 30_000_000 ? "SECURED" : "GROWTH";
+        if (amount > 5_000_000 || Has(q, "точк", "транспорт", "тягач", "развит", "расшир")) return amount > 30_000_000 ? "SECURED" : "GROWTH";
         return "EXPRESS";
     }
 

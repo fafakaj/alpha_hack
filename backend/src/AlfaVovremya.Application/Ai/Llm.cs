@@ -44,6 +44,35 @@ public sealed class DisabledLlmClient : ILlmClient
         throw new LlmUnavailableException("ИИ отключён конфигурацией");
 }
 
+/// <summary>
+/// Проверка фактов в ответе модели: все значимые числа черновика (суммы, даты, номера) должны остаться в тексте.
+/// Грубая, но надёжная защита от галлюцинаций небольшой модели: «Да, хватит» вместо «не хватит 373 359 ₽» не пройдёт.
+/// </summary>
+public static partial class FactGuard
+{
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d)[\s  ](?=\d{3}\b)")]
+    private static partial System.Text.RegularExpressions.Regex DigitSpaces();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d+(?:[.,]\d+)?")]
+    private static partial System.Text.RegularExpressions.Regex Numbers();
+
+    public static bool HasFacts(string text) => Extract(text).Count > 0;
+
+    public static bool KeepsNumbers(string draft, string answer)
+    {
+        var expected = Extract(draft);
+        if (expected.Count == 0) return true;
+        var actual = Extract(answer);
+        return expected.All(actual.Contains);
+    }
+
+    private static HashSet<string> Extract(string text) =>
+        Numbers().Matches(DigitSpaces().Replace(text, ""))
+            .Select(m => m.Value.Replace('.', ','))
+            .Where(n => n.Length >= 2 || n.Contains(','))
+            .ToHashSet();
+}
+
 public static class LlmText
 {
     /// <summary>Убирает «размышления» reasoning-моделей и ограничивает длину ответа.</summary>

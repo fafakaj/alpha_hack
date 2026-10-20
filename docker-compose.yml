@@ -37,6 +37,8 @@ services:
       External__BaseUrl: http://mock-external:5080/
       Pipeline__RunWorker: "true"
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
+      # Демо-стенд: кнопка «Сбросить данные». На проде не включать
+      Demo__AllowReset: "true"
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
       Ai__BaseUrl: http://ollama:11434/
       Ai__Model: ${AI_MODEL:-qwen3:4b-instruct}

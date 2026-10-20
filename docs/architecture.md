@@ -1,6 +1,21 @@
-# План решения: архитектура, ООП, безопасность, айдентика
+# Архитектура, ООП, безопасность, айдентика
 
-> Продолжение [research.md](research.md) и [ideas.md](ideas.md). Здесь технический и продуктовый план, по которому строим прототип.
+> Продолжение [research.md](research.md) и [ideas.md](ideas.md).
+> **Как читать.** Блок «Реализовано» и разделы 2.4–2.6 описывают то, что есть в коде. Остальное — целевая архитектура: где стек в таблицах расходится с реализацией (Spring, Keycloak, MinIO, Gradle), действует решение от 20.10.2026 — .NET 10.
+
+### Реализовано в прототипе
+
+| Слой | Что есть | Где |
+|---|---|---|
+| Фронт | React 18 + TS + `@alfalab/core-components`; лендинг, регистрация по ИНН, кабинет, бэк-офис, ИИ-ассистент | `frontend/` |
+| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit, CORS, заголовки безопасности, ForwardedHeaders, health checks, проверка владельца заявки | `backend/src/AlfaVovremya.Api` |
+| Домен | Агрегат заявки с таблицей переходов, ИНН с контрольной суммой, скоринговая карта (факторы-классы), стоп-факторы, политика продукта, прогноз денежного потока | `backend/src/AlfaVovremya.Domain` |
+| Конвейер | Transactional outbox в Postgres, `FOR UPDATE SKIP LOCKED`, повтор с backoff, dead letter, идемпотентные шаги | `Infrastructure/Pipeline` |
+| Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
+| ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
+| Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin | `Infrastructure/Persistence` |
+| Тесты | 52 теста (xUnit v3), 6 e2e-сценариев, Postman-коллекция на 31 запрос | `backend/tests`, `scripts/`, `docs/api/` |
+| Спроектировано, не реализовано | Вход OIDC и RBAC, step-up при подписи (отключены по решению команды), hash-chain аудит, MinIO, разбор содержимого выписки, DSCR по чистому потоку | §3 и [review.md](review.md) |
 > Рабочее название продукта: **«Альфа Вовремя»** (кредит, который приходит вовремя); варианты см. в §7.
 
 ---
@@ -225,85 +240,119 @@ public interface DecisionPolicy {
 }
 ```
 
-### 2.4 Диаграмма состояний заявки
+### 2.4 Диаграмма состояний заявки (как реализовано)
+
+Строго по таблице `StatusTransitions` (`backend/src/AlfaVovremya.Domain/Applications/ApplicationStatus.cs`). Статусы, которые двигает конвейер (worker через outbox): SUBMITTED, VALIDATION, ENRICHMENT, SCORING, SIGNING. Остальные — действия клиента или андеррайтера.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> DRAFT
-  DRAFT --> SUBMITTED: submit (согласия)
-  DRAFT --> CANCELLED
-  SUBMITTED --> VALIDATION
-  VALIDATION --> NEED_INFO: не хватает данных
-  NEED_INFO --> VALIDATION: клиент дозагрузил
-  VALIDATION --> ENRICHMENT
-  ENRICHMENT --> SCORING
-  ENRICHMENT --> ENRICHMENT: retry (источник недоступен)
+  [*] --> SUBMITTED: клиент отправил (согласия, Idempotency-Key)
+  SUBMITTED --> VALIDATION: конвейер
+  VALIDATION --> ENRICHMENT: обороты видны
+  VALIDATION --> NEED_INFO: нет данных об оборотах
+  NEED_INFO --> VALIDATION: клиент загрузил выписку
+  ENRICHMENT --> ENRICHMENT: источник недоступен, повтор с backoff
+  ENRICHMENT --> SCORING: ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО
   SCORING --> APPROVED
-  SCORING --> COUNTER_OFFER
-  SCORING --> MANUAL_REVIEW
-  SCORING --> REJECTED: стоп-фактор / низкий балл
-  MANUAL_REVIEW --> APPROVED
-  MANUAL_REVIEW --> COUNTER_OFFER
-  MANUAL_REVIEW --> NEED_INFO
-  MANUAL_REVIEW --> REJECTED
+  SCORING --> COUNTER_OFFER: сумма выше лимита
+  SCORING --> MANUAL_REVIEW: выше авто-лимита или серая зона
+  SCORING --> REJECTED: стоп-фактор или низкий балл
+  MANUAL_REVIEW --> APPROVED: андеррайтер
+  MANUAL_REVIEW --> COUNTER_OFFER: андеррайтер
+  MANUAL_REVIEW --> NEED_INFO: андеррайтер запросил документы
+  MANUAL_REVIEW --> REJECTED: андеррайтер
   APPROVED --> OFFER_ACCEPTED: клиент принял
   COUNTER_OFFER --> OFFER_ACCEPTED: клиент принял
-  APPROVED --> EXPIRED: не принято за N дней
+  OFFER_ACCEPTED --> SIGNING: клиент подписал
+  SIGNING --> DISBURSED: АБС (симуляция)
+  SUBMITTED --> CANCELLED
+  VALIDATION --> CANCELLED
+  NEED_INFO --> CANCELLED
+  ENRICHMENT --> CANCELLED
+  APPROVED --> CANCELLED: клиент отказался
   COUNTER_OFFER --> CANCELLED: клиент отказался
-  OFFER_ACCEPTED --> SIGNING
-  SIGNING --> DISBURSED: OTP / step-up подтверждён
+  OFFER_ACCEPTED --> CANCELLED
   DISBURSED --> [*]
   REJECTED --> [*]
   CANCELLED --> [*]
-  EXPIRED --> [*]
 ```
 
-### 2.5 Модель данных (ядро)
+Статус `DRAFT` есть в enum для будущих черновиков, но в прототипе заявка создаётся сразу отправленной. **Целевое (не реализовано):** `EXPIRED` для неакцептованной оферты, эскалация в `MANUAL_REVIEW` при долгой недоступности источника.
+
+### 2.5 Модель данных (как реализовано, миграция `Initial`)
 
 ```mermaid
 erDiagram
-  COMPANY ||--o{ COMPANY_MEMBER : has
-  USER_ACCOUNT ||--o{ COMPANY_MEMBER : is
-  COMPANY ||--o{ LOAN_APPLICATION : files
-  CREDIT_PRODUCT ||--o{ LOAN_APPLICATION : for
-  LOAN_APPLICATION ||--o{ APPLICATION_EVENT : history
-  LOAN_APPLICATION ||--o{ ENRICHMENT_SNAPSHOT : enriched_by
-  LOAN_APPLICATION ||--o| DECISION : gets
-  DECISION ||--o{ DECISION_REASON : explains
-  DECISION ||--o| OFFER : produces
-  OFFER ||--o{ REPAYMENT_ITEM : schedule
-  LOAN_APPLICATION ||--o{ DOCUMENT : has
-  LOAN_APPLICATION ||--o{ CONSENT : requires
-  COMPANY ||--o{ ACCOUNT_TRANSACTION : turnover
-  COMPANY ||--o{ FEED_IMPRESSION : sees
-  POLICY_VERSION ||--o{ DECISION : applied
-  OUTBOX_EVENT }o--|| LOAN_APPLICATION : about
-  AUDIT_RECORD }o--|| USER_ACCOUNT : actor
+  loan_applications ||--o{ application_history : "история переходов"
+  loan_applications ||--o{ application_documents : "документы, метаданные"
+  loan_applications ||--o{ outbox_messages : "шаги конвейера"
+  loan_applications {
+    uuid Id PK
+    bigint Number "номер A-1001"
+    varchar CompanyInn "индекс"
+    varchar Product
+    numeric Amount
+    int TermMonths
+    varchar Status "индекс"
+    varchar Source
+    bool Consents_CreditBureau
+    bool Consents_PersonalData
+    bool Consents_TaxData
+    jsonb Snapshot "снимок источников"
+    jsonb Decision "паспорт решения"
+    varchar IdempotencyKey "unique вместе с ИНН"
+    xid xmin "оптимистичная блокировка"
+  }
+  application_history {
+    bigint Id PK
+    uuid ApplicationId FK
+    timestamptz At
+    varchar From
+    varchar To
+    varchar Actor
+    varchar Note
+  }
+  application_documents {
+    uuid Id PK
+    uuid ApplicationId FK
+    varchar FileName
+    varchar Kind
+    bigint SizeBytes
+  }
+  outbox_messages {
+    bigint Id PK
+    uuid ApplicationId
+    timestamptz AvailableAt
+    int Attempts
+    timestamptz ProcessedAt
+    text LastError
+  }
 ```
 
-`ENRICHMENT_SNAPSHOT` хранит **неизменяемый снимок** ответа источника (JSONB + время + источник). Решение всегда воспроизводимо: «на каких данных решали» видно в любой момент.
+- **Снимок данных** (`Snapshot`, jsonb) — неизменяемый ответ ЕГРЮЛ, «Прозрачного бизнеса», ГИР БО, БКИ и РКО на момент решения. **Паспорт решения** (`Decision`, jsonb) — балл, класс риска, причины, стоп-факторы, лимит, оферта, советы, версия политики, кто решил. Решение воспроизводимо.
+- Компании, продукты и персоны в прототипе не хранятся в БД: компании — во «внешних системах» (mock-external, `seed/personas.json`), продукты — в коде (`ProductCatalog`).
+- **Целевая модель** (при подключении реальных систем): отдельные таблицы `company`, `company_member` (роли, МЧД), `consent` (центр согласий с отзывом), `audit_record` (hash-chain), `policy_version`.
 
-### 2.6 API (черновик, `/api/v1`, OpenAPI генерируется из кода)
+### 2.6 API (как реализовано, `/api/v1`)
 
-| Метод | Путь | Роль |
+Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (живая — `/openapi/v1.json`, UI — `/docs`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
+
+| Метод | Путь | Кто |
 |---|---|---|
-| GET | `/me`, `/companies/{id}` | client |
-| GET | `/companies/lookup?inn=` | client (автозаполнение) |
-| GET | `/products`, `/products/{id}` | все |
-| POST | `/simulations` | client: симулятор «а что если», ничего не сохраняет и не ходит в БКИ |
-| POST | `/applications` · PATCH `/applications/{id}` | client (черновик) |
-| POST | `/applications/{id}/submit` | client, `Idempotency-Key` |
-| POST | `/applications/{id}/documents` | client (multipart) |
-| GET | `/applications/{id}` · `/applications/{id}/timeline` · `/applications/{id}/decision` | client своей компании, underwriter |
-| POST | `/applications/{id}/offer/accept` · `/applications/{id}/sign` | client, step-up OTP |
-| GET | `/feed` | client |
-| GET | `/cashflow/forecast` | client |
-| GET | `/events/stream` | SSE |
-| GET | `/backoffice/queue` · POST `/backoffice/applications/{id}/decision` | underwriter |
-| POST | `/risk/policies/{v}/backtest` | risk_manager |
-| GET | `/audit?applicationId=` | risk_manager, admin |
+| GET | `/products`, `/companies`, `/companies/{inn}` | клиент: каталог, демо-компании, профиль для автозаполнения |
+| GET | `/companies/{inn}/cashflow` | клиент: прогноз остатка 60 дней, разрыв, предложение радара |
+| POST | `/companies/{inn}/simulations` | клиент: симулятор (тот же движок, мягкий запрос БКИ, ничего не сохраняет) |
+| GET, POST | `/companies/{inn}/applications` | клиент: список своих заявок, подача (`Idempotency-Key`) |
+| GET | `/companies/{inn}/applications/{id}` | клиент: своя заявка; **чужая → 404** |
+| POST | `/companies/{inn}/applications/{id}/documents`, `/offer/accept`, `/sign`, `/cancel` | клиент, с проверкой владельца |
+| GET | `/companies/{inn}/applications/{id}/explanation` | клиент: решение простыми словами (ИИ или правила) |
+| POST | `/companies/{inn}/assistant` | клиент: ИИ-ассистент |
+| GET | `/backoffice/applications`, `/backoffice/applications/{id}`, `/{id}/copilot` | андеррайтер: очередь, карточка со снимком, сводка |
+| POST | `/backoffice/applications/{id}/decision` | андеррайтер: APPROVE / COUNTER_OFFER / REQUEST_INFO / REJECT |
+| GET | `/ai/status` | состояние локальной LLM |
+| POST | `/demo/faults`, `/demo/reset` | только демо-стенд (`Demo:AllowReset`, по умолчанию выключено) |
 
-Ошибки отдаются в формате **RFC 9457 `application/problem+json`**, без стектрейсов. Пагинация курсорная.
+Ошибки — **RFC 9457 `application/problem+json`**, без стектрейсов.
 
 ## 3. Безопасность (минимум, который не стыдно показать банку)
 

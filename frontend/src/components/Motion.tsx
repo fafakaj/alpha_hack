@@ -44,11 +44,15 @@ export function CountUp({ to, decimals = 0, suffix = '', prefix = '' }: { to: nu
         if (t < 1) frame = requestAnimationFrame(step);
       };
       frame = requestAnimationFrame(step);
+      // rAF замирает в фоновых вкладках — финальное значение гарантируем таймером
+      done = window.setTimeout(() => setValue(to), 1600);
     });
+    let done = 0;
     observer.observe(ref.current);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
+      window.clearTimeout(done);
     };
   }, [to]);
   return (

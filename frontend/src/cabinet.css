@@ -477,13 +477,13 @@ body {
   margin: 0;
   white-space: pre-line;
 }
-.bubble.user {
+.bubble.from-user {
   align-self: flex-end;
   background: var(--accent);
   color: #fff;
   border-bottom-right-radius: 6px;
 }
-.bubble.assistant {
+.bubble.from-assistant {
   align-self: flex-start;
   background: #f4f5f7;
   border-bottom-left-radius: 6px;

@@ -58,7 +58,7 @@ interface ReasonDto {
   impact: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
 }
 
-interface DecisionDto extends Omit<Decision, 'reasons' | 'decidedBy'> {
+export interface DecisionDto extends Omit<Decision, 'reasons' | 'decidedBy'> {
   reasons: ReasonDto[];
   decidedBy: 'AUTO' | 'UNDERWRITER';
 }
@@ -84,7 +84,7 @@ export interface ApplicationDto {
   documents: Array<{ id: string; fileName: string; kind: string }>;
 }
 
-function toDecision(d: DecisionDto): Decision {
+export function toDecision(d: DecisionDto): Decision {
   return {
     ...d,
     reasons: d.reasons.map((r): Reason => ({ code: r.code, text: r.text, points: r.points, impact: r.impact.toLowerCase() as Reason['impact'] })),
@@ -125,6 +125,22 @@ export interface SubmitInput {
   collateral: boolean;
   umbrella: boolean;
   source: LoanApplication['source'];
+  consents: { creditBureau: boolean; personalData: boolean; taxData: boolean };
+}
+
+export interface SimulationInput {
+  productId: ProductId;
+  amount: number;
+  termMonths: number;
+  collateral: boolean;
+  umbrella: boolean;
+}
+
+export interface CashflowDto {
+  averageMonthlyTurnover: number;
+  gap: { date: string; daysAhead: number; amount: number; causes: Array<{ name: string; amount: number }>; suggestedLimit: number } | null;
+  radarOffer: { product: string; amount: number; coversGap: boolean } | null;
+  points: Array<{ date: string; balance: number; isForecast: boolean; payments: string[] }>;
 }
 
 export interface CompanyProfileDto {
@@ -167,7 +183,22 @@ export type Verdict = keyof typeof VERDICT;
 export const api = {
   companyProfile: (inn: string) => request<CompanyProfileDto>('GET', `/companies/${inn}`),
 
-  allApplications: async () => (await request<ApplicationDto[]>('GET', '/backoffice/applications')).map(toApplication),
+  /** Очередь бэк-офиса: все заявки (только для экранов банка) */
+  queue: async () => (await request<ApplicationDto[]>('GET', '/backoffice/applications')).map(toApplication),
+  /** Заявки одной компании — кабинет клиента не видит чужие */
+  companyApplications: async (inn: string) => (await request<ApplicationDto[]>('GET', `/companies/${inn}/applications`)).map(toApplication),
+
+  simulate: async (inn: string, r: SimulationInput) =>
+    toDecision(
+      await request<DecisionDto>('POST', `/companies/${inn}/simulations`, {
+        product: r.productId.toUpperCase(),
+        amount: r.amount,
+        termMonths: r.termMonths,
+        collateral: r.collateral,
+        umbrella: r.umbrella,
+      }),
+    ),
+  cashflow: (inn: string) => request<CashflowDto>('GET', `/companies/${inn}/cashflow`),
 
   submit: async (inn: string, input: SubmitInput, idempotencyKey: string) =>
     toApplication(
@@ -182,22 +213,22 @@ export const api = {
           collateral: input.collateral,
           umbrella: input.umbrella,
           source: input.source.toUpperCase(),
-          consents: { creditBureau: true, personalData: true, taxData: true },
+          consents: input.consents,
         },
         { 'Idempotency-Key': idempotencyKey },
       ),
     ),
 
-  uploadStatement: async (id: string, file: File) => {
+  uploadStatement: async (inn: string, id: string, file: File) => {
     const form = new FormData();
     form.append('kind', 'BANK_STATEMENT');
     form.append('file', file);
-    return toApplication(await request<ApplicationDto>('POST', `/applications/${id}/documents`, form));
+    return toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/documents`, form));
   },
 
-  acceptOffer: async (id: string) => toApplication(await request<ApplicationDto>('POST', `/applications/${id}/offer/accept`)),
-  sign: async (id: string) => toApplication(await request<ApplicationDto>('POST', `/applications/${id}/sign`)),
-  cancel: async (id: string) => toApplication(await request<ApplicationDto>('POST', `/applications/${id}/cancel`)),
+  acceptOffer: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/offer/accept`)),
+  sign: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/sign`)),
+  cancel: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/cancel`)),
 
   decide: async (id: string, outcome: Verdict, comment: string) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment })),
@@ -208,6 +239,6 @@ export const api = {
   aiStatus: () => request<{ llmAvailable: boolean; model?: string; mode: string }>('GET', '/ai/status'),
   ask: (inn: string, message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>) =>
     request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }),
-  explain: (id: string) => request<AiText>('GET', `/applications/${id}/explanation`),
+  explain: (inn: string, id: string) => request<AiText>('GET', `/companies/${inn}/applications/${id}/explanation`),
   copilot: (id: string) => request<AiPoints>('GET', `/backoffice/applications/${id}/copilot`),
 };

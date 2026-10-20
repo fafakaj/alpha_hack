@@ -1,14 +1,15 @@
 import { Button } from '@alfalab/core-components/button';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../api/client';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersona } from '../state/usePersona';
 import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import { PRODUCTS, productById } from '../domain/products';
 import { engine } from '../domain/scoring';
-import type { ProductId } from '../domain/types';
+import type { Decision, ProductId } from '../domain/types';
 
 function clamp(v: number, lo: number, hi: number) {
   return Math.min(hi, Math.max(lo, v));
@@ -34,10 +35,33 @@ export function Simulator() {
     setCollateral(p.collateral === 'required');
   };
 
-  const decision = useMemo(
+  // Решение считает API — тот же движок, что и конвейер заявки. Локальный расчёт — мгновенный черновик и запасной вариант без сети
+  const local = useMemo(
     () => engine.decide(persona, { productId, amount, termMonths: term, collateral, umbrella }),
     [persona, productId, amount, term, collateral, umbrella],
   );
+  const [remote, setRemote] = useState<{ key: string; decision: Decision } | null>(null);
+  const [offline, setOffline] = useState(false);
+  const key = `${persona.company.inn}|${productId}|${amount}|${term}|${collateral}|${umbrella}`;
+  useEffect(() => {
+    let alive = true;
+    const t = window.setTimeout(() => {
+      api
+        .simulate(persona.company.inn, { productId, amount, termMonths: term, collateral, umbrella })
+        .then((d) => {
+          if (!alive) return;
+          setRemote({ key, decision: d });
+          setOffline(false);
+        })
+        .catch(() => alive && setOffline(true));
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [key, persona.company.inn, productId, amount, term, collateral, umbrella]);
+  const fresh = remote?.key === key;
+  const decision = fresh ? remote.decision : local;
   const step = product.maxAmount > 30_000_000 ? 1_000_000 : product.maxAmount > 5_000_000 ? 500_000 : 50_000;
 
   return (
@@ -47,7 +71,8 @@ export function Simulator() {
           Симулятор «а что если»
         </Typography.Title>
         <p>
-          Решение считается тем же движком, что и настоящая заявка. Кредитная история не запрашивается — это не влияет на ваш рейтинг.
+          Решение считает тот же движок банка, что и настоящую заявку. Мягкая проверка — на кредитную историю не влияет.{' '}
+          <span className="small" style={{ opacity: 0.7 }}>{offline ? '(сервер недоступен — предварительный расчёт в браузере)' : fresh ? '✓ рассчитано банком' : 'считаем…'}</span>
         </p>
       </div>
 

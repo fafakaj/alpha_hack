@@ -22,7 +22,9 @@ interface Store {
   logout(): void;
   switchCompany(personaId: string): void;
 
+  /** Кабинет: заявки своей компании. Бэк-офис: очередь всех заявок */
   applications: LoanApplication[];
+  setBankView(on: boolean): void;
   online: boolean | null;
   error: string | null;
   clearError(): void;
@@ -68,20 +70,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [bkiDown, setBkiDownState] = useState(false);
   const [aiModel, setAiModel] = useState<string | null>(null);
+  const [bankView, setBankView] = useState(false);
   const appsRef = useRef(applications);
   appsRef.current = applications;
+  const scopeRef = useRef({ bankView, inn: personaById(session?.personaId ?? PERSONAS[0].id).company.inn, hasSession: !!session });
+  scopeRef.current = { bankView, inn: personaById(session?.personaId ?? PERSONAS[0].id).company.inn, hasSession: !!session };
 
   useEffect(() => setActor(session?.userName ?? 'Клиент'), [session]);
 
   const refresh = useCallback(async () => {
     try {
-      setApplications(await api.allApplications());
+      const scope = scopeRef.current;
+      if (scope.bankView) setApplications(await api.queue());
+      else if (scope.hasSession) setApplications(await api.companyApplications(scope.inn));
+      else setApplications([]);
       setOnline(true);
     } catch (e) {
       setOnline(false);
       if (!(e instanceof ApiError) || e.status !== 0) setError((e as Error).message);
     }
   }, []);
+
+  // Смена компании или раздела — сразу перечитываем список
+  useEffect(() => {
+    setApplications([]);
+    void refresh();
+  }, [bankView, session?.personaId, refresh]);
 
   // Опрос: часто, пока заявки едут по конвейеру; редко в покое
   useEffect(() => {
@@ -117,6 +131,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const store = useMemo<Store>(() => {
     const personaId = session?.personaId ?? PERSONAS[0].id;
+    const inn = personaById(personaId).company.inn;
     return {
       session,
       personaId,
@@ -135,6 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSession(next);
       },
       applications,
+      setBankView,
       online,
       error,
       clearError: () => setError(null),
@@ -146,17 +162,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       aiModel,
       submit: async (input) => {
-        const inn = personaById(personaId).company.inn;
         let id = '';
         await run(async () => {
           id = (await api.submit(inn, input, crypto.randomUUID())).id;
         });
         return id;
       },
-      uploadStatement: (id, file) => run(() => api.uploadStatement(id, file)),
-      acceptOffer: (id) => run(() => api.acceptOffer(id)),
-      sign: (id) => run(() => api.sign(id)),
-      cancel: (id) => run(() => api.cancel(id)),
+      uploadStatement: (id, file) => run(() => api.uploadStatement(inn, id, file)),
+      acceptOffer: (id) => run(() => api.acceptOffer(inn, id)),
+      sign: (id) => run(() => api.sign(inn, id)),
+      cancel: (id) => run(() => api.cancel(inn, id)),
       underwriterDecide: (id, outcome, comment) => run(() => api.decide(id, outcome, comment)),
       reset: () => run(() => api.reset()),
     };

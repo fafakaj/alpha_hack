@@ -177,7 +177,7 @@
   font-size: 30px;
   letter-spacing: -0.02em;
 }
-.hero-stats span {
+.hero-stats > div > span {
   font-size: 14px;
   color: var(--muted);
 }
@@ -594,10 +594,10 @@
   letter-spacing: -0.02em;
   margin-bottom: 6px;
 }
-.bank-stats span {
+.bank-stats > div > span {
   color: rgba(255, 255, 255, 0.6);
 }
-.market span {
+.market > div > span {
   color: var(--muted);
 }
 

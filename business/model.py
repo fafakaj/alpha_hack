@@ -31,7 +31,7 @@ class Assumptions:
     # Радар кассового разрыва → овердрафт
     gap_clients_per_year: float = 0.25      # [гипотеза] доля активных клиентов с ≥1 прогнозным разрывом за год
     radar_eligible: float = 0.60            # [гипотеза] доля, кому движок может одобрить овердрафт автоматически
-    radar_takeup: float = 0.12              # [гипотеза] конверсия карточки радара в подписанный лимит
+    radar_takeup: float = 0.08              # [гипотеза] конверсия карточки радара в лимит = цель пилота (≥ 8%)
     overdraft_limit: float = 0.60           # млн ₽ [гипотеза] средний лимит; у кофейни в демо — 0,45
     overdraft_utilization: float = 0.35     # [гипотеза] средняя загрузка лимита
     overdraft_rate: float = 0.20            # [кейс/прототип] ставка: база 19% + надбавка за риск
@@ -41,21 +41,24 @@ class Assumptions:
     # Онлайн-заявки на небольшие кредиты (экспресс)
     online_applications: int = 200_000      # [гипотеза] начатых онлайн-заявок МСБ в год при полном охвате
     completion_asis: float = 0.55           # [гипотеза] доля начатых заявок, которые доходят до отправки
-    completion_uplift: float = 0.07         # [гипотеза] +п.п. за счёт автозаполнения, симулятора и трекера
+    completion_uplift: float = 0.05         # [гипотеза] +п.п. доходимости = цель пилота (55% → 60%)
     approval_rate: float = 0.45             # [гипотеза] одобрение (в т.ч. контроферты); рынок: отказ 48% (Mastercard)
     offer_acceptance: float = 0.80          # [гипотеза] доля одобренных, кто подписывает
     avg_loan: float = 1.59                  # млн ₽ [факт] средняя запрошенная сумма МСБ, I кв. 2026
     avg_term_years: float = 2.0             # [гипотеза] средний срок экспресс-кредита
-    express_rate: float = 0.21              # [прототип] базовая ставка экспресс-кредита
+    express_rate: float = 0.225             # [прототип] база 21% + надбавка класса риска B 1,5 п.п. (как в движке решений)
     express_cor: float = 0.035              # [гипотеза] стоимость риска по беззалоговым мелким кредитам
 
-    # Стоимость фондирования
+    # Стоимость фондирования, капитал и налог
     ftp_rate: float = 0.15                  # [факт+гипотеза] ключевая 14% + 1 п.п. ликвидность/MPP
+    capital_ratio: float = 0.12             # [гипотеза] капитал под кредитный риск МСБ (норматив + буферы)
+    cost_of_equity: float = 0.20            # [гипотеза] требуемая доходность капитала
+    profit_tax: float = 0.25                # [факт] налог на прибыль с 2025 г.
 
     # Операционные затраты
     manual_review_cost: float = 0.006       # млн ₽ (6 тыс.) [гипотеза] 2–3 часа аналитика с накладными
     manual_share_asis: float = 0.40         # [гипотеза] доля заявок, уходящих на ручной разбор сейчас
-    manual_share_tobe: float = 0.20         # [гипотеза] после конвейера: только крупные/серые
+    manual_share_tobe: float = 0.25         # [гипотеза] после конвейера = цель пилота (≤ 25%)
     auto_processing_cost: float = 0.0004    # млн ₽ (400 ₽) [гипотеза] инфраструктура и запросы в бюро на заявку
 
     # Риск: cash-flow-скоринг и ранний сигнал
@@ -76,9 +79,9 @@ SCENARIOS: dict[str, Assumptions] = {
         Assumptions(),
         rollout=(0.05, 0.25, 0.50),
         gap_clients_per_year=0.15,
-        radar_takeup=0.06,
-        completion_uplift=0.03,
-        manual_share_tobe=0.30,
+        radar_takeup=0.04,
+        completion_uplift=0.02,
+        manual_share_tobe=0.32,
         cor_reduction=0.0,
         overdraft_cor=0.035,
         build_cost=80.0,
@@ -87,7 +90,7 @@ SCENARIOS: dict[str, Assumptions] = {
     "Оптимистичный": replace(
         Assumptions(),
         gap_clients_per_year=0.30,
-        radar_takeup=0.20,
+        radar_takeup=0.15,
         completion_uplift=0.10,
         manual_share_tobe=0.15,
         cor_reduction=0.005,
@@ -107,9 +110,17 @@ class Unit:
     risk: float            # стоимость риска в год
     opex: float            # операционные затраты в год (на одну единицу)
 
+    capital: float = 0.0   # плата за капитал в год (после налога), млн ₽
+    tax_rate: float = 0.0
+
+    @property
+    def pretax(self) -> float:
+        return self.income - self.funding - self.risk - self.opex
+
     @property
     def margin(self) -> float:
-        return self.income - self.funding - self.risk - self.opex
+        """Экономическая прибыль: маржа после налога минус плата за капитал (консервативно, без кредита FTP на собственные средства)"""
+        return self.pretax * (1 - self.tax_rate) - self.capital
 
 
 def overdraft_unit(a: Assumptions) -> Unit:
@@ -120,6 +131,8 @@ def overdraft_unit(a: Assumptions) -> Unit:
         funding=balance * a.ftp_rate,
         risk=balance * a.overdraft_cor,
         opex=a.auto_processing_cost,
+        capital=balance * a.capital_ratio * a.cost_of_equity,
+        tax_rate=a.profit_tax,
     )
 
 
@@ -132,6 +145,8 @@ def express_unit(a: Assumptions) -> Unit:
         funding=balance * a.ftp_rate,
         risk=balance * a.express_cor,
         opex=a.auto_processing_cost / a.avg_term_years,
+        capital=balance * a.capital_ratio * a.cost_of_equity,
+        tax_rate=a.profit_tax,
     )
 
 
@@ -187,13 +202,14 @@ def simulate(a: Assumptions) -> list[YearResult]:
 
         # 3. Меньше ручного андеррайтинга
         submitted = apps * (a.completion_asis + a.completion_uplift)
-        r.ops_saving = submitted * (a.manual_share_asis - a.manual_share_tobe) * a.manual_review_cost
+        r.ops_saving = submitted * (a.manual_share_asis - a.manual_share_tobe) * a.manual_review_cost * (1 - a.profit_tax)
 
         # 4. Ниже стоимость риска на портфеле канала (новые кредиты + овердрафты)
         channel_portfolio = alive * a.avg_loan * 0.55 + od_stock * a.overdraft_limit * a.overdraft_utilization
-        r.risk_saving = channel_portfolio * a.cor_reduction
+        r.risk_saving = channel_portfolio * a.cor_reduction * (1 - a.profit_tax)
 
-        r.costs = (a.build_cost if y == 0 else a.run_team_cost) + a.infra_cost
+        # Затраты уменьшают налогооблагаемую базу банка
+        r.costs = ((a.build_cost if y == 0 else a.run_team_cost) + a.infra_cost) * (1 - a.profit_tax)
         results.append(r)
     return results
 
@@ -221,11 +237,15 @@ def fmt(v: float, digits: int = 1) -> str:
 
 
 def unit_table(a: Assumptions) -> str:
-    rows = ["| Показатель, тыс. ₽ в год | Доход | Фондирование | Риск | Опер. затраты | **Маржа** |", "|---|---:|---:|---:|---:|---:|"]
+    rows = [
+        "| Показатель, тыс. ₽ в год | Доход | Фондирование | Риск | Опер. | До налога | После налога 25% | Плата за капитал | **Экон. прибыль** |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
     for u in (overdraft_unit(a), express_unit(a)):
         rows.append(
             f"| {u.name} | {fmt(u.income * 1000, 0)} | −{fmt(u.funding * 1000, 0)} | −{fmt(u.risk * 1000, 0)} | "
-            f"−{fmt(u.opex * 1000, 1)} | **{fmt(u.margin * 1000, 0)}** |"
+            f"−{fmt(u.opex * 1000, 1)} | {fmt(u.pretax * 1000, 0)} | {fmt(u.pretax * (1 - u.tax_rate) * 1000, 0)} | "
+            f"−{fmt(u.capital * 1000, 0)} | **{fmt(u.margin * 1000, 1)}** |"
         )
     return "\n".join(rows)
 
@@ -263,12 +283,13 @@ def scenario_table(name: str, a: Assumptions) -> tuple[str, dict]:
 def sensitivity(base: Assumptions) -> str:
     """Как меняется NPV базового сценария при сдвиге одного допущения."""
     levers = [
-        ("radar_takeup", "Конверсия радара", 0.06, 0.20),
+        ("radar_takeup", "Конверсия радара", 0.04, 0.15),
+        ("express_rate", "Ставка экспресс-кредита", 0.19, 0.25),
         ("gap_clients_per_year", "Доля клиентов с разрывом", 0.15, 0.35),
         ("completion_uplift", "Рост доходимости заявок, п.п.", 0.03, 0.10),
         ("overdraft_cor", "Стоимость риска овердрафта", 0.040, 0.015),
         ("ftp_rate", "Стоимость фондирования", 0.17, 0.13),
-        ("manual_share_tobe", "Доля ручного разбора после", 0.30, 0.15),
+        ("manual_share_tobe", "Доля ручного разбора после", 0.32, 0.15),
     ]
     base_npv = npv([r.net for r in simulate(base)], base.discount_rate)
     rows = ["| Допущение | Хуже | NPV, млн ₽ | Лучше | NPV, млн ₽ |", "|---|---:|---:|---:|---:|"]

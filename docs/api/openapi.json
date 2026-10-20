@@ -34,6 +34,19 @@
         }
       }
     },
+    "/api/v1/demo/reset": {
+      "post": {
+        "tags": [
+          "Демо"
+        ],
+        "summary": "Сбросить демо-данные и положить заявку завода в очередь",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/demo/faults": {
       "post": {
         "tags": [
@@ -258,12 +271,20 @@
         }
       }
     },
-    "/api/v1/applications/{id}": {
+    "/api/v1/companies/{inn}/applications/{id}": {
       "get": {
         "tags": [
           "Заявки"
         ],
         "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -288,13 +309,21 @@
         }
       }
     },
-    "/api/v1/applications/{id}/documents": {
+    "/api/v1/companies/{inn}/applications/{id}/documents": {
       "post": {
         "tags": [
           "Заявки"
         ],
         "summary": "Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER",
         "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -350,12 +379,20 @@
         }
       }
     },
-    "/api/v1/applications/{id}/offer/accept": {
+    "/api/v1/companies/{inn}/applications/{id}/offer/accept": {
       "post": {
         "tags": [
           "Заявки"
         ],
         "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -387,7 +424,7 @@
         }
       }
     },
-    "/api/v1/applications/{id}/sign": {
+    "/api/v1/companies/{inn}/applications/{id}/sign": {
       "post": {
         "tags": [
           "Заявки"
@@ -395,6 +432,14 @@
         "summary": "Подписать оферту (в прототипе без step-up подтверждения)",
         "parameters": [
           {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -425,12 +470,20 @@
         }
       }
     },
-    "/api/v1/applications/{id}/cancel": {
+    "/api/v1/companies/{inn}/applications/{id}/cancel": {
       "post": {
         "tags": [
           "Заявки"
         ],
         "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -455,6 +508,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{inn}/applications/{id}/explanation": {
+      "get": {
+        "tags": [
+          "ИИ"
+        ],
+        "summary": "Решение по заявке простыми словами (только по reason codes паспорта решения)",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiText"
                 }
               }
             }
@@ -565,6 +657,97 @@
           }
         }
       }
+    },
+    "/api/v1/ai/status": {
+      "get": {
+        "tags": [
+          "ИИ"
+        ],
+        "summary": "Доступна ли локальная LLM (иначе ассистент работает в режиме правил)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/companies/{inn}/assistant": {
+      "post": {
+        "tags": [
+          "ИИ"
+        ],
+        "summary": "Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantReply"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backoffice/applications/{id}/copilot": {
+      "get": {
+        "tags": [
+          "ИИ"
+        ],
+        "summary": "Сводка рисков для андеррайтера. Решение остаётся за человеком",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPoints"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -623,6 +806,75 @@
           },
           "hasStatements": {
             "type": "boolean"
+          }
+        }
+      },
+      "AiPoints": {
+        "required": [
+          "points",
+          "mode",
+          "model"
+        ],
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AiStatusDto": {
+        "required": [
+          "llmAvailable",
+          "model",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "llmAvailable": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "AiText": {
+        "required": [
+          "text",
+          "mode",
+          "model"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -798,6 +1050,100 @@
           "DISBURSED",
           "CANCELLED"
         ]
+      },
+      "AssistantAction": {
+        "required": [
+          "kind",
+          "label",
+          "params"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AssistantReply": {
+        "required": [
+          "text",
+          "mode",
+          "model",
+          "steps",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantStep"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantAction"
+            }
+          }
+        }
+      },
+      "AssistantRequest": {
+        "required": [
+          "message",
+          "history"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "history": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            }
+          }
+        }
+      },
+      "AssistantStep": {
+        "required": [
+          "tool",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
       },
       "BackofficeApplicationDto": {
         "required": [
@@ -1022,6 +1368,21 @@
               "string"
             ],
             "format": "double"
+          }
+        }
+      },
+      "ChatTurn": {
+        "required": [
+          "role",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
           }
         }
       },
@@ -1826,6 +2187,9 @@
     },
     {
       "name": "Заявки"
+    },
+    {
+      "name": "ИИ"
     },
     {
       "name": "Бэк-офис"

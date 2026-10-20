@@ -1,0 +1,856 @@
+{
+  "info": {
+    "_postman_id": "fdb423ea-42da-5245-a0f1-d97a8c6595b8",
+    "name": "Альфа Вовремя — сквозной сценарий",
+    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Вход в прототипе отключён.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8088"
+    },
+    {
+      "key": "innCoffee",
+      "value": "165552601875"
+    },
+    {
+      "key": "innLogistics",
+      "value": "6316159084"
+    },
+    {
+      "key": "innRetail",
+      "value": "667013186014"
+    },
+    {
+      "key": "innFactory",
+      "value": "5260913900"
+    },
+    {
+      "key": "tries",
+      "value": "0"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Справочники и здоровье",
+      "item": [
+        {
+          "name": "Health ready",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health/ready",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Продукты",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Демо-компании",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Профиль компании (ЕГРЮЛ + обороты)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Статус ИИ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/ai/status",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Кофейня: радар → овердрафт → выдача",
+      "item": [
+        {
+          "name": "Прогноз денег и предложение радара",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/cashflow",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const c = pm.response.json();",
+                  "pm.test('Радар видит разрыв', () => pm.expect(c.radarOffer).to.not.be.null);",
+                  "pm.collectionVariables.set('radarAmount', c.radarOffer.amount);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Симулятор (мягкая проверка)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/simulations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"OVERDRAFT\",\n  \"amount\": 450000,\n  \"termMonths\": 12,\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Одобрение', () => pm.expect(pm.response.json().outcome).to.eql('APPROVED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подать заявку из радара (Idempotency-Key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "X-Demo-User",
+                "value": "%D0%90%D0%BD%D0%BD%D0%B0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"OVERDRAFT\",\n  \"amount\": \"{{radarAmount}}\",\n  \"termMonths\": 12,\n  \"purpose\": \"Кассовый разрыв\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"RADAR\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('coffeeApp', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ждём решение конвейера",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"APPROVED\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Объяснение решения (ИИ или правила)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}/explanation",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Принять оферту",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}/offer/accept",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписать",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}/sign",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ждём зачисление",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"DISBURSED\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Розница: нужна выписка → загрузка → одобрение",
+      "item": [
+        {
+          "name": "Подать экспресс-кредит",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 2000000,\n  \"termMonths\": 24,\n  \"purpose\": \"Закупка товара\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"MANUAL\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('retailApp', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ждём NEED_INFO",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"NEED_INFO\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Загрузить выписку (PDF)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}/documents",
+            "description": "Выберите любой PDF-файл до 5 МБ: сигнатура %PDF проверяется на сервере.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "kind",
+                  "value": "BANK_STATEMENT",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "statement.pdf"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ждём одобрение",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"APPROVED\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Бэк-офис: завод у аналитика",
+      "item": [
+        {
+          "name": "Очередь MANUAL_REVIEW",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications?status=MANUAL_REVIEW",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json().find(a => a.companyInn === pm.collectionVariables.get('innFactory'));",
+                  "pm.test('Заявка завода в очереди', () => pm.expect(f).to.exist);",
+                  "pm.collectionVariables.set('factoryApp', f.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Карточка со снимком источников",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сводка для аналитика (ИИ или правила)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}/copilot",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Решение андеррайтера: контроферта",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}/decision",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verdict\": \"COUNTER_OFFER\",\n  \"comment\": \"Снижаем до 70%\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. ИИ-ассистент",
+      "item": [
+        {
+          "name": "Хватит ли денег?",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/assistant",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Хватит ли денег на зарплату в ближайший месяц?\",\n  \"history\": []\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сколько дадут?",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/assistant",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Сколько дадут на 25 млн на тягачи?\",\n  \"history\": []\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Надёжность и безопасность",
+      "item": [
+        {
+          "name": "Сбой БКИ: включить",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/demo/faults",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"bki\",\n  \"mode\": \"DOWN\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подать заявку при сбое",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"GROWTH\",\n  \"amount\": 25000000,\n  \"termMonths\": 36,\n  \"purpose\": \"Покупка транспорта\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"MANUAL\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('logApp', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заявка ждёт в ENRICHMENT",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"ENRICHMENT\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сбой БКИ: выключить",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/demo/faults",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"bki\",\n  \"mode\": \"OK\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Конвейер продолжил: контроферта",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"COUNTER_OFFER\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Чужая заявка → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{retailApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Невалидный ИНН → 422",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/1234567890",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подпись без одобрения → 422",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}/sign",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

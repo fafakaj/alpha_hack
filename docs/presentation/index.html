@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Альфа Вовремя — презентация</title>
+<style>
+  :root {
+    --red: #ef3124;
+    --red-dark: #c4170c;
+    --ink: #0b0b0c;
+    --muted: rgba(11, 11, 12, 0.58);
+    --soft: #f3f4f6;
+    --green: #0cc44d;
+    --line: #e6e7ea;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #1a1a1c; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .deck { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
+  .stage { width: 1280px; height: 720px; position: relative; transform-origin: center; }
+  .slide {
+    position: absolute; inset: 0; background: #fff; border-radius: 18px; overflow: hidden;
+    padding: 64px 72px; opacity: 0; pointer-events: none; transform: translateX(40px) scale(0.985);
+    transition: opacity 0.55s cubic-bezier(.2,.7,.2,1), transform 0.55s cubic-bezier(.2,.7,.2,1);
+  }
+  .slide.active { opacity: 1; pointer-events: auto; transform: none; }
+  .slide.prev { transform: translateX(-40px) scale(0.985); }
+  .slide.dark { background: var(--ink); color: #fff; }
+  .slide.red { background: linear-gradient(135deg, var(--red) 0%, var(--red-dark) 100%); color: #fff; }
+
+  /* Поэтапное появление элементов */
+  .a { opacity: 0; transform: translateY(18px); transition: opacity .6s cubic-bezier(.2,.7,.2,1), transform .6s cubic-bezier(.2,.7,.2,1); }
+  .active .a { opacity: 1; transform: none; }
+  .active .d1 { transition-delay: .12s; } .active .d2 { transition-delay: .24s; } .active .d3 { transition-delay: .36s; }
+  .active .d4 { transition-delay: .48s; } .active .d5 { transition-delay: .6s; } .active .d6 { transition-delay: .72s; }
+  .active .d7 { transition-delay: .84s; } .active .d8 { transition-delay: .96s; }
+
+  h1 { font-size: 64px; line-height: 1; letter-spacing: -0.035em; margin: 0; font-weight: 850; }
+  h2 { font-size: 42px; line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 28px; font-weight: 800; max-width: 1000px; }
+  h3 { font-size: 21px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  p { margin: 0; line-height: 1.5; }
+  em { font-style: normal; color: var(--red); }
+  .dark em { color: #ff6a4d; }
+  .red em { color: #fff; text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 6px; }
+  .kicker { display: inline-flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--red); margin-bottom: 18px; }
+  .dark .kicker { color: #ff6a4d; }
+  .red .kicker { color: rgba(255,255,255,.85); }
+  .muted { color: var(--muted); }
+  .dark .muted { color: rgba(255,255,255,.6); }
+  .small { font-size: 14px; }
+  .src { position: absolute; left: 72px; bottom: 26px; font-size: 11.5px; color: #9a9ba1; max-width: 1000px; }
+  .dark .src { color: rgba(255,255,255,.4); }
+  .logo { display: inline-flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; }
+  .logo i { font-style: normal; width: 40px; height: 40px; border-radius: 12px; background: var(--red); color: #fff; display: grid; place-items: center; }
+  .red .logo i { background: #fff; color: var(--red); }
+
+  .grid { display: grid; gap: 20px; }
+  .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--soft); border-radius: 22px; padding: 24px; }
+  .dark .card { background: #18181a; border: 1px solid rgba(255,255,255,.07); }
+  .big { font-size: 52px; font-weight: 850; letter-spacing: -0.03em; line-height: 1; }
+  .big small { font-size: 24px; font-weight: 700; }
+  .tight .card { padding: 16px 20px; }
+  .tight .card p { font-size: 14.5px; }
+  .tight .big { font-size: 40px; }
+  .tight h2 { font-size: 38px; margin-bottom: 20px; }
+  .shot { border-radius: 16px; box-shadow: 0 24px 60px rgba(11,11,12,.18), 0 0 0 1px rgba(11,11,12,.06); width: 100%; display: block; }
+  .dark .shot { box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .pill { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--soft); }
+  .pill.g { background: #dff8e5; color: #0a8f3a; } .pill.r { background: #ffebeb; color: #c4170c; }
+  ul.clean { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  ul.clean li { padding-left: 26px; position: relative; line-height: 1.45; }
+  ul.clean li::before { content: ''; position: absolute; left: 0; top: 7px; width: 12px; height: 12px; border-radius: 4px; background: var(--red); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th { text-align: left; font-size: 12.5px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* Обложка */
+  .cover h1 { font-size: 104px; margin-top: 70px; }
+  .cover .sub { font-size: 24px; max-width: 760px; margin-top: 28px; opacity: .9; }
+  .cover .bigA { position: absolute; right: -40px; bottom: -150px; font-size: 640px; font-weight: 900; line-height: 1; color: rgba(255,255,255,.09); }
+  .cover .meta { position: absolute; left: 72px; bottom: 54px; display: flex; gap: 40px; font-size: 15px; opacity: .85; }
+
+  /* График-рисунок на слайде концепции */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; position: relative; margin-top: 30px; }
+  .flow .card { min-height: 190px; position: relative; }
+  .flow .n { font-weight: 850; color: var(--red); font-size: 15px; }
+  .flow .card h3 { margin-top: 10px; }
+  .chart-draw path.l { fill: none; stroke: var(--ink); stroke-width: 3.5; stroke-dasharray: 900; stroke-dashoffset: 900; }
+  .active .chart-draw path.l { animation: draw 1.6s .3s cubic-bezier(.4,.1,.2,1) forwards; }
+  .chart-draw path.fix { fill: none; stroke: var(--green); stroke-width: 4; stroke-dasharray: 200; stroke-dashoffset: 200; }
+  .active .chart-draw path.fix { animation: draw .9s 1.9s ease-out forwards; }
+  .chart-draw path.below { opacity: 0; }
+  .active .chart-draw path.below { animation: fadeIn .6s 1.2s forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes fadeIn { to { opacity: 1; } }
+
+  /* Столбцы бизнес-модели */
+  .bars { display: flex; flex-direction: column; gap: 14px; }
+  .bar { display: grid; grid-template-columns: 260px 1fr 80px; gap: 14px; align-items: center; font-size: 15px; }
+  .bar .track { height: 30px; background: rgba(255,255,255,.06); border-radius: 8px; overflow: hidden; }
+  .bar .fill { height: 100%; width: 0; background: var(--red); border-radius: 8px 4px 4px 8px; transition: width 1.1s cubic-bezier(.2,.7,.2,1); }
+  .active .bar .fill { width: var(--w); }
+  .bar:nth-child(2) .fill { transition-delay: .15s; } .bar:nth-child(3) .fill { transition-delay: .3s; } .bar:nth-child(4) .fill { transition-delay: .45s; }
+  .bar b { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Архитектура */
+  .arch { position: relative; height: 430px; }
+  .box { position: absolute; border-radius: 16px; padding: 14px 16px; background: var(--soft); font-size: 14px; line-height: 1.35; border: 1px solid var(--line); }
+  .box b { display: block; font-size: 15.5px; margin-bottom: 2px; }
+  .box.core { background: #fff1f0; border-color: rgba(239,49,36,.35); }
+  .box.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .arch svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .arch svg path { fill: none; stroke: #b9bbc1; stroke-width: 2; stroke-dasharray: 6 6; }
+  .active .arch svg path { animation: dash 1.2s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -24; } }
+
+  /* Навигация */
+  .progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--red); transition: width .4s; z-index: 5; }
+  .counter { position: fixed; right: 22px; bottom: 16px; color: rgba(255,255,255,.55); font-size: 13px; z-index: 5; }
+  .hint { position: fixed; left: 22px; bottom: 16px; color: rgba(255,255,255,.4); font-size: 12px; z-index: 5; }
+  .nav { position: fixed; top: 0; bottom: 0; width: 18%; z-index: 4; cursor: pointer; }
+  .nav.left { left: 0; } .nav.right { right: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .slide, .a, .bar .fill { transition: none !important; }
+    .chart-draw path { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
+  }
+
+  /* Печать / PDF: все слайды по порядку, каждый на своей странице, анимации в финальном состоянии */
+  @page { size: 1280px 720px; margin: 0; }
+  @media print {
+    html, body { background: #fff; height: auto; }
+    .deck { position: static; display: block; overflow: visible; }
+    .stage { transform: none !important; width: 1280px; height: auto; }
+    .slide { position: relative; opacity: 1 !important; transform: none !important; border-radius: 0; width: 1280px; height: 720px; page-break-after: always; break-after: page; transition: none; }
+    .a { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .bar .fill { width: var(--w) !important; transition: none !important; }
+    .chart-draw path { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
+    .progress, .counter, .hint, .nav { display: none; }
+    .slide.dark, .slide.red, .card, .box, .pill, .bar .fill, .bar .track { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="nav left" id="navPrev" aria-hidden="true"></div>
+<div class="nav right" id="navNext" aria-hidden="true"></div>
+<div class="deck"><div class="stage" id="stage">
+
+<!-- 1. Обложка -->
+<section class="slide red cover">
+  <div class="logo a"><i>А</i> Альфа Вовремя</div>
+  <h1 class="a d1">Кредит, который<br>приходит <em>вовремя</em></h1>
+  <p class="sub a d2">Цифровой кредитный конвейер для малого бизнеса: банк видит кассовый разрыв раньше клиента, предлагает решение в момент потребности и объясняет каждое решение.</p>
+  <div class="meta a d3"><span>Альфа Хак 2026</span><span>Кейс «Умный кредитный кабинет предпринимателя»</span><span>Прототип: веб-кабинет + бэк-офис + конвейер + ИИ</span></div>
+  <div class="bigA">А</div>
+</section>
+
+<!-- 2. Проблема -->
+<section class="slide">
+  <div class="kicker a">Проблема</div>
+  <h2 class="a d1">Бизнесу нужны деньги <em>в конкретный день</em>, а кредит начинается с анкеты и ожидания</h2>
+  <div class="grid g4" style="margin-top:34px">
+    <div class="card a d2"><div class="big"><span data-count="48">48</span>%</div><p class="muted" style="margin-top:10px">малых бизнесов получали отказ или невыгодные условия за 2 года</p></div>
+    <div class="card a d3"><div class="big">−<span data-count="15">15</span>%</div><p class="muted" style="margin-top:10px">выдачи МСП в январе–феврале 2026 г. к прошлому году</p></div>
+    <div class="card a d4"><div class="big"><span data-count="4.2" data-dec="1">4,2</span>→5%</div><p class="muted" style="margin-top:10px">доля просрочки МСП: прогноз НКР на конец 2026 г.</p></div>
+    <div class="card a d5"><div class="big"><span data-count="14">14</span>%</div><p class="muted" style="margin-top:10px">ключевая ставка — маржа тонкая, важны скорость и точность отбора</p></div>
+  </div>
+  <div class="grid g3" style="margin-top:22px">
+    <p class="a d6"><b>Клиент:</b> «Не понимаю, какой продукт мне подходит и сколько это будет стоить в месяц».</p>
+    <p class="a d7"><b>Клиент:</b> «Отправил заявку — и тишина. Почему отказали, тоже непонятно».</p>
+    <p class="a d8"><b>Банк (гипотеза):</b> до 40% заявок разбираются вручную, решения сложно объяснить и воспроизвести.</p>
+  </div>
+  <div class="src">Источники: Mastercard SMB Insights 2026; «Известия»/RAEX 05.2026; НКР, обзор МСП 07.2026; Банк России. Цитаты — обобщённые JTBD из ресёрча (docs/research.md).</div>
+</section>
+
+<!-- 3. Рынок и пробел -->
+<section class="slide">
+  <div class="kicker a">Что уже есть на рынке</div>
+  <h2 class="a d1">Скорость уже у всех. Никто не приходит <em>заранее</em> и не объясняет решения</h2>
+  <table class="a d2" style="margin-top:10px">
+    <thead><tr><th>Игрок</th><th>Что есть</th><th>Чего нет</th></tr></thead>
+    <tbody>
+      <tr><td><b>Альфа · «Альфа-Интеллект»</b> (05.10.2026)</td><td>ИИ-агенты для бизнеса: платежи, юрист, бухгалтер</td><td>Кредитного агента нет; прогноз кассового разрыва — только в планах</td></tr>
+      <tr><td><b>СберБизнес</b></td><td>«Кредитный потенциал» — лимит без документов; нейроподсказки</td><td>Статичная цифра, нет «а что если» и пути до денег</td></tr>
+      <tr><td><b>Т-Бизнес · ВТБ</b></td><td>Решение «от 2 минут», зачисление сразу</td><td>Нет прозрачности и персонализации</td></tr>
+      <tr><td><b>Точка · WB/Ozon Банк</b></td><td>Овердрафт от выручки, займы внутри платформы</td><td>Нет проактивного предложения по прогнозу</td></tr>
+    </tbody>
+  </table>
+  <div class="grid g3" style="margin-top:28px">
+    <div class="card a d3"><h3>1. Проактивность</h3><p class="muted">Кредит в момент потребности, а не после поиска</p></div>
+    <div class="card a d4"><h3>2. Прозрачность</h3><p class="muted">Понятно, почему такое решение и что сделать</p></div>
+    <div class="card a d5"><h3>3. Связность</h3><p class="muted">Подсказка → заявка → статус → деньги в одном месте</p></div>
+  </div>
+  <div class="src">Источники: Ведомости, Bankinform (05.10.2026); СберБизнес; ВТБ; Точка; Plaid, LoanPro (cash-flow underwriting). Подробно — docs/ideas.md.</div>
+</section>
+
+<!-- 4. Концепция -->
+<section class="slide">
+  <div class="kicker a">Решение</div>
+  <h2 class="a d1">Радар видит разрыв → банк предлагает → клиент проверяет → конвейер решает</h2>
+  <svg class="chart-draw a d1" viewBox="0 0 1136 150" style="width:100%;height:150px;margin-top:-6px">
+    <line x1="0" x2="1136" y1="92" y2="92" stroke="#dcdde1" stroke-dasharray="5 6"/>
+    <text x="0" y="86" font-size="12" fill="#9a9ba1">0 ₽</text>
+    <path class="below" d="M610 92 L660 128 L720 142 L780 128 L830 92 Z" fill="rgba(239,49,36,.18)"/>
+    <path class="l" d="M0 40 L90 30 L180 52 L270 22 L360 44 L450 18 L540 50 L610 92 L660 128 L720 142 L780 128 L830 92 L920 58 L1020 40 L1136 30"/>
+    <path class="fix" d="M560 66 Q660 80 720 76 T880 70"/>
+    <text x="600" y="140" font-size="13" fill="#c4170c" font-weight="700" text-anchor="end">разрыв −373 тыс. ₽</text>
+    <text x="840" y="62" font-size="13" fill="#0a8f3a" font-weight="700">овердрафт закрывает</text>
+  </svg>
+  <div class="flow">
+    <div class="card a d2"><span class="n">01</span><h3>Радар</h3><p class="muted">Прогноз остатка на 60 дней по выписке, сезонности и платёжному календарю</p></div>
+    <div class="card a d3"><span class="n">02</span><h3>Лента</h3><p class="muted">Карточка «через 16 дней не хватит 373 тыс. ₽» и рассчитанный овердрафт</p></div>
+    <div class="card a d4"><span class="n">03</span><h3>Симулятор</h3><p class="muted">Исход, лимит и платёж до подачи — без запроса в кредитную историю</p></div>
+    <div class="card a d5"><span class="n">04</span><h3>Конвейер</h3><p class="muted">ЕГРЮЛ, ГИР БО, БКИ, скоринг — решение за минуты с паспортом причин</p></div>
+  </div>
+</section>
+
+<!-- 5. Продукт: лендинг и кабинет -->
+<section class="slide">
+  <div class="kicker a">Прототип · кабинет клиента</div>
+  <h2 class="a d1">Вход по ИНН без анкет, главная — <em>деньги бизнеса и радар</em></h2>
+  <div class="grid g2" style="gap:28px;margin-top:8px">
+    <div class="a d2"><img class="shot" src="img/hero.jpg" alt="Лендинг"><p class="small muted" style="margin-top:12px">Лендинг: анимированный сценарий «разрыв → овердрафт → одобрено»</p></div>
+    <div class="a d3"><img class="shot" src="img/cabinet.jpg" alt="Кабинет"><p class="small muted" style="margin-top:12px">Кабинет: баланс, радар, персональная лента с «почему я это вижу», график факт + прогноз</p></div>
+  </div>
+  <div class="grid g4 a d4" style="margin-top:22px">
+    <span class="pill">ИНН → ЕГРЮЛ за 2 секунды</span><span class="pill">4 из 38 полей вводит клиент</span><span class="pill">лента меняется под отрасль и статус</span><span class="pill">дизайн-система Альфы (MIT)</span>
+  </div>
+</section>
+
+<!-- 6. Симулятор и решение -->
+<section class="slide">
+  <div class="kicker a">Прозрачность</div>
+  <h2 class="a d1">Один движок для симулятора и решения: <em>что обещали — то и решили</em></h2>
+  <div class="grid" style="grid-template-columns:1.25fr 1fr;gap:28px">
+    <div class="a d2"><img class="shot" src="img/simulator.jpg" alt="Симулятор"></div>
+    <div class="a d3"><img class="shot" src="img/decision.jpg" alt="Решение">
+      <ul class="clean small" style="margin-top:18px">
+        <li>Скоринговая карта из 8 факторов + стоп-факторы + политика продукта</li>
+        <li>Исход не бинарный: одобрено, контроферта, аналитик, отказ с планом</li>
+        <li>Поручительство Корпорации МСП прямо в симуляторе поднимает лимит</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 7. ИИ -->
+<section class="slide dark tight">
+  <div class="kicker a">ИИ там, где он полезен</div>
+  <h2 class="a d1">Кредитный ассистент на <em>локальной open-weights модели</em></h2>
+  <div class="grid g2" style="gap:28px">
+    <div class="a d2" id="aiShot"><img class="shot" src="img/assistant.jpg" alt="Ассистент"></div>
+    <div>
+      <div class="card a d3"><h3>Данные → проверенный черновик → живой ответ</h3><p class="muted">Роутер вызывает инструменты (прогноз, симулятор, заявки), правила собирают черновик с верными цифрами, Qwen3-4B-Instruct (Apache-2.0, Ollama) пересказывает его по-человечески. Ответ за 6–15 с на CPU.</p></div>
+      <div class="card a d4" style="margin-top:14px"><h3>Объяснение и копилот</h3><p class="muted">«Объясни простыми словами» по reason codes решения. Сводка рисков для андеррайтера по снимку данных.</p></div>
+      <div class="card a d5" style="margin-top:14px"><h3>Проверка фактов и границы</h3><p class="muted">Если из ответа пропала хоть одна цифра черновика — показываем черновик. Не отправляет, не подписывает, не решает; данные не покидают контур; без модели — режим правил.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 8. Бэк-офис -->
+<section class="slide">
+  <div class="kicker a">Для банка</div>
+  <h2 class="a d1">Аналитик видит только то, где нужен человек — <em>с готовой сводкой</em></h2>
+  <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:28px">
+    <div class="a d2"><img class="shot" src="img/backoffice.jpg" alt="Бэк-офис"></div>
+    <ul class="clean a d3">
+      <li>Очередь: сначала заявки у аналитика, KPI «решено без человека»</li>
+      <li>Карточка: данные ЕГРЮЛ, «Прозрачного бизнеса», ГИР БО, БКИ — снимок, на котором принято решение</li>
+      <li>Скоринг с баллами по факторам и версией политики</li>
+      <li>Решение: одобрить / меньше / документы / отказ — с комментарием в аудите</li>
+      <li>Сбой БКИ в демо-панели: заявка ждёт и сама продолжается</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 9. Архитектура -->
+<section class="slide">
+  <div class="kicker a">Архитектура</div>
+  <h2 class="a d1">Модульный монолит на .NET 10: enterprise-приёмы без оверинжиниринга</h2>
+  <div class="arch a d2">
+    <svg viewBox="0 0 1136 430" preserveAspectRatio="none">
+      <path d="M180 70 L300 70"/><path d="M460 70 L560 70"/><path d="M760 110 L760 190"/><path d="M660 110 L560 190 L440 190"/>
+      <path d="M860 70 L960 70"/><path d="M860 250 L960 250"/><path d="M760 300 L760 345"/>
+    </svg>
+    <div class="box" style="left:0;top:30px;width:180px"><b>Браузер</b>React + TS, дизайн-система Альфы</div>
+    <div class="box" style="left:300px;top:30px;width:160px"><b>nginx</b>CSP, заголовки, /api прокси</div>
+    <div class="box core" style="left:560px;top:20px;width:300px;height:90px"><b>API · ASP.NET Core</b>Domain → Application → Infrastructure, OpenAPI, problem+json, rate limit</div>
+    <div class="box dark" style="left:960px;top:30px;width:176px"><b>Ollama</b>Qwen3-4B, профиль ai, опционально</div>
+    <div class="box" style="left:240px;top:140px;width:200px"><b>PostgreSQL 17</b>заявки, история, jsonb-снимки, xmin</div>
+    <div class="box core" style="left:660px;top:190px;width:200px;height:110px"><b>Конвейер</b>transactional outbox, SKIP LOCKED, backoff, dead letter</div>
+    <div class="box" style="left:960px;top:200px;width:176px"><b>mock-external</b>ЕГРЮЛ · ПБ · ГИР БО · БКИ · РКО + сбои</div>
+    <div class="box" style="left:560px;top:345px;width:400px"><b>Устойчивость</b>retry · timeout · circuit breaker · идемпотентность · health checks</div>
+    <div class="box" style="left:0;top:262px;width:470px;height:150px"><b>ООП и безопасность</b>Агрегат с таблицей переходов, ИНН как value object, факторы скоринга — Strategy/Composite, порты и адаптеры. Проверка файлов по сигнатуре, rate limit, problem+json без стектрейсов, история решений. Вход и проверка владельца отключены в прототипе — спроектированы (OIDC, RBAC, step-up).</div>
+  </div>
+</section>
+
+<!-- 10. Бизнес-модель -->
+<section class="slide dark tight">
+  <div class="kicker a">Бизнес-модель</div>
+  <h2 class="a d1">Честная экономика: <em>NPV 63 млн ₽</em> в базе, 223 — в оптимистичном</h2>
+  <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:40px;margin-top:6px">
+    <div>
+      <p class="muted small a d2" style="margin-bottom:16px">Эффект 3-го года после налога 25% и платы за капитал (охват 100%), млн ₽</p>
+      <div class="bars a d2">
+        <div class="bar"><span>Экономия на ручном разборе</span><div class="track"><div class="fill" style="--w:100%"></div></div><b>81,0</b></div>
+        <div class="bar"><span>Овердрафты из радара</span><div class="track"><div class="fill" style="--w:37.7%"></div></div><b>30,5</b></div>
+        <div class="bar"><span>Доп. кредиты (конверсия)</span><div class="track"><div class="fill" style="--w:34%"></div></div><b>27,5</b></div>
+        <div class="bar"><span>Снижение стоимости риска</span><div class="track"><div class="fill" style="--w:18.9%"></div></div><b>15,3</b></div>
+      </div>
+      <p class="muted small a d3" style="margin-top:18px">База = цели пилота (отклик радара 8%, доходимость +5 п.п., ручной разбор 25%). Затраты после налога: 54 млн ₽ в 1-й год, далее 31,5 млн ₽/год.</p>
+    </div>
+    <div class="grid" style="gap:14px">
+      <div class="card a d3"><div class="big"><span data-count="63">63</span> <small>млн ₽</small></div><p class="muted">NPV базы · окупаемость на 3-й год · пессимистичный −70, оптимистичный 223</p></div>
+      <div class="card a d4"><div class="big">22,5%</div><p class="muted">минимальная ставка экспресса по риску: при 19% экономика отрицательна</p></div>
+      <div class="card a d5"><div class="big">15% → 17%</div><p class="muted">Главный внешний риск — фондирование: NPV −29 млн. Поэтому старт — узкий пилот</p></div>
+    </div>
+  </div>
+  <div class="src">Модель воспроизводима: python business/model.py. Факты: 1,6 млн клиентов МСБ Альфы, средняя сумма 1,59 млн ₽, ключевая 14%, налог 25%. Капитал 12% × доходность 20%. Остальные допущения — гипотезы (docs/business-model.md, v2 после экспертного ревью).</div>
+</section>
+
+<!-- 11. Пилот -->
+<section class="slide">
+  <div class="kicker a">Как проверим</div>
+  <h2 class="a d1">Пилот 3 месяца на 10% клиентов, решения — по A/B</h2>
+  <table class="a d2">
+    <thead><tr><th>Метрика</th><th>Сейчас (гипотеза)</th><th>Цель пилота</th><th>Как меряем</th></tr></thead>
+    <tbody>
+      <tr><td>Доходимость «начал → отправил»</td><td>55%</td><td><b>≥ 60%</b></td><td>A/B: анкета против автозаполнения и симулятора</td></tr>
+      <tr><td>Конверсия карточки радара в лимит</td><td>—</td><td><b>≥ 8%</b></td><td>Отклик клиентов с прогнозным разрывом</td></tr>
+      <tr><td>Точность радара</td><td>—</td><td><b>≥ 70%</b></td><td>Контрольная группа без предложения</td></tr>
+      <tr><td>Доля ручного разбора</td><td>40%</td><td><b>≤ 25%</b></td><td>Логи конвейера</td></tr>
+      <tr><td>Время до решения (авто)</td><td>часы – 1 день</td><td><b>&lt; 5 мин</b></td><td>Логи конвейера</td></tr>
+      <tr><td>30+ на портфеле канала, 6 мес.</td><td>рынок 4–5%</td><td><b>не выше рынка</b></td><td>Риск-отчётность</td></tr>
+    </tbody>
+  </table>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card a d3"><h3>Дальше · 6 мес.</h3><p class="muted">Открытые API для клиентов других банков, ранний сигнал после выдачи</p></div>
+    <div class="card a d4"><h3>Дальше · 12 мес.</h3><p class="muted">Кредитный агент внутри «Альфа-Интеллекта», гарантии под тендеры</p></div>
+    <div class="card a d5"><h3>Риск-модель</h3><p class="muted">На реальных данных — логрегрессия/WoE, бэктест политики champion/challenger</p></div>
+  </div>
+</section>
+
+<!-- 12. Готовность -->
+<section class="slide red">
+  <div class="kicker a">Готово к проверке</div>
+  <h2 class="a d1" style="max-width:1100px">Одна команда — и жюри проходит весь путь: от ИНН до денег на счёте и решения аналитика</h2>
+  <div class="grid g4" style="margin-top:30px">
+    <div class="a d2"><div class="big" style="color:#fff">1</div><p>команда запуска:<br><b>docker compose up</b></p></div>
+    <div class="a d3"><div class="big" style="color:#fff"><span data-count="52">52</span></div><p>автотеста: домен, конвейер, ИИ-слой с проверкой фактов, радар на 70 днях</p></div>
+    <div class="a d4"><div class="big" style="color:#fff"><span data-count="6">6</span></div><p>сквозных сценариев в scripts/e2e_smoke.py</p></div>
+    <div class="a d5"><div class="big" style="color:#fff"><span data-count="5">5</span></div><p>синтетических компаний с разными сюжетами</p></div>
+  </div>
+  <p class="a d6" style="margin-top:46px;font-size:18px;opacity:.9">README · OpenAPI + Scalar · Postman-коллекция на 31 запрос · диаграммы состояний и данных по коду · экспертное ревью с исправлениями · THIRD_PARTY_NOTICES · lock-файлы</p>
+  <div class="logo a d7" style="position:absolute;left:72px;bottom:54px"><i>А</i> Альфа Вовремя — спасибо!</div>
+</section>
+
+</div></div>
+<div class="counter" id="counter"></div>
+<div class="hint">← → или пробел · F — полный экран</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const stage = document.getElementById('stage');
+  let current = 0;
+
+  function fit() {
+    const s = Math.min(window.innerWidth / 1320, window.innerHeight / 760);
+    stage.style.transform = `scale(${s})`;
+  }
+
+  function countUp(slide) {
+    slide.querySelectorAll('[data-count]').forEach((el) => {
+      const to = parseFloat(el.dataset.count);
+      const dec = parseInt(el.dataset.dec || '0', 10);
+      const start = performance.now();
+      const fmt = (v) => v.toLocaleString('ru-RU', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / 1200);
+        el.textContent = fmt(to * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      setTimeout(() => (el.textContent = fmt(to)), 1400);
+    });
+  }
+
+  function show(i) {
+    current = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => {
+      s.classList.toggle('active', k === current);
+      s.classList.toggle('prev', k < current);
+    });
+    countUp(slides[current]);
+    document.getElementById('progress').style.width = `${((current + 1) / slides.length) * 100}%`;
+    document.getElementById('counter').textContent = `${current + 1} / ${slides.length}`;
+    history.replaceState(null, '', `#${current + 1}`);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(current + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(current - 1); }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+    if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  });
+  document.getElementById('navNext').onclick = () => show(current + 1);
+  document.getElementById('navPrev').onclick = () => show(current - 1);
+  window.addEventListener('resize', fit);
+  fit();
+  show((parseInt(location.hash.slice(1), 10) || 1) - 1);
+</script>
+</body>
+</html>

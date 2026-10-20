@@ -31,7 +31,8 @@ export function Apply() {
   const [sending, setSending] = useState(false);
   const [umbrella] = useState(params.get('umbrella') === '1');
   const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
-  const [consents, setConsents] = useState({ bki: true, pd: true, fns: true });
+  // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
+  const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
 
   const c = persona.company;
@@ -55,7 +56,16 @@ export function Apply() {
   const send = async () => {
     setSending(true);
     try {
-      const id = await submit({ productId: product.id, amount, termMonths: term, purpose, collateral, umbrella, source });
+      const id = await submit({
+        productId: product.id,
+        amount,
+        termMonths: term,
+        purpose,
+        collateral,
+        umbrella,
+        source,
+        consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
+      });
       navigate(`/app/applications/${id}`);
     } catch {
       setSending(false); // текст ошибки покажет общий тост
