@@ -65,6 +65,7 @@ python ml/validate_sba.py SBAnational.csv                  # проверить 
 | [docs/architecture.md](docs/architecture.md) | Что реализовано, архитектура, ООП, **диаграмма состояний**, **модель данных**, API, безопасность |
 | [docs/business-model.md](docs/business-model.md) | Юнит-экономика с налогом и платой за капитал, сценарии, NPV, пилот (`python business/model.py`) |
 | [docs/review.md](docs/review.md) | Экспертное ревью решения и что исправлено |
+| [docs/demo.md](docs/demo.md) | Сценарий демо на 5 минут и ответы на вопросы жюри |
 | [docs/api/openapi.json](docs/api/openapi.json) · [Postman](docs/api/alfa-vovremya.postman_collection.json) | Описание API и коллекция запросов |
 | [docs/presentation/index.html](docs/presentation/index.html) · [PDF](docs/presentation/alfa-vovremya.pdf) | Презентация |
 | [backend/README.md](backend/README.md) · [frontend/README.md](frontend/README.md) | Устройство бэкенда и фронтенда |
