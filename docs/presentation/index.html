@@ -224,7 +224,7 @@
   <h2 class="a d1">Вход по ИНН без анкет, главная — <em>деньги бизнеса и радар</em></h2>
   <div class="grid g2" style="gap:28px;margin-top:8px">
     <div class="a d2"><img class="shot" src="img/hero.jpg" alt="Лендинг"><p class="small muted" style="margin-top:12px">Лендинг: анимированный сценарий «разрыв → овердрафт → одобрено»</p></div>
-    <div class="a d3"><img class="shot" src="img/cabinet.jpg" alt="Кабинет"><p class="small muted" style="margin-top:12px">Кабинет: баланс, радар, персональная лента с «почему я это вижу», график факт + прогноз</p></div>
+    <div class="a d3"><img class="shot" src="img/cabinet.jpg" alt="Кабинет"><p class="small muted" style="margin-top:12px">Кабинет: радар, лента «собрана под вас» — при смене клиента или статуса заявки перестраивается на глазах, у каждой карточки «почему я это вижу»</p></div>
   </div>
   <div class="grid g4 a d4" style="margin-top:22px">
     <span class="pill">ИНН → ЕГРЮЛ за 2 секунды</span><span class="pill">4 из 38 полей вводит клиент</span><span class="pill">лента меняется под отрасль и статус</span><span class="pill">дизайн-система Альфы (MIT)</span>
@@ -239,6 +239,7 @@
     <div class="a d2"><img class="shot" src="img/simulator.jpg" alt="Симулятор"></div>
     <div class="a d3"><img class="shot" src="img/decision.jpg" alt="Решение">
       <ul class="clean small" style="margin-top:18px">
+        <li>Живой трекер: клиент видит, что нашёл каждый источник — ЕГРИП, ФНС, ЕФРСБ, ФССП, ГИР БО, БКИ, обороты</li>
         <li>Стоп-факторы → обученная скоркарта (PD, грейд) → DSCR → политика продукта</li>
         <li>Исход не бинарный: одобрено, контроферта, аналитик, отказ с планом</li>
         <li>Контроферта с вариантами «меньше · дольше · с поручительством МСП» — каждый заново проходит модель и политику</li>
@@ -263,6 +264,26 @@
   </div>
 </section>
 
+<!-- 6б. Проверка на реальных данных -->
+<section class="slide tight">
+  <div class="kicker a">Проверка на реальных данных</div>
+  <h2 class="a d1">Методику проверили на <em>700 тыс. реальных кредитов</em> малому бизнесу</h2>
+  <div class="grid" style="grid-template-columns:1.15fr 1fr;gap:28px">
+    <div class="card a d2">
+      <p class="small muted" style="margin:0 0 10px">Доля дефолтов по году выдачи, %: тот же <b>ml/binning.py</b> и WoE + логрегрессия, обучение 1990–2001, проверка 2002–2006</p>
+      <svg viewBox="0 0 560 250" style="width:100%;height:auto"><rect x="4.0" y="194.3" width="24.9" height="25.7" rx="4" fill="#c9cacf"/><text x="16.5" y="240" text-anchor="middle" font-size="12" fill="#86878c">90</text><rect x="36.9" y="204.0" width="24.9" height="16.0" rx="4" fill="#c9cacf"/><rect x="69.9" y="207.4" width="24.9" height="12.6" rx="4" fill="#c9cacf"/><text x="82.4" y="240" text-anchor="middle" font-size="12" fill="#86878c">92</text><rect x="102.8" y="209.1" width="24.9" height="10.9" rx="4" fill="#c9cacf"/><rect x="135.8" y="207.4" width="24.9" height="12.6" rx="4" fill="#c9cacf"/><text x="148.2" y="240" text-anchor="middle" font-size="12" fill="#86878c">94</text><rect x="168.7" y="204.0" width="24.9" height="16.0" rx="4" fill="#c9cacf"/><rect x="201.6" y="196.6" width="24.9" height="23.4" rx="4" fill="#c9cacf"/><text x="214.1" y="240" text-anchor="middle" font-size="12" fill="#86878c">96</text><rect x="234.6" y="185.7" width="24.9" height="34.3" rx="4" fill="#c9cacf"/><rect x="267.5" y="173.1" width="24.9" height="46.9" rx="4" fill="#c9cacf"/><text x="280.0" y="240" text-anchor="middle" font-size="12" fill="#86878c">98</text><rect x="300.5" y="163.4" width="24.9" height="56.6" rx="4" fill="#c9cacf"/><rect x="333.4" y="154.9" width="24.9" height="65.1" rx="4" fill="#c9cacf"/><text x="345.9" y="240" text-anchor="middle" font-size="12" fill="#86878c">00</text><rect x="366.4" y="152.0" width="24.9" height="68.0" rx="4" fill="#c9cacf"/><rect x="399.3" y="153.1" width="24.9" height="66.9" rx="4" fill="#ef3124"/><text x="411.8" y="240" text-anchor="middle" font-size="12" fill="#86878c">02</text><rect x="432.2" y="137.1" width="24.9" height="82.9" rx="4" fill="#ef3124"/><rect x="465.2" y="117.1" width="24.9" height="102.9" rx="4" fill="#ef3124"/><text x="477.6" y="240" text-anchor="middle" font-size="12" fill="#86878c">04</text><rect x="498.1" y="75.4" width="24.9" height="144.6" rx="4" fill="#ef3124"/><rect x="531.1" y="20.0" width="24.9" height="200.0" rx="4" fill="#ef3124"/><text x="543.5" y="240" text-anchor="middle" font-size="12" fill="#86878c">06</text><text x="399.3" y="14" font-size="13" font-weight="700" fill="#ef3124">проверка вне времени →</text><text x="4" y="14" font-size="13" font-weight="700" fill="#86878c">обучение</text></svg>
+      <p class="small muted" style="margin:10px 0 0">Кредиты 2005–2006 годов попали в кризис 2008-го: дефолтов в 3–5 раз больше, чем в годы обучения</p>
+    </div>
+    <div class="grid g2" style="gap:14px;align-content:start">
+      <div class="card a d3"><div class="big">2</div><p class="muted">утечки найдены и исключены: срок кредита (один признак давал Gini 0,66) и «город/село»</p></div>
+      <div class="card a d4"><div class="big">0,07</div><p class="muted">Gini вне времени у скоркарты и у бустинга: сложная модель не лучше, а объяснять её нельзя</p></div>
+      <div class="card a d5"><div class="big">0,04–0,19</div><p class="muted">Gini одной анкеты без БКИ и оборотов — поэтому конвейер обогащает заявку из источников</p></div>
+      <div class="card a d6"><div class="big">×3</div><p class="muted">ошибка калибровки в кризис (PSI 0,47) — поэтому версия модели в каждом решении, PSI в отчёте, политика отдельно от модели</p></div>
+    </div>
+  </div>
+  <div class="src">U.S. SBA 7(a) loan data 1987–2014, 899 164 кредита (Li, Mickel, Taylor, J. of Statistics Education, 2018), данные агентства США, public domain. Аналоги признаков: доля госгарантии ≈ поручительство Корпорации МСП, NAICS ≈ ОКВЭД. Отчёт: ml/sba_report.md, запуск: python ml/validate_sba.py</div>
+</section>
+
 <!-- 7. ИИ -->
 <section class="slide dark tight">
   <div class="kicker a">ИИ там, где он полезен</div>
@@ -284,10 +305,10 @@
   <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:28px">
     <div class="a d2"><img class="shot" src="img/backoffice.jpg" alt="Бэк-офис"></div>
     <ul class="clean a d3">
-      <li>Очередь: сначала заявки у аналитика, KPI «решено без человека»</li>
+      <li>Очередь и живая воронка конвейера: сначала заявки у аналитика, KPI «решено без человека»</li>
       <li>Карточка: данные ЕГРЮЛ, «Прозрачного бизнеса», ГИР БО, БКИ — снимок, на котором принято решение</li>
       <li>Скоринг: балл, PD, грейд, DSCR, версии модели и политики</li>
-      <li>Решение: одобрить / меньше / документы / отказ — с комментарием в аудите</li>
+      <li>Решение: одобрить / свои условия (сумма, срок, ставка — сервер проверяет политику продукта) / документы / отказ — с комментарием в аудите</li>
       <li>Сбой БКИ в демо-панели: заявка ждёт и сама продолжается</li>
     </ul>
   </div>
@@ -366,7 +387,7 @@
   <h2 class="a d1" style="max-width:1100px">Одна команда — и жюри проходит весь путь: от ИНН до денег на счёте и решения аналитика</h2>
   <div class="grid g4" style="margin-top:30px">
     <div class="a d2"><div class="big" style="color:#fff">1</div><p>команда запуска:<br><b>docker compose up</b></p></div>
-    <div class="a d3"><div class="big" style="color:#fff"><span data-count="82">82</span></div><p>автотеста: домен, скоркарта и DSCR, конвейер, подбор, ИИ-слой, радар на 70 днях</p></div>
+    <div class="a d3"><div class="big" style="color:#fff"><span data-count="87">87</span></div><p>автотеста: домен, скоркарта и DSCR, конвейер, подбор, ИИ-слой, радар на 70 днях</p></div>
     <div class="a d4"><div class="big" style="color:#fff"><span data-count="7">7</span></div><p>сквозных сценариев в scripts/e2e_smoke.py</p></div>
     <div class="a d5"><div class="big" style="color:#fff"><span data-count="5">5</span></div><p>синтетических компаний с разными сюжетами</p></div>
   </div>

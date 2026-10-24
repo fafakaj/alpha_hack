@@ -2,6 +2,7 @@
 // Ранжирование прозрачное: у каждой карточки есть список причин «почему я это вижу».
 import type { CashflowForecast } from './cashflow';
 import { formatDate, formatRubShort } from './money';
+import { productById } from './products';
 import type { Industry, LoanApplication, Persona, ProductId } from './types';
 import { INDUSTRY_LABEL } from './types';
 
@@ -230,19 +231,21 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
 
 function statusCard(app: LoanApplication): FeedItem | null {
   const to = `/app/applications/${app.id}`;
-  const base = { id: `status-${app.id}`, kind: 'status' as const, why: ['Ваша активная заявка'] };
+  // Название продукта и сумма в заголовке: при нескольких заявках карточки не сливаются в одинаковые
+  const what = `${productById(app.productId).name} на ${formatRubShort(app.decision?.offer?.amount ?? app.amount)}`;
+  const base = { id: `status-${app.id}`, kind: 'status' as const, why: [`Ваша заявка ${app.number}`] };
   switch (app.status) {
     case 'NEED_INFO':
       return { ...base, title: 'Банку нужна выписка по счёту', body: 'Загрузите выписку из другого банка за 6 месяцев — после этого продолжим рассмотрение.', action: { label: 'Загрузить', to }, weight: 95 };
     case 'APPROVED':
     case 'COUNTER_OFFER':
-      return { ...base, title: app.status === 'APPROVED' ? 'Заявка одобрена — осталось подписать' : 'Банк предлагает другие условия', body: 'Посмотрите условия, график платежей и подпишите оферту прямо в кабинете.', action: { label: 'Посмотреть условия', to }, weight: 94 };
+      return { ...base, title: app.status === 'APPROVED' ? `${what}: одобрено — осталось подписать` : `${what}: банк предлагает другие условия`, body: 'Посмотрите условия, график платежей и подпишите оферту прямо в кабинете.', action: { label: 'Посмотреть условия', to }, weight: 94 };
     case 'REJECTED':
-      return { ...base, title: 'Мы разобрали, почему сейчас не получилось', body: 'В паспорте решения — причины и конкретный план, что сделать, чтобы получить одобрение.', action: { label: 'Открыть паспорт решения', to }, weight: 80 };
+      return { ...base, title: `${productById(app.productId).name}: разобрали, почему сейчас не получилось`, body: 'В паспорте решения — причины и конкретный план, что сделать, чтобы получить одобрение.', action: { label: 'Открыть паспорт решения', to }, weight: 80 };
     case 'DISBURSED':
-      return { ...base, kind: 'offer', title: `${formatRubShort(app.decision?.offer?.amount ?? app.amount)} зачислены на счёт`, body: 'График платежей — в карточке кредита. Если поступления снизятся, мы предупредим заранее и предложим варианты.', action: { label: 'График платежей', to }, weight: 60 };
+      return { ...base, kind: 'offer', title: `${what}: деньги на счёте`, body: 'График платежей — в карточке кредита. Если поступления снизятся, мы предупредим заранее и предложим варианты.', action: { label: 'График платежей', to }, weight: 60 };
     case 'MANUAL_REVIEW':
-      return { ...base, title: 'Заявку смотрит кредитный аналитик', body: 'Обычно это до 1 рабочего дня. Если понадобятся документы — попросим здесь.', action: { label: 'Статус', to }, weight: 70 };
+      return { ...base, title: `${what}: заявку смотрит кредитный аналитик`, body: 'Обычно это до 1 рабочего дня. Если понадобятся документы — попросим здесь.', action: { label: 'Статус', to }, weight: 70 };
     default:
       return null;
   }
