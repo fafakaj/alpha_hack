@@ -580,7 +580,7 @@
           ]
         },
         {
-          "name": "Решение андеррайтера: контроферта",
+          "name": "Ставка вне коридора продукта → 422",
           "request": {
             "method": "POST",
             "header": [
@@ -593,7 +593,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verdict\": \"COUNTER_OFFER\",\n  \"comment\": \"Снижаем до 70%\"\n}"
+              "raw": "{\n  \"verdict\": \"COUNTER_OFFER\",\n  \"amount\": 45000000,\n  \"rate\": 0.9\n}"
             }
           },
           "event": [
@@ -602,7 +602,38 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Решение андеррайтера: контроферта на своих условиях",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}/decision",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verdict\": \"COUNTER_OFFER\",\n  \"comment\": \"45 млн на 8 лет\",\n  \"amount\": 45000000,\n  \"termMonths\": 96,\n  \"rate\": 0.175\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json().decision.offer;",
+                  "pm.test('Условия аналитика применены', () => { pm.expect(o.amount).to.eql(45000000); pm.expect(o.termMonths).to.eql(96); });"
                 ]
               }
             }

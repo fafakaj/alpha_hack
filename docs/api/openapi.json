@@ -974,7 +974,8 @@
           "enrichmentAttempts",
           "decision",
           "history",
-          "documents"
+          "documents",
+          "checks"
         ],
         "type": "object",
         "properties": {
@@ -1061,6 +1062,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DocumentDto"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCheckDto"
             }
           }
         }
@@ -2538,6 +2545,25 @@
           }
         }
       },
+      "SourceCheckDto": {
+        "required": [
+          "source",
+          "result",
+          "ok"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
       "SubmitApplicationRequest": {
         "required": [
           "product",
@@ -2601,6 +2627,73 @@
               "null",
               "string"
             ]
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/UnderwriterTerms"
+          }
+        }
+      },
+      "UnderwriterTerms": {
+        "required": [
+          "amount",
+          "termMonths",
+          "rate"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

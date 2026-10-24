@@ -127,8 +127,14 @@ folders = [
             ])),
             req("Карточка со снимком источников", "GET", "/backoffice/applications/{{factoryApp}}", tests=status_is(200)),
             req("Сводка для аналитика (ИИ или правила)", "GET", "/backoffice/applications/{{factoryApp}}/copilot", tests=status_is(200)),
-            req("Решение андеррайтера: контроферта", "POST", "/backoffice/applications/{{factoryApp}}/decision",
-                {"verdict": "COUNTER_OFFER", "comment": "Снижаем до 70%"}, tests=status_is(200)),
+            req("Ставка вне коридора продукта → 422", "POST", "/backoffice/applications/{{factoryApp}}/decision",
+                {"verdict": "COUNTER_OFFER", "amount": 45000000, "rate": 0.9}, tests=status_is(422)),
+            req("Решение андеррайтера: контроферта на своих условиях", "POST", "/backoffice/applications/{{factoryApp}}/decision",
+                {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45000000, "termMonths": 96, "rate": 0.175},
+                tests=status_is(200, [
+                    "const o = pm.response.json().decision.offer;",
+                    "pm.test('Условия аналитика применены', () => { pm.expect(o.amount).to.eql(45000000); pm.expect(o.termMonths).to.eql(96); });",
+                ])),
         ],
     },
     {
