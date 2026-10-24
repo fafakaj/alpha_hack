@@ -115,6 +115,31 @@ public class PipelineTests
         Assert.Equal(42_000_000, app.Decision.Offer!.Amount);
     }
 
+    [Fact]
+    public async Task Underwriter_sets_own_counter_offer_terms_within_product_policy()
+    {
+        var factory = SeedPersonas.Get("factory");
+        var app = await _service.SubmitAsync(
+            factory.Inn,
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Клиент", null, CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+
+        // Ставка за пределами коридора продукта и сумма больше запроса — отклоняются, заявка остаётся у аналитика
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null, CancellationToken.None, new UnderwriterTerms(45_000_000, 96, 0.60m)));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null, CancellationToken.None, new UnderwriterTerms(70_000_000, null, null)));
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+
+        var rate = ProductCatalog.Get(ProductCode.Secured).BaseRate + 0.02m;
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", "45 млн на 8 лет", CancellationToken.None, new UnderwriterTerms(45_000_000, 96, rate));
+        Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
+        Assert.Equal(45_000_000, app.Decision!.Offer!.Amount);
+        Assert.Equal(96, app.Decision.Offer.TermMonths);
+        Assert.Equal(rate, app.Decision.Offer.Rate);
+    }
+
     [Theory]
     [InlineData("virus.exe", "application/octet-stream")]
     [InlineData("fake.pdf", "application/pdf")]

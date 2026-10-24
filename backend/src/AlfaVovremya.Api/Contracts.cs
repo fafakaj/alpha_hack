@@ -26,7 +26,11 @@ public sealed record RecommendationRequest(string? Text, LoanPurpose? Purpose, d
 
 public sealed record SimulationRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella);
 
-public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment);
+/// <summary>Amount, TermMonths, Rate — условия контроферты или ставка одобрения; не заданы — из автоматической оценки.</summary>
+public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null)
+{
+    public UnderwriterTerms? Terms => Amount is null && TermMonths is null && Rate is null ? null : new(Amount, TermMonths, Rate);
+}
 
 public sealed record FaultRequest(string Source, string Mode);
 

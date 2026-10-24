@@ -151,8 +151,16 @@ def backoffice():
         factory = wait_for(submit("factory", "SECURED", 60_000_000, 84, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
     status, card = call("GET", f"/backoffice/applications/{factory['id']}")
     assert status == 200 and card["snapshot"]["bureau"] is not None
-    status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "comment": "Снижаем до 70%"})
+    # Ставка вне коридора продукта — 422 (бизнес-правило), заявка остаётся у аналитика
+    status, _ = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "amount": 45_000_000, "rate": 0.9})
+    assert status == 422, status
+    status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision",
+                       {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45_000_000, "termMonths": 96, "rate": 0.175})
     assert status == 200 and app["status"] == "COUNTER_OFFER" and app["decision"]["decidedBy"] == "UNDERWRITER", app
+    offer = app["decision"]["offer"]
+    assert offer["amount"] == 45_000_000 and offer["termMonths"] == 96, offer
+    assert len(app["checks"]) == 7, app["checks"]
+    print(f"    контроферта андеррайтера: {offer['amount']:,} ₽ на {offer['termMonths']} мес. под {offer['rate']:.1%}")
 
 
 @scenario("Подбор: текст → цель и сумма → ранжирование P(одобрения) × ценность; тендер → гарантия")

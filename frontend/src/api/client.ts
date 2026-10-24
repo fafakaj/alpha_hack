@@ -99,6 +99,13 @@ export interface RecommendationResult {
   weights: { fit: number; cost: number; speed: number; noCollateral: number };
 }
 
+/** Условия андеррайтера: сумма, срок и ставка контроферты */
+export interface UnderwriterTerms {
+  amount?: number;
+  termMonths?: number;
+  rate?: number;
+}
+
 export interface ApplicationDto {
   id: string;
   number: string;
@@ -272,8 +279,8 @@ export const api = {
   sign: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/sign`)),
   cancel: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/cancel`)),
 
-  decide: async (id: string, outcome: Verdict, comment: string) =>
-    toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment })),
+  decide: async (id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms) =>
+    toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment, ...terms })),
 
   setFault: (source: string, down: boolean) => request<unknown>('POST', '/demo/faults', { source, mode: down ? 'DOWN' : 'OK' }),
   reset: () => request<void>('POST', '/demo/reset'),

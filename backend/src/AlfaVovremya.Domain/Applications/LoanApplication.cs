@@ -198,11 +198,17 @@ public sealed class LoanApplication : AggregateRoot
 
     // ---------- Действия андеррайтера ----------
 
-    public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now)
+    /// <summary>Коридор ставки андеррайтера: от скидки за поручительство до максимальной надбавки за риск.</summary>
+    public const decimal MaxRateDiscount = 0.02m, MaxRiskPremium = 0.08m;
+
+    public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now, UnderwriterTerms? terms = null)
     {
         EnsureStatus(ApplicationStatus.ManualReview);
         var auto = Decision ?? throw new DomainException("Нет автоматической оценки для ручного решения");
-        var rate = auto.Offer?.Rate ?? ProductCatalog.Get(Product).BaseRate;
+        var product = ProductCatalog.Get(Product);
+        var rate = terms?.Rate ?? auto.Offer?.Rate ?? product.BaseRate;
+        if (terms?.Rate is { } manual && (manual < product.BaseRate - MaxRateDiscount || manual > product.BaseRate + MaxRiskPremium))
+            throw new DomainException($"Ставка по продукту «{product.Name}» — от {product.BaseRate - MaxRateDiscount:P1} до {product.BaseRate + MaxRiskPremium:P1}");
         switch (verdict)
         {
             case UnderwriterVerdict.Approve:
@@ -210,11 +216,17 @@ public sealed class LoanApplication : AggregateRoot
                 MoveTo(ApplicationStatus.Approved, underwriter, comment, now);
                 break;
             case UnderwriterVerdict.CounterOffer:
-                var product = ProductCatalog.Get(Product);
-                var amount = Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
+                // По умолчанию — 70% запроса в пределах лимита модели; андеррайтер может задать свои сумму, срок и ставку
+                var amount = terms?.Amount ?? Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
+                var term = terms?.TermMonths ?? TermMonths;
                 if (amount < product.MinAmount)
                     throw new DomainException($"Доступный лимит ниже минимальной суммы продукта ({product.MinAmount:N0} ₽): запросите документы или откажите");
-                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
+                if (amount >= Amount && term == TermMonths && terms?.Rate is null)
+                    throw new DomainException("Контроферта должна отличаться от запроса: меньше сумма, другой срок или ставка — иначе это одобрение");
+                if (amount > Amount)
+                    throw new DomainException($"Сумма контроферты не может быть больше запрошенной ({Amount:N0} ₽)");
+                product.EnsureTermsAllowed(amount, term);
+                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(amount, term, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.CounterOffer, underwriter, comment, now);
                 break;
             case UnderwriterVerdict.RequestInfo:
@@ -253,6 +265,9 @@ public sealed class LoanApplication : AggregateRoot
         _ => ApplicationStatus.Rejected,
     };
 }
+
+/// <summary>Условия, которые андеррайтер задаёт вручную; пустое поле — взять из автоматической оценки.</summary>
+public sealed record UnderwriterTerms(decimal? Amount, int? TermMonths, decimal? Rate);
 
 public enum UnderwriterVerdict
 {

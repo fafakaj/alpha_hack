@@ -1314,3 +1314,46 @@ body {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ---------- Условия андеррайтера ---------- */
+.uw-terms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--chip);
+  animation: checkIn 0.35s ease both;
+}
+.uw-terms label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.uw-terms input {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.uw-terms input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.uw-preview {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.uw-warn {
+  color: var(--attention);
+}
+.uw-terms > button {
+  grid-column: 1 / -1;
+}

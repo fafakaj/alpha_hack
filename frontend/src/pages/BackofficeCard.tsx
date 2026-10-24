@@ -2,13 +2,14 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api, type AiPoints } from '../api/client';
+import { api, type AiPoints, type UnderwriterTerms } from '../api/client';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
-import { formatPercent, formatRubShort, formatTime } from '../domain/money';
+import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
+import type { LoanApplication } from '../domain/types';
 import { useStore } from '../state/store';
 
 /** Сводка для аналитика: локальная LLM по снимку данных (или правила). Решение остаётся за человеком */
@@ -50,6 +51,47 @@ function Copilot({ applicationId, version }: { applicationId: string; version: n
       <p className="small muted" style={{ margin: '8px 0 0' }}>
         Модель видит только факты заявки и не принимает решение.
       </p>
+    </div>
+  );
+}
+
+/** Контроферта с условиями аналитика: по умолчанию — 70% запроса в пределах лимита модели */
+function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (terms: UnderwriterTerms) => void }) {
+  const product = productById(app.productId);
+  const d = app.decision;
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState(() => Math.max(product.minAmount, Math.min(d?.limit ?? app.amount, Math.floor((app.amount * 0.7) / 100_000) * 100_000)));
+  const [term, setTerm] = useState(app.termMonths);
+  const [ratePct, setRatePct] = useState(() => +((d?.offer?.rate ?? product.baseRate) * 100).toFixed(1));
+  if (!open) {
+    return (
+      <Button view="secondary" size={48} block onClick={() => setOpen(true)}>
+        Предложить другие условия…
+      </Button>
+    );
+  }
+  const payment = annuityPayment(amount, ratePct / 100, term);
+  return (
+    <div className="uw-terms">
+      <label>
+        <span>Сумма, ₽</span>
+        <input type="number" step={100_000} min={product.minAmount} max={app.amount} value={amount} onChange={(e) => setAmount(+e.target.value)} />
+      </label>
+      <label>
+        <span>Срок, мес.</span>
+        <input type="number" min={product.minTerm} max={product.maxTerm} value={term} onChange={(e) => setTerm(+e.target.value)} />
+      </label>
+      <label>
+        <span>Ставка, %</span>
+        <input type="number" step={0.5} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
+      </label>
+      <div className="uw-preview">
+        Платёж <b>{formatRub(Math.round(payment))}</b> в месяц · лимит модели {d ? formatRubShort(d.limit) : '—'}
+        {d && amount > d.limit && <span className="uw-warn"> · выше лимита модели — под вашу ответственность</span>}
+      </div>
+      <Button view="secondary" size={48} block onClick={() => onSubmit({ amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) })}>
+        Отправить контроферту {formatRubShort(amount)} на {term} мес.
+      </Button>
     </div>
   );
 }
@@ -158,9 +200,7 @@ export function BackofficeCard() {
                   <Button view="primary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
                     Одобрить запрошенную сумму
                   </Button>
-                  <Button view="secondary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment).catch(() => undefined)}>
-                    Предложить меньше: {formatRubShort(Math.min(d?.limit ?? app.amount, app.amount * 0.7))}
-                  </Button>
+                  <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
                   <Button view="secondary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'NEED_INFO', comment || 'Нужны дополнительные документы').catch(() => undefined)}>
                     Запросить документы
                   </Button>
@@ -169,6 +209,7 @@ export function BackofficeCard() {
                   </Button>
                 </div>
                 <p className="small muted" style={{ marginBottom: 0 }}>
+                  Сервер проверяет условия по политике продукта: сумма не выше запроса и не ниже минимума, срок в пределах продукта, ставка в коридоре.
                   В целевой версии: «четыре глаза» для сумм выше порога и запрет решать по своей же заявке.
                 </p>
               </>

@@ -1,7 +1,7 @@
 // Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера.
 // Локально храним только «сессию» (какая компания зашла) — вход в прототипе без паролей.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, setActor, type SubmitInput, type Verdict } from '../api/client';
+import { api, ApiError, setActor, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
 import { PERSONAS, personaById } from '../domain/personas';
 import type { LoanApplication } from '../domain/types';
 
@@ -39,7 +39,7 @@ interface Store {
   acceptOffer(id: string): Promise<void>;
   sign(id: string): Promise<void>;
   cancel(id: string): Promise<void>;
-  underwriterDecide(id: string, outcome: Verdict, comment: string): Promise<void>;
+  underwriterDecide(id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -172,7 +172,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       acceptOffer: (id) => run(() => api.acceptOffer(inn, id)),
       sign: (id) => run(() => api.sign(inn, id)),
       cancel: (id) => run(() => api.cancel(inn, id)),
-      underwriterDecide: (id, outcome, comment) => run(() => api.decide(id, outcome, comment)),
+      underwriterDecide: (id, outcome, comment, terms) => run(() => api.decide(id, outcome, comment, terms)),
       reset: () => run(() => api.reset()),
     };
   }, [session, applications, online, error, refresh, bkiDown, aiModel, run]);

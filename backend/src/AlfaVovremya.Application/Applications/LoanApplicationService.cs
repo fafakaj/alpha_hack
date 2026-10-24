@@ -91,8 +91,8 @@ public sealed class LoanApplicationService(
     public Task<LoanApplication> CancelAsync(Guid id, string actor, CancellationToken ct) =>
         MutateAsync(id, a => a.Cancel(actor, clock.GetUtcNow()), ct);
 
-    public Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct) =>
-        MutateAsync(id, a => a.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow()), ct);
+    public Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null) =>
+        MutateAsync(id, a => a.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms), ct);
 
     public Task<LoanApplication> GetAsync(Guid id, CancellationToken ct) => LoadAsync(id, ct);
 

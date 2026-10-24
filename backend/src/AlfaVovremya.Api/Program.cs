@@ -11,6 +11,24 @@ using Scalar.AspNetCore;
 // Машинные форматы (JSON, разбор чисел) от культуры не зависят
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("ru-RU");
 
+// Healthcheck контейнера: в образе aspnet нет curl, поэтому проверку делает сам процесс (docker-compose.yml → healthcheck)
+if (args is ["--healthcheck", var healthUrl])
+{
+    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+    try
+    {
+        return (await http.GetAsync(healthUrl)).IsSuccessStatusCode ? 0 : 1;
+    }
+    catch (HttpRequestException)
+    {
+        return 1;
+    }
+    catch (TaskCanceledException)
+    {
+        return 1;
+    }
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationLayer();
@@ -84,5 +102,6 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.Run();
+return 0;
 
 public partial class Program;

@@ -110,7 +110,7 @@ public static class Endpoints
             })
             .WithSummary("Карточка заявки со снимком данных источников");
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, Underwriter, Limit(r.Comment, 500), ct)))
+                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, Underwriter, Limit(r.Comment, 500), ct, r.Terms)))
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
 
         var ai = api.MapGroup("").WithTags("ИИ");
