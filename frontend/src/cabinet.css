@@ -1357,3 +1357,77 @@ body {
 .uw-terms > button {
   grid-column: 1 / -1;
 }
+
+/* ---------- Подбор: формула «шанс × ценность» ---------- */
+.match-formula {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: end;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.match-formula .op {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-3);
+  padding-bottom: 6px;
+}
+.meter {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.meter-label {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meter b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.meter.strong b {
+  color: var(--accent);
+}
+.meter-bar {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.meter-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: #2a2a2e;
+  transform-origin: 0 50%;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: meterIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.meter.strong .meter-bar span {
+  background: linear-gradient(90deg, #ff6a5c, var(--accent));
+}
+@keyframes meterIn {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Смена исхода в симуляторе: карточка «перещёлкивается» */
+.outcome {
+  animation: outcomeIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes outcomeIn {
+  from {
+    transform: scale(0.97);
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .outcome,
+  .meter-bar span {
+    animation: none;
+  }
+}

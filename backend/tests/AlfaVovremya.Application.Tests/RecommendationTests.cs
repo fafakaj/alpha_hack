@@ -35,6 +35,10 @@ public class NeedParserTests
     [InlineData("хочу купить тягач за 12 млн на 3 года", LoanPurpose.Vehicle, 12_000_000, 36)]
     [InlineData("Обеспечение контракта по 44-ФЗ", LoanPurpose.Tender, null, null)]
     [InlineData("вторая кофейня, 1,5 млн на пару лет", LoanPurpose.NewLocation, 1_500_000, 24)]
+    [InlineData("Хотим вторую кофейню, нужно полтора миллиона на пару лет", LoanPurpose.NewLocation, 1_500_000, 24)]
+    [InlineData("нужен миллион на закупку товара", LoanPurpose.Inventory, 1_000_000, null)]
+    [InlineData("не хватает пятьсот тысяч на зарплату", LoanPurpose.CashGap, 500_000, null)]
+    [InlineData("полмиллиона на новое оборудование на год", LoanPurpose.Equipment, 500_000, 12)]
     public void Rules_extract_purpose_amount_and_term(string text, LoanPurpose purpose, int? amount, int? term)
     {
         var need = NeedParser.ParseWithRules(text);

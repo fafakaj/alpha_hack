@@ -137,8 +137,29 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
     [GeneratedRegex(@"(?:на|срок(?:ом)?)\s+(\d+|полгода|полтора года|пару лет|год|два года|три года)\s*(мес|год|лет|г\b)?")]
     private static partial Regex TermPattern();
 
+    [GeneratedRegex(@"(?<![\d.,]\s*)(полтора|полторы|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|пятнадцать|двадцать|тридцать|сто|двести|триста|четыреста|пятьсот)?\s*(миллион\w*|млн|тысяч\w*|тыс)")]
+    private static partial Regex WordAmountPattern();
+
+    private static readonly Dictionary<string, string> WordNumbers = new()
+    {
+        ["полтора"] = "1.5", ["полторы"] = "1.5", ["один"] = "1", ["одна"] = "1", ["два"] = "2", ["две"] = "2", ["три"] = "3",
+        ["четыре"] = "4", ["пять"] = "5", ["шесть"] = "6", ["семь"] = "7", ["восемь"] = "8", ["девять"] = "9", ["десять"] = "10",
+        ["пятнадцать"] = "15", ["двадцать"] = "20", ["тридцать"] = "30", ["сто"] = "100", ["двести"] = "200", ["триста"] = "300",
+        ["четыреста"] = "400", ["пятьсот"] = "500",
+    };
+
+    /// <summary>«полтора миллиона» → «1.5 млн», «миллион» → «1 млн», «полмиллиона» → «0.5 млн»: суммы словами без LLM.</summary>
+    private static string NumbersFromWords(string t) =>
+        WordAmountPattern().Replace(t.Replace("полмиллиона", "0.5 млн").Replace("пол миллиона", "0.5 млн"), m =>
+        {
+            var unit = m.Groups[2].Value.StartsWith("тыс") ? "тыс" : "млн";
+            var word = m.Groups[1].Value;
+            return word.Length > 0 ? $"{WordNumbers[word]} {unit}" : $"1 {unit}";
+        });
+
     private static decimal? ParseAmount(string t)
     {
+        t = NumbersFromWords(t);
         foreach (Match m in AmountPattern().Matches(t))
         {
             var n = decimal.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);

@@ -1,3 +1,4 @@
+import { AnimatedNumber } from '../components/Motion';
 import { Button } from '@alfalab/core-components/button';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
@@ -144,14 +145,16 @@ export function Simulator() {
           <div className="card muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</div>
         ) : (
         <div className="stack" style={{ opacity: fresh ? 1 : 0.6, transition: 'opacity .2s' }}>
-          <div className={`outcome ${decision.outcome}`}>
+          <div className={`outcome ${decision.outcome}`} key={decision.outcome}>
             <h3>{outcomeTitle(decision.outcome)}</h3>
             {decision.offer ? (
               <div className="row" style={{ gap: 28, marginTop: 10 }}>
                 <span>
                   <span className="label">Сумма</span>
                   <br />
-                  <b>{formatRubShort(decision.offer.amount)}</b>
+                  <b>
+                    <AnimatedNumber value={decision.offer.amount} format={formatRubShort} />
+                  </b>
                 </span>
                 <span>
                   <span className="label">Ставка</span>
@@ -162,13 +165,17 @@ export function Simulator() {
                   <span>
                     <span className="label">Если весь лимит занят 10 дней</span>
                     <br />
-                    <b>{formatRub((decision.offer.amount * decision.offer.rate * 10) / 365)}</b>
+                    <b>
+                      <AnimatedNumber value={(decision.offer.amount * decision.offer.rate * 10) / 365} format={formatRub} />
+                    </b>
                   </span>
                 ) : (
                   <span>
                     <span className="label">Платёж в месяц</span>
                     <br />
-                    <b>{formatRub(decision.offer.monthlyPayment)}</b>
+                    <b>
+                      <AnimatedNumber value={decision.offer.monthlyPayment} format={formatRub} />
+                    </b>
                   </span>
                 )}
               </div>

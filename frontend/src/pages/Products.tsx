@@ -1,3 +1,4 @@
+import { AnimatedNumber, useFlip } from '../components/Motion';
 import { Button } from '@alfalab/core-components/button';
 import { Input } from '@alfalab/core-components/input';
 import { Typography } from '@alfalab/core-components/typography';
@@ -75,6 +76,9 @@ export function Products() {
     load({ text: text.trim() });
   };
 
+  // Карточки переезжают при новом запросе — видно, как меняется ранжирование
+  const gridRef = useFlip<HTMLDivElement>([result?.products.map((r) => r.product).join()]);
+
   const amountParam = result?.need.amount ? `&amount=${Math.round(result.need.amount)}` : '';
   const termParam = result?.need.termMonths ? `&term=${result.need.termMonths}` : '';
 
@@ -124,25 +128,26 @@ export function Products() {
 
       {result && (
         <>
-          <div className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
+          <div ref={gridRef} className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
             {result.products.map((r, index) => {
               const id = r.product.toLowerCase() as ProductId;
               const p = productById(id);
               const chip = r.outcome ? OUTCOME_CHIP[r.outcome] : null;
               const best = index === 0 && r.eligible;
               return (
-                <div key={r.product} className={`card product ${r.eligible ? '' : 'ineligible'}`} style={best ? { outline: '2px solid var(--accent)' } : undefined}>
+                <div key={r.product} data-flip-key={r.product} className={`card product ${r.eligible ? '' : 'ineligible'}`} style={best ? { outline: '2px solid var(--accent)' } : undefined}>
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                     {best ? <span className="chip best">Лучший вариант для вас</span> : <span />}
                     {chip && <span className={`chip tone-${chip.tone}`}>{chip.text}</span>}
                   </div>
                   <h3>{p.name}</h3>
                   {r.eligible && (
-                    <div className="match" title={`Шанс одобрения ${Math.round(r.approvalChance * 100)}% × ценность для вас ${Math.round(r.clientValue * 100)}%`}>
-                      <div className="match-bar">
-                        <span style={{ width: `${Math.round(r.score * 100)}%` }} />
-                      </div>
-                      <span className="small muted">Соответствие {Math.round(r.score * 100)}%</span>
+                    <div className="match-formula" aria-label={`Шанс одобрения ${Math.round(r.approvalChance * 100)}% × ценность для вас ${Math.round(r.clientValue * 100)}%`}>
+                      <Meter label="Шанс одобрения" value={r.approvalChance} />
+                      <span className="op">×</span>
+                      <Meter label="Ценность для вас" value={r.clientValue} />
+                      <span className="op">=</span>
+                      <Meter label="Соответствие" value={r.score} strong />
                     </div>
                   )}
                   <ul className="why-list">
@@ -192,6 +197,22 @@ export function Products() {
         </>
       )}
     </main>
+  );
+}
+
+/** Шкала со значением: заполняется при появлении и при пересчёте */
+function Meter({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) {
+  const pct = Math.round(value * 100);
+  return (
+    <div className={`meter ${strong ? 'strong' : ''}`}>
+      <span className="meter-label">{label}</span>
+      <b>
+        <AnimatedNumber value={pct} format={(n) => `${Math.round(n)}%`} />
+      </b>
+      <span className="meter-bar">
+        <span style={{ transform: `scaleX(${value})` }} />
+      </span>
+    </div>
   );
 }
 
