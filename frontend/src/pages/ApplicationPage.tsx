@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
+import { LiveTracker } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
-import { STATUS_LABEL, TRACKER_STAGES, stageIndex } from '../domain/status';
+import { STATUS_LABEL } from '../domain/status';
 import type { LoanApplication, Offer } from '../domain/types';
 import { useStore } from '../state/store';
 
@@ -43,7 +44,7 @@ export function ApplicationPage() {
       <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.5fr)' }}>
         <div className="card">
           <h3 style={{ marginBottom: 16 }}>Где сейчас заявка</h3>
-          <Tracker app={app} bkiDown={store.bkiDown} />
+          <LiveTracker app={app} bkiDown={store.bkiDown} />
         </div>
         <div className="stack">
           <ActionPanel app={app} />
@@ -68,38 +69,6 @@ export function ApplicationPage() {
         </div>
       </div>
     </main>
-  );
-}
-
-function Tracker({ app, bkiDown }: { app: LoanApplication; bkiDown: boolean }) {
-  const current = stageIndex(app.status);
-  const finished = app.status === 'DISBURSED';
-  return (
-    <ol className="tracker">
-      {TRACKER_STAGES.map((s, i) => {
-        const done = i < current || finished;
-        const isCurrent = i === current && !finished;
-        const warn = isCurrent && (app.status === 'NEED_INFO' || app.status === 'COUNTER_OFFER' || (app.status === 'ENRICHMENT' && bkiDown));
-        const bad = isCurrent && app.status === 'REJECTED';
-        let hint = s.hint;
-        if (isCurrent && app.status === 'NEED_INFO') hint = 'Нужна выписка по счёту — загрузите справа';
-        if (isCurrent && app.status === 'ENRICHMENT' && bkiDown) hint = `Кредитное бюро не отвечает, повторяем запрос (попытка ${app.enrichmentRetries + 1}). Заявка не потеряется.`;
-        if (isCurrent && app.status === 'MANUAL_REVIEW') hint = 'Заявку смотрит кредитный аналитик, обычно до 1 рабочего дня';
-        if (isCurrent && ['APPROVED', 'COUNTER_OFFER', 'REJECTED'].includes(app.status)) hint = outcomeTitle(app.status as 'APPROVED');
-        const inFlight = isCurrent && ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'MANUAL_REVIEW', 'SIGNING'].includes(app.status);
-        return (
-          <li key={s.key} className={`${done ? 'done' : ''} ${isCurrent ? 'current' : ''} ${warn ? 'warn' : ''} ${bad ? 'bad' : ''}`}>
-            <span className={`dot ${inFlight ? 'pulse' : ''}`}>{done ? '✓' : bad ? '×' : i + 1}</span>
-            <div>
-              <div className="t" style={!done && !isCurrent ? { color: 'var(--text-3)' } : undefined}>
-                {s.title}
-              </div>
-              {(isCurrent || done) && <div className="h">{hint}</div>}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 

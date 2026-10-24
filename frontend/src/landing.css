@@ -945,3 +945,59 @@
     max-width: 230px;
   }
 }
+
+/* ---------- Динамика: параллакс, прогресс прокрутки, блик на кнопках ---------- */
+.hero-visual {
+  --mx: 0;
+  --my: 0;
+}
+.hero-card {
+  translate: calc(var(--mx) * -14px) calc(var(--my) * -10px);
+  transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.note.n1 {
+  translate: calc(var(--mx) * 34px) calc(var(--my) * 26px);
+}
+.note.n2 {
+  translate: calc(var(--mx) * 26px) calc(var(--my) * 20px);
+}
+.note.n3 {
+  translate: calc(var(--mx) * 42px) calc(var(--my) * 32px);
+}
+.note {
+  transition: translate 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ef3124, #ff6a5c);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  z-index: 100;
+}
+.btn.red {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn.red::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+  z-index: -1;
+}
+.btn.red:hover::after {
+  transform: translateX(120%);
+  transition: transform 0.7s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-card,
+  .note {
+    translate: none;
+  }
+}

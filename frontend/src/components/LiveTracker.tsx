@@ -1,0 +1,138 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { outcomeTitle } from './DecisionPassport';
+import { formatPercent } from '../domain/money';
+import { TRACKER_STAGES, stageIndex } from '../domain/status';
+import type { LoanApplication } from '../domain/types';
+import { Confetti } from './Confetti';
+
+const STEP_MS = 700;
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Показываемый этап «догоняет» фактический по одному шагу: конвейер работает за секунды,
+ * а клиент видит, как заявка проходит каждый этап. Старые заявки открываются сразу на своём этапе.
+ */
+function useReplayedStage(actual: number, freshSince: number) {
+  const fresh = Date.now() - freshSince < 20_000 && !reducedMotion();
+  const [shown, setShown] = useState(fresh ? Math.min(actual, 0) : actual);
+  useEffect(() => {
+    if (shown >= actual) {
+      if (shown > actual) setShown(actual);
+      return;
+    }
+    const t = window.setTimeout(() => setShown((s) => s + 1), STEP_MS);
+    return () => window.clearTimeout(t);
+  }, [shown, actual]);
+  return shown;
+}
+
+export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: boolean }) {
+  const actual = stageIndex(app.status);
+  const finished = app.status === 'DISBURSED';
+  const shown = useReplayedStage(actual, app.createdAt);
+  const catchingUp = shown < actual;
+  const target = finished && !catchingUp ? TRACKER_STAGES.length - 1 : Math.max(0, shown);
+  const rail = useRail(target);
+
+  // Конфетти — только когда клиент своими глазами увидел зачисление
+  const sawProgress = useRef(!finished);
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (finished && !catchingUp && sawProgress.current) setCelebrate(true);
+    if (!finished) sawProgress.current = true;
+  }, [finished, catchingUp]);
+
+  return (
+    <div className="live-tracker" ref={rail.ref}>
+      <div className="lt-rail" aria-hidden style={{ top: rail.top, height: rail.height }}>
+        <div className="lt-fill" style={{ height: rail.fill }} />
+        {!finished && app.status !== 'REJECTED' && <div className="lt-packet" style={{ top: rail.fill }} />}
+      </div>
+      <ol>
+        {TRACKER_STAGES.map((s, i) => {
+          const done = i < shown || (finished && !catchingUp);
+          const isCurrent = i === shown && !(finished && !catchingUp);
+          const real = isCurrent && !catchingUp;
+          const warn = real && (app.status === 'NEED_INFO' || app.status === 'COUNTER_OFFER' || (app.status === 'ENRICHMENT' && bkiDown));
+          const bad = real && app.status === 'REJECTED';
+          let hint = s.hint;
+          if (real && app.status === 'NEED_INFO') hint = 'Нужна выписка по счёту — загрузите справа';
+          if (real && app.status === 'ENRICHMENT' && bkiDown) hint = `Кредитное бюро не отвечает, повторяем запрос (попытка ${app.enrichmentRetries + 1}). Заявка не потеряется.`;
+          if (real && app.status === 'MANUAL_REVIEW') hint = 'Заявку смотрит кредитный аналитик, обычно до 1 рабочего дня';
+          if (real && ['APPROVED', 'COUNTER_OFFER', 'REJECTED'].includes(app.status)) hint = outcomeTitle(app.status as 'APPROVED');
+          const working = isCurrent && (catchingUp || ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'MANUAL_REVIEW', 'SIGNING'].includes(app.status));
+          const state = done ? 'done' : isCurrent ? 'current' : 'todo';
+          return (
+            <li key={s.key} className={`lt-step ${state} ${warn ? 'warn' : ''} ${bad ? 'bad' : ''}`}>
+              <span className={`lt-dot ${working ? 'working' : ''}`}>{done ? <Check /> : bad ? '×' : i + 1}</span>
+              <div className="lt-body">
+                <div className="lt-title">{s.title}</div>
+                {(isCurrent || done) && <div className="lt-hint">{hint}</div>}
+                {s.key === 'enrich' && (done || isCurrent) && app.checks.length > 0 && <SourceChecks app={app} />}
+                {s.key === 'score' && done && app.decision && (
+                  <div className="lt-chips">
+                    <span>Риск {formatPercent(app.decision.pd)}</span>
+                    <span>Класс {app.decision.riskClass}</span>
+                    <span>Покрытие платежей ×{app.decision.dscr.toFixed(2).replace('.', ',')}</span>
+                    <span>{app.decision.decidedBy === 'auto' ? 'Без участия человека' : 'Проверил аналитик'}</span>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {celebrate && <Confetti />}
+    </div>
+  );
+}
+
+/** Линия трекера считается по реальным центрам точек: шаги разной высоты, списки фактов раскрываются */
+function useRail(target: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [rail, setRail] = useState({ top: 16, height: 0, fill: 0 });
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const measure = () => {
+      const dots = Array.from(root.querySelectorAll<HTMLElement>('.lt-dot'));
+      if (dots.length === 0) return;
+      const base = root.getBoundingClientRect().top;
+      const centers = dots.map((d) => {
+        const r = d.getBoundingClientRect();
+        return r.top - base + r.height / 2;
+      });
+      const top = centers[0];
+      setRail({ top, height: centers[centers.length - 1] - top, fill: centers[Math.min(target, centers.length - 1)] - top });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [target]);
+  return { ref, ...rail };
+}
+
+function SourceChecks({ app }: { app: LoanApplication }) {
+  return (
+    <ul className="lt-checks">
+      {app.checks.map((c, i) => (
+        <li key={c.source} className={c.ok ? 'ok' : 'flag'} style={{ animationDelay: `${i * 110}ms` }}>
+          <span className="lt-check-icon">{c.ok ? <Check /> : '!'}</span>
+          <span>
+            <b>{c.source}</b>
+            <span>{c.result}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Check() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+      <path className="check-path" d="M3 7.5l2.6 2.6L11 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

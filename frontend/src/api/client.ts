@@ -1,6 +1,6 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
 import { PERSONAS } from '../domain/personas';
-import type { AppStatus, Decision, LoanApplication, ProductId, Reason } from '../domain/types';
+import type { AppStatus, Decision, LoanApplication, ProductId, Reason, SourceCheck } from '../domain/types';
 
 const BASE = '/api/v1';
 
@@ -118,6 +118,7 @@ export interface ApplicationDto {
   decision?: DecisionDto;
   history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; note?: string }>;
   documents: Array<{ id: string; fileName: string; kind: string }>;
+  checks?: SourceCheck[];
 }
 
 export function toDecision(d: DecisionDto): Decision {
@@ -150,6 +151,7 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     decision: a.decision ? toDecision(a.decision) : undefined,
     enrichmentRetries: a.enrichmentAttempts,
     source: a.source.toLowerCase() as LoanApplication['source'],
+    checks: a.checks ?? [],
   };
 }
 

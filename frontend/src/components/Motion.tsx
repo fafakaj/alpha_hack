@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -62,4 +62,70 @@ export function CountUp({ to, decimals = 0, suffix = '', prefix = '' }: { to: nu
       {suffix}
     </span>
   );
+}
+
+/**
+ * FLIP-анимация списка: элементы с data-flip-key плавно переезжают на новые места,
+ * новые — появляются. Нужна, чтобы было видно, как лента перестраивается под клиента.
+ */
+export function useFlip<T extends HTMLElement>(deps: unknown[]) {
+  const ref = useRef<T>(null);
+  const positions = useRef(new Map<string, DOMRect>());
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const items = Array.from(root.querySelectorAll<HTMLElement>('[data-flip-key]'));
+    const next = new Map<string, DOMRect>();
+    for (const el of items) next.set(el.dataset.flipKey!, el.getBoundingClientRect());
+    if (!reducedMotion() && positions.current.size > 0) {
+      items.forEach((el, i) => {
+        const before = positions.current.get(el.dataset.flipKey!);
+        const after = next.get(el.dataset.flipKey!)!;
+        if (before) {
+          const dy = before.top - after.top;
+          if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        } else {
+          el.animate(
+            [
+              { opacity: 0, transform: 'translateY(24px) scale(0.97)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 550, delay: 60 * i, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+          );
+        }
+      });
+    }
+    positions.current = next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return ref;
+}
+
+/** Число, которое плавно перетекает от старого значения к новому */
+export function AnimatedNumber({ value, format }: { value: number; format: (n: number) => string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    if (reducedMotion() || from.current === value) {
+      from.current = value;
+      setShown(value);
+      return;
+    }
+    const start = performance.now();
+    const a = from.current;
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / 1200);
+      setShown(a + (value - a) * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    const done = window.setTimeout(() => setShown(value), 1300);
+    from.current = value;
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(done);
+    };
+  }, [value]);
+  return <>{format(shown)}</>;
 }

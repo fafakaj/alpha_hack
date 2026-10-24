@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Brand';
 import { ArrowIcon, BriefcaseIcon, ChatIcon, DocIcon, PulseIcon, ShieldIcon, SlidersIcon } from '../components/Icons';
@@ -8,8 +9,27 @@ import '../landing.css';
 
 /** Анимированный график: остаток проваливается ниже нуля, овердрафт «подхватывает» его */
 function HeroChart() {
+  const ref = useRef<HTMLDivElement>(null);
+  // Параллакс за курсором: карточка и подсказки двигаются на разную глубину
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.matchMedia('(pointer: fine)').matches) return;
+    let frame = 0;
+    const onMove = (e: PointerEvent) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        el.style.setProperty('--mx', String(e.clientX / window.innerWidth - 0.5));
+        el.style.setProperty('--my', String(e.clientY / window.innerHeight - 0.5));
+      });
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
-    <div className="hero-visual" aria-hidden="true">
+    <div className="hero-visual" aria-hidden="true" ref={ref}>
       <div className="hero-card">
         <div className="hc-head">
           <span>Остаток на счёте</span>
@@ -69,6 +89,21 @@ function HeroChart() {
   );
 }
 
+/** Красная полоска прогресса прокрутки над страницей */
+function ScrollProgress() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      ref.current?.style.setProperty('transform', `scaleX(${max > 0 ? window.scrollY / max : 0})`);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return <div className="scroll-progress" ref={ref} aria-hidden="true" />;
+}
+
 function Pipeline() {
   const stages = ['Заявка', 'Проверка', 'ЕГРЮЛ · БКИ · обороты', 'Скоринг', 'Решение'];
   return (
@@ -101,6 +136,7 @@ export function Landing() {
 
   return (
     <div className="landing">
+      <ScrollProgress />
       <header className="l-nav">
         <Logo />
         <nav>

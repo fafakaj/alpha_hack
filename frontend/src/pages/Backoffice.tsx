@@ -1,9 +1,11 @@
 import { Typography } from '@alfalab/core-components/typography';
 import { useNavigate } from 'react-router-dom';
+import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../domain/money';
 import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
+import { TRACKER_STAGES, stageIndex } from '../domain/status';
 import { useStore } from '../state/store';
 
 export function Backoffice() {
@@ -16,8 +18,13 @@ export function Backoffice() {
     { label: 'Всего заявок', value: applications.length },
     { label: 'Ждут аналитика', value: applications.filter((a) => a.status === 'MANUAL_REVIEW').length },
     { label: 'В конвейере', value: applications.filter((a) => ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(a.status)).length },
-    { label: 'Решено без человека', value: decided.length ? `${Math.round((auto / decided.length) * 100)}%` : '—' },
+    { label: 'Решено без человека', value: decided.length ? Math.round((auto / decided.length) * 100) : null, suffix: '%' },
   ];
+  // Воронка: сколько заявок сейчас на каждом этапе конвейера
+  const funnel = TRACKER_STAGES.map((stage, i) => ({ stage, count: applications.filter((a) => stageIndex(a.status) === i).length }));
+  const maxCount = Math.max(1, ...funnel.map((f) => f.count));
+  const bodyRef = useFlip<HTMLTableSectionElement>([sorted.map((a) => a.id + a.status).join()]);
+  const now = Date.now();
 
   return (
     <main className="page">
@@ -31,9 +38,26 @@ export function Backoffice() {
         {kpis.map((k) => (
           <div key={k.label} className="card">
             <div className="label">{k.label}</div>
-            <div className="kpi">{k.value}</div>
+            <div className="kpi">{k.value === null ? '—' : <AnimatedNumber value={k.value} format={(n) => `${Math.round(n)}${k.suffix ?? ''}`} />}</div>
           </div>
         ))}
+      </div>
+      <div className="card bo-funnel">
+        <div className="row between">
+          <h3>Конвейер сейчас</h3>
+          <span className="live-dot">обновляется в реальном времени</span>
+        </div>
+        <div className="bo-funnel-grid">
+          {funnel.map(({ stage, count }) => (
+            <div key={stage.key} className={`bo-stage ${count ? 'busy' : ''}`}>
+              <div className="bo-bar">
+                <span style={{ height: `${(count / maxCount) * 100}%` }} />
+              </div>
+              <b>{count}</b>
+              <span>{stage.title}</span>
+            </div>
+          ))}
+        </div>
       </div>
       <div className="card table-scroll">
         <table className="table">
@@ -48,11 +72,11 @@ export function Backoffice() {
               <th>Обновлена</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={bodyRef}>
             {sorted.map((a) => {
               const p = personaById(a.personaId);
               return (
-                <tr key={a.id} className="clickable" onClick={() => navigate(`/backoffice/${a.id}`)}>
+                <tr key={a.id} data-flip-key={a.id} className={`clickable ${now - a.updatedAt < 8000 ? 'fresh' : ''}`} onClick={() => navigate(`/backoffice/${a.id}`)}>
                   <td>{a.number}</td>
                   <td>
                     {p.emoji} {p.company.name}

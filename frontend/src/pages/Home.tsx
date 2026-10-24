@@ -2,6 +2,7 @@ import { Button } from '@alfalab/core-components/button';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBankCashflow, usePersona } from '../state/usePersona';
 import { CashflowChart } from '../components/CashflowChart';
+import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
 import { buildFeed, type FeedItem } from '../domain/feed';
 import { formatDate, formatRubShort } from '../domain/money';
@@ -26,10 +27,18 @@ export function Home() {
   const feed = buildFeed({ persona, forecast, applications, businessAgeMonths, radar });
   const mine = applications.filter((a) => a.personaId === persona.id);
   const greeting = persona.user.name.split(' ')[0];
+  const feedRef = useFlip<HTMLElement>([persona.id, feed.map((f) => f.id).join()]);
+  const signals = [
+    INDUSTRY_LABEL[persona.company.industry],
+    persona.company.region,
+    `${businessAgeMonths} мес. бизнесу`,
+    forecast.gap ? `разрыв ${formatDate(forecast.gap.date.getTime())}` : 'без разрывов',
+    mine.length ? `заявок: ${mine.length}` : 'заявок нет',
+  ];
 
   return (
     <main className="page">
-      <section className="home-hero">
+      <section className="home-hero" key={persona.id}>
         <div className="hh-main">
           <span className="hh-hello">Добрый день, {greeting} 👋</span>
           <h1>{persona.company.name}</h1>
@@ -38,7 +47,9 @@ export function Home() {
           </p>
           <div className="hh-balance">
             <span>Остаток на счёте</span>
-            <b>{formatRubShort(persona.cash.balanceToday)}</b>
+            <b>
+              <AnimatedNumber value={persona.cash.balanceToday} format={formatRubShort} />
+            </b>
           </div>
         </div>
         <div className={`hh-radar ${forecast.gap ? 'alert' : 'calm'}`}>
@@ -61,9 +72,17 @@ export function Home() {
       </section>
 
       <div className="grid-2">
-        <section className="stack" aria-label="Персональная лента">
+        <section className="stack" aria-label="Персональная лента" ref={feedRef}>
+          <div className="feed-signals" key={persona.id}>
+            <span className="fs-title">Лента собрана под вас</span>
+            {signals.map((x, i) => (
+              <span key={x} className="fs-chip" style={{ animationDelay: `${i * 70}ms` }}>
+                {x}
+              </span>
+            ))}
+          </div>
           {feed.map((item) => (
-            <article key={item.id} className={`card feed-card ${item.kind}`}>
+            <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
               <div className="feed-kind">{KIND_LABEL[item.kind]}</div>
               <h4>{item.title}</h4>
               <p>{item.body}</p>

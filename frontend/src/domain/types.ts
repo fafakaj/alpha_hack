@@ -191,4 +191,12 @@ export interface LoanApplication {
   decision?: Decision;
   enrichmentRetries: number;
   source: 'manual' | 'radar' | 'simulator';
+  /** Что конвейер узнал из источников на этапе обогащения */
+  checks: SourceCheck[];
+}
+
+export interface SourceCheck {
+  source: string;
+  result: string;
+  ok: boolean;
 }

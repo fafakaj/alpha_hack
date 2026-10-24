@@ -48,7 +48,8 @@ public sealed record ApplicationDto(
     int EnrichmentAttempts,
     Decision? Decision,
     IReadOnlyList<ApplicationEvent> History,
-    IReadOnlyList<DocumentDto> Documents)
+    IReadOnlyList<DocumentDto> Documents,
+    IReadOnlyList<SourceCheckDto> Checks)
 {
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
@@ -68,7 +69,50 @@ public sealed record ApplicationDto(
         a.EnrichmentAttempts,
         a.Decision,
         a.History.OrderBy(h => h.At).ToList(),
-        a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt)).ToList());
+        a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt)).ToList(),
+        a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.Documents.Any(d => d.Kind == DocumentKind.BankStatement)));
+}
+
+/// <summary>
+/// Что конвейер узнал из каждого источника — коротко и по-человечески, для трекера клиента.
+/// Это сведения о самой компании клиента, на их получение он дал согласия при подаче.
+/// </summary>
+public sealed record SourceCheckDto(string Source, string Result, bool Ok)
+{
+    public static IReadOnlyList<SourceCheckDto> From(EnrichmentSnapshot s, bool statementUploaded)
+    {
+        var r = s.Registration;
+        var f = s.Flags;
+        var b = s.Bureau;
+        return
+        [
+            new(r.Form == "ИП" ? "ЕГРИП" : "ЕГРЮЛ",
+                r.Status == RegistryStatus.Active ? $"Действует с {r.RegisteredAt:dd.MM.yyyy}, ОКВЭД {r.Okved.Split(' ')[0]}" : "Компания в стадии ликвидации",
+                r.Status == RegistryStatus.Active),
+            new("ФНС «Прозрачный бизнес»",
+                f.MassAddress || f.TaxDebt ? string.Join(", ", new[] { f.MassAddress ? "адрес массовой регистрации" : null, f.TaxDebt ? "есть налоговая задолженность" : null }.OfType<string>()) : "Налоговых долгов и признаков риска нет",
+                !f.MassAddress && !f.TaxDebt),
+            new("ЕФРСБ и ФНС о счетах",
+                f.Bankrupt ? "Есть сведения о банкротстве" : f.AccountsSuspended ? "Операции по счетам приостановлены" : "Банкротства и блокировок счетов нет",
+                !f.Bankrupt && !f.AccountsSuspended),
+            new("ФССП",
+                f.EnforcementDebt > 0 ? $"Исполнительные производства на {f.EnforcementDebt:N0} ₽" : "Исполнительных производств нет",
+                f.EnforcementDebt == 0),
+            new("ГИР БО",
+                s.Statements.RevenueLastYear > 0 ? $"Выручка за год {s.Statements.RevenueLastYear / 1_000_000m:0.#} млн ₽" : "Отчётности ещё нет — бизнес молодой",
+                s.Statements.RevenueLastYear > 0),
+            new("Бюро кредитных историй",
+                b.OverdueNow ? "Есть текущая просрочка"
+                : (b.Loans.Count == 0 ? "Действующих кредитов нет" : $"Кредитов: {b.Loans.Count}, платежи {b.MonthlyPayments:N0} ₽/мес")
+                  + (b.Overdue30Last12m > 0 ? $", просрочек 30+ за год: {b.Overdue30Last12m}" : ", просрочек нет"),
+                !b.OverdueNow && b.Overdue30Last12m == 0),
+            new("Обороты по счёту",
+                s.Account.HasStatements || statementUploaded
+                    ? $"В среднем {s.Account.AvgDailyIncome * 30 / 1000m:N0} тыс. ₽ поступлений в месяц" + (s.Account.HasStatements ? "" : " (по выписке)")
+                    : "Счёт в другом банке — нужна выписка",
+                s.Account.HasStatements || statementUploaded),
+        ];
+    }
 }
 
 /// <summary>Для бэк-офиса — плюс снимок данных из источников (на каких данных принято решение).</summary>

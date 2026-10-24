@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Threading.RateLimiting;
 using AlfaVovremya.Api;
 using AlfaVovremya.Application;
@@ -5,6 +6,10 @@ using AlfaVovremya.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Scalar.AspNetCore;
+
+// Тексты для клиента (причины решения, факты из источников) — по-русски: «46 000 ₽», «22,4 млн».
+// Машинные форматы (JSON, разбор чисел) от культуры не зависят
+CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("ru-RU");
 
 var builder = WebApplication.CreateBuilder(args);
 
