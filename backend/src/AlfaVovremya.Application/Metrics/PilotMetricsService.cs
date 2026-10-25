@@ -197,6 +197,7 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
             {
                 ApplicationStatus.ManualReview => "Ждёт решения аналитика",
                 ApplicationStatus.NeedInfo => "Ждёт документы клиента",
+                _ when a.IsStalled => $"Конвейер остановлен: {a.StallReason}",
                 _ when StatusTransitions.Automatic.Contains(a.Status) && now - a.UpdatedAt > StuckAfter =>
                     a.EnrichmentAttempts > 0 ? $"Конвейер повторяет запросы к источникам ({a.EnrichmentAttempts})" : "Конвейер не двигает заявку",
                 _ => null,

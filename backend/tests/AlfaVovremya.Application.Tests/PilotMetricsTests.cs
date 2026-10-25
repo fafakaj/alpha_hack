@@ -119,6 +119,19 @@ public class PilotMetricsTests
     }
 
     [Fact]
+    public async Task Stalled_application_needs_attention_at_once_with_reason()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);
+        // Конвейер исчерпал повторы шага (dead letter) — не ждём 5 минут, заявка сразу в «Требуют внимания»
+        app.MarkStalled("БКИ не отвечает", _clock.Now);
+
+        var attention = (await _sut.CollectAsync(CancellationToken.None)).Attention;
+
+        Assert.Equal(1, attention.Stuck);
+        Assert.Equal("Конвейер остановлен: БКИ не отвечает", Assert.Single(attention.Items).Why);
+    }
+
+    [Fact]
     public async Task Empty_pilot_has_no_rates_instead_of_zeroes()
     {
         var m = await _sut.CollectAsync(CancellationToken.None);
