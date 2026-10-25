@@ -115,6 +115,23 @@ public static class CreditPolicy
             ? Math.Round(payment * 12 / StressRate(product, request), 2)
             : Finance.PrincipalForPayment(payment, StressRate(product, request), termMonths);
 
+    /// <summary>Совокупный долг клиента — не больше 4 годовых потоков на обслуживание долга (аналог «Долг / EBITDA ≤ 4»).</summary>
+    public const decimal MaxDebtToAnnualCfads = 4m;
+
+    /// <summary>Концентрация: всё, что клиент должен нашему банку, — не больше 150 млн ₽ (верхняя граница сегмента МСБ в продуктах).</summary>
+    public const decimal MaxClientExposure = 150_000_000m;
+
+    /// <summary>
+    /// Совокупный лимит на клиента: сколько ещё можно дать сверх уже имеющегося долга — в БКИ и в нашем банке
+    /// (одобренные, принятые и выданные продукты). Не даёт набрать кредитов, которые по отдельности проходят DSCR.
+    /// </summary>
+    public static decimal ClientLimitLeft(decimal monthlyCfads, decimal bureauDebt, IReadOnlyList<BankExposure> exposures)
+    {
+        var own = exposures.Sum(e => e.Amount);
+        var byDebtLoad = MaxDebtToAnnualCfads * 12 * monthlyCfads - bureauDebt - own;
+        return Math.Max(0, Math.Min(byDebtLoad, MaxClientExposure - own));
+    }
+
     /// <summary>Лимит по обороту: овердрафт — до 30% месячного оборота, кредиты — кратно обороту. Обеспечение лимит не расширяет.</summary>
     public static decimal TurnoverCap(CreditProduct product, decimal monthlyTurnover, bool umbrella) =>
         monthlyTurnover * product.TurnoverMultiplier;

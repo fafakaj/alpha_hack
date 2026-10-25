@@ -34,6 +34,12 @@ public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, stri
 
 public sealed record FaultRequest(string Source, string Mode);
 
+/// <summary>
+/// Крупное решение (от 50 млн ₽), предложенное одним аналитиком и ждущее второй подписи. Подтвердить — тот же
+/// POST /backoffice/applications/{id}/decision с теми же verdict, amount, termMonths и rate от другого сотрудника.
+/// </summary>
+public sealed record PendingDecisionDto(UnderwriterVerdict Verdict, decimal Amount, int TermMonths, decimal? Rate, string? Comment, string ProposedBy, DateTimeOffset At);
+
 public sealed record ApplicationDto(
     Guid Id,
     string Number,
@@ -54,7 +60,8 @@ public sealed record ApplicationDto(
     Decision? Decision,
     IReadOnlyList<ApplicationEvent> History,
     IReadOnlyList<DocumentDto> Documents,
-    IReadOnlyList<SourceCheckDto> Checks)
+    IReadOnlyList<SourceCheckDto> Checks,
+    PendingDecisionDto? PendingDecision = null)
 {
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
@@ -76,7 +83,8 @@ public sealed record ApplicationDto(
         a.Decision,
         a.History.OrderBy(h => h.At).ToList(),
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
-        a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement));
+        a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
+        a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null);
 }
 
 /// <summary>

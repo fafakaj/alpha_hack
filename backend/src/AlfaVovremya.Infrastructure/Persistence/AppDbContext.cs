@@ -99,6 +99,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             JsonColumn(b.Property(a => a.Snapshot));
             JsonColumn(b.Property(a => a.PartialSnapshot));
             JsonColumn(b.Property(a => a.Decision));
+            JsonColumn(b.Property(a => a.PendingDecision));
             b.HasIndex(a => a.CompanyInn);
             b.HasIndex(a => a.Status);
             b.HasIndex(a => a.StalledAt).HasFilter("\"StalledAt\" IS NOT NULL"); // список «требуют внимания»
@@ -214,5 +215,5 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
 internal static class SnapshotTypes
 {
     // Явные ссылки, чтобы тримминг/рефлексия не потеряли типы jsonb-колонок
-    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(PartialSnapshot), typeof(Decision), typeof(StatementSummary)];
+    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(PartialSnapshot), typeof(Decision), typeof(StatementSummary), typeof(PendingDecision)];
 }

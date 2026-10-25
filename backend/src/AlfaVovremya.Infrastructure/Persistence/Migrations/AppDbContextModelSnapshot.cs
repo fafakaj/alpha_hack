@@ -65,6 +65,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<string>("PartialSnapshot")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("PendingDecision")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Product")
                         .IsRequired()
                         .HasMaxLength(20)

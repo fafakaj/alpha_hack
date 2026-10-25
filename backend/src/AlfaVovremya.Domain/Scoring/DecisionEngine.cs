@@ -220,10 +220,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             return CreditPolicy.RoundDown(CreditPolicy.AmountForPayment(product, request, payment, request.TermMonths));
         }
 
-        /// <summary>Потолок суммы: максимум продукта, кратность обороту и DSCR не ниже порога политики.</summary>
-        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(Math.Min(
+        /// <summary>Потолок суммы: максимум продукта, кратность обороту, DSCR не ниже порога и совокупный лимит на клиента.</summary>
+        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(new[]
+        {
             product.MaxAmount,
-            Math.Min(CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella), MaxAmountByDscr(request))));
+            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella),
+            MaxAmountByDscr(request),
+            CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures),
+        }.Min());
 
         /// <summary>Наибольшая сумма не больше запрошенной, которая проходит и по потолку, и по PD.</summary>
         public Evaluation? Feasible(LoanRequest request)
