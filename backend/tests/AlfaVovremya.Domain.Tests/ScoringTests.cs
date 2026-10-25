@@ -38,9 +38,14 @@ public class ScorecardModelTests
     [Fact]
     public void Score_scale_matches_pdo_definition()
     {
-        // 600 баллов = шансы 20:1, +40 баллов = шансы вдвое лучше
-        Assert.Equal(1 / 21.0, _model.PdFromScore(600), 6);
-        Assert.Equal(1 / 41.0, _model.PdFromScore(640), 6);
+        // Откалиброванная шкала из scorecard.json: BaseScore баллов = шансы BaseOdds:1, +PDO баллов = шансы вдвое лучше
+        var scale = _model.Scale;
+        Assert.Equal(1 / (scale.BaseOdds + 1), _model.PdFromScore(scale.BaseScore), 6);
+        var doubled = _model.PdFromScore(scale.BaseScore + (int)Math.Round(scale.Pdo));
+        Assert.Equal(2 * scale.BaseOdds * Math.Pow(2, (Math.Round(scale.Pdo) - scale.Pdo) / scale.Pdo), (1 - doubled) / doubled, 4);
+        // Калибровка не уводит шкалу далеко от номинальной (600 = 20:1, PDO 40)
+        Assert.InRange(scale.BaseOdds, 15, 30);
+        Assert.InRange(scale.Pdo, 30, 50);
         Assert.Equal(RiskClass.A, _model.GradeFor(0.015));
         Assert.Equal(RiskClass.D, _model.GradeFor(0.2));
     }

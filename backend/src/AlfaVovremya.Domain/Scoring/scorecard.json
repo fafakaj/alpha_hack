@@ -1,10 +1,10 @@
 {
-  "version": "scorecard-2026.10.2-woe-lr",
+  "version": "scorecard-2026.10.3-woe-lr",
   "trainedOn": "синтетика ml/generator.py, seed 20261020, 29987 заявок (когорты 0–17)",
   "scale": {
     "baseScore": 600,
-    "baseOdds": 20,
-    "pdo": 40,
+    "baseOdds": 20.177555,
+    "pdo": 38.372209,
     "basePoints": 588
   },
   "grades": [
@@ -89,7 +89,7 @@
       "bins": [
         {
           "upper": 1,
-          "points": 0,
+          "points": 6,
           "label": "0",
           "woe": 0.0054,
           "share": 0.5899,
@@ -112,7 +112,7 @@
           "badRate": 0.1991
         }
       ],
-      "missingPoints": 0
+      "missingPoints": 4
     },
     {
       "name": "dscr",
@@ -329,35 +329,35 @@
     "ootSize": 10013,
     "defaultRateTrain": 0.0579,
     "defaultRateOot": 0.0572,
-    "giniTrain": 0.4963,
-    "giniOot": 0.5033,
+    "giniTrain": 0.4969,
+    "giniOot": 0.5034,
     "ksOot": 0.3721,
-    "psiScore": 0.0083,
+    "psiScore": 0.0077,
     "giniTrueModelOot": 0.5738
   },
   "scoreDistribution": {
     "edges": [
-      539.0,
-      562.0,
-      577.0,
-      590.0,
-      603.0,
-      618.0,
-      635.0,
-      651.0,
-      670.0
+      543.0,
+      568.0,
+      581.0,
+      595.0,
+      609.0,
+      623.0,
+      639.0,
+      656.0,
+      675.0
     ],
     "shares": [
-      0.0958,
-      0.0968,
-      0.1042,
-      0.102,
-      0.0904,
-      0.1053,
-      0.1053,
-      0.0998,
-      0.0962,
-      0.1041
+      0.097,
+      0.1023,
+      0.0871,
+      0.1111,
+      0.0988,
+      0.0976,
+      0.0994,
+      0.1056,
+      0.0967,
+      0.1043
     ]
   }
 }
