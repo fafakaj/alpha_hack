@@ -86,7 +86,7 @@ public class StatementTests
         var statement = app.ParsedStatement!;
         Assert.True(app.ScoringBorrower!.Account.HasStatements);
         // Поток для DSCR не больше фактического потока по выписке (берётся меньшая из оценок: отрасль и счёт)
-        var payment = Finance.AnnuityPayment(app.Amount, CreditPolicy.StressRate(ProductCatalog.Get(ProductCode.Express)), app.TermMonths);
+        var payment = CreditPolicy.DebtService(ProductCatalog.Get(ProductCode.Express), app.Request, app.Amount, app.TermMonths);
         Assert.True(app.Decision!.Dscr <= (double)(statement.MonthlyCfads / payment) + 0.05);
         Assert.True(_store.Contains(app.Documents.Single().Id));
     }

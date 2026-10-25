@@ -108,7 +108,7 @@ public class DecisionEngineTests
     [InlineData("logistics", ProductCode.Growth, 25_000_000, 36, false, Outcome.CounterOffer)]
     [InlineData("construction", ProductCode.Express, 3_000_000, 24, false, Outcome.Rejected)]
     [InlineData("retail", ProductCode.Express, 1_000_000, 24, false, Outcome.Approved)]
-    [InlineData("factory", ProductCode.Secured, 60_000_000, 84, true, Outcome.ManualReview)]
+    [InlineData("factory", ProductCode.Secured, 60_000_000, 120, true, Outcome.ManualReview)]
     public void Persona_gets_expected_outcome(string persona, ProductCode product, decimal amount, int term, bool collateral, Outcome expected)
     {
         var p = SeedPersonas.Get(persona);
@@ -127,13 +127,54 @@ public class DecisionEngineTests
     }
 
     [Fact]
-    public void Umbrella_guarantee_raises_limit_and_lowers_rate()
+    public void Umbrella_guarantee_halves_expected_loss_but_not_pd_or_dscr_threshold()
     {
-        var p = SeedPersonas.Get("logistics").Snapshot(FixedTimeProvider.Default);
-        var without = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
-        var with = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, true), Today);
-        Assert.True(with.Limit >= without.Limit);
-        Assert.True(with.Offer!.Rate < without.Offer!.Rate);
+        var request = new LoanRequest(ProductCode.Growth, 5_000_000, 36, false, false);
+        var guaranteed = request with { Umbrella = true };
+        // Поручительство уменьшает потери банка (LGD), а не вероятность дефолта и не поток бизнеса
+        Assert.Equal(CreditPolicy.ExpectedLoss(0.06, request) / 2, CreditPolicy.ExpectedLoss(0.06, guaranteed), 6);
+        var growth = ProductCatalog.Get(ProductCode.Growth);
+        Assert.Equal(CreditPolicy.MaxPdManual(growth, request), CreditPolicy.MaxPdManual(growth, guaranteed));
+        Assert.Equal(CreditPolicy.MinDscrFor(request), CreditPolicy.MinDscrFor(guaranteed));
+        // Ставка — по ожидаемым потерям: при PD 6% поручительство снижает надбавку
+        Assert.True(CreditPolicy.RateFor(growth, 0.06, guaranteed) < CreditPolicy.RateFor(growth, 0.06, request));
+    }
+
+    [Fact]
+    public void Approval_that_relies_on_unverified_guarantee_goes_to_analyst()
+    {
+        var growth = ProductCatalog.Get(ProductCode.Growth);
+        var request = new LoanRequest(ProductCode.Growth, 5_000_000, 36, false, true);
+        var pd = growth.MaxPdAuto * 1.5; // без поручительства EL выше аппетита, с ним — в аппетите
+        Assert.False(CreditPolicy.AutoAllowed(growth, request with { Umbrella = false }, pd));
+        Assert.True(CreditPolicy.NeedsGuaranteeCheck(growth, request, pd));
+    }
+
+    [Fact]
+    public void Stress_rate_is_not_below_the_highest_rate_an_approved_client_can_get()
+    {
+        foreach (var product in ProductCatalog.All)
+        {
+            var request = new LoanRequest(product.Code, product.MinAmount, product.MinTerm, false, false);
+            Assert.True(CreditPolicy.StressRate(product, request) > CreditPolicy.RateFor(product, product.MaxPdManual, request), product.Name);
+        }
+    }
+
+    [Fact]
+    public void Risk_premium_covers_expected_loss_above_base_rate_for_every_grade()
+    {
+        var request = new LoanRequest(ProductCode.Express, 1_000_000, 24, false, false);
+        foreach (var pd in new[] { 0.01, 0.03, 0.06, 0.10, 0.12 })
+            Assert.True((double)CreditPolicy.RiskPremium(pd, request) >= CreditPolicy.ExpectedLoss(pd, request) - CreditPolicy.ElInBaseRate, $"PD {pd}");
+    }
+
+    [Fact]
+    public void Overdraft_is_priced_as_interest_on_used_limit_not_as_annuity()
+    {
+        var overdraft = ProductCatalog.Get(ProductCode.Overdraft);
+        var offer = DecisionEngine.MakeOffer(overdraft, 500_000, 12, 0.19m);
+        Assert.Equal(Math.Round(500_000m * 0.19m / 12, 2), offer.MonthlyPayment);
+        Assert.Equal(500_000m * 0.19m, offer.Overpayment);
     }
 
     [Fact]
@@ -141,7 +182,7 @@ public class DecisionEngineTests
     {
         var p = SeedPersonas.Get("factory").Snapshot(FixedTimeProvider.Default);
         var express = _engine.Decide(p, new LoanRequest(ProductCode.Express, 3_000_000, 24, false, false), Today);
-        var secured = _engine.Decide(p, new LoanRequest(ProductCode.Secured, 60_000_000, 84, true, false), Today);
+        var secured = _engine.Decide(p, new LoanRequest(ProductCode.Secured, 60_000_000, 120, true, false), Today);
         // Заёмщик один и тот же, а политика продуктов разная: мелкий кредит — автоматом, крупный залоговый — к аналитику
         Assert.Equal(Outcome.Approved, express.Outcome);
         Assert.Equal(Outcome.ManualReview, secured.Outcome);

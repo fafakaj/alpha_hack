@@ -181,7 +181,7 @@ def backoffice():
     _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW", headers=BANK)
     factory = next((a for a in queue if a["companyInn"] == INN["factory"]), None)
     if factory is None:
-        factory = wait_for(submit("factory", "SECURED", 60_000_000, 84, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
+        factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
     status, card = call("GET", f"/backoffice/applications/{factory['id']}", headers=BANK)
     assert status == 200 and card["snapshot"]["bureau"] is not None
     # Ставка вне коридора продукта — 422 (бизнес-правило), заявка остаётся у аналитика

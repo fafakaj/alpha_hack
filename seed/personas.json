@@ -459,7 +459,7 @@
     "demoRequest": {
       "productId": "secured",
       "amount": 60000000,
-      "termMonths": 84,
+      "termMonths": 120,
       "purpose": "Модернизация производства",
       "collateral": true
     }

@@ -203,7 +203,7 @@ export const PERSONAS: Persona[] = [
       noise: 0.2,
     },
     hasStatements: true,
-    demoRequest: { productId: 'secured', amount: 60_000_000, termMonths: 84, purpose: 'Модернизация производства', collateral: true },
+    demoRequest: { productId: 'secured', amount: 60_000_000, termMonths: 120, purpose: 'Модернизация производства', collateral: true },
   },
 ];
 

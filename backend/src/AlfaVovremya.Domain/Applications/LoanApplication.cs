@@ -284,7 +284,7 @@ public sealed class LoanApplication : AggregateRoot
                     throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
                 if (Amount > auto.Limit)
                     throw new DomainException($"Сумма {Amount:N0} ₽ выше лимита по политике ({auto.Limit:N0} ₽): нужна контроферта или решение кредитного комитета");
-                Decision = auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
+                Decision = auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.Approved, underwriter, comment, now);
                 break;
             case UnderwriterVerdict.CounterOffer:
@@ -298,7 +298,7 @@ public sealed class LoanApplication : AggregateRoot
                 if (amount > Amount)
                     throw new DomainException($"Сумма контроферты не может быть больше запрошенной ({Amount:N0} ₽)");
                 product.EnsureTermsAllowed(amount, term);
-                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(amount, term, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
+                Decision = auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.CounterOffer, underwriter, comment, now);
                 break;
             case UnderwriterVerdict.RequestInfo:
