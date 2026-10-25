@@ -18,8 +18,16 @@ public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicat
     public async Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
         await db.Applications
             .Where(a => status == null || a.Status == status)
-            .OrderByDescending(a => a.Status == ApplicationStatus.ManualReview)
+            .OrderByDescending(a => a.StalledAt != null)
+            .ThenByDescending(a => a.Status == ApplicationStatus.ManualReview)
             .ThenByDescending(a => a.UpdatedAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) =>
+        await db.Applications
+            .Where(a => a.StalledAt != null) // любой переход статуса сбрасывает отметку
+            .OrderBy(a => a.StalledAt)
             .Take(limit)
             .ToListAsync(ct);
 

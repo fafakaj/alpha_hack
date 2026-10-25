@@ -105,7 +105,13 @@ public static class Endpoints
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequireAuthorization(BackofficeAuth.Policy);
         backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListForBackofficeAsync(ParseEnum<ApplicationStatus>(status), ct)).Select(ApplicationDto.From))
-            .WithSummary("Очередь заявок: сначала ожидающие аналитика");
+            .WithSummary("Очередь заявок: сначала задержанные конвейером и ожидающие аналитика");
+        backoffice.MapGet("/applications/attention", async (LoanApplicationService s, CancellationToken ct) =>
+                (await s.ListStalledAsync(ct)).Select(ApplicationDto.From))
+            .WithSummary("Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска");
+        backoffice.MapPost("/applications/{id:guid}/retry", async (Guid id, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct)))
+            .WithSummary("Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля");
         backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
             {
                 var a = await s.GetAsync(id, ct);

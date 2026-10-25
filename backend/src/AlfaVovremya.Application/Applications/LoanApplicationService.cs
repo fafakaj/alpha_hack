@@ -121,6 +121,12 @@ public sealed class LoanApplicationService(
     public Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null) =>
         MutateAsync(id, a => a.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms), ct);
 
+    /// <summary>Аналитик перезапускает шаг заявки, на которой конвейер исчерпал повторы.</summary>
+    public Task<LoanApplication> RetryPipelineAsync(Guid id, string analyst, CancellationToken ct) =>
+        MutateAsync(id, a => a.ResumePipeline(analyst, clock.GetUtcNow()), ct);
+
+    public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(CancellationToken ct) => repository.ListStalledAsync(200, ct);
+
     public Task<LoanApplication> GetAsync(Guid id, CancellationToken ct) => LoadAsync(id, ct);
 
     public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string inn, CancellationToken ct) =>

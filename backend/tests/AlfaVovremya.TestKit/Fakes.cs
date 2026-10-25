@@ -99,6 +99,9 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
     public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => status is null || a.Status == status).Take(limit).ToList());
 
+    public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.IsStalled).OrderBy(a => a.StalledAt).Take(limit).ToList());
+
     public void Add(LoanApplication application) => _items.Add(application);
 
     public Task SaveChangesAsync(CancellationToken ct)

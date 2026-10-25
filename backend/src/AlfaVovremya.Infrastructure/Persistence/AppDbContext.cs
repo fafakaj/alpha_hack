@@ -91,6 +91,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.Amount).HasPrecision(18, 2);
             b.Property(a => a.Purpose).HasMaxLength(200);
             b.Property(a => a.IdempotencyKey).HasMaxLength(100);
+            b.Property(a => a.StallReason).HasMaxLength(200);
+            b.Ignore(a => a.IsStalled);
+            b.Ignore(a => a.StallMessage);
             b.Property(a => a.Version).IsRowVersion(); // xmin в Postgres: оптимистичная блокировка
             b.ComplexProperty(a => a.Consents);
             JsonColumn(b.Property(a => a.Snapshot));
@@ -98,6 +101,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             JsonColumn(b.Property(a => a.Decision));
             b.HasIndex(a => a.CompanyInn);
             b.HasIndex(a => a.Status);
+            b.HasIndex(a => a.StalledAt).HasFilter("\"StalledAt\" IS NOT NULL"); // список «требуют внимания»
             b.HasIndex(a => new { a.CompanyInn, a.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
             b.OwnsMany(a => a.History, h =>
@@ -157,13 +161,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
-            foreach (var changed in application.DomainEvents.OfType<ApplicationStatusChanged>())
+            foreach (var step in application.DomainEvents.Select(PipelineStep))
             {
-                if (!StatusTransitions.Automatic.Contains(changed.To)) continue;
+                if (step is not { } status || !StatusTransitions.Automatic.Contains(status)) continue;
                 Outbox.Add(new OutboxMessage
                 {
                     ApplicationId = application.Id,
-                    Step = changed.To.ToString(),
+                    Step = status.ToString(),
                     CreatedAt = now,
                     AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs),
                 });
@@ -172,6 +176,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         return await base.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>Для какого статуса событие требует шага конвейера: переход в статус или перезапуск аналитиком.</summary>
+    private static ApplicationStatus? PipelineStep(AlfaVovremya.Domain.Common.IDomainEvent domainEvent) => domainEvent switch
+    {
+        ApplicationStatusChanged changed => changed.To,
+        PipelineResumed resumed => resumed.Status,
+        _ => null,
+    };
 
     private static void JsonColumn<T>(PropertyBuilder<T?> property) where T : class
     {

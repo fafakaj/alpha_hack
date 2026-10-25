@@ -10,6 +10,9 @@ public interface ILoanApplicationRepository
     Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct);
     Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct);
     Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct);
+
+    /// <summary>Заявки, которые конвейер не смог продвинуть сам (dead letter): ждут аналитика, самые старые — первыми.</summary>
+    Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct);
     void Add(LoanApplication application);
 
     /// <summary>Сохраняет изменения атомарно вместе с сообщениями outbox для шагов конвейера.</summary>

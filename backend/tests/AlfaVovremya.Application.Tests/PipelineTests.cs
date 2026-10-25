@@ -133,6 +133,52 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Exhausted_retries_make_application_visible_and_analyst_can_resume_it()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.BureauDown = true;
+        await RunPipelineAsync(app.Id);
+
+        await _pipeline.MarkStalledAsync(app.Id, sourceUnavailable: true, CancellationToken.None);
+
+        Assert.True(app.IsStalled);
+        Assert.Equal("БКИ не отвечает", app.StallReason);
+        Assert.Equal(app.StallMessage, app.History[^1].Note);
+        Assert.StartsWith("Проверка задерживается: БКИ не отвечает. Специалист банка", app.StallMessage);
+        Assert.Same(app, Assert.Single(await _service.ListStalledAsync(CancellationToken.None)));
+
+        _gateway.BureauDown = false;
+        await _service.RetryPipelineAsync(app.Id, "Андеррайтер Иванова", CancellationToken.None);
+        Assert.False(app.IsStalled);
+        Assert.Contains(app.History, h => h.Actor == "Андеррайтер Иванова" && h.Note == "Проверка перезапущена");
+        Assert.Empty(await _service.ListStalledAsync(CancellationToken.None));
+
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
+    public async Task Moving_application_cannot_be_restarted_by_analyst()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await Assert.ThrowsAsync<DomainException>(() => _service.RetryPipelineAsync(app.Id, "Андеррайтер", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Stalled_application_cancelled_by_client_leaves_attention_list()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await _pipeline.MarkStalledAsync(app.Id, sourceUnavailable: false, CancellationToken.None);
+        Assert.Equal("техническая ошибка при обработке", app.StallReason);
+
+        await _service.CancelAsync(app.Id, "Клиент", CancellationToken.None);
+
+        Assert.False(app.IsStalled);
+        Assert.Null(app.StalledAt);
+        Assert.Empty(await _service.ListStalledAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Step_message_for_status_already_passed_is_skipped()
     {
         var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);

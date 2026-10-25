@@ -109,6 +109,45 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Dead_letter_marks_application_for_analyst_and_retry_resumes_pipeline()
+    {
+        var gateway = new FakeBorrowerGateway(_clock) { BureauDown = true };
+        await using var services = postgres.CreateServices(_clock, o => o.MaxAttempts = 3, gateway);
+        var id = await SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
+        var worker = PostgresFixture.CreateWorker(services);
+
+        for (var i = 0; i < 10; i++)
+        {
+            if (await worker.ProcessBatchAsync(TestContext.Current.CancellationToken) == 0) _clock.Now += TimeSpan.FromSeconds(31);
+        }
+
+        var stalled = await LoadAsync(services, id);
+        Assert.Equal(ApplicationStatus.Enrichment, stalled.Status);
+        Assert.Equal("БКИ не отвечает", stalled.StallReason);
+        Assert.Equal(3, stalled.EnrichmentAttempts); // повторы ограничены MaxAttempts, а не бесконечны
+        Assert.Contains(stalled.History, h => h.Note == stalled.StallMessage);
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var deadLetter = await db.Outbox.SingleAsync(m => m.Step == nameof(ApplicationStatus.Enrichment), TestContext.Current.CancellationToken);
+            Assert.NotNull(deadLetter.ProcessedAt);
+            Assert.Equal("Внешний источник недоступен", deadLetter.LastError);
+            var attention = await scope.ServiceProvider.GetRequiredService<LoanApplicationService>().ListStalledAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(id, Assert.Single(attention).Id);
+        }
+
+        gateway.BureauDown = false;
+        await using (var scope = services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<LoanApplicationService>().RetryPipelineAsync(id, "Андеррайтер Иванова", TestContext.Current.CancellationToken);
+        for (var i = 0; i < 5; i++) await worker.ProcessBatchAsync(TestContext.Current.CancellationToken);
+
+        var resumed = await LoadAsync(services, id);
+        Assert.Equal(ApplicationStatus.Approved, resumed.Status);
+        Assert.Null(resumed.StalledAt);
+        Assert.Equal(1, gateway.Calls(EnrichmentSources.Registry));
+    }
+
+    [Fact]
     public async Task Message_for_status_already_passed_is_skipped()
     {
         await using var services = postgres.CreateServices(_clock);

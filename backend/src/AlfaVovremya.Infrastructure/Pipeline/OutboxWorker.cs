@@ -104,18 +104,18 @@ public sealed class OutboxWorker(
         {
             // Заявку в это же время изменил клиент или аналитик: шаг повторим на свежем состоянии
             logger.LogInformation("Заявка {ApplicationId} изменилась во время шага — повторим", message.ApplicationId);
-            await FailAsync(message, "Заявку одновременно изменили", ct);
+            await FailAsync(message, "Заявку одновременно изменили", sourceUnavailable: false, ct);
             return;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Шаг конвейера для заявки {ApplicationId} упал (попытка {Attempt})", message.ApplicationId, message.Attempts);
-            await FailAsync(message, ex.Message, ct);
+            await FailAsync(message, ex.Message, sourceUnavailable: false, ct);
             return;
         }
 
         if (result == StepResult.RetryLater)
-            await RetryLaterAsync(message, ct);
+            await FailAsync(message, "Внешний источник недоступен", sourceUnavailable: true, ct);
         else
             await CompleteAsync(message, ct);
     }
@@ -128,26 +128,17 @@ public sealed class OutboxWorker(
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null), ct);
     }
 
-    /// <summary>Источник недоступен: то же сообщение откладывается с экспоненциальной паузой.</summary>
-    private async Task RetryLaterAsync(OutboxMessage message, CancellationToken ct)
-    {
-        var availableAt = clock.GetUtcNow() + Backoff(message.Attempts);
-        await UpdateOwnedAsync(message, s => s
-            .SetProperty(m => m.AvailableAt, availableAt)
-            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null), ct);
-    }
-
-    private async Task FailAsync(OutboxMessage message, string error, CancellationToken ct)
+    /// <summary>
+    /// Шаг не удался (источник недоступен или ошибка): то же сообщение откладывается с экспоненциальной паузой.
+    /// После <c>Pipeline:MaxAttempts</c> попыток повторы не бесконечны — сообщение уходит в dead letter.
+    /// </summary>
+    private async Task FailAsync(OutboxMessage message, string error, bool sourceUnavailable, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var lastError = error.Length > 500 ? error[..500] : error;
         if (message.Attempts >= options.Value.MaxAttempts)
         {
-            // dead letter: остаётся в таблице с ошибкой, разбирается вручную
-            await UpdateOwnedAsync(message, s => s
-                .SetProperty(m => m.ProcessedAt, now)
-                .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
-                .SetProperty(m => m.LastError, lastError), ct);
+            await DeadLetterAsync(message, lastError, sourceUnavailable, ct);
             return;
         }
         var availableAt = now + Backoff(message.Attempts);
@@ -155,6 +146,33 @@ public sealed class OutboxWorker(
             .SetProperty(m => m.AvailableAt, availableAt)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(m => m.LastError, lastError), ct);
+    }
+
+    /// <summary>
+    /// Dead letter: сообщение остаётся в таблице с ошибкой, а заявка в той же транзакции помечается задержанной —
+    /// клиент видит причину, аналитик — заявку в списке «требуют внимания» и кнопку «Повторить».
+    /// </summary>
+    private async Task DeadLetterAsync(OutboxMessage message, string lastError, bool sourceUnavailable, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var processor = scope.ServiceProvider.GetRequiredService<PipelineProcessor>();
+        var now = clock.GetUtcNow();
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var updated = await Owned(db, message).ExecuteUpdateAsync(s => s
+            .SetProperty(m => m.ProcessedAt, now)
+            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
+            .SetProperty(m => m.LastError, lastError), ct);
+        if (updated == 0)
+        {
+            logger.LogWarning("Аренда сообщения {MessageId} истекла до отметки — его уже взял другой экземпляр", message.Id);
+            return;
+        }
+        await processor.MarkStalledAsync(message.ApplicationId, sourceUnavailable, ct);
+        await tx.CommitAsync(ct);
+        logger.LogError("Заявка {ApplicationId}: повторы исчерпаны ({Attempts}), сообщение {MessageId} в dead letter: {Error}",
+            message.ApplicationId, message.Attempts, message.Id, lastError);
     }
 
     /// <summary>
@@ -168,12 +186,13 @@ public sealed class OutboxWorker(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var updated = await db.Outbox
-            .Where(m => m.Id == message.Id && m.LockedBy == InstanceId && m.Attempts == message.Attempts)
-            .ExecuteUpdateAsync(setters, ct);
+        var updated = await Owned(db, message).ExecuteUpdateAsync(setters, ct);
         if (updated == 0)
             logger.LogWarning("Аренда сообщения {MessageId} истекла до отметки — его уже взял другой экземпляр", message.Id);
     }
+
+    private IQueryable<OutboxMessage> Owned(AppDbContext db, OutboxMessage message) =>
+        db.Outbox.Where(m => m.Id == message.Id && m.LockedBy == InstanceId && m.Attempts == message.Attempts);
 
     private static ApplicationStatus? ParseStep(string? step) =>
         Enum.TryParse<ApplicationStatus>(step, out var status) ? status : null;

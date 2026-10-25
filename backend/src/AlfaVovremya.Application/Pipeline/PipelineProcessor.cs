@@ -58,7 +58,7 @@ public sealed class PipelineProcessor(
                 }
                 catch (ExternalSourceUnavailableException ex)
                 {
-                    // Как и на обогащении: заявка не зависает в dead letter, а ждёт и повторяет запрос с backoff
+                    // Как и на обогащении: повтор с backoff, после Pipeline:MaxAttempts — в список «требуют внимания» аналитика
                     logger.LogWarning("Заявка {ApplicationId}: {Source} недоступен на проверке данных", application.Id, ex.SourceName);
                     return StepResult.RetryLater;
                 }
@@ -91,6 +91,25 @@ public sealed class PipelineProcessor(
         await repository.SaveChangesAsync(ct);
         logger.LogInformation("Заявка {ApplicationId} → {Status}", application.Id, application.Status);
         return application.IsInPipeline ? StepResult.Advanced : StepResult.Finished;
+    }
+
+    /// <summary>
+    /// Повторы шага исчерпаны (dead letter): заявка помечается задержанной с понятной причиной.
+    /// Вызывается worker-ом в той же транзакции, что и перенос сообщения в dead letter.
+    /// </summary>
+    public async Task MarkStalledAsync(Guid applicationId, bool sourceUnavailable, CancellationToken ct)
+    {
+        var application = await repository.FindAsync(applicationId, ct);
+        if (application is null || !application.IsInPipeline) return;
+        var unavailable = application.Status == ApplicationStatus.Enrichment
+            ? (application.PartialSnapshot ?? PartialSnapshot.Empty).Missing
+            : [EnrichmentSources.Account];
+        var reason = sourceUnavailable
+            ? $"{string.Join(", ", unavailable)} {(unavailable.Count == 1 ? "не отвечает" : "не отвечают")}"
+            : "техническая ошибка при обработке";
+        application.MarkStalled(reason, clock.GetUtcNow());
+        await repository.SaveChangesAsync(ct);
+        logger.LogWarning("Заявка {ApplicationId} задержана в {Status}: {Reason}", application.Id, application.Status, reason);
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
