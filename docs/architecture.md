@@ -7,17 +7,17 @@
 
 | Слой | Что есть | Где |
 |---|---|---|
-| Фронт | React 18 + TS + `@alfalab/core-components`; лендинг, регистрация по ИНН, кабинет, бэк-офис, ИИ-ассистент. Живой трекер заявки с фактами из каждого источника, лента с анимированной перестройкой под клиента, воронка конвейера в бэк-офисе, форма условий андеррайтера; анимации учитывают `prefers-reduced-motion` | `frontend/` |
-| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit (X-Forwarded-For только от внутренней сети), CORS, заголовки безопасности, health checks, проверка владельца заявки. **Бэк-офис — вход аналитика** (bearer-токен, роль underwriter), автор решения в журнале — из токена | `backend/src/AlfaVovremya.Api` |
-| Домен | Агрегат заявки с таблицей переходов, ИНН с контрольной суммой, прогноз денежного потока. Движок решений по слоям (§2.7): стоп-факторы (в т. ч. банкротство, приостановка счетов, ФССП) → **обученная скоркарта** (балл, PD, грейд) → **DSCR** по меньшему из потоков (отраслевая маржа ФНС и фактический поток счёта) с учётом собственных обязательств клиента в банке → кредитная политика продукта (один овердрафт на клиента) → контрпредложение перебором сетки «сумма × срок × поручительство» | `backend/src/AlfaVovremya.Domain` |
-| ML | Генератор синтетики с известными «истинными» коэффициентами, монотонный WoE-биннинг, логрегрессия, шкала PDO. Gini вне времени 0,50 (потолок 0,57), PSI 0,006, калибровка по грейдам. Та же методика проверена на 700 тыс. реальных кредитов SBA 7(a): утечки найдены и исключены, бустинг не лучше скоркарты, кризис 2008 года показывает необходимость мониторинга PSI | `ml/`, отчёты [`ml/report.md`](../ml/report.md), [`ml/sba_report.md`](../ml/sba_report.md) |
+| Фронт | React 18 + TS + `@alfalab/core-components`; лендинг, регистрация по ИНН, кабинет, бэк-офис, ИИ-ассистент. Живой трекер заявки с фактами из каждого источника, лента с анимированной перестройкой под клиента, воронка конвейера в бэк-офисе, форма условий андеррайтера и вторая подпись, «Требуют внимания» с перезапуском шага, экраны «Метрики пилота» (доля без человека, время до решения, конверсия радара, PSI) и «Лента клиентов» для маркетинга; анимации учитывают `prefers-reduced-motion` | `frontend/` |
+| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit (X-Forwarded-For только от внутренней сети), CORS, заголовки безопасности, health checks, проверка владельца заявки. **Бэк-офис — вход сотрудника** (bearer-токен, роли underwriter и marketing), автор решения в журнале — из токена | `backend/src/AlfaVovremya.Api` |
+| Домен | Агрегат заявки с таблицей переходов, ИНН с контрольной суммой, прогноз денежного потока. Движок решений по слоям (§2.7): стоп-факторы (в т. ч. банкротство, приостановка счетов, ФССП) → **обученная скоркарта** (балл, PD, грейд) → **DSCR** по меньшему из потоков (отраслевая маржа ФНС и фактический поток счёта или разобранной выписки 1С/CSV) с учётом собственных обязательств клиента в банке → кредитная политика продукта (ставка и авторешение по ожидаемым потерям PD × LGD, лимит на клиента, LTV залога, один овердрафт на клиента) → контрпредложение перебором сетки «сумма × срок × поручительство». Решения аналитика от 50 млн ₽ — две подписи | `backend/src/AlfaVovremya.Domain` |
+| ML | Генератор синтетики с известными «истинными» коэффициентами, монотонный WoE-биннинг, логрегрессия, шкала PDO. Gini вне времени 0,50 (потолок 0,57), PSI 0,008, калибровка по грейдам и в хвостах (2+ просрочки, нет кредитной истории), совпадение баллов .NET и Python на 300 контрольных заявках. Та же методика проверена на 700 тыс. реальных кредитов SBA 7(a): утечки найдены и исключены, бустинг не лучше скоркарты, кризис 2008 года показывает необходимость мониторинга PSI | `ml/`, отчёты [`ml/report.md`](../ml/report.md), [`ml/sba_report.md`](../ml/sba_report.md) |
 | Рекомендатор | Правила допустимости (цель, сумма, залог, госпрограммы) → шанс одобрения тем же движком × ценность для клиента → ранжирование с объяснением и «ничего не подходит». Свободный текст разбирает LLM по JSON-схеме (structured outputs), числа сверяются с правилами | `Application/Recommendations` |
-| Конвейер | Transactional outbox в Postgres, `FOR UPDATE SKIP LOCKED`, повтор с backoff, dead letter, идемпотентные шаги | `Infrastructure/Pipeline` |
+| Конвейер | Transactional outbox в Postgres; worker берёт сообщения в аренду (`LockedUntil`, `FOR UPDATE SKIP LOCKED`), шаги идут параллельно вне транзакции, результат — короткая транзакция с xmin; повтор с backoff, кэш частичного снимка (повтор зовёт только упавшие источники), dead letter → «Требуют внимания» и перезапуск аналитиком; идемпотентные шаги | `Infrastructure/Pipeline` |
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
-| Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin | `Infrastructure/Persistence` |
-| Тесты | 98 тестов (xUnit v3), 7 e2e-сценариев, Postman-коллекция (38 запросов) | `backend/tests`, `scripts/`, `docs/api/` |
-| Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (кабинет клиента без пароля по решению команды), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, MinIO и разбор содержимого загруженной выписки, LTV залога, проверка поручительства через API Корпорации МСП, «четыре глаза» | §3 и [review.md](review.md) |
+| Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
+| Тесты | 170 тестов (xUnit v3), из них 11 интеграционных на PostgreSQL в Testcontainers; 10 e2e-сценариев, включая сверку живого OpenAPI с файлом и с Postman | `backend/tests`, `scripts/`, `docs/api/` |
+| Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (кабинет клиента без пароля по решению команды), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 и [review.md](review.md) |
 > Рабочее название продукта: **«Альфа Вовремя»** (кредит, который приходит вовремя); варианты см. в §7.
 
 ---
@@ -281,13 +281,15 @@ stateDiagram-v2
 
 Статус `DRAFT` есть в enum для будущих черновиков, но в прототипе заявка создаётся сразу отправленной. **Целевое (не реализовано):** `EXPIRED` для неакцептованной оферты, эскалация в `MANUAL_REVIEW` при долгой недоступности источника.
 
-### 2.5 Модель данных (как реализовано, миграция `Initial`)
+### 2.5 Модель данных (как реализовано, миграции `Initial` … `OneOpenApplicationPerProduct`)
 
 ```mermaid
 erDiagram
   loan_applications ||--o{ application_history : "история переходов"
   loan_applications ||--o{ application_documents : "документы, метаданные"
   loan_applications ||--o{ outbox_messages : "шаги конвейера"
+  application_documents ||--o| document_contents : "файл"
+  feed_cards ||--o{ feed_events : "показы и клики"
   loan_applications {
     uuid Id PK
     bigint Number "номер A-1001"
@@ -302,6 +304,12 @@ erDiagram
     bool Consents_TaxData
     jsonb Snapshot "снимок источников"
     jsonb Decision "паспорт решения"
+    varchar CollateralType "REAL_ESTATE или EQUIPMENT"
+    numeric CollateralValue "оценка залога"
+    jsonb PartialSnapshot "ответы источников до сбоя"
+    jsonb PendingDecision "первая подпись от 50 млн"
+    timestamptz StalledAt "dead letter"
+    varchar StallReason
     varchar IdempotencyKey "unique вместе с ИНН"
     xid xmin "оптимистичная блокировка"
   }
@@ -320,6 +328,32 @@ erDiagram
     varchar FileName
     varchar Kind
     bigint SizeBytes
+    jsonb Statement "разбор выписки"
+  }
+  document_contents {
+    uuid Id PK
+    uuid ApplicationId
+    bytea Content
+    varchar Sha256
+  }
+  feed_cards {
+    varchar Id PK
+    varchar Kind
+    varchar Title
+    int Priority
+    bool Enabled
+    jsonb Audience "кому показывать"
+    jsonb Boosts "сигналы ранжирования"
+    date StartsOn
+    date EndsOn
+    varchar UpdatedBy
+  }
+  feed_events {
+    bigint Id PK
+    varchar CompanyInn
+    varchar CardId
+    varchar Kind "показ, клик, заявка"
+    uuid ApplicationId
   }
   outbox_messages {
     bigint Id PK
@@ -328,10 +362,14 @@ erDiagram
     int Attempts
     timestamptz ProcessedAt
     text LastError
+    varchar Step "статус, для которого шаг"
+    varchar LockedBy "аренда"
+    timestamptz LockedUntil
   }
 ```
 
 - **Снимок данных** (`Snapshot`, jsonb) — неизменяемый ответ ЕГРЮЛ, «Прозрачного бизнеса», ГИР БО, БКИ и РКО на момент решения. **Паспорт решения** (`Decision`, jsonb) — балл, класс риска, причины, стоп-факторы, лимит, оферта, советы, версия политики, кто решил. Решение воспроизводимо.
+- Уникальный частичный индекс `ux_loan_applications_open_product (CompanyInn, Product)` по открытым статусам: две одновременные подачи без `Idempotency-Key` не создают две заявки.
 - Компании, продукты и персоны в прототипе не хранятся в БД: компании — во «внешних системах» (mock-external, `seed/personas.json`), продукты — в коде (`ProductCatalog`).
 - **Целевая модель** (при подключении реальных систем): отдельные таблицы `company`, `company_member` (роли, МЧД), `consent` (центр согласий с отзывом), `audit_record` (hash-chain), `policy_version`.
 
@@ -343,6 +381,7 @@ erDiagram
 |---|---|---|
 | GET | `/products`, `/companies`, `/companies/{inn}` | клиент: каталог, демо-компании, профиль для автозаполнения |
 | GET | `/companies/{inn}/cashflow` | клиент: прогноз остатка 60 дней, разрыв, предложение радара |
+| GET, POST | `/companies/{inn}/feed`, `/feed/events` | клиент: лента «Для вас», собранная на сервере; показы и клики |
 | POST | `/companies/{inn}/simulations` | клиент: симулятор (тот же движок, мягкий запрос БКИ, ничего не сохраняет) |
 | POST | `/companies/{inn}/recommendations` | клиент: подбор продуктов по тексту или цели — разбор LLM по JSON-схеме, ранжирование P(одобрения) × ценность |
 | GET, POST | `/companies/{inn}/applications` | клиент: список своих заявок, подача (`Idempotency-Key`) |
@@ -351,9 +390,13 @@ erDiagram
 | GET | `/companies/{inn}/applications/{id}/explanation` | клиент: решение простыми словами (ИИ или правила) |
 | POST | `/companies/{inn}/assistant` | клиент: ИИ-ассистент |
 | GET | `/backoffice/applications`, `/backoffice/applications/{id}`, `/{id}/copilot` | андеррайтер: очередь, карточка со снимком, сводка |
-| POST | `/backoffice/applications/{id}/decision` | андеррайтер: APPROVE / COUNTER_OFFER / REQUEST_INFO / REJECT |
+| POST | `/backoffice/applications/{id}/decision` | андеррайтер: APPROVE / COUNTER_OFFER / REQUEST_INFO / REJECT; от 50 млн — вторая подпись другого сотрудника |
+| GET, POST | `/backoffice/applications/attention`, `/{id}/retry` | андеррайтер: заявки после dead letter, перезапуск шага |
+| GET | `/backoffice/applications/{id}/documents/{documentId}` | андеррайтер: файл выписки |
+| GET | `/backoffice/metrics`, `/backoffice/me` | сотрудник: метрики пилота и PSI; свои роли |
+| GET, POST | `/backoffice/feed/cards`, `/feed/cards/{id}` | маркетинг: карточки ленты |
 | GET | `/ai/status` | состояние локальной LLM |
-| POST | `/demo/faults`, `/demo/reset` | только демо-стенд (`Demo:AllowReset`, по умолчанию выключено) |
+| POST, GET | `/demo/faults`, `/demo/reset`, `/demo/statements/{inn}` | только демо-стенд (`Demo:AllowReset`, по умолчанию выключено); демо-выписка 1С |
 
 Ошибки — **RFC 9457 `application/problem+json`**, без стектрейсов.
 
@@ -366,8 +409,8 @@ flowchart LR
   A[Заявка + снимок источников] --> S{Стоп-факторы}
   S -- сработал --> R[REJECTED + план]
   S -- нет --> M[Скоркарта WoE + LR<br/>балл → PD → грейд]
-  M --> D[DSCR = поток / все платежи<br/>поток = оборот × маржа ФНС]
-  D --> P{Политика продукта<br/>PD ≤ порога, DSCR ≥ 1,25,<br/>сумма ≤ лимита}
+  M --> D[DSCR = поток / все платежи<br/>поток = min: оборот × маржа ФНС,<br/>поток счёта или выписки]
+  D --> P{Политика продукта<br/>PD ≤ порога, EL в аппетите, DSCR ≥ 1,25,<br/>сумма ≤ лимита, LTV, лимит на клиента}
   P -- проходит --> AP[APPROVED / MANUAL_REVIEW]
   P -- нет --> G[Перебор сетки:<br/>сумма × срок × поручительство]
   G -- есть варианты --> CO[COUNTER_OFFER + до 3 вариантов]
@@ -376,10 +419,10 @@ flowchart LR
 
 | Слой | Класс | Что важно |
 |---|---|---|
-| Стоп-факторы | `IStopRule` (8 правил) | Ликвидация, банкротство (ЕФРСБ), приостановка счетов, текущая просрочка, налоговый долг, ФССП > 5% выручки, срок бизнеса, нет обязательного залога |
+| Стоп-факторы | `IStopRule` (10 правил) | Ликвидация, банкротство (ЕФРСБ), приостановка счетов, текущая просрочка, налоговый долг, ФССП > 5% выручки, срок бизнеса, нет обязательного залога, залога не хватает на минимум продукта, уже есть овердрафт в банке |
 | Модель | `Scorecard` + `ScorecardModel` (scorecard.json из `ml/train.py`) | Признак = класс `IScoringFeature`: значение и объяснение; баллы — из обученной модели. Версия модели в паспорте решения |
-| Ёмкость | `DebtCapacity` | DSCR и максимальный платёж по стрессовой ставке (база + 3,5 п. п.) |
-| Политика | `CreditPolicy`, поля `MaxPdAuto`/`MaxPdManual` продукта | Пороги DSCR: 1,25 / 1,15 с залогом / 1,1 с поручительством; поручительство даёт +2 п. п. к порогу PD и недоступно при ОКВЭД 47 |
+| Ёмкость | `DebtCapacity`, `CreditPolicy.DebtService` | DSCR и максимальный платёж по стрессовой ставке (ставка на пороге PD продукта + 1 п. п.); у овердрафта — проценты на лимит, без аннуитета |
+| Политика | `CreditPolicy` (`policy-2026.10.4`), поля `MaxPdAuto`/`MaxPdManual` продукта | EL = PD × LGD (45% без залога, 35% с залогом, поручительство МСП закрывает 50%); авторешение — EL в аппетите продукта, одобрение только за счёт поручительства — к аналитику; ставка = база + (EL − 0,9%) × 1,5; DSCR ≥ 1,25 для всех; долг клиента ≤ 4 × годовой поток и ≤ 150 млн ₽; LTV 70% недвижимость, 50% оборудование |
 | Контрпредложение | `DecisionEngine.Assessment.CounterOffers` | Каждый вариант заново проходит модель и политику; показываются только варианты, которые дают больше денег, чем основной |
 
 ## 3. Безопасность (минимум, который не стыдно показать банку)
