@@ -1,5 +1,5 @@
 import { Switch } from '@alfalab/core-components/switch';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { Logo } from './components/Brand';
@@ -37,37 +37,46 @@ function DemoBar() {
   const store = useStore();
   const navigate = useNavigate();
   const bank = useLocation().pathname.startsWith('/backoffice');
+  // На телефоне панель свёрнута в одну строку: «Демо ▾» и статус API; настройки — по нажатию
+  const [open, setOpen] = useState(false);
   return (
-    <div className="demo-bar">
+    <div className={`demo-bar ${open ? 'open' : ''}`}>
       <b>Демо</b>
-      {store.session && (
-        // Нативный список: у Select из @alfalab 50.34 axe находит ошибки ARIA (combobox без имени, повтор id подписи)
-        <label>
-          Компания:{' '}
-          <select value={store.personaId} onChange={(e) => store.switchCompany(e.target.value)}>
-            {PERSONAS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.shortName}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <span className="seg" role="group" aria-label="Роль">
-        <button className={bank ? '' : 'on'} onClick={() => navigate(store.session ? '/app' : '/start')}>
-          Кабинет клиента
-        </button>
-        <button className={bank ? 'on' : ''} onClick={() => navigate('/backoffice')}>
-          Бэк-офис банка
-        </button>
-      </span>
-      <span title="Имитация сбоя внешнего источника: заявка не падает, а ждёт и повторяет запрос">
-        <Switch size={20} colors="inverted" checked={store.bkiDown} onChange={(_, { checked }) => void store.setBkiDown(checked)} label="БКИ недоступно" />
-      </span>
-      {store.bkiDown && <span className="warn">● конвейер повторяет запросы к бюро</span>}
+      <button type="button" className="demo-toggle" aria-expanded={open} aria-controls="demo-controls" onClick={() => setOpen(!open)}>
+        Демо-настройки {open ? '▴' : '▾'}
+      </button>
+      <div id="demo-controls" className="demo-controls">
+        {store.session && (
+          // Нативный список: у Select из @alfalab 50.34 axe находит ошибки ARIA (combobox без имени, повтор id подписи)
+          <label>
+            Компания:{' '}
+            <select value={store.personaId} onChange={(e) => store.switchCompany(e.target.value)}>
+              {PERSONAS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.shortName}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="seg" role="group" aria-label="Роль">
+          <button className={bank ? '' : 'on'} onClick={() => navigate(store.session ? '/app' : '/start')}>
+            Кабинет клиента
+          </button>
+          <button className={bank ? 'on' : ''} onClick={() => navigate('/backoffice')}>
+            Бэк-офис банка
+          </button>
+        </span>
+        <span title="Имитация сбоя внешнего источника: заявка не падает, а ждёт и повторяет запрос">
+          <Switch size={20} colors="inverted" checked={store.bkiDown} onChange={(_, { checked }) => void store.setBkiDown(checked)} label="БКИ недоступно" />
+        </span>
+        {store.bkiDown && <span className="warn">● конвейер повторяет запросы к бюро</span>}
+      </div>
       <span className="spacer" />
       <span className={`api-dot ${store.online ? 'ok' : store.online === false ? 'bad' : ''}`}>{store.online === false ? 'API недоступно' : 'API'}</span>
-      <button onClick={() => void store.reset()}>Сбросить данные</button>
+      <button className="demo-reset" onClick={() => void store.reset()}>
+        Сбросить данные
+      </button>
     </div>
   );
 }
@@ -77,9 +86,7 @@ function NavLabel({ full, short }: { full: string; short: string }) {
   return (
     <>
       <span className="nav-full">{full}</span>
-      <span className="nav-short" aria-hidden="true">
-        {short}
-      </span>
+      <span className="nav-short">{short}</span>
     </>
   );
 }

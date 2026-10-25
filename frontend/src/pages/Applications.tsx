@@ -23,7 +23,7 @@ export function Applications() {
         {mine.length === 0 ? (
           <p className="muted">Заявок пока нет.</p>
         ) : (
-          <table className="table">
+          <table className="table with-cards">
             <thead>
               <tr>
                 <th>Номер</th>

@@ -64,7 +64,7 @@ export function Backoffice() {
         </div>
       </div>
       <div className="card table-scroll">
-        <table className="table">
+        <table className="table with-cards">
           <thead>
             <tr>
               <th>Заявка</th>
@@ -109,6 +109,26 @@ export function Backoffice() {
             })}
           </tbody>
         </table>
+        {/* На телефоне — список ссылок: таблица в 7 колонок не помещается, а заявка должна открываться с клавиатуры */}
+        <ul className="app-cards">
+          {sorted.map((a) => (
+            <li key={a.id}>
+              <Link to={`/backoffice/${a.id}`}>
+                <span>
+                  <b>
+                    {a.number} · {personaById(a.personaId).shortName}
+                  </b>
+                  <span className="small muted">
+                    {productById(a.productId).name} · {formatRubShort(a.amount)}
+                    {a.decision && ` · ${a.decision.riskClass}, PD ${formatPercent(a.decision.pd)}`}
+                  </span>
+                  {a.delay && <span className="bo-stalled">конвейер остановлен</span>}
+                </span>
+                <StatusBadge status={a.status} />
+              </Link>
+            </li>
+          ))}
+        </ul>
       </div>
     </main>
   );
