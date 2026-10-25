@@ -261,7 +261,7 @@ public static class Endpoints
     /// <summary>Имя в заголовке передаётся URL-кодированным: значения HTTP-заголовков — только ASCII.</summary>
     private static string Actor(string? header)
     {
-        if (string.IsNullOrWhiteSpace(header)) return "Клиент";
+        if (string.IsNullOrWhiteSpace(header)) return ClientActor;
         string decoded;
         try
         {
@@ -271,9 +271,13 @@ public static class Endpoints
         {
             decoded = header.Trim();
         }
-        var clean = new string(decoded.Where(c => !char.IsControl(c)).ToArray());
-        return Limit(clean, 100) is { Length: > 0 } name ? name : "Клиент";
+        var clean = new string(decoded.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        // Входа клиента в прототипе нет — заголовок задаёт кто угодно. Поэтому в журнале автор всегда «Клиент»,
+        // а имя из заголовка — только подпись: выдать себя за аналитика или конвейер нельзя
+        return Limit(clean, 80) is { Length: > 0 } name && name != ClientActor ? $"{ClientActor} (назвался: {name})" : ClientActor;
     }
+
+    private const string ClientActor = "Клиент";
 
     private static string? Limit(string? value, int max) => value is null ? null : value.Length > max ? value[..max] : value;
 }
