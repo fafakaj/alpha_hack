@@ -10,8 +10,11 @@ namespace AlfaVovremya.Application.Companies;
 /// <summary>Предложение радара: овердрафт на сумму разрыва с запасом, но не больше одобряемого лимита.</summary>
 public sealed record RadarOffer(ProductCode Product, decimal Amount, bool CoversGap, Decision Decision);
 
-/// <summary>ActiveOverdraft — уже одобренный или выданный овердрафт: радар учитывает его лимит и не предлагает второй.</summary>
-public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null);
+/// <summary>
+/// ActiveOverdraft — уже одобренный или выданный овердрафт: радар учитывает его лимит и не предлагает второй.
+/// RadarNotice — почему предложения нет, хотя разрыв есть (источник для оценки не ответил).
+/// </summary>
+public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null, string? RadarNotice = null);
 
 public sealed record CompanyProfile(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover);
 
@@ -21,8 +24,12 @@ public sealed class CompanyInsightsService(
     CashflowForecaster forecaster,
     DecisionEngine engine,
     TimeProvider clock,
-    ILoanApplicationRepository? applications = null)
+    ILoanApplicationRepository? applications = null,
+    SoftCheckCache? softChecks = null)
 {
+    public const string RadarUnavailableNotice =
+        "Кредитное бюро сейчас не отвечает, поэтому предложение по разрыву посчитаем позже. Прогноз остатка — по вашему счёту, он актуален.";
+
     public Task<IReadOnlyList<CompanySummary>> ListDemoCompaniesAsync(CancellationToken ct) => gateway.ListDemoCompaniesAsync(ct);
 
     public async Task<CompanyProfile> GetProfileAsync(string inn, CancellationToken ct)
@@ -45,7 +52,18 @@ public sealed class CompanyInsightsService(
             return new CashflowInsight(forecast, null, activeOverdraft);
 
         var overdraft = ProductCatalog.Get(ProductCode.Overdraft);
-        var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
+        EnrichmentSnapshot snapshot;
+        try
+        {
+            snapshot = softChecks is null
+                ? await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct)
+                : await softChecks.GetOrCollectAsync(registration.Inn, () => gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct));
+        }
+        catch (ExternalSourceUnavailableException)
+        {
+            // Прогноз строится по счёту и от бюро не зависит: без оценки пропадает только предложение радара
+            return new CashflowInsight(forecast, null, null, RadarUnavailableNotice);
+        }
         var wanted = Math.Clamp(gap.SuggestedLimit, overdraft.MinAmount, overdraft.MaxAmount);
         var decision = engine.Decide(snapshot, new LoanRequest(ProductCode.Overdraft, wanted, overdraft.MaxTerm, false, false), Today(), exposures);
         if (decision.Outcome == Outcome.CounterOffer)

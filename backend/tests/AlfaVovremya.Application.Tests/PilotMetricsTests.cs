@@ -3,6 +3,7 @@ using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Application.Metrics;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
@@ -24,7 +25,16 @@ public class PilotMetricsTests
         var gateway = new FakeBorrowerGateway(_clock);
         _service = new LoanApplicationService(_applications, gateway, new DocumentPolicy(), _clock);
         _pipeline = new PipelineProcessor(_applications, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
-        _sut = new PilotMetricsService(_applications, _feed, _clock);
+        _sut = new PilotMetricsService(_applications, _feed, _clock, gateway, new CashflowForecaster(), new RadarControlGroup());
+    }
+
+    /// <summary>Заявка до решения конвейера; одобрение или контроферту клиент принимает — «взял».</summary>
+    private async Task<LoanApplication> TakeAsync(string persona, ProductCode product, decimal amount, int term, ApplicationSource source, bool accept)
+    {
+        var app = await SubmitAsync(persona, product, amount, term, source);
+        await RunPipelineAsync(app.Id, TimeSpan.FromSeconds(2));
+        if (accept) await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+        return app;
     }
 
     private static string Inn(string persona) => SeedPersonas.Get(persona).Inn;
@@ -104,6 +114,52 @@ public class PilotMetricsTests
     }
 
     [Fact]
+    public async Task Money_metrics_and_manual_share_of_submitted()
+    {
+        var radar = await TakeAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar, accept: true);
+        await _service.SignAsync(radar.Id, "Клиент", CancellationToken.None);
+        await RunPipelineAsync(radar.Id, TimeSpan.FromSeconds(2));
+        Assert.Equal(ApplicationStatus.Disbursed, radar.Status);
+        var factory = await TakeAsync("factory", ProductCode.Secured, 55_000_000, 120, ApplicationSource.Manual, accept: false);
+        Assert.Equal(ApplicationStatus.ManualReview, factory.Status);
+
+        var m = await _sut.CollectAsync(CancellationToken.None);
+
+        // Доля ручного разбора — от поданных заявок, а не от решённых
+        Assert.Equal((1, 0.5), (m.Decisions.ManualReviewed, m.Decisions.ManualShareOfSubmitted!.Value));
+        var offer = radar.Decision!.Offer!;
+        Assert.Equal((offer.Amount, offer.Amount), (m.Money.ApprovedVolume, m.Money.DisbursedVolume));
+        var radarRate = Assert.Single(m.Money.Rates, r => r.Source == ApplicationSource.Radar);
+        Assert.Equal((1, offer.Rate), (radarRate.Approved, radarRate.AverageRate!.Value));
+        Assert.Null(Assert.Single(m.Money.Rates, r => r.Source == ApplicationSource.Manual).AverageRate);
+        // Загрузка лимита: у кофейни прогноз уходит в минус — часть дней лимит используется
+        Assert.Equal((1, offer.Amount), (m.Money.Overdraft.Limits, m.Money.Overdraft.LimitVolume));
+        Assert.InRange(m.Money.Overdraft.DaysInMinusShare!.Value, 0.01, 1);
+        Assert.InRange(m.Money.Overdraft.AverageUsage!.Value, 0.001, 1);
+    }
+
+    [Fact]
+    public async Task Control_group_compares_overdraft_take_up_with_shown_radar()
+    {
+        Event("coffee", "radar", FeedEventKind.Impression);
+        Event("logistics", "radar", FeedEventKind.Holdout);
+        Event("construction", "radar", FeedEventKind.Holdout);
+        Event("construction", "radar", FeedEventKind.Holdout); // повторная загрузка ленты — та же компания
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await TakeAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar, accept: true);
+        // Холдаут тоже может взять овердрафт сам, через каталог — это и есть база сравнения
+        var logistics = await TakeAsync("logistics", ProductCode.Overdraft, 300_000, 12, ApplicationSource.Manual, accept: true);
+        Assert.Equal(ApplicationStatus.OfferAccepted, logistics.Status);
+
+        var c = (await _sut.CollectAsync(CancellationToken.None)).ControlGroup;
+
+        Assert.Equal(RadarControlGroup.DefaultPercent, c.HoldoutPercent);
+        Assert.Equal((1, 1, 1.0), (c.ShownCompanies, c.ShownTook, c.ShownRate!.Value));
+        Assert.Equal((2, 1, 0.5), (c.HoldoutCompanies, c.HoldoutTook, c.HoldoutRate!.Value));
+        Assert.Equal(0.5, c.Uplift!.Value, 4);
+    }
+
+    [Fact]
     public async Task Application_without_progress_in_pipeline_needs_attention()
     {
         var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);
@@ -140,6 +196,11 @@ public class PilotMetricsTests
         Assert.Null(m.Decisions.ApprovalRate);
         Assert.Null(m.Decisions.Time.MedianSeconds);
         Assert.Null(m.Feed.ClickRate);
+        Assert.Null(m.Decisions.ManualShareOfSubmitted);
+        Assert.Equal((0m, 0m), (m.Money.ApprovedVolume, m.Money.DisbursedVolume));
+        Assert.Null(m.Money.Overdraft.DaysInMinusShare);
+        Assert.Null(m.ControlGroup.ShownRate);
+        Assert.Null(m.ControlGroup.Uplift);
         Assert.Equal(3, m.Funnels.Count);
         Assert.Equal(ModelStabilityLevel.NoData, m.Model.Level);
     }

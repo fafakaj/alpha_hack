@@ -146,9 +146,12 @@ public class AiTests
     [Fact]
     public async Task Bureau_outage_does_not_break_assistant()
     {
+        // Прогноз строится по счёту и от бюро не зависит: ассистент отвечает и объясняет, почему нет предложения
         _gateway.BureauDown = true;
         var reply = await Assistant(new DisabledLlmClient()).AskAsync(Inn("coffee"), "Хватит ли денег на зарплату?", [], CancellationToken.None);
-        Assert.Contains("не получилось получить данные", reply.Text);
+        Assert.Contains("может не хватить", reply.Text);
+        Assert.Contains(CompanyInsightsService.RadarUnavailableNotice, reply.Text);
+        Assert.Empty(reply.Actions);
     }
 
     [Fact]

@@ -131,6 +131,11 @@ export function Home() {
             <h2>Для вас</h2>
             {feed.signals.length > 0 && <p>Подобрано по профилю: {feed.signals.join(' · ')}</p>}
           </div>
+          {feed.notice && (
+            <div className="card feed-notice" role="status">
+              {feed.notice}
+            </div>
+          )}
           {feed.items === null && (
             <div className="card feed-empty" role="status">
               {feed.error ? 'Ленту сейчас не загрузить — проверьте связь с сервером. Прогноз и заявки работают.' : 'Собираем ленту под вашу компанию…'}

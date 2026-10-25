@@ -30,10 +30,12 @@ public static class DependencyInjection
         services.AddSingleton<DecisionEngine>();
         services.AddSingleton<DocumentPolicy>();
         services.AddScoped<LoanApplicationService>();
+        services.AddSingleton<SoftCheckCache>();
         services.AddScoped<CompanyInsightsService>();
         services.AddScoped<NeedParser>();
         services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
+        services.AddSingleton(new RadarControlGroup());
         services.AddScoped<FeedService>();
         services.AddScoped<PilotMetricsService>();
 
