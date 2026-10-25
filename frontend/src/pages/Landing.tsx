@@ -8,10 +8,14 @@ import { useStore } from '../state/store';
 import '../landing.css';
 import { CompanyIcon } from '../components/Glyph';
 import { Intro } from '../components/Intro';
+import { formatRubShort } from '../domain/money';
+import { gapText, limitText, useStory } from '../domain/story';
 
 /** Анимированный график: остаток проваливается ниже нуля, овердрафт «подхватывает» его */
 function HeroChart() {
   const ref = useRef<HTMLDivElement>(null);
+  // Цифры кофейни — из API, те же, что в её кабинете
+  const story = useStory();
   // Параллакс за курсором: карточка и подсказки двигаются на разную глубину
   useEffect(() => {
     const el = ref.current;
@@ -35,7 +39,7 @@ function HeroChart() {
       <div className="hero-card">
         <div className="hc-head">
           <span>Остаток на счёте</span>
-          <b>520 000 ₽</b>
+          <b>{formatRubShort(story.balanceToday)}</b>
         </div>
         <svg viewBox="0 0 420 200" className="hc-chart">
           <defs>
@@ -70,14 +74,14 @@ function HeroChart() {
         <PulseIcon size={18} />
         <div>
           <b>Радар</b>
-          <span>Через 9 дней может не хватить 353 тыс. ₽ на зарплату</span>
+          <span>{gapText(story)}</span>
         </div>
       </div>
       <div className="note n2">
         <ChatIcon size={18} />
         <div>
           <b>Ассистент</b>
-          <span>Овердрафт на 450 тыс. ₽ уже рассчитан — проценты только за дни в минусе</span>
+          <span>{limitText(story)} — проценты только за дни в минусе</span>
         </div>
       </div>
       <div className="note n3">
