@@ -107,6 +107,8 @@ export interface ParsedNeed {
   missing: string[];
   /** llm — разобрала локальная модель по JSON-схеме, rules — правила, form — выбор плитки */
   source: 'llm' | 'rules' | 'form';
+  /** radar — сумму клиент не назвал, её подставил радар по прогнозу разрыва */
+  amountSource?: 'radar';
 }
 
 export interface ProductRecommendation {
@@ -157,6 +159,7 @@ export interface ApplicationDto {
   history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; note?: string }>;
   documents: Array<{ id: string; fileName: string; kind: string }>;
   checks?: SourceCheck[];
+  pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
 }
 
 export function toDecision(d: DecisionDto): Decision {
@@ -190,6 +193,9 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     enrichmentRetries: a.enrichmentAttempts,
     source: a.source.toLowerCase() as LoanApplication['source'],
     checks: a.checks ?? [],
+    pendingDecision: a.pendingDecision
+      ? { ...a.pendingDecision, rate: a.pendingDecision.rate ?? undefined, comment: a.pendingDecision.comment ?? undefined, at: Date.parse(a.pendingDecision.at) }
+      : undefined,
   };
 }
 
@@ -263,6 +269,102 @@ export interface AiPoints {
   model?: string;
 }
 
+/** Снимок данных источников, на котором конвейер принял решение (бэк-офис) */
+export interface EnrichmentSnapshotDto {
+  registration: { inn: string; name: string; form: string; okved: string; region: string; registeredAt: string; status: 'ACTIVE' | 'LIQUIDATING' };
+  flags: { massAddress: boolean; taxDebt: boolean; bankrupt?: boolean; accountsSuspended?: boolean; enforcementDebt?: number };
+  statements: { revenueLastYear: number; revenuePrevYear: number };
+  bureau: { loans: Array<{ creditor: string; balance: number; monthlyPayment: number }>; overdueNow: boolean; overdue30Last12m: number; inquiries30d: number };
+  collectedAt: string;
+}
+
+// ---------- Лента: правила на сервере, контент — данные банка ----------
+
+export type FeedKindDto = 'RADAR' | 'STATUS' | 'OFFER' | 'PROGRAM' | 'NEWS' | 'INSIGHT';
+
+export interface FeedItemDto {
+  id: string;
+  kind: FeedKindDto;
+  title: string;
+  body: string;
+  source?: string;
+  action?: { label: string; to: string };
+  why: string[];
+  weight: number;
+}
+
+export interface FeedViewDto {
+  signals: string[];
+  items: FeedItemDto[];
+}
+
+export type FeedEventKind = 'IMPRESSION' | 'CLICK' | 'DISMISS' | 'APPLY';
+
+export interface FeedEventDto {
+  cardId: string;
+  kind: FeedEventKind;
+  applicationId?: string;
+}
+
+export interface FeedCardDto {
+  id: string;
+  kind: FeedKindDto;
+  title: string;
+  body: string;
+  source?: string;
+  priority: number;
+  enabled: boolean;
+  audience: { industries?: string[]; regions?: string[]; forms?: string[]; minAgeMonths?: number; maxAgeMonths?: number; months?: number[] };
+  action?: { label: string; to: string };
+  boosts: Array<{ signal: string; weight: number; why: string }>;
+  startsOn?: string;
+  endsOn?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+// ---------- Метрики пилота (бэк-офис) ----------
+
+export interface DecisionTimingDto {
+  count: number;
+  medianSeconds?: number;
+  p90Seconds?: number;
+}
+
+export interface PilotMetricsDto {
+  generatedAt: string;
+  applications: number;
+  funnels: Array<{ source: 'RADAR' | 'MANUAL' | 'SIMULATOR'; title: string; shown?: number; clicked?: number; applications: number; decided: number; approved: number; disbursed: number }>;
+  feed: {
+    shown: number;
+    clicked: number;
+    dismissed: number;
+    applications: number;
+    clickRate?: number;
+    cards: Array<{ cardId: string; title: string; shown: number; clicked: number; dismissed: number; applications: number }>;
+  };
+  decisions: {
+    decided: number;
+    auto: number;
+    autoShare?: number;
+    approved: number;
+    counterOffers: number;
+    rejected: number;
+    approvalRate?: number;
+    time: DecisionTimingDto;
+    autoTime: DecisionTimingDto;
+    manualTime: DecisionTimingDto;
+  };
+  rejectionReasons: Array<{ reason: string; count: number }>;
+  attention: {
+    manualReview: number;
+    needInfo: number;
+    stuck: number;
+    items: Array<{ id: string; number: string; status: AppStatus; why: string; minutesInStatus: number }>;
+  };
+  model: { modelVersion: string; windowDays: number; scored: number; psi?: number; level: 'NO_DATA' | 'STABLE' | 'WATCH' | 'REVIEW'; smallSample: boolean };
+}
+
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;
 
 export type Verdict = keyof typeof VERDICT;
@@ -276,7 +378,12 @@ export const api = {
     const r = await request<{ accessToken: string }>('POST', '/backoffice/login', { login, password });
     setBankToken(r.accessToken);
   },
-  bankMe: () => request<{ name: string; role: string }>('GET', '/backoffice/me'),
+  /** Карточка заявки для аналитика: заявка + снимок источников */
+  backofficeApplication: async (id: string) => {
+    const r = await request<{ application: ApplicationDto; snapshot?: EnrichmentSnapshotDto }>('GET', `/backoffice/applications/${id}`);
+    return { application: toApplication(r.application), snapshot: r.snapshot ?? null };
+  },
+  bankMe: () => request<{ name: string; role: string; roles: string[] }>('GET', '/backoffice/me'),
   /** Заявки одной компании — кабинет клиента не видит чужие */
   companyApplications: async (inn: string) => (await request<ApplicationDto[]>('GET', `/companies/${inn}/applications`)).map(toApplication),
 
@@ -342,4 +449,10 @@ export const api = {
     request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }),
   explain: (inn: string, id: string) => request<AiText>('GET', `/companies/${inn}/applications/${id}/explanation`),
   copilot: (id: string) => request<AiPoints>('GET', `/backoffice/applications/${id}/copilot`),
+
+  feed: (inn: string) => request<FeedViewDto>('GET', `/companies/${inn}/feed`),
+  feedEvents: (inn: string, events: FeedEventDto[]) => request<void>('POST', `/companies/${inn}/feed/events`, { events }),
+  feedCards: () => request<FeedCardDto[]>('GET', '/backoffice/feed/cards'),
+  configureCard: (id: string, enabled: boolean, priority: number) => request<FeedCardDto>('POST', `/backoffice/feed/cards/${id}`, { enabled, priority }),
+  metrics: () => request<PilotMetricsDto>('GET', '/backoffice/metrics'),
 };

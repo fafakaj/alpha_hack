@@ -1,6 +1,8 @@
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Feed;
+using AlfaVovremya.Application.Metrics;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Cashflow;
@@ -32,6 +34,8 @@ public static class DependencyInjection
         services.AddScoped<NeedParser>();
         services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
+        services.AddScoped<FeedService>();
+        services.AddScoped<PilotMetricsService>();
 
         // ИИ: агент с инструментами + объяснения. LLM по умолчанию выключена (режим правил),
         // Infrastructure подменяет ILlmClient на Ollama, если задан Ai:BaseUrl.

@@ -1,5 +1,7 @@
 import type { Persona } from './types';
 
+// Демо-персоны: кто входит в кабинет, сюжет и карточка компании для автозаполнения. Счёт, БКИ и флаги рисков —
+// только в seed/personas.json на сервере: прогноз, решения и снимок источников фронт берёт из API.
 // Все данные синтетические. ИНН сгенерированы с корректной контрольной суммой, реальным компаниям не принадлежат.
 export const PERSONAS: Persona[] = [
   {
@@ -20,29 +22,6 @@ export const PERSONAS: Persona[] = [
       revenueLastYear: 22_400_000,
       revenuePrevYear: 18_900_000,
       employees: 14,
-    },
-    bureau: {
-      loans: [{ bank: 'Альфа-Банк', balance: 480_000, monthlyPayment: 46_000 }],
-      overdueNow: false,
-      overdue30Last12m: 0,
-      inquiries30d: 1,
-    },
-    flags: { status: 'ACTIVE', massAddress: false, taxDebt: false },
-    cash: {
-      balanceToday: 520_000,
-      avgDailyIncome: 57_000,
-      seasonality: [0.85, 0.85, 0.95, 1.0, 1.1, 1.15, 1.15, 1.1, 1.05, 1.0, 0.86, 1.05],
-      recurring: [
-        { name: 'Аренда', amount: 250_000, dayOfMonth: 1 },
-        { name: 'Зарплата (аванс)', amount: 150_000, dayOfMonth: 20 },
-        { name: 'Зарплата', amount: 420_000, dayOfMonth: 5 },
-        { name: 'Поставщик кофе и молока', amount: 300_000, dayOfMonth: 3 },
-        { name: 'Вывод собственнику', amount: 170_000, dayOfMonth: 25 },
-        { name: 'Страховые взносы', amount: 100_000, dayOfMonth: 28 },
-        { name: 'УСН за квартал', amount: 360_000, dayOfMonth: 28, months: [0, 3, 6, 9] },
-        { name: 'Кредит', amount: 46_000, dayOfMonth: 15 },
-      ],
-      noise: 0.18,
     },
     hasStatements: true,
     demoRequest: { productId: 'overdraft', amount: 500_000, termMonths: 12, purpose: 'Кассовый разрыв' },
@@ -66,29 +45,6 @@ export const PERSONAS: Persona[] = [
       revenuePrevYear: 69_500_000,
       employees: 38,
     },
-    bureau: {
-      loans: [
-        { bank: 'Сторонний банк', balance: 9_800_000, monthlyPayment: 610_000 },
-        { bank: 'Лизинговая компания', balance: 6_200_000, monthlyPayment: 420_000 },
-      ],
-      overdueNow: false,
-      overdue30Last12m: 0,
-      inquiries30d: 2,
-    },
-    flags: { status: 'ACTIVE', massAddress: false, taxDebt: false },
-    cash: {
-      balanceToday: 3_400_000,
-      avgDailyIncome: 205_000,
-      seasonality: [0.8, 0.85, 0.95, 1.0, 1.05, 1.05, 1.0, 1.0, 1.1, 1.15, 1.1, 1.0],
-      recurring: [
-        { name: 'Зарплата водителям', amount: 2_300_000, dayOfMonth: 10 },
-        { name: 'Топливо', amount: 1_500_000, dayOfMonth: 3 },
-        { name: 'Лизинг', amount: 420_000, dayOfMonth: 12 },
-        { name: 'Кредит', amount: 610_000, dayOfMonth: 18 },
-        { name: 'Налоги', amount: 850_000, dayOfMonth: 28 },
-      ],
-      noise: 0.22,
-    },
     hasStatements: true,
     demoRequest: { productId: 'growth', amount: 25_000_000, termMonths: 36, purpose: 'Покупка транспорта' },
   },
@@ -110,20 +66,6 @@ export const PERSONAS: Persona[] = [
       revenueLastYear: 0,
       revenuePrevYear: 0,
       employees: 9,
-    },
-    bureau: { loans: [], overdueNow: false, overdue30Last12m: 0, inquiries30d: 4 },
-    flags: { status: 'ACTIVE', massAddress: true, taxDebt: false },
-    cash: {
-      balanceToday: 900_000,
-      avgDailyIncome: 95_000,
-      seasonality: [0.6, 0.7, 0.9, 1.1, 1.2, 1.25, 1.25, 1.2, 1.1, 1.0, 0.8, 0.7],
-      recurring: [
-        { name: 'Субподрядчики', amount: 1_200_000, dayOfMonth: 15 },
-        { name: 'Зарплата', amount: 820_000, dayOfMonth: 5 },
-        { name: 'Аренда техники', amount: 350_000, dayOfMonth: 1 },
-        { name: 'Налоги', amount: 260_000, dayOfMonth: 28 },
-      ],
-      noise: 0.35,
     },
     hasStatements: true,
     demoRequest: { productId: 'express', amount: 3_000_000, termMonths: 24, purpose: 'Оборудование' },
@@ -147,20 +89,6 @@ export const PERSONAS: Persona[] = [
       revenuePrevYear: 11_200_000,
       employees: 6,
     },
-    bureau: { loans: [], overdueNow: false, overdue30Last12m: 0, inquiries30d: 1 },
-    flags: { status: 'ACTIVE', massAddress: false, taxDebt: false },
-    cash: {
-      balanceToday: 640_000,
-      avgDailyIncome: 46_000,
-      seasonality: [0.5, 0.6, 0.9, 1.4, 1.6, 1.5, 1.3, 1.1, 0.9, 0.8, 0.6, 0.9],
-      recurring: [
-        { name: 'Аренда', amount: 160_000, dayOfMonth: 1 },
-        { name: 'Зарплата', amount: 300_000, dayOfMonth: 5 },
-        { name: 'Закупка товара', amount: 420_000, dayOfMonth: 12 },
-        { name: 'Налоги', amount: 90_000, dayOfMonth: 28 },
-      ],
-      noise: 0.25,
-    },
     hasStatements: false,
     demoRequest: { productId: 'express', amount: 1_000_000, termMonths: 24, purpose: 'Закупка товара' },
   },
@@ -182,25 +110,6 @@ export const PERSONAS: Persona[] = [
       revenueLastYear: 182_000_000,
       revenuePrevYear: 171_000_000,
       employees: 120,
-    },
-    bureau: {
-      loans: [{ bank: 'Альфа-Банк', balance: 14_000_000, monthlyPayment: 780_000 }],
-      overdueNow: false,
-      overdue30Last12m: 1,
-      inquiries30d: 1,
-    },
-    flags: { status: 'ACTIVE', massAddress: false, taxDebt: false },
-    cash: {
-      balanceToday: 11_800_000,
-      avgDailyIncome: 500_000,
-      seasonality: [0.8, 0.85, 1.0, 1.1, 1.15, 1.1, 1.05, 1.05, 1.05, 1.0, 0.95, 0.9],
-      recurring: [
-        { name: 'Металл (поставщик)', amount: 5_600_000, dayOfMonth: 8 },
-        { name: 'Зарплата', amount: 5_400_000, dayOfMonth: 10 },
-        { name: 'Кредит', amount: 780_000, dayOfMonth: 20 },
-        { name: 'Налоги', amount: 1_500_000, dayOfMonth: 28 },
-      ],
-      noise: 0.2,
     },
     hasStatements: true,
     demoRequest: { productId: 'secured', amount: 60_000_000, termMonths: 120, purpose: 'Модернизация производства', collateral: true },

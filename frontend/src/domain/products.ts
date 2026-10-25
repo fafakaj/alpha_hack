@@ -1,82 +1,63 @@
+// Каталог продуктов — с сервера (GET /products): параметры и кредитная политика живут в одном месте,
+// в ProductCatalog бэкенда. Копии во фронте нет: кабинет и бэк-офис ждут каталог перед первым экраном.
+import { useEffect, useState } from 'react';
 import type { CreditProduct, ProductId } from './types';
 
-export const PRODUCTS: CreditProduct[] = [
-  {
-    id: 'overdraft',
-    name: 'Овердрафт',
-    tagline: 'Закрыть кассовый разрыв: деньги списываются, когда на счёте ноль, и гасятся с поступлений',
-    minAmount: 100_000,
-    maxAmount: 20_000_000,
-    minTerm: 12,
-    maxTerm: 12,
-    baseRate: 0.19,
-    collateral: 'none',
-    minBusinessAgeMonths: 6,
-    autoDecisionLimit: 5_000_000,
-    turnoverMultiplier: 0.3,
-    maxPdAuto: 0.06,
-    maxPdManual: 0.12,
-    decisionTime: 'за 2 минуты',
-    purposes: ['Кассовый разрыв', 'Зарплата и налоги', 'Оплата поставщику'],
-  },
-  {
-    id: 'express',
-    name: 'Экспресс-кредит',
-    tagline: 'На любые цели бизнеса без залога и визита в офис',
-    minAmount: 300_000,
-    maxAmount: 5_000_000,
-    minTerm: 6,
-    maxTerm: 36,
-    baseRate: 0.225,
-    collateral: 'none',
-    minBusinessAgeMonths: 9,
-    autoDecisionLimit: 5_000_000,
-    turnoverMultiplier: 1.5,
-    maxPdAuto: 0.05,
-    maxPdManual: 0.1,
-    decisionTime: 'за 5 минут',
-    purposes: ['Оборудование', 'Закупка товара', 'Ремонт', 'Маркетинг'],
-  },
-  {
-    id: 'growth',
-    name: 'Кредит на развитие',
-    tagline: 'Крупная сумма на рост: новая точка, транспорт, расширение',
-    minAmount: 1_000_000,
-    maxAmount: 30_000_000,
-    minTerm: 12,
-    maxTerm: 60,
-    baseRate: 0.18,
-    collateral: 'optional',
-    minBusinessAgeMonths: 12,
-    autoDecisionLimit: 10_000_000,
-    turnoverMultiplier: 3,
-    maxPdAuto: 0.04,
-    maxPdManual: 0.1,
-    decisionTime: 'до 1 дня',
-    purposes: ['Открытие новой точки', 'Покупка транспорта', 'Расширение производства'],
-  },
-  {
-    id: 'secured',
-    name: 'Инвестиционный под залог',
-    tagline: 'До 150 млн под залог недвижимости или оборудования',
-    minAmount: 5_000_000,
-    maxAmount: 150_000_000,
-    minTerm: 24,
-    maxTerm: 120,
-    baseRate: 0.165,
-    collateral: 'required',
-    minBusinessAgeMonths: 24,
-    autoDecisionLimit: 0,
-    turnoverMultiplier: 8,
-    maxPdAuto: 0.04,
-    maxPdManual: 0.12,
-    decisionTime: '3–5 дней',
-    purposes: ['Покупка недвижимости', 'Модернизация производства', 'Крупный проект'],
-  },
-];
+interface ProductDto extends Omit<CreditProduct, 'id' | 'collateral'> {
+  code: string;
+  collateral: 'NONE' | 'OPTIONAL' | 'REQUIRED';
+}
+
+let catalog: CreditProduct[] = [];
+let loading: Promise<CreditProduct[]> | null = null;
+
+function toProduct(p: ProductDto): CreditProduct {
+  const { code, collateral, ...rest } = p;
+  return { ...rest, id: code.toLowerCase() as ProductId, collateral: collateral.toLowerCase() as CreditProduct['collateral'] };
+}
+
+/** Загружает каталог один раз; при ошибке следующий вызов попробует снова */
+export function loadProducts(): Promise<CreditProduct[]> {
+  loading ??= fetch('/api/v1/products')
+    .then((r) => (r.ok ? (r.json() as Promise<ProductDto[]>) : Promise.reject(new Error(`Ошибка ${r.status}`))))
+    .then((list) => (catalog = list.map(toProduct)))
+    .catch((e: unknown) => {
+      loading = null;
+      throw e;
+    });
+  return loading;
+}
+
+/** Каталог загружен: можно рисовать экраны с продуктами. error — сервер недоступен, retry — попробовать снова */
+export function useProducts(): { ready: boolean; error: boolean; retry(): void } {
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>(catalog.length ? 'ready' : 'loading');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (catalog.length) return;
+    let alive = true;
+    loadProducts()
+      .then(() => alive && setState('ready'))
+      .catch(() => alive && setState('error'));
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+  return {
+    ready: state === 'ready',
+    error: state === 'error',
+    retry: () => {
+      setState('loading');
+      setAttempt((n) => n + 1);
+    },
+  };
+}
+
+export function allProducts(): CreditProduct[] {
+  return catalog;
+}
 
 export function productById(id: ProductId): CreditProduct {
-  const product = PRODUCTS.find((p) => p.id === id);
+  const product = catalog.find((p) => p.id === id);
   if (!product) throw new Error(`Unknown product ${id}`);
   return product;
 }

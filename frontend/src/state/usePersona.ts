@@ -1,55 +1,85 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type CashflowDto } from '../api/client';
-import { buildForecast, type CashflowForecast, type DayPoint } from '../domain/cashflow';
+import { api, type CashflowDto, type CompanyProfileDto } from '../api/client';
+import type { CashflowForecast, DayPoint } from '../domain/cashflow';
 import { personaById } from '../domain/personas';
 import { useStore } from './store';
 
-/** Данные текущей компании: профиль, прогноз денежного потока, возраст бизнеса */
+/**
+ * Демо-персона текущей сессии: кто вошёл, карточка компании, сюжет. Цифры бизнеса (обороты, прогноз, решения) —
+ * не отсюда, а из API: useBankCashflow и useCompanyProfile.
+ */
 export function usePersona() {
   const { personaId } = useStore();
   return useMemo(() => {
     const persona = personaById(personaId);
-    const forecast = buildForecast(persona);
     const reg = new Date(persona.company.registeredAt);
     const now = new Date();
     const businessAgeMonths = (now.getFullYear() - reg.getFullYear()) * 12 + now.getMonth() - reg.getMonth() - (now.getDate() < reg.getDate() ? 1 : 0);
-    return { persona, forecast, businessAgeMonths };
+    return { persona, businessAgeMonths };
   }, [personaId]);
 }
 
 /**
- * Прогноз денежного потока и предложение радара — из API (тот же расчёт, что у конвейера банка).
- * Пока ответа нет или сервер недоступен — локальный прогноз как черновик.
+ * Прогноз денежного потока, остаток на сегодня и предложение радара — из API (тот же расчёт, что у конвейера банка).
+ * Пока ответа нет — forecast = null: экран показывает загрузку, а не локальную копию расчёта.
  */
 export function useBankCashflow() {
-  const { persona, forecast: local } = usePersona();
+  const { persona } = usePersona();
   const [state, setState] = useState<{
     inn: string;
     forecast: CashflowForecast;
+    balanceToday: number;
     radar: { amount: number } | null;
     activeOverdraft: { amount: number; number: string } | null;
   } | null>(null);
+  const [error, setError] = useState(false);
   useEffect(() => {
     let alive = true;
+    setError(false);
     api
       .cashflow(persona.company.inn)
-      .then(
-        (dto) =>
-          alive &&
-          setState({
-            inn: persona.company.inn,
-            forecast: fromDto(dto),
-            radar: dto.radarOffer ? { amount: dto.radarOffer.amount } : null,
-            activeOverdraft: dto.activeOverdraft ? { amount: dto.activeOverdraft.amount, number: dto.activeOverdraft.number } : null,
-          }),
-      )
-      .catch(() => alive && setState(null));
+      .then((dto) => {
+        if (!alive) return;
+        const forecast = fromDto(dto);
+        setState({
+          inn: persona.company.inn,
+          forecast,
+          // История кончается вчерашним днём с остатком на сегодня (CashflowForecaster)
+          balanceToday: forecast.history.at(-1)?.balance ?? 0,
+          radar: dto.radarOffer ? { amount: dto.radarOffer.amount } : null,
+          activeOverdraft: dto.activeOverdraft ? { amount: dto.activeOverdraft.amount, number: dto.activeOverdraft.number } : null,
+        });
+      })
+      .catch(() => alive && setError(true));
     return () => {
       alive = false;
     };
   }, [persona.company.inn]);
-  const fresh = state?.inn === persona.company.inn;
-  return { forecast: fresh ? state.forecast : local, radar: fresh ? state.radar : undefined, activeOverdraft: fresh ? state.activeOverdraft : null, fromBank: fresh };
+  const fresh = state?.inn === persona.company.inn ? state : null;
+  return {
+    forecast: fresh?.forecast ?? null,
+    balanceToday: fresh?.balanceToday ?? null,
+    radar: fresh ? fresh.radar : undefined,
+    activeOverdraft: fresh?.activeOverdraft ?? null,
+    error,
+  };
+}
+
+/** Профиль компании из API: ЕГРЮЛ, возраст бизнеса, видит ли банк обороты, средние поступления в месяц */
+export function useCompanyProfile() {
+  const { persona } = usePersona();
+  const [profile, setProfile] = useState<{ inn: string; data: CompanyProfileDto } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .companyProfile(persona.company.inn)
+      .then((data) => alive && setProfile({ inn: persona.company.inn, data }))
+      .catch(() => alive && setProfile(null));
+    return () => {
+      alive = false;
+    };
+  }, [persona.company.inn]);
+  return profile?.inn === persona.company.inn ? profile.data : null;
 }
 
 function fromDto(dto: CashflowDto): CashflowForecast {

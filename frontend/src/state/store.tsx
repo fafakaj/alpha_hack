@@ -63,6 +63,21 @@ function saveSession(session: Session | null) {
   }
 }
 
+/** Очередь видит только аналитик: маркетингу её не запрашиваем (иначе 403 в консоли). Роль узнаём один раз до смены входа */
+let queueAllowed: Promise<boolean> | null = null;
+window.addEventListener(BANK_AUTH_EVENT, () => (queueAllowed = null));
+
+async function bankQueue(): Promise<LoanApplication[]> {
+  queueAllowed ??= api.bankMe().then(
+    (me) => (me.roles ?? [me.role]).includes('underwriter'),
+    (e: unknown) => {
+      queueAllowed = null;
+      throw e;
+    },
+  );
+  return (await queueAllowed) ? api.queue() : [];
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(loadSession);
   const [applications, setApplications] = useState<LoanApplication[]>([]);
@@ -81,7 +96,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const scope = scopeRef.current;
-      if (scope.bankView) setApplications(hasBankToken() ? await api.queue() : []);
+      if (scope.bankView) setApplications(hasBankToken() ? await bankQueue() : []);
       else if (scope.hasSession) setApplications(await api.companyApplications(scope.inn));
       else setApplications([]);
       setOnline(true);
@@ -186,20 +201,25 @@ export function useStore(): Store {
   return store;
 }
 
-/** Аналитик бэк-офиса: имя из токена (GET /backoffice/me), вход и выход */
+/** Сотрудник бэк-офиса: имя и роли из токена (GET /backoffice/me), вход и выход */
 export function useBankUser() {
   const [name, setName] = useState<string | null>(null);
+  const [roles, setRoles] = useState<string[]>([]);
   const [checked, setChecked] = useState(!hasBankToken());
   useEffect(() => {
     const load = () => {
       if (!hasBankToken()) {
         setName(null);
+        setRoles([]);
         setChecked(true);
         return;
       }
       api
         .bankMe()
-        .then((me) => setName(me.name))
+        .then((me) => {
+          setName(me.name);
+          setRoles(me.roles ?? [me.role]);
+        })
         .catch(() => setName(null))
         .finally(() => setChecked(true));
     };
@@ -209,6 +229,10 @@ export function useBankUser() {
   }, []);
   return {
     name,
+    roles,
+    /** Решения по заявкам — только аналитик; лента — маркетинг */
+    isUnderwriter: roles.includes('underwriter'),
+    isMarketing: roles.includes('marketing'),
     checked,
     login: (login: string, password: string) => api.bankLogin(login, password),
     logout: () => setBankToken(null),

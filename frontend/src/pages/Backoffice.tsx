@@ -1,5 +1,5 @@
 import { Typography } from '@alfalab/core-components/typography';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../domain/money';
@@ -78,7 +78,12 @@ export function Backoffice() {
               const p = personaById(a.personaId);
               return (
                 <tr key={a.id} data-flip-key={a.id} className={`clickable ${now - a.updatedAt < 8000 ? 'fresh' : ''}`} onClick={() => navigate(`/backoffice/${a.id}`)}>
-                  <td>{a.number}</td>
+                  {/* Строка кликабельна мышью, а с клавиатуры заявку открывает ссылка в номере */}
+                  <th scope="row">
+                    <Link to={`/backoffice/${a.id}`} onClick={(e) => e.stopPropagation()}>
+                      {a.number}
+                    </Link>
+                  </th>
                   <td>
                     <span className="bo-client">
                       <CompanyIcon personaId={p.id} />

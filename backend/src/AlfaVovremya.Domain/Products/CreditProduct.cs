@@ -19,7 +19,7 @@ public enum CollateralPolicy
 
 /// <summary>
 /// Параметры продукта и его кредитной политики: MaxPdAuto — до какой PD решение без человека, MaxPdManual — до какой
-/// PD заявку вообще рассматриваем. Значения синхронизированы с frontend/src/domain/products.ts.
+/// PD заявку вообще рассматриваем. Фронт берёт каталог отсюда же (GET /api/v1/products), копии во фронте нет.
 /// </summary>
 public sealed record CreditProduct(
     ProductCode Code,

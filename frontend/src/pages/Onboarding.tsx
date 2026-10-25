@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type CompanyProfileDto } from '../api/client';
 import { Logo } from '../components/Brand';
+import { Consent } from '../components/Consent';
 import { ArrowIcon, ShieldIcon } from '../components/Icons';
 import { PERSONAS } from '../domain/personas';
 import type { Persona } from '../domain/types';
@@ -113,12 +114,19 @@ export function Onboarding() {
                 void find();
               }}
             >
-              <input inputMode="numeric" autoFocus placeholder="ИНН компании или ИП" value={inn} maxLength={12} onChange={(e) => setInn(e.target.value.replace(/\D/g, ''))} disabled={searching} />
+              <label htmlFor="ob-inn" className="inn-label">
+                ИНН компании или ИП
+              </label>
+              <input id="ob-inn" inputMode="numeric" autoComplete="off" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} value={inn} maxLength={12} onChange={(e) => setInn(e.target.value.replace(/\D/g, ''))} disabled={searching} />
               <button className="btn red" disabled={searching || inn.length < 10}>
                 Найти <ArrowIcon size={18} />
               </button>
             </form>
-            {error && <p className="ob-error">{error}</p>}
+            {error && (
+              <p className="ob-error" id="ob-inn-error" role="alert">
+                {error}
+              </p>
+            )}
             {searching ? (
               <ul className="checks">
                 {CHECKS.map((s, i) => (
@@ -198,14 +206,8 @@ export function Onboarding() {
         {step === 2 && (
           <section className="ob-card">
             <h1>Последний шаг</h1>
-            <label className="check">
-              <input type="checkbox" checked={consent.pd} onChange={(e) => setConsent({ ...consent, pd: e.target.checked })} />
-              <span>Согласие на обработку персональных данных (152-ФЗ)</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consent.dbo} onChange={(e) => setConsent({ ...consent, dbo: e.target.checked })} />
-              <span>Условия дистанционного банковского обслуживания</span>
-            </label>
+            <Consent id="pd" checked={consent.pd} onChange={(pd) => setConsent({ ...consent, pd })} />
+            <Consent id="dbo" checked={consent.dbo} onChange={(dbo) => setConsent({ ...consent, dbo })} />
             <div className="security-note">
               <ShieldIcon size={20} />
               <span>

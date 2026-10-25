@@ -1,6 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
 import { Segment, SegmentedControl } from '@alfalab/core-components/segmented-control';
-import { SliderInput } from '@alfalab/core-components/slider-input';
+import { LabeledSlider } from '../components/LabeledSlider';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
 import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
@@ -14,7 +14,7 @@ import { DecisionPassport, outcomeTitle, paymentCushion, reliability } from '../
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber } from '../components/Motion';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
-import { PRODUCTS, productById } from '../domain/products';
+import { allProducts, productById } from '../domain/products';
 import type { Alternative, Decision, ProductId } from '../domain/types';
 import { usePersona } from '../state/usePersona';
 
@@ -110,17 +110,18 @@ export function Simulator() {
         <section className="card calc-form" aria-label="Параметры кредита">
           <div className="calc-products-wrap">
             <SegmentedControl selectedId={productId} onChange={(id) => pick(id as ProductId)} size={40} className="calc-products">
-              {PRODUCTS.map((p) => (
+              {allProducts().map((p) => (
                 <Segment key={p.id} id={p.id} title={SHORT_NAME[p.id]} />
               ))}
             </SegmentedControl>
           </div>
           <p className="calc-tagline">{product.tagline}</p>
 
-          <SliderInput
+          <LabeledSlider
             block
             size={56}
             label="Сумма"
+            valueText={formatRub(amount)}
             value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
             sliderValue={amount}
             min={product.minAmount}
@@ -139,10 +140,11 @@ export function Simulator() {
               <small>Продлевается автоматически, погашение — с поступлений на счёт</small>
             </div>
           ) : (
-            <SliderInput
+            <LabeledSlider
               block
               size={56}
               label="Срок"
+              valueText={`${term} мес.`}
               value={termInput}
               sliderValue={term}
               min={product.minTerm}
@@ -181,6 +183,11 @@ export function Simulator() {
             <p className="muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</p>
           ) : (
             <>
+              {decision.needsStatement && (
+                <div className="calc-note" role="note">
+                  {decision.advice[0]}
+                </div>
+              )}
               <div className="calc-status" key={decision.outcome}>
                 <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
                 <div>
@@ -269,7 +276,8 @@ export function Simulator() {
           <div>
             <h2>Почему такое решение</h2>
             <div className="card">
-              <DecisionPassport decision={decision} compact />
+              {/* Текст про выписку уже показан плашкой над результатом */}
+              <DecisionPassport decision={decision.needsStatement ? { ...decision, advice: decision.advice.slice(1) } : decision} compact />
             </div>
           </div>
           {decision.modelVersion && (
@@ -279,17 +287,17 @@ export function Simulator() {
                 <div>
                   <dt>Надёжность бизнеса</dt>
                   <dd>{reliability(decision)}</dd>
-                  <p>По сроку бизнеса, кредитной истории, оборотам и динамике выручки</p>
+                  <dd className="calc-metric-note">По сроку бизнеса, кредитной истории, оборотам и динамике выручки</dd>
                 </div>
                 <div>
                   <dt>Запас на платежи</dt>
                   <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
-                  <p>Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</p>
+                  <dd className="calc-metric-note">Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</dd>
                 </div>
                 <div>
                   <dt>Можно взять до</dt>
                   <dd>{formatRubShort(decision.maxAmountByDscr)}</dd>
-                  <p>Наибольшая сумма на этот срок, при которой платежи не съедят запас</p>
+                  <dd className="calc-metric-note">Наибольшая сумма на этот срок, при которой платежи не съедят запас</dd>
                 </div>
               </dl>
             </div>

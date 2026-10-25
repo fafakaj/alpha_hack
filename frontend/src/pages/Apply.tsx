@@ -1,14 +1,15 @@
 import { Button } from '@alfalab/core-components/button';
-import { SliderInput } from '@alfalab/core-components/slider-input';
+import { LabeledSlider } from '../components/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { usePersona } from '../state/usePersona';
-import { averageMonthlyTurnover } from '../domain/cashflow';
+import { useCompanyProfile, usePersona } from '../state/usePersona';
 import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
 import { useStore } from '../state/store';
+import { sendFeedEvents } from '../domain/feed';
+import { Consent } from '../components/Consent';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 const TOTAL_FIELDS = 38;
@@ -18,9 +19,14 @@ export function Apply() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { submit } = useStore();
-  const { persona, forecast, businessAgeMonths } = usePersona();
+  const { persona, businessAgeMonths } = usePersona();
+  // Обороты и то, видит ли банк счёт, — из API (как их видит конвейер), а не из копии расчёта во фронте
+  const profile = useCompanyProfile();
+  const bankSeesTurnover = profile?.bankSeesTurnover ?? persona.hasStatements;
   const product = productById(productId as ProductId);
   const source = (params.get('source') as LoanApplication['source']) || 'manual';
+  // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота
+  const card = params.get('card');
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const [step, setStep] = useState(0);
@@ -48,8 +54,8 @@ export function Apply() {
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
-      persona.hasStatements ? formatRubShort(averageMonthlyTurnover(forecast)) : 'нужна выписка из другого банка',
-      persona.hasStatements ? 'Выписка по счёту в банке' : '—',
+      !bankSeesTurnover ? 'нужна выписка из другого банка' : profile ? formatRubShort(profile.averageMonthlyTurnover) : '…',
+      bankSeesTurnover ? 'Выписка по счёту в банке' : '—',
     ],
   ];
   const allConsents = consents.bki && consents.pd && consents.fns;
@@ -67,6 +73,7 @@ export function Apply() {
         source,
         consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
       });
+      if (card) sendFeedEvents(persona.company.inn, [{ cardId: card, kind: 'APPLY', applicationId: id }]);
       navigate(`/app/applications/${id}`);
     } catch {
       setSending(false); // текст ошибки покажет общий тост
@@ -98,10 +105,11 @@ export function Apply() {
         {step === 0 && (
           <div>
             <div className="apply-fields">
-              <SliderInput
+              <LabeledSlider
                 block
                 size={56}
                 label="Сумма"
+                valueText={formatRub(amount)}
                 value={amount.toLocaleString('ru-RU')}
                 sliderValue={amount}
                 min={product.minAmount}
@@ -121,10 +129,11 @@ export function Apply() {
                   <small>Продлевается автоматически</small>
                 </div>
               ) : (
-                <SliderInput
+                <LabeledSlider
                   block
                   size={56}
                   label="Срок"
+                  valueText={`${term} мес.`}
                   value={term}
                   sliderValue={term}
                   min={product.minTerm}
@@ -191,7 +200,7 @@ export function Apply() {
                 </div>
               ))}
             </div>
-            {!persona.hasStatements && (
+            {!bankSeesTurnover && (
               <p className="small" style={{ marginTop: 16, color: '#b25e00' }}>
                 Вы обслуживаетесь в другом банке, поэтому обороты нам не видны. Заявку можно отправить сейчас — выписку попросим на этапе проверки.
               </p>
@@ -201,18 +210,9 @@ export function Apply() {
 
         {step === 2 && (
           <div>
-            <label className="check">
-              <input type="checkbox" checked={consents.bki} onChange={(e) => setConsents({ ...consents, bki: e.target.checked })} />
-              <span>Согласие на запрос кредитной истории в бюро кредитных историй</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consents.pd} onChange={(e) => setConsents({ ...consents, pd: e.target.checked })} />
-              <span>Согласие на обработку персональных данных руководителя и поручителей (152-ФЗ)</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consents.fns} onChange={(e) => setConsents({ ...consents, fns: e.target.checked })} />
-              <span>Согласие на получение сведений из ФНС и бухгалтерской отчётности</span>
-            </label>
+            <Consent id="bki" checked={consents.bki} onChange={(bki) => setConsents({ ...consents, bki })} />
+            <Consent id="pdGuarantors" checked={consents.pd} onChange={(pd) => setConsents({ ...consents, pd })} />
+            <Consent id="fns" checked={consents.fns} onChange={(fns) => setConsents({ ...consents, fns })} />
             <p className="small muted">Согласие можно отозвать в любой момент — незавершённая заявка тогда отменится. Отправка заявки не обязывает брать кредит.</p>
           </div>
         )}
@@ -222,7 +222,7 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <Button view="primary" size={48} onClick={() => setStep(step + 1)}>
+            <Button view="accent" size={48} onClick={() => setStep(step + 1)}>
               Далее
             </Button>
           ) : (

@@ -23,25 +23,6 @@ export interface Company {
   employees: number;
 }
 
-export interface BureauLoan {
-  bank: string;
-  balance: number;
-  monthlyPayment: number;
-}
-
-export interface BureauReport {
-  loans: BureauLoan[];
-  overdueNow: boolean;
-  overdue30Last12m: number;
-  inquiries30d: number;
-}
-
-export interface RegistryFlags {
-  status: 'ACTIVE' | 'LIQUIDATING';
-  massAddress: boolean;
-  taxDebt: boolean;
-}
-
 export interface RecurringPayment {
   name: string;
   amount: number;
@@ -50,24 +31,12 @@ export interface RecurringPayment {
   months?: number[];
 }
 
-export interface CashProfile {
-  balanceToday: number;
-  avgDailyIncome: number;
-  /** Множители выручки по месяцам, индекс 0 = январь */
-  seasonality: number[];
-  recurring: RecurringPayment[];
-  noise: number;
-}
-
 export interface Persona {
   id: string;
   shortName: string;
   story: string;
   user: { name: string; role: string };
   company: Company;
-  bureau: BureauReport;
-  flags: RegistryFlags;
-  cash: CashProfile;
   /** Есть ли у банка выписка по счёту (клиент РКО) */
   hasStatements: boolean;
   /** Что персонаж обычно просит — для демо-кнопки */
@@ -97,6 +66,8 @@ export interface CreditProduct {
   maxPdManual: number;
   decisionTime: string;
   purposes: string[];
+  /** Возобновляемый лимит (овердрафт): проценты за дни в минусе, не аннуитет */
+  isRevolving?: boolean;
 }
 
 export type AppStatus =
@@ -160,6 +131,8 @@ export interface Decision {
   policyVersion: string;
   modelVersion: string;
   decidedBy: 'auto' | 'underwriter';
+  /** Расчёт предварительный: банк не видит счёт клиента, в заявке попросят выписку (advice[0] — текст для клиента) */
+  needsStatement?: boolean;
 }
 
 export interface AppEvent {
@@ -192,6 +165,19 @@ export interface LoanApplication {
   source: 'manual' | 'radar' | 'simulator';
   /** Что конвейер узнал из источников на этапе обогащения */
   checks: SourceCheck[];
+  /** Решение от 50 млн ₽ предложено одним аналитиком и ждёт второй подписи (принцип четырёх глаз) */
+  pendingDecision?: PendingDecision;
+}
+
+export interface PendingDecision {
+  verdict: 'APPROVE' | 'COUNTER_OFFER';
+  amount: number;
+  termMonths: number;
+  rate?: number;
+  comment?: string;
+  /** «Андеррайтер Е. Волкова» */
+  proposedBy: string;
+  at: number;
 }
 
 export interface SourceCheck {

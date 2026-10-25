@@ -35,6 +35,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplicationLayer();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<DemoSeeder>();
+builder.Services.AddHostedService<FeedSeeder>();
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));

@@ -1,19 +1,26 @@
-import { useEffect } from 'react';
+import { Switch } from '@alfalab/core-components/switch';
+import { useEffect, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { Logo } from './components/Brand';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
+import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
+import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
 import { CalculatorMIcon } from '@alfalab/icons-glyph/CalculatorMIcon';
 import { DocumentLinesMIcon } from '@alfalab/icons-glyph/DocumentLinesMIcon';
 import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
 import { MagnifierMIcon } from '@alfalab/icons-glyph/MagnifierMIcon';
 import { LogoutIcon, ShieldIcon } from './components/Icons';
 import { PERSONAS } from './domain/personas';
+import { useProducts } from './domain/products';
 import { ApplicationPage } from './pages/ApplicationPage';
 import { Applications } from './pages/Applications';
 import { Apply } from './pages/Apply';
 import { Backoffice } from './pages/Backoffice';
 import { BackofficeCard } from './pages/BackofficeCard';
+import { BackofficeFeed } from './pages/BackofficeFeed';
+import { BackofficeMetrics } from './pages/BackofficeMetrics';
+import type { BankOutletContext } from './pages/bankContext';
 import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
 import { Onboarding } from './pages/Onboarding';
@@ -34,6 +41,7 @@ function DemoBar() {
     <div className="demo-bar">
       <b>Демо</b>
       {store.session && (
+        // Нативный список: у Select из @alfalab 50.34 axe находит ошибки ARIA (combobox без имени, повтор id подписи)
         <label>
           Компания:{' '}
           <select value={store.personaId} onChange={(e) => store.switchCompany(e.target.value)}>
@@ -53,14 +61,48 @@ function DemoBar() {
           Бэк-офис банка
         </button>
       </span>
-      <label title="Имитация сбоя внешнего источника: заявка не падает, а ждёт и повторяет запрос">
-        <input type="checkbox" checked={store.bkiDown} onChange={(e) => void store.setBkiDown(e.target.checked)} /> БКИ недоступно
-      </label>
+      <span title="Имитация сбоя внешнего источника: заявка не падает, а ждёт и повторяет запрос">
+        <Switch size={20} colors="inverted" checked={store.bkiDown} onChange={(_, { checked }) => void store.setBkiDown(checked)} label="БКИ недоступно" />
+      </span>
       {store.bkiDown && <span className="warn">● конвейер повторяет запросы к бюро</span>}
       <span className="spacer" />
       <span className={`api-dot ${store.online ? 'ok' : store.online === false ? 'bad' : ''}`}>{store.online === false ? 'API недоступно' : 'API'}</span>
       <button onClick={() => void store.reset()}>Сбросить данные</button>
     </div>
+  );
+}
+
+/** Подпись пункта меню: полная в боковом меню, короткая — на телефоне, где меню становится строкой иконок */
+function NavLabel({ full, short }: { full: string; short: string }) {
+  return (
+    <>
+      <span className="nav-full">{full}</span>
+      <span className="nav-short" aria-hidden="true">
+        {short}
+      </span>
+    </>
+  );
+}
+
+/** Кабинет и бэк-офис рисуются после загрузки каталога продуктов с сервера — копии каталога во фронте нет */
+function ProductsGate({ children }: { children: ReactNode }) {
+  const products = useProducts();
+  if (products.ready) return <>{children}</>;
+  return (
+    <main className="page">
+      <div className="card" role={products.error ? 'alert' : 'status'}>
+        {products.error ? (
+          <>
+            <p style={{ marginTop: 0 }}>Нет связи с сервером банка — каталог продуктов не загрузился.</p>
+            <button type="button" className="link-btn" onClick={products.retry}>
+              Повторить
+            </button>
+          </>
+        ) : (
+          'Загружаем продукты банка…'
+        )}
+      </div>
+    </main>
   );
 }
 
@@ -81,10 +123,10 @@ function CabinetLayout() {
   const navigate = useNavigate();
   if (!store.session) return <Navigate to="/start" replace />;
   const links = [
-    { to: '/app', label: 'Главная', icon: <HouseMIcon />, end: true },
-    { to: '/app/products', label: 'Подобрать кредит', icon: <MagnifierMIcon /> },
-    { to: '/app/simulator', label: 'Калькулятор', icon: <CalculatorMIcon /> },
-    { to: '/app/applications', label: 'Мои заявки', icon: <DocumentLinesMIcon /> },
+    { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
+    { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
+    { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
+    { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
   ];
   return (
     <>
@@ -96,7 +138,7 @@ function CabinetLayout() {
             {links.map((l) => (
               <NavLink key={l.to} to={l.to} end={l.end}>
                 {l.icon}
-                <span>{l.label}</span>
+                <NavLabel full={l.label} short={l.short} />
               </NavLink>
             ))}
           </nav>
@@ -120,7 +162,9 @@ function CabinetLayout() {
           </div>
         </aside>
         <div className="content">
-          <Outlet />
+          <ProductsGate>
+            <Outlet />
+          </ProductsGate>
         </div>
       </div>
       <AssistantPanel />
@@ -137,6 +181,8 @@ function BankLayout() {
     return () => setBankView(false);
   }, [setBankView]);
   const signedIn = bank.name !== null;
+  const atQueue = useLocation().pathname.replace(/\/$/, '') === '/backoffice';
+  const context: BankOutletContext = { bank };
   return (
     <>
       <DemoBar />
@@ -144,10 +190,24 @@ function BankLayout() {
         <aside className="sidebar dark">
           <Logo to="/" inverted subtitle="бэк-офис банка" />
           <nav>
-            <NavLink to="/backoffice" end>
-              <BriefcaseMIcon />
-              <span>Очередь заявок</span>
-            </NavLink>
+            {(!signedIn || bank.isUnderwriter) && (
+              <NavLink to="/backoffice" end>
+                <BriefcaseMIcon aria-hidden={true} />
+                <NavLabel full="Очередь заявок" short="Очередь" />
+              </NavLink>
+            )}
+            {signedIn && (
+              <>
+                <NavLink to="/backoffice/metrics">
+                  <ChartLineAscMIcon aria-hidden={true} />
+                  <NavLabel full="Метрики пилота" short="Метрики" />
+                </NavLink>
+                <NavLink to="/backoffice/feed">
+                  <DocumentsLinesMIcon aria-hidden={true} />
+                  <NavLabel full="Лента клиентов" short="Лента" />
+                </NavLink>
+              </>
+            )}
           </nav>
           {signedIn && (
             <div className="sidebar-foot">
@@ -155,7 +215,7 @@ function BankLayout() {
                 <span className="avatar dark">{bank.name!.replace(/^[^А-ЯA-Z]*/, '').slice(0, 1) || 'А'}</span>
                 <span>
                   <b>{bank.name}</b>
-                  <small>Кредитный аналитик МСБ</small>
+                  <small>{bank.isUnderwriter ? 'Кредитный аналитик МСБ' : 'Маркетинг МСБ'}</small>
                 </span>
               </div>
               <button className="link-btn" style={{ color: 'rgba(255,255,255,.6)' }} onClick={bank.logout}>
@@ -166,7 +226,14 @@ function BankLayout() {
         </aside>
         <div className="content">
           {!bank.checked ? null : signedIn ? (
-            <Outlet />
+            // Очередь и решения — только аналитику; маркетинг сразу попадает в метрики
+            atQueue && !bank.isUnderwriter ? (
+              <Navigate to="/backoffice/metrics" replace />
+            ) : (
+              <ProductsGate>
+                <Outlet context={context} />
+              </ProductsGate>
+            )
           ) : (
             <BankLogin
               onLogin={async (login, password) => {
@@ -197,6 +264,8 @@ export function App() {
       </Route>
       <Route path="/backoffice" element={<BankLayout />}>
         <Route index element={<Backoffice />} />
+        <Route path="metrics" element={<BackofficeMetrics />} />
+        <Route path="feed" element={<BackofficeFeed />} />
         <Route path=":id" element={<BackofficeCard />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

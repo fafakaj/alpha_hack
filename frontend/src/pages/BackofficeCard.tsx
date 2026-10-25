@@ -1,16 +1,16 @@
 import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { api, type AiPoints, type UnderwriterTerms } from '../api/client';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { api, type AiPoints, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
-import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
 import type { LoanApplication } from '../domain/types';
 import { useStore } from '../state/store';
+import type { BankOutletContext } from './bankContext';
 
 /** Сводка для аналитика: локальная LLM по снимку данных (или правила). Решение остаётся за человеком */
 function Copilot({ applicationId, version }: { applicationId: string; version: number }) {
@@ -55,7 +55,7 @@ function Copilot({ applicationId, version }: { applicationId: string; version: n
   );
 }
 
-/** Контроферта с условиями аналитика: по умолчанию — 70% запроса в пределах лимита модели */
+/** Контроферта с условиями аналитика: по умолчанию — 70% запроса в пределах лимита политики (выше сервер не примет) */
 function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (terms: UnderwriterTerms) => void }) {
   const product = productById(app.productId);
   const d = app.decision;
@@ -70,7 +70,10 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
       </Button>
     );
   }
-  const payment = annuityPayment(amount, ratePct / 100, term);
+  // Овердрафт — проценты за месяц при полностью занятом лимите, кредит — аннуитет (как считает сервер)
+  const revolving = app.productId === 'overdraft';
+  const payment = revolving ? (amount * ratePct) / 100 / 12 : annuityPayment(amount, ratePct / 100, term);
+  const aboveLimit = d !== undefined && amount > d.limit;
   return (
     <div className="uw-terms">
       <label>
@@ -86,10 +89,10 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
         <input type="number" step={0.5} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
       </label>
       <div className="uw-preview">
-        Платёж <b>{formatRub(Math.round(payment))}</b> в месяц · лимит модели {d ? formatRubShort(d.limit) : '—'}
-        {d && amount > d.limit && <span className="uw-warn"> · выше лимита модели — под вашу ответственность</span>}
+        {revolving ? 'Проценты при полном лимите' : 'Платёж'} <b>{formatRub(Math.round(payment))}</b> в месяц · лимит политики {d ? formatRubShort(d.limit) : '—'}
+        {aboveLimit && <span className="uw-warn"> · выше лимита — нужно решение кредитного комитета</span>}
       </div>
-      <Button view="secondary" size={48} block onClick={() => onSubmit({ amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) })}>
+      <Button view="secondary" size={48} block disabled={aboveLimit} onClick={() => onSubmit({ amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) })}>
         Отправить контроферту {formatRubShort(amount)} на {term} мес.
       </Button>
     </div>
@@ -100,18 +103,35 @@ export function BackofficeCard() {
   const { id } = useParams();
   const store = useStore();
   const [comment, setComment] = useState('');
+  const { bank } = useOutletContext<BankOutletContext>();
   const app = store.applications.find((a) => a.id === id);
-  const persona = app ? personaById(app.personaId) : null;
-  if (!app || !persona) {
+  // Данные источников — снимок конвейера с сервера: на нём принято решение, копия персоны во фронте не нужна
+  const [snapshot, setSnapshot] = useState<EnrichmentSnapshotDto | null>(null);
+  const hasSnapshot = app?.checks.length !== 0;
+  useEffect(() => {
+    if (!id || !hasSnapshot) return;
+    let alive = true;
+    api
+      .backofficeApplication(id)
+      .then((r) => alive && setSnapshot(r.snapshot))
+      .catch(() => alive && setSnapshot(null));
+    return () => {
+      alive = false;
+    };
+  }, [id, hasSnapshot]);
+  if (!app) {
     return (
       <main className="page">
         <Link to="/backoffice">← К очереди</Link>
       </main>
     );
   }
-  const c = persona.company;
+  const c = snapshot?.registration;
   const canDecide = app.status === 'MANUAL_REVIEW';
   const d = app.decision;
+  const pending = app.pendingDecision;
+  // Вторую подпись ставит другой сотрудник: свою же заявку на подпись подтвердить нельзя (сервер ответит 422)
+  const ownProposal = pending !== undefined && bank.name !== null && pending.proposedBy.endsWith(bank.name);
 
   return (
     <main className="page">
@@ -121,7 +141,7 @@ export function BackofficeCard() {
       <div className="page-head row between" style={{ marginTop: 8 }}>
         <div>
           <Typography.Title tag="h1" view="medium">
-            {app.number} · {c.name}
+            {app.number} · {c?.name ?? `ИНН ${app.companyInn}`}
           </Typography.Title>
           <p>
             {productById(app.productId).name} · {formatRubShort(app.amount)} · {app.termMonths} мес. · {app.purpose}
@@ -145,28 +165,36 @@ export function BackofficeCard() {
 
           <div className="card">
             <h3 style={{ marginBottom: 10 }}>Данные из источников</h3>
+            {!snapshot || !c ? (
+              <p className="small muted">Конвейер ещё собирает данные — снимок появится после этапа обогащения.</p>
+            ) : (
+              <>
+            <p className="small muted" style={{ margin: '0 0 10px' }}>
+              Снимок конвейера от {new Date(snapshot.collectedAt).toLocaleString('ru-RU')} — на этих данных принято решение.
+            </p>
             <div className="prefilled small">
               <div>
-                <span>ЕГРЮЛ/ЕГРИП</span>
-                {persona.flags.status === 'ACTIVE' ? 'Действующая' : 'Ликвидация'} · рег. {new Date(c.registeredAt).toLocaleDateString('ru-RU')}
+                <span>{c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
+                {c.status === 'ACTIVE' ? 'Действующая' : 'Ликвидация'} · рег. {new Date(c.registeredAt).toLocaleDateString('ru-RU')} · {c.region}
                 <br />
                 {c.okved}
               </div>
               <div>
                 <span>«Прозрачный бизнес» ФНС</span>
-                Массовый адрес: {persona.flags.massAddress ? 'да' : 'нет'} · Налоговый долг: {persona.flags.taxDebt ? 'да' : 'нет'}
+                Массовый адрес: {snapshot.flags.massAddress ? 'да' : 'нет'} · Налоговый долг: {snapshot.flags.taxDebt ? 'да' : 'нет'}
               </div>
               <div>
                 <span>БКИ</span>
-                Текущая просрочка: {persona.bureau.overdueNow ? 'да' : 'нет'} · 30+ за год: {persona.bureau.overdue30Last12m} · запросов за 30 дн.:{' '}
-                {persona.bureau.inquiries30d}
+                Текущая просрочка: {snapshot.bureau.overdueNow ? 'да' : 'нет'} · 30+ за год: {snapshot.bureau.overdue30Last12m} · запросов за 30 дн.:{' '}
+                {snapshot.bureau.inquiries30d}
               </div>
               <div>
-                <span>ГИР БО</span>
-                Выручка {c.revenueLastYear ? formatRubShort(c.revenueLastYear) : '—'} (пред. год {c.revenuePrevYear ? formatRubShort(c.revenuePrevYear) : '—'})
+                <span>{c.form === 'ИП' ? 'ФНС: декларация ИП' : 'ГИР БО'}</span>
+                Выручка {snapshot.statements.revenueLastYear ? formatRubShort(snapshot.statements.revenueLastYear) : '—'} (пред. год{' '}
+                {snapshot.statements.revenuePrevYear ? formatRubShort(snapshot.statements.revenuePrevYear) : '—'})
               </div>
             </div>
-            {persona.bureau.loans.length > 0 && (
+            {snapshot.bureau.loans.length > 0 && (
               <table className="table small" style={{ marginTop: 12 }}>
                 <thead>
                   <tr>
@@ -176,9 +204,9 @@ export function BackofficeCard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {persona.bureau.loans.map((l) => (
-                    <tr key={l.bank}>
-                      <td>{l.bank}</td>
+                  {snapshot.bureau.loans.map((l) => (
+                    <tr key={l.creditor}>
+                      <td>{l.creditor}</td>
                       <td className="num">{formatRubShort(l.balance)}</td>
                       <td className="num">{formatRubShort(l.monthlyPayment)}</td>
                     </tr>
@@ -186,12 +214,47 @@ export function BackofficeCard() {
                 </tbody>
               </table>
             )}
+              </>
+            )}
           </div>
         </div>
 
         <div className="stack">
           <div className="card">
             <h3>Решение аналитика</h3>
+            {canDecide && pending && (
+              <div className="uw-pending" role="status">
+                <b>Ждёт второй подписи</b>
+                <span>
+                  {pending.verdict === 'APPROVE' ? 'Одобрение' : 'Контроферта'} {formatRubShort(pending.amount)} на {pending.termMonths} мес.
+                  {pending.rate !== undefined && ` под ${formatPercent(pending.rate)}`} — предложил {pending.proposedBy.replace(/^Андеррайтер /, '')},{' '}
+                  {formatTime(pending.at)}
+                </span>
+                {pending.comment && <span className="muted">«{pending.comment}»</span>}
+                {ownProposal ? (
+                  <span className="small muted">Вы предложили это решение. Подтвердить его должен другой аналитик (демо: analyst2 / alfa-demo).</span>
+                ) : (
+                  <Button
+                    view="primary"
+                    size={48}
+                    block
+                    onClick={() =>
+                      void store
+                        // Одобрение — только на запрошенных условиях, его подтверждаем без условий; контроферту — с теми же условиями
+                        .underwriterDecide(
+                          app.id,
+                          pending.verdict === 'APPROVE' ? 'APPROVED' : 'COUNTER_OFFER',
+                          comment || pending.comment || '',
+                          pending.verdict === 'APPROVE' ? undefined : { amount: pending.amount, termMonths: pending.termMonths, rate: pending.rate },
+                        )
+                        .catch(() => undefined)
+                    }
+                  >
+                    Подтвердить решение
+                  </Button>
+                )}
+              </div>
+            )}
             {canDecide ? (
               <>
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
@@ -209,8 +272,8 @@ export function BackofficeCard() {
                   </Button>
                 </div>
                 <p className="small muted" style={{ marginBottom: 0 }}>
-                  Сервер проверяет условия по политике продукта: сумма не выше запроса и не ниже минимума, срок в пределах продукта, ставка в коридоре.
-                  В целевой версии: «четыре глаза» для сумм выше порога и запрет решать по своей же заявке.
+                  Сервер проверяет условия по политике продукта: сумма не выше запроса и лимита политики, срок в пределах продукта, ставка в коридоре.
+                  Одобрение и контроферту от 50 млн ₽ подтверждает второй аналитик (принцип четырёх глаз).
                 </p>
               </>
             ) : (

@@ -209,7 +209,7 @@ body {
   }
 }
 .feed-card.radar .feed-kind {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
 }
 .feed-card.radar .feed-kind::before {
@@ -292,7 +292,7 @@ body {
   color: #c46d00;
 }
 .hh-radar.alert b {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .hh-radar > span {
   color: var(--text-2);
@@ -305,7 +305,7 @@ body {
   text-decoration: none;
 }
 .hh-link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .hh-link:hover {
   text-decoration: underline;
@@ -427,7 +427,7 @@ body {
   padding: 10px 6px;
 }
 .assistant-hello svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .assistant-hello p {
   line-height: 1.5;
@@ -453,7 +453,7 @@ body {
 .suggestions button:hover,
 .bubble-actions button:hover {
   background: #fff1f0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bubble {
   max-width: 88%;
@@ -500,7 +500,7 @@ body {
 .bubble-actions button {
   background: #fff;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bubble.typing {
   display: flex;
@@ -784,7 +784,7 @@ body {
 .demo-inns button:hover,
 .role-grid button:hover {
   background: #fff1f0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .role-grid {
   display: flex;
@@ -1326,6 +1326,17 @@ body {
 .uw-warn {
   color: var(--attention);
 }
+/* Вторая подпись: решение предложено, ждёт другого аналитика */
+.uw-pending {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border-left: 4px solid var(--attention);
+  background: var(--chip);
+  font-size: 14px;
+}
 .uw-terms > button {
   grid-column: 1 / -1;
 }
@@ -1361,7 +1372,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .meter.strong b {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .meter-bar {
   height: 6px;
@@ -1555,7 +1566,7 @@ body {
 }
 .calc-alt-go {
   margin-top: 8px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   font-size: 14px;
 }
@@ -1594,8 +1605,9 @@ body {
 .calc-metrics dd.warn {
   color: #c46d00;
 }
-.calc-metrics p {
+.calc-metrics dd.calc-metric-note {
   margin: 0;
+  font-weight: 400;
   font-size: 13px;
   color: var(--text-2);
   line-height: 1.45;
@@ -1792,3 +1804,225 @@ body {
   margin: 0;
 }
 
+
+/* ---------- Бэк-офис: метрики пилота и лента ---------- */
+.bo-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+.bo-kpis .kpi {
+  margin: 4px 0 2px;
+}
+.bo-note {
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.bo-note.bad {
+  color: var(--accent-text);
+}
+.bo-reasons {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.bo-reasons li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 24px;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+.bo-reason-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.bo-reason-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.bo-reasons b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bo-feed-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 24px;
+  align-items: start;
+}
+.bo-feed-card.off .bo-feed-main {
+  opacity: 0.55;
+}
+.bo-feed-card h4 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.bo-feed-card p {
+  margin: 0;
+}
+.bo-feed-card code {
+  font-size: 12px;
+}
+.bo-feed-meta {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.bo-feed-meta dt {
+  color: var(--text-2);
+}
+.bo-feed-meta dd {
+  margin: 0;
+}
+.bo-feed-controls {
+  display: grid;
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .bo-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .bo-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-feed-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-reasons li {
+    grid-template-columns: minmax(0, 1fr) 60px 24px;
+  }
+}
+
+/* Калькулятор: расчёт предварительный, нужна выписка */
+.calc-note {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-left: 4px solid var(--attention);
+  background: var(--chip);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Метрики: светофор PSI */
+.bo-psi {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--text-2);
+}
+.bo-psi.ok {
+  color: #0b7a33; /* тёмный зелёный: контраст ≥ 4,5:1 на светлом фоне */
+}
+.bo-psi.warn {
+  color: #a35c00;
+}
+.bo-psi.bad {
+  color: var(--accent-text);
+}
+
+/* ---------- Доступность и вёрстка ---------- */
+/* Текст только для скринридера */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.nav-short {
+  display: none;
+}
+/* Согласие: галочка Alfa и кнопка с текстом согласия под подписью */
+.consent {
+  margin: 12px 0;
+}
+.consent-read {
+  margin: 2px 0 0 36px;
+  font-size: 13px;
+}
+.inn-form {
+  flex-wrap: wrap;
+}
+.inn-label {
+  flex-basis: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+/* Плавающая кнопка ассистента не закрывает конец страницы */
+.content .page {
+  padding-bottom: 112px;
+}
+@media (max-width: 900px) {
+  /* На телефоне меню — строка иконок с короткими подписями */
+  .sidebar nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .sidebar nav a {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    font-size: 11px;
+    flex: 1;
+    min-width: 0;
+  }
+  .sidebar nav a span.nav-short {
+    display: block;
+  }
+  .sidebar nav a span.nav-full {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* Кнопка ассистента — круглая иконка */
+  .assistant-fab {
+    right: 16px;
+    bottom: 16px;
+    padding: 14px;
+  }
+  .assistant-fab span {
+    display: none;
+  }
+  .content .page {
+    padding-bottom: 96px;
+  }
+}
+@media (max-width: 640px) {
+  /* Демо-панель в одну строку, лишнее прокручивается внутри неё, а не страница */
+  .demo-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 12px;
+    white-space: nowrap;
+  }
+  .demo-bar > b,
+  .demo-bar .spacer {
+    display: none;
+  }
+  .demo-bar select {
+    max-width: 150px;
+  }
+}

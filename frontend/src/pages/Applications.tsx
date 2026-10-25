@@ -36,11 +36,11 @@ export function Applications() {
             <tbody>
               {mine.map((a) => (
                 <tr key={a.id} className="clickable" onClick={() => navigate(`/app/applications/${a.id}`)}>
-                  <td>
+                  <th scope="row">
                     <Link to={`/app/applications/${a.id}`} onClick={(e) => e.stopPropagation()}>
                       {a.number}
                     </Link>
-                  </td>
+                  </th>
                   <td>{productById(a.productId).name}</td>
                   <td className="num">{formatRubShort(a.amount)}</td>
                   <td>{a.purpose}</td>

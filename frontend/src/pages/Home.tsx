@@ -13,7 +13,7 @@ import { CashflowChart } from '../components/CashflowChart';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
-import { buildFeed, type FeedItem } from '../domain/feed';
+import { useFeed, type FeedItem } from '../domain/feed';
 import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import { INDUSTRY_LABEL } from '../domain/types';
@@ -39,28 +39,26 @@ const KIND_LABEL: Record<FeedItem['kind'], string> = {
 
 export function Home() {
   const { persona, businessAgeMonths } = usePersona();
-  const { forecast, radar, activeOverdraft } = useBankCashflow();
+  const { forecast, balanceToday, activeOverdraft, error: cashflowError } = useBankCashflow();
+  const gap = forecast?.gap ?? null;
   const { applications } = useStore();
   const navigate = useNavigate();
-  const feed = buildFeed({ persona, forecast, applications, businessAgeMonths, radar });
   const mine = applications.filter((a) => a.personaId === persona.id);
+  // Лента собирается на сервере; перечитываем её, когда меняются заявки (статус, новая заявка)
+  const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join());
+  const items = feed.items ?? [];
   const greeting = persona.user.name.split(' ')[0];
   // Одна правда для шапки, ленты и ассистента: выданный лимит закрывает разрыв, структурный отток кредитом не лечится
-  const radarState = !forecast.gap
-    ? 'calm'
-    : activeOverdraft && activeOverdraft.amount >= forecast.gap.amount
-      ? 'covered'
-      : forecast.gap.structural
-        ? 'structural'
-        : 'alert';
-  const feedRef = useFlip<HTMLElement>([persona.id, feed.map((f) => f.id).join()]);
-  const signals = [
-    INDUSTRY_LABEL[persona.company.industry].toLowerCase(),
-    persona.company.region,
-    `${businessAgeMonths} мес. бизнесу`,
-    forecast.gap ? `разрыв ${formatDate(forecast.gap.date.getTime())}` : 'без разрывов',
-    mine.length ? `заявок: ${mine.length}` : 'заявок нет',
-  ];
+  const radarState = !forecast
+    ? 'loading'
+    : !gap
+      ? 'calm'
+      : activeOverdraft && activeOverdraft.amount >= gap.amount
+        ? 'covered'
+        : gap.structural
+          ? 'structural'
+          : 'alert';
+  const feedRef = useFlip<HTMLElement>([persona.id, items.map((f) => f.id).join()]);
 
   return (
     <main className="page">
@@ -74,37 +72,42 @@ export function Home() {
           <div className="hh-balance">
             <span>Остаток на счёте</span>
             <b>
-              <AnimatedNumber value={persona.cash.balanceToday} format={formatRubShort} />
+              {balanceToday === null ? '…' : <AnimatedNumber value={balanceToday} format={formatRubShort} />}
             </b>
           </div>
         </div>
         <div className={`hh-radar ${radarState}`}>
           <div className="hh-radar-head">
             <IconTile
-              icon={radarState === 'alert' || radarState === 'structural' ? ExclamationCircleMIcon : CheckmarkCircleMIcon}
-              tone={radarState === 'alert' ? 'accent' : radarState === 'structural' ? 'attention' : 'positive'}
+              icon={radarState === 'loading' ? InformationCircleMIcon : radarState === 'alert' || radarState === 'structural' ? ExclamationCircleMIcon : CheckmarkCircleMIcon}
+              tone={radarState === 'loading' ? 'neutral' : radarState === 'alert' ? 'accent' : radarState === 'structural' ? 'attention' : 'positive'}
               size={40}
             />
             Прогноз денег на 60 дней
           </div>
-          {radarState === 'covered' && forecast.gap && activeOverdraft ? (
+          {radarState === 'loading' ? (
+            <>
+              <b>…</b>
+              <span>{cashflowError ? 'Прогноз сейчас не загрузить — нет связи с сервером банка' : 'Считаем прогноз по вашему счёту'}</span>
+            </>
+          ) : radarState === 'covered' && gap && activeOverdraft ? (
             <>
               <b>Разрыв закрыт</b>
               <span>
-                Минимум −{formatRubShort(forecast.gap.amount)} покрывает овердрафт {activeOverdraft.number} на {formatRubShort(activeOverdraft.amount)}
+                Минимум −{formatRubShort(gap.amount)} покрывает овердрафт {activeOverdraft.number} на {formatRubShort(activeOverdraft.amount)}
               </span>
             </>
-          ) : radarState === 'structural' && forecast.gap ? (
+          ) : radarState === 'structural' && gap ? (
             <>
-              <b>−{formatRubShort(forecast.gap.amount)}</b>
+              <b>−{formatRubShort(gap.amount)}</b>
               <span>расходы стабильно выше поступлений — кредит этот минус не закроет</span>
             </>
-          ) : forecast.gap ? (
+          ) : gap ? (
             <>
-              <b>−{formatRubShort(forecast.gap.amount)}</b>
+              <b>−{formatRubShort(gap.amount)}</b>
               <span>
-                минимум остатка {formatDate(forecast.gap.date.getTime())}
-                {forecast.gap.recoveryDate ? `, к ${formatDate(forecast.gap.recoveryDate.getTime())} вернётся в плюс` : ''}
+                минимум остатка {formatDate(gap.date.getTime())}
+                {gap.recoveryDate ? `, к ${formatDate(gap.recoveryDate.getTime())} вернётся в плюс` : ''}
               </span>
             </>
           ) : (
@@ -123,9 +126,15 @@ export function Home() {
         <section className="stack" aria-label="Персональная лента" ref={feedRef}>
           <div className="feed-signals" key={persona.id}>
             <h2>Для вас</h2>
-            <p>Подобрано по профилю: {signals.join(' · ')}</p>
+            {feed.signals.length > 0 && <p>Подобрано по профилю: {feed.signals.join(' · ')}</p>}
           </div>
-          {feed.map((item) => (
+          {feed.items === null && (
+            <div className="card feed-empty" role="status">
+              {feed.error ? 'Ленту сейчас не загрузить — проверьте связь с сервером. Прогноз и заявки работают.' : 'Собираем ленту под вашу компанию…'}
+            </div>
+          )}
+          {feed.items?.length === 0 && <div className="card feed-empty">Вы скрыли все материалы. Новые появятся, когда изменятся ваши заявки или прогноз.</div>}
+          {items.map((item) => (
             <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
               <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />
               <div>
@@ -136,20 +145,32 @@ export function Home() {
                 <div className="row between" style={{ marginTop: 14 }}>
                   {item.source ? <span className="small muted">{item.source}</span> : <span />}
                   {item.action && (
-                    <Button view={item.kind === 'radar' ? 'accent' : 'secondary'} size={40} onClick={() => navigate(item.action!.to)}>
+                    <Button
+                      view={item.kind === 'radar' ? 'accent' : 'secondary'}
+                      size={40}
+                      onClick={() => {
+                        feed.click(item);
+                        navigate(item.action!.to);
+                      }}
+                    >
                       {item.action.label}
                     </Button>
                   )}
                 </div>
               )}
-              <details className="why">
-                <summary>Почему я это вижу ▾</summary>
-                <ul>
-                  {item.why.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              </details>
+              <div className="feed-foot">
+                <details className="why">
+                  <summary>Почему я это вижу ▾</summary>
+                  <ul>
+                    {item.why.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </details>
+                <button type="button" className="link-btn feed-hide" onClick={() => feed.dismiss(item)} aria-label={`Скрыть: ${item.title}`}>
+                  Скрыть
+                </button>
+              </div>
               </div>
             </article>
           ))}
@@ -162,7 +183,7 @@ export function Home() {
               <span className="small muted">факт и прогноз</span>
             </div>
             <div style={{ marginTop: 12 }}>
-              <CashflowChart data={forecast} />
+              {forecast ? <CashflowChart data={forecast} /> : <div className="chart-placeholder" aria-busy="true" />}
             </div>
             <p className="small muted" style={{ margin: '8px 0 0' }}>
               Сплошная линия — факт по выписке, пунктир — прогноз по сезонности и регулярным платежам. Наведите на график, чтобы увидеть платежи.

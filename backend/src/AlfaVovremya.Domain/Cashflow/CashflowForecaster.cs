@@ -34,7 +34,7 @@ public sealed record CashflowForecast(
 
 /// <summary>
 /// Прогноз остатка: история по выписке + прогноз по сезонности, дню недели и регулярным платежам.
-/// Алгоритм и ГПСЧ совпадают с frontend/src/domain/cashflow.ts — фронт и бэк видят одинаковые цифры.
+/// Единственный расчёт прогноза: кабинет получает его через GET /api/v1/companies/{inn}/cashflow.
 /// </summary>
 public sealed class CashflowForecaster
 {
