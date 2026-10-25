@@ -58,7 +58,7 @@ def true_design(df: pd.DataFrame, dscr_column: str) -> pd.DataFrame:
     return pd.DataFrame(
         {
             "age_log": np.log(12 / df["business_age_months"].clip(lower=3)),
-            "overdue": df["overdue_30_12m"],
+            "overdue": df["overdue_30_12m"].fillna(0),  # нет истории — нет и просрочек
             "dscr_log": np.log(1.25 / df[dscr_column].clip(0.2, 6.0)),
             "cv": df["turnover_cv"],
             "growth": growth,

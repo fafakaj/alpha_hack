@@ -246,6 +246,17 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Second_signature_with_explicit_same_terms_confirms_approval_without_terms()
+    {
+        var app = await FactoryInManualReviewAsync();
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", null, CancellationToken.None);
+        // Второй аналитик шлёт те же условия явно — так их показывает бэк-офис в pendingDecision
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер И. Петров", null, CancellationToken.None,
+            new UnderwriterTerms(app.Amount, app.TermMonths, app.Decision!.Offer!.Rate));
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
     public async Task Other_terms_from_the_second_underwriter_are_a_new_proposal()
     {
         var app = await FactoryInManualReviewAsync();

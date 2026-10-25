@@ -20,7 +20,7 @@ public enum LoanPurpose
     Other,
 }
 
-/// <summary>Потребность клиента в полях заявки. Source: "llm" — разобрала модель, "rules" — правила.</summary>
+/// <summary>Потребность клиента в полях заявки. Source: "llm" — разобрала модель, "rules" — правила. AmountSource: "radar" — сумму подставил радар.</summary>
 public sealed record ParsedNeed(
     LoanPurpose? Purpose,
     decimal? Amount,
@@ -29,7 +29,8 @@ public sealed record ParsedNeed(
     int? UrgencyDays,
     double Confidence,
     IReadOnlyList<string> Missing,
-    string Source);
+    string Source,
+    string? AmountSource = null);
 
 /// <summary>
 /// Разбор свободного текста «нужно 3 млн на закупку под контракт» в поля заявки (research/02 §B.3).

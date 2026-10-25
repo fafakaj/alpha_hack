@@ -1,5 +1,6 @@
 using AlfaVovremya.Application.Applications;
 using System.Globalization;
+using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
@@ -41,8 +42,11 @@ public sealed class ProductRecommender(
     IBorrowerDataGateway gateway,
     DecisionEngine engine,
     TimeProvider clock,
-    ILoanApplicationRepository? applications = null)
+    ILoanApplicationRepository? applications = null,
+    CashflowForecaster? forecaster = null)
 {
+    private readonly CashflowForecaster _forecaster = forecaster ?? new CashflowForecaster();
+
     public static RecommendationWeights Weights { get; } = new(Fit: 0.4, Cost: 0.3, Speed: 0.2, NoCollateral: 0.1);
 
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
@@ -94,6 +98,10 @@ public sealed class ProductRecommender(
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
         var exposures = applications is null ? [] : await OwnExposures.LoadAsync(applications, registration.Inn, null, ct);
+        // «Не хватает на зарплату» без суммы — берём сумму радара: худшую точку прогноза с запасом, как в ленте
+        if (need is { Purpose: LoanPurpose.CashGap, Amount: null }
+            && _forecaster.Build(registration.Inn, registration.Industry, snapshot.Account, today).Gap is { Structural: false } gap)
+            need = need with { Amount = gap.SuggestedLimit, AmountSource = "radar" };
         var items = ProductCatalog.All.Select(p => Evaluate(p, need, snapshot, today, exposures)).ToList();
         var ranked = items
             .OrderByDescending(i => i.Score)
@@ -120,13 +128,7 @@ public sealed class ProductRecommender(
         var amount = need.Amount ?? product.MinAmount;
         var decision = engine.Decide(snapshot, new LoanRequest(product.Code, amount, term, need.Collateral == true, false), today, exposures);
 
-        var chance = decision.Outcome switch
-        {
-            Outcome.Approved => 1.0,
-            Outcome.ManualReview => 0.6,
-            Outcome.CounterOffer => 0.5,
-            _ => 0.0,
-        };
+        var chance = ApprovalChance(product, decision, amount);
         var rate = (double)(decision.Offer?.Rate ?? product.BaseRate);
         var cost = 1 - Math.Clamp((rate - 0.15) / 0.15, 0, 1);
         var noCollateral = product.Collateral switch
@@ -150,6 +152,7 @@ public sealed class ProductRecommender(
         });
         why.Add($"Ставка от {(rate * 100).ToString("0.#", Ru)}%, решение {product.DecisionTime}");
         if (product.Collateral == CollateralPolicy.None) why.Add("Без залога");
+        if (!snapshot.Account.HasStatements && decision.Outcome != Outcome.Rejected) why.Add("Понадобится выписка из вашего банка за 6 месяцев");
 
         return new ProductRecommendation(
             product.Code,
@@ -163,6 +166,22 @@ public sealed class ProductRecommender(
             decision.Pd,
             why,
             decision.Outcome == Outcome.Rejected ? decision.StopFactors.Concat(decision.Advice).Take(2).ToList() : []);
+    }
+
+    /// <summary>
+    /// Шанс получить нужные деньги — из того же паспорта решения, а не из таблицы исходов: доля суммы, которую банк
+    /// готов дать (контроферта — меньше 1), × запас до порога PD продукта (чем ближе PD к порогу, тем вероятнее,
+    /// что полный запрос в БКИ и проверки заявки изменят исход) × 0,7, если решение за аналитиком.
+    /// Эвристика до появления истории выдач: тогда её заменит доля одобрений по похожим заявкам.
+    /// </summary>
+    public static double ApprovalChance(CreditProduct product, Decision decision, decimal requested)
+    {
+        if (decision.Outcome == Outcome.Rejected || decision.Offer is null || requested <= 0) return 0;
+        var coverage = Math.Min(1, (double)(decision.Offer.Amount / requested));
+        var pdHeadroom = Math.Clamp(1 - decision.Pd / product.MaxPdManual, 0, 1);
+        var reliability = 0.6 + 0.4 * Math.Sqrt(pdHeadroom);
+        var analyst = decision.Outcome == Outcome.ManualReview ? 0.7 : 1;
+        return Math.Round(coverage * reliability * analyst, 3);
     }
 
     private static double Fit(ProductCode product, LoanPurpose? purpose)

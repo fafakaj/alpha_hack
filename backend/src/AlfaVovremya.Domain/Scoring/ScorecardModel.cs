@@ -14,7 +14,8 @@ public sealed record ScorecardModel(
     ScoreScale Scale,
     IReadOnlyList<GradeBand> Grades,
     IReadOnlyDictionary<string, decimal> CfadsMargin,
-    IReadOnlyList<FeatureBins> Features)
+    IReadOnlyList<FeatureBins> Features,
+    ScoreDistribution? ScoreDistribution = null)
 {
     private static readonly Lazy<ScorecardModel> EmbeddedModel = new(LoadEmbedded);
 
@@ -52,6 +53,31 @@ public sealed record ScorecardModel(
         using var stream = typeof(ScorecardModel).Assembly.GetManifestResourceStream("scorecard.json")
             ?? throw new DomainException("scorecard.json не вшит в сборку");
         return Parse(stream);
+    }
+}
+
+/// <summary>Распределение баллов на обучении (децили): эталон для PSI — сравнения потока свежих заявок с обучающей выборкой.</summary>
+public sealed record ScoreDistribution(IReadOnlyList<double> Edges, IReadOnlyList<double> Shares)
+{
+    /// <summary>PSI = Σ (факт − эталон) × ln(факт / эталон) по тем же корзинам: меньше 0,1 — стабильно, больше 0,25 — модель пора пересматривать.</summary>
+    public double Psi(IReadOnlyCollection<int> scores)
+    {
+        if (scores.Count == 0) return 0;
+        var counts = new double[Shares.Count];
+        foreach (var score in scores)
+        {
+            var bucket = 0;
+            while (bucket < Edges.Count && score >= Edges[bucket]) bucket++;
+            counts[bucket]++;
+        }
+        var psi = 0.0;
+        for (var i = 0; i < Shares.Count; i++)
+        {
+            var actual = counts[i] / scores.Count + 1e-6;
+            var expected = Shares[i] + 1e-6;
+            psi += (actual - expected) * Math.Log(actual / expected);
+        }
+        return Math.Round(psi, 4);
     }
 }
 

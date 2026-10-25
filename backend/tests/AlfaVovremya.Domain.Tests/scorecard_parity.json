@@ -1,0 +1,3905 @@
+{
+ "version": "scorecard-2026.10.2-woe-lr",
+ "cases": [
+  {
+   "features": {
+    "business_age_months": 74.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.469,
+    "turnover_cv": 0.199,
+    "revenue_growth": -0.161,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 633,
+   "pd": 0.027449
+  },
+  {
+   "features": {
+    "business_age_months": 3.0,
+    "overdue_30_12m": null,
+    "dscr": 4.661,
+    "turnover_cv": 0.19,
+    "revenue_growth": null,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 538,
+   "pd": 0.127711
+  },
+  {
+   "features": {
+    "business_age_months": 69.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.467,
+    "turnover_cv": 0.186,
+    "revenue_growth": 0.183,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 650,
+   "pd": 0.02059
+  },
+  {
+   "features": {
+    "business_age_months": 53.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.542,
+    "turnover_cv": 0.192,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 637,
+   "pd": 0.025658
+  },
+  {
+   "features": {
+    "business_age_months": 66.0,
+    "overdue_30_12m": null,
+    "dscr": 0.766,
+    "turnover_cv": 0.263,
+    "revenue_growth": 0.077,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 564,
+   "pd": 0.085341
+  },
+  {
+   "features": {
+    "business_age_months": 43.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.938,
+    "turnover_cv": 0.17,
+    "revenue_growth": -0.252,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 618,
+   "pd": 0.03531
+  },
+  {
+   "features": {
+    "business_age_months": 54.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.508,
+    "turnover_cv": 0.293,
+    "revenue_growth": -0.05,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 563,
+   "pd": 0.086703
+  },
+  {
+   "features": {
+    "business_age_months": 76.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 2.725,
+    "turnover_cv": 0.133,
+    "revenue_growth": 0.05,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 624,
+   "pd": 0.031934
+  },
+  {
+   "features": {
+    "business_age_months": 49.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.676,
+    "turnover_cv": 0.176,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 570,
+   "pd": 0.077567
+  },
+  {
+   "features": {
+    "business_age_months": 31.0,
+    "overdue_30_12m": null,
+    "dscr": 2.329,
+    "turnover_cv": 0.232,
+    "revenue_growth": 0.338,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 628,
+   "pd": 0.02986
+  },
+  {
+   "features": {
+    "business_age_months": 24.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 2.914,
+    "turnover_cv": 0.215,
+    "revenue_growth": 0.103,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 606,
+   "pd": 0.043119
+  },
+  {
+   "features": {
+    "business_age_months": 52.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.961,
+    "turnover_cv": 0.238,
+    "revenue_growth": -0.179,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 610,
+   "pd": 0.040348
+  },
+  {
+   "features": {
+    "business_age_months": 96.0,
+    "overdue_30_12m": null,
+    "dscr": 2.119,
+    "turnover_cv": 0.237,
+    "revenue_growth": 0.074,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 658,
+   "pd": 0.017972
+  },
+  {
+   "features": {
+    "business_age_months": 106.0,
+    "overdue_30_12m": 2.0,
+    "dscr": 2.744,
+    "turnover_cv": 0.168,
+    "revenue_growth": 0.03,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 582,
+   "pd": 0.063935
+  },
+  {
+   "features": {
+    "business_age_months": 146.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.315,
+    "turnover_cv": 0.354,
+    "revenue_growth": -0.085,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 618,
+   "pd": 0.03531
+  },
+  {
+   "features": {
+    "business_age_months": 39.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.94,
+    "turnover_cv": 0.357,
+    "revenue_growth": -0.178,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 607,
+   "pd": 0.04241
+  },
+  {
+   "features": {
+    "business_age_months": 42.0,
+    "overdue_30_12m": null,
+    "dscr": 2.503,
+    "turnover_cv": 0.328,
+    "revenue_growth": -0.027,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 650,
+   "pd": 0.02059
+  },
+  {
+   "features": {
+    "business_age_months": 70.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.9,
+    "turnover_cv": 0.189,
+    "revenue_growth": 0.171,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 650,
+   "pd": 0.02059
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.777,
+    "turnover_cv": 0.316,
+    "revenue_growth": -0.07,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 515,
+   "pd": 0.17905
+  },
+  {
+   "features": {
+    "business_age_months": 19.0,
+    "overdue_30_12m": null,
+    "dscr": 7.772,
+    "turnover_cv": 0.237,
+    "revenue_growth": 0.085,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 663,
+   "pd": 0.016505
+  },
+  {
+   "features": {
+    "business_age_months": 18.0,
+    "overdue_30_12m": null,
+    "dscr": 6.297,
+    "turnover_cv": 0.343,
+    "revenue_growth": -0.01,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 608,
+   "pd": 0.041712
+  },
+  {
+   "features": {
+    "business_age_months": 120.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.635,
+    "turnover_cv": 0.21,
+    "revenue_growth": 0.114,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 27.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.848,
+    "turnover_cv": 0.16,
+    "revenue_growth": 0.039,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 666,
+   "pd": 0.015682
+  },
+  {
+   "features": {
+    "business_age_months": 101.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.446,
+    "turnover_cv": 0.215,
+    "revenue_growth": -0.181,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 554,
+   "pd": 0.099875
+  },
+  {
+   "features": {
+    "business_age_months": 43.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.523,
+    "turnover_cv": 0.174,
+    "revenue_growth": 0.145,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 603,
+   "pd": 0.045316
+  },
+  {
+   "features": {
+    "business_age_months": 58.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.328,
+    "turnover_cv": 0.226,
+    "revenue_growth": 0.031,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 571,
+   "pd": 0.076336
+  },
+  {
+   "features": {
+    "business_age_months": 120.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.547,
+    "turnover_cv": 0.379,
+    "revenue_growth": -0.22,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 657,
+   "pd": 0.018281
+  },
+  {
+   "features": {
+    "business_age_months": 36.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.996,
+    "turnover_cv": 0.231,
+    "revenue_growth": 0.272,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 617,
+   "pd": 0.035905
+  },
+  {
+   "features": {
+    "business_age_months": 16.0,
+    "overdue_30_12m": null,
+    "dscr": 8.374,
+    "turnover_cv": 0.216,
+    "revenue_growth": 0.104,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 659,
+   "pd": 0.017669
+  },
+  {
+   "features": {
+    "business_age_months": 48.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.988,
+    "turnover_cv": 0.344,
+    "revenue_growth": 0.016,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 620,
+   "pd": 0.034148
+  },
+  {
+   "features": {
+    "business_age_months": 83.0,
+    "overdue_30_12m": null,
+    "dscr": 1.711,
+    "turnover_cv": 0.261,
+    "revenue_growth": -0.039,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 650,
+   "pd": 0.02059
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.676,
+    "turnover_cv": 0.249,
+    "revenue_growth": 0.274,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 529,
+   "pd": 0.146116
+  },
+  {
+   "features": {
+    "business_age_months": 31.0,
+    "overdue_30_12m": null,
+    "dscr": 1.499,
+    "turnover_cv": 0.191,
+    "revenue_growth": 0.072,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 646,
+   "pd": 0.022035
+  },
+  {
+   "features": {
+    "business_age_months": 66.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.892,
+    "turnover_cv": 0.184,
+    "revenue_growth": 0.414,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 625,
+   "pd": 0.031403
+  },
+  {
+   "features": {
+    "business_age_months": 48.0,
+    "overdue_30_12m": null,
+    "dscr": 2.947,
+    "turnover_cv": 0.161,
+    "revenue_growth": 0.068,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 666,
+   "pd": 0.015682
+  },
+  {
+   "features": {
+    "business_age_months": 121.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.081,
+    "turnover_cv": 0.215,
+    "revenue_growth": 0.031,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 652,
+   "pd": 0.019902
+  },
+  {
+   "features": {
+    "business_age_months": 47.0,
+    "overdue_30_12m": null,
+    "dscr": 1.073,
+    "turnover_cv": 0.342,
+    "revenue_growth": -0.065,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 609,
+   "pd": 0.041025
+  },
+  {
+   "features": {
+    "business_age_months": 3.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.77,
+    "turnover_cv": 0.333,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 497,
+   "pd": 0.229546
+  },
+  {
+   "features": {
+    "business_age_months": 140.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.074,
+    "turnover_cv": 0.178,
+    "revenue_growth": 0.411,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 695,
+   "pd": 0.009547
+  },
+  {
+   "features": {
+    "business_age_months": 9.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.26,
+    "turnover_cv": 0.218,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 500,
+   "pd": 0.220481
+  },
+  {
+   "features": {
+    "business_age_months": 20.0,
+    "overdue_30_12m": null,
+    "dscr": 1.663,
+    "turnover_cv": 0.196,
+    "revenue_growth": 0.052,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 625,
+   "pd": 0.031403
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.216,
+    "turnover_cv": 0.23,
+    "revenue_growth": 0.064,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 567,
+   "pd": 0.081369
+  },
+  {
+   "features": {
+    "business_age_months": 57.0,
+    "overdue_30_12m": null,
+    "dscr": 2.933,
+    "turnover_cv": 0.248,
+    "revenue_growth": -0.402,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 625,
+   "pd": 0.031403
+  },
+  {
+   "features": {
+    "business_age_months": 40.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.536,
+    "turnover_cv": 0.212,
+    "revenue_growth": 0.12,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 500,
+   "pd": 0.220481
+  },
+  {
+   "features": {
+    "business_age_months": 55.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.325,
+    "turnover_cv": 0.218,
+    "revenue_growth": 0.036,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 571,
+   "pd": 0.076336
+  },
+  {
+   "features": {
+    "business_age_months": 20.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.412,
+    "turnover_cv": 0.317,
+    "revenue_growth": 0.044,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 567,
+   "pd": 0.081369
+  },
+  {
+   "features": {
+    "business_age_months": 41.0,
+    "overdue_30_12m": null,
+    "dscr": 4.575,
+    "turnover_cv": 0.698,
+    "revenue_growth": 0.278,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 675,
+   "pd": 0.013448
+  },
+  {
+   "features": {
+    "business_age_months": 206.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.384,
+    "turnover_cv": 0.226,
+    "revenue_growth": 0.211,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 596,
+   "pd": 0.050863
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": null,
+    "dscr": 7.851,
+    "turnover_cv": 0.411,
+    "revenue_growth": 0.214,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 675,
+   "pd": 0.013448
+  },
+  {
+   "features": {
+    "business_age_months": 111.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.573,
+    "turnover_cv": 0.181,
+    "revenue_growth": 0.108,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 603,
+   "pd": 0.045316
+  },
+  {
+   "features": {
+    "business_age_months": 25.0,
+    "overdue_30_12m": null,
+    "dscr": 0.641,
+    "turnover_cv": 0.278,
+    "revenue_growth": -0.113,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 575,
+   "pd": 0.07159
+  },
+  {
+   "features": {
+    "business_age_months": 59.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.379,
+    "turnover_cv": 0.257,
+    "revenue_growth": 0.339,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 602,
+   "pd": 0.046072
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": null,
+    "dscr": 7.452,
+    "turnover_cv": 0.327,
+    "revenue_growth": 0.322,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 642,
+   "pd": 0.023579
+  },
+  {
+   "features": {
+    "business_age_months": 18.0,
+    "overdue_30_12m": null,
+    "dscr": 10.704,
+    "turnover_cv": 0.149,
+    "revenue_growth": 0.08,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 681,
+   "pd": 0.012136
+  },
+  {
+   "features": {
+    "business_age_months": 33.0,
+    "overdue_30_12m": null,
+    "dscr": 6.64,
+    "turnover_cv": 0.198,
+    "revenue_growth": 0.085,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 645,
+   "pd": 0.022411
+  },
+  {
+   "features": {
+    "business_age_months": 71.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 3.096,
+    "turnover_cv": 0.389,
+    "revenue_growth": -0.021,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 629,
+   "pd": 0.029362
+  },
+  {
+   "features": {
+    "business_age_months": 180.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.441,
+    "turnover_cv": 0.157,
+    "revenue_growth": -0.007,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 609,
+   "pd": 0.041025
+  },
+  {
+   "features": {
+    "business_age_months": 31.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.957,
+    "turnover_cv": 0.146,
+    "revenue_growth": -0.015,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 616,
+   "pd": 0.036509
+  },
+  {
+   "features": {
+    "business_age_months": 24.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.089,
+    "turnover_cv": 0.191,
+    "revenue_growth": 0.121,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 649,
+   "pd": 0.020942
+  },
+  {
+   "features": {
+    "business_age_months": 56.0,
+    "overdue_30_12m": null,
+    "dscr": 0.648,
+    "turnover_cv": 0.341,
+    "revenue_growth": 0.021,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 564,
+   "pd": 0.085341
+  },
+  {
+   "features": {
+    "business_age_months": 117.0,
+    "overdue_30_12m": null,
+    "dscr": 0.463,
+    "turnover_cv": 0.191,
+    "revenue_growth": -0.092,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 594,
+   "pd": 0.052562
+  },
+  {
+   "features": {
+    "business_age_months": 30.0,
+    "overdue_30_12m": null,
+    "dscr": 12.827,
+    "turnover_cv": 0.224,
+    "revenue_growth": 0.034,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 664,
+   "pd": 0.016226
+  },
+  {
+   "features": {
+    "business_age_months": 134.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.663,
+    "turnover_cv": 0.32,
+    "revenue_growth": 0.058,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 576,
+   "pd": 0.070447
+  },
+  {
+   "features": {
+    "business_age_months": 28.0,
+    "overdue_30_12m": null,
+    "dscr": 0.751,
+    "turnover_cv": 0.213,
+    "revenue_growth": 0.229,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 605,
+   "pd": 0.04384
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": null,
+    "dscr": 0.793,
+    "turnover_cv": 0.297,
+    "revenue_growth": 0.051,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 559,
+   "pd": 0.092351
+  },
+  {
+   "features": {
+    "business_age_months": 178.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.208,
+    "turnover_cv": 0.331,
+    "revenue_growth": 0.086,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 649,
+   "pd": 0.020942
+  },
+  {
+   "features": {
+    "business_age_months": 24.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.517,
+    "turnover_cv": 0.154,
+    "revenue_growth": 0.085,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 666,
+   "pd": 0.015682
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": null,
+    "dscr": 3.086,
+    "turnover_cv": 0.312,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 623,
+   "pd": 0.032474
+  },
+  {
+   "features": {
+    "business_age_months": 42.0,
+    "overdue_30_12m": null,
+    "dscr": 5.929,
+    "turnover_cv": 0.347,
+    "revenue_growth": 0.022,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 661,
+   "pd": 0.017077
+  },
+  {
+   "features": {
+    "business_age_months": 75.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.629,
+    "turnover_cv": 0.425,
+    "revenue_growth": 0.493,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 582,
+   "pd": 0.063935
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.241,
+    "turnover_cv": 0.202,
+    "revenue_growth": 0.219,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 523,
+   "pd": 0.159571
+  },
+  {
+   "features": {
+    "business_age_months": 41.0,
+    "overdue_30_12m": null,
+    "dscr": 9.219,
+    "turnover_cv": 0.185,
+    "revenue_growth": 0.098,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 692,
+   "pd": 0.010051
+  },
+  {
+   "features": {
+    "business_age_months": 86.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.412,
+    "turnover_cv": 0.301,
+    "revenue_growth": -0.074,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 559,
+   "pd": 0.092351
+  },
+  {
+   "features": {
+    "business_age_months": 75.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 6.521,
+    "turnover_cv": 0.277,
+    "revenue_growth": 0.147,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 653,
+   "pd": 0.019567
+  },
+  {
+   "features": {
+    "business_age_months": 9.0,
+    "overdue_30_12m": null,
+    "dscr": 10.409,
+    "turnover_cv": 0.16,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 577,
+   "pd": 0.069321
+  },
+  {
+   "features": {
+    "business_age_months": 300.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.203,
+    "turnover_cv": 0.195,
+    "revenue_growth": -0.126,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 621,
+   "pd": 0.033581
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": null,
+    "dscr": 6.652,
+    "turnover_cv": 0.28,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 590,
+   "pd": 0.056123
+  },
+  {
+   "features": {
+    "business_age_months": 24.0,
+    "overdue_30_12m": null,
+    "dscr": 4.651,
+    "turnover_cv": 0.258,
+    "revenue_growth": -0.099,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 676,
+   "pd": 0.01322
+  },
+  {
+   "features": {
+    "business_age_months": 65.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.341,
+    "turnover_cv": 0.226,
+    "revenue_growth": 0.102,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 571,
+   "pd": 0.076336
+  },
+  {
+   "features": {
+    "business_age_months": 15.0,
+    "overdue_30_12m": null,
+    "dscr": 4.282,
+    "turnover_cv": 0.169,
+    "revenue_growth": 0.27,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 653,
+   "pd": 0.019567
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": null,
+    "dscr": 2.963,
+    "turnover_cv": 0.283,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 581,
+   "pd": 0.06498
+  },
+  {
+   "features": {
+    "business_age_months": 32.0,
+    "overdue_30_12m": null,
+    "dscr": 2.9,
+    "turnover_cv": 0.198,
+    "revenue_growth": 0.104,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 623,
+   "pd": 0.032474
+  },
+  {
+   "features": {
+    "business_age_months": 300.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.787,
+    "turnover_cv": 0.309,
+    "revenue_growth": 0.044,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 603,
+   "pd": 0.045316
+  },
+  {
+   "features": {
+    "business_age_months": 35.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.222,
+    "turnover_cv": 0.176,
+    "revenue_growth": 0.314,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 635,
+   "pd": 0.026539
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": null,
+    "dscr": 11.978,
+    "turnover_cv": 0.212,
+    "revenue_growth": null,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 579,
+   "pd": 0.067118
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.323,
+    "turnover_cv": 0.164,
+    "revenue_growth": 0.52,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 651,
+   "pd": 0.020243
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": null,
+    "dscr": 2.638,
+    "turnover_cv": 0.246,
+    "revenue_growth": null,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 545,
+   "pd": 0.114797
+  },
+  {
+   "features": {
+    "business_age_months": 115.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 8.159,
+    "turnover_cv": 0.19,
+    "revenue_growth": -0.098,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 663,
+   "pd": 0.016505
+  },
+  {
+   "features": {
+    "business_age_months": 28.0,
+    "overdue_30_12m": null,
+    "dscr": 0.573,
+    "turnover_cv": 0.219,
+    "revenue_growth": 0.127,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 595,
+   "pd": 0.051706
+  },
+  {
+   "features": {
+    "business_age_months": 80.0,
+    "overdue_30_12m": null,
+    "dscr": 4.325,
+    "turnover_cv": 0.219,
+    "revenue_growth": 0.047,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 660,
+   "pd": 0.017371
+  },
+  {
+   "features": {
+    "business_age_months": 34.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.058,
+    "turnover_cv": 0.314,
+    "revenue_growth": 0.139,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 614,
+   "pd": 0.037748
+  },
+  {
+   "features": {
+    "business_age_months": 16.0,
+    "overdue_30_12m": null,
+    "dscr": 1.245,
+    "turnover_cv": 0.164,
+    "revenue_growth": -0.351,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 579,
+   "pd": 0.067118
+  },
+  {
+   "features": {
+    "business_age_months": 26.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.771,
+    "turnover_cv": 0.152,
+    "revenue_growth": 0.04,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 579,
+   "pd": 0.067118
+  },
+  {
+   "features": {
+    "business_age_months": 67.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.054,
+    "turnover_cv": 0.287,
+    "revenue_growth": -0.048,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 629,
+   "pd": 0.029362
+  },
+  {
+   "features": {
+    "business_age_months": 45.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.628,
+    "turnover_cv": 0.375,
+    "revenue_growth": 0.417,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 582,
+   "pd": 0.063935
+  },
+  {
+   "features": {
+    "business_age_months": 178.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.723,
+    "turnover_cv": 0.263,
+    "revenue_growth": -0.113,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 657,
+   "pd": 0.018281
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": null,
+    "dscr": 1.396,
+    "turnover_cv": 0.224,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 580,
+   "pd": 0.066041
+  },
+  {
+   "features": {
+    "business_age_months": 25.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.696,
+    "turnover_cv": 0.16,
+    "revenue_growth": -0.086,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 614,
+   "pd": 0.037748
+  },
+  {
+   "features": {
+    "business_age_months": 254.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.437,
+    "turnover_cv": 0.181,
+    "revenue_growth": 0.041,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 610,
+   "pd": 0.040348
+  },
+  {
+   "features": {
+    "business_age_months": 84.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.769,
+    "turnover_cv": 0.181,
+    "revenue_growth": -0.021,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 661,
+   "pd": 0.017077
+  },
+  {
+   "features": {
+    "business_age_months": 45.0,
+    "overdue_30_12m": null,
+    "dscr": 0.577,
+    "turnover_cv": 0.381,
+    "revenue_growth": 0.224,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 539,
+   "pd": 0.125793
+  },
+  {
+   "features": {
+    "business_age_months": 49.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.446,
+    "turnover_cv": 0.225,
+    "revenue_growth": -0.185,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 531,
+   "pd": 0.141845
+  },
+  {
+   "features": {
+    "business_age_months": 67.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.876,
+    "turnover_cv": 0.3,
+    "revenue_growth": 0.025,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 596,
+   "pd": 0.050863
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.822,
+    "turnover_cv": 0.157,
+    "revenue_growth": 0.454,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 645,
+   "pd": 0.022411
+  },
+  {
+   "features": {
+    "business_age_months": 60.0,
+    "overdue_30_12m": null,
+    "dscr": 4.261,
+    "turnover_cv": 0.247,
+    "revenue_growth": 0.284,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 674,
+   "pd": 0.01368
+  },
+  {
+   "features": {
+    "business_age_months": 30.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.241,
+    "turnover_cv": 0.227,
+    "revenue_growth": -0.101,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 558,
+   "pd": 0.093814
+  },
+  {
+   "features": {
+    "business_age_months": 43.0,
+    "overdue_30_12m": null,
+    "dscr": 7.382,
+    "turnover_cv": 0.21,
+    "revenue_growth": -0.109,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 647,
+   "pd": 0.021664
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": null,
+    "dscr": 18.608,
+    "turnover_cv": 0.18,
+    "revenue_growth": 0.164,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 612,
+   "pd": 0.039028
+  },
+  {
+   "features": {
+    "business_age_months": 36.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 3.695,
+    "turnover_cv": 0.154,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 663,
+   "pd": 0.016505
+  },
+  {
+   "features": {
+    "business_age_months": 91.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.948,
+    "turnover_cv": 0.325,
+    "revenue_growth": 0.042,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 620,
+   "pd": 0.034148
+  },
+  {
+   "features": {
+    "business_age_months": 6.0,
+    "overdue_30_12m": null,
+    "dscr": 3.192,
+    "turnover_cv": 0.193,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 601,
+   "pd": 0.046839
+  },
+  {
+   "features": {
+    "business_age_months": 32.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.397,
+    "turnover_cv": 0.319,
+    "revenue_growth": 0.272,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 582,
+   "pd": 0.063935
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.402,
+    "turnover_cv": 0.216,
+    "revenue_growth": 0.311,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 540,
+   "pd": 0.123899
+  },
+  {
+   "features": {
+    "business_age_months": 68.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.61,
+    "turnover_cv": 0.2,
+    "revenue_growth": -0.258,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 578,
+   "pd": 0.068211
+  },
+  {
+   "features": {
+    "business_age_months": 105.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.209,
+    "turnover_cv": 0.309,
+    "revenue_growth": 0.148,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 592,
+   "pd": 0.054315
+  },
+  {
+   "features": {
+    "business_age_months": 46.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.287,
+    "turnover_cv": 0.16,
+    "revenue_growth": 0.029,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 666,
+   "pd": 0.015682
+  },
+  {
+   "features": {
+    "business_age_months": 86.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.922,
+    "turnover_cv": 0.176,
+    "revenue_growth": 0.194,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 615,
+   "pd": 0.037124
+  },
+  {
+   "features": {
+    "business_age_months": 93.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.649,
+    "turnover_cv": 0.37,
+    "revenue_growth": 0.085,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 588,
+   "pd": 0.057988
+  },
+  {
+   "features": {
+    "business_age_months": 23.0,
+    "overdue_30_12m": null,
+    "dscr": 9.563,
+    "turnover_cv": 0.19,
+    "revenue_growth": 0.096,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 651,
+   "pd": 0.020243
+  },
+  {
+   "features": {
+    "business_age_months": 38.0,
+    "overdue_30_12m": null,
+    "dscr": 6.999,
+    "turnover_cv": 0.26,
+    "revenue_growth": 0.236,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 651,
+   "pd": 0.020243
+  },
+  {
+   "features": {
+    "business_age_months": 16.0,
+    "overdue_30_12m": null,
+    "dscr": 6.892,
+    "turnover_cv": 0.35,
+    "revenue_growth": 0.179,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 636,
+   "pd": 0.026095
+  },
+  {
+   "features": {
+    "business_age_months": 59.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.318,
+    "turnover_cv": 0.163,
+    "revenue_growth": -0.009,
+    "inquiries_30d": 5.0,
+    "mass_address": 1.0
+   },
+   "score": 455,
+   "pd": 0.381527
+  },
+  {
+   "features": {
+    "business_age_months": 10.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.411,
+    "turnover_cv": 0.26,
+    "revenue_growth": 0.227,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 540,
+   "pd": 0.123899
+  },
+  {
+   "features": {
+    "business_age_months": 118.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.227,
+    "turnover_cv": 0.2,
+    "revenue_growth": 0.084,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 591,
+   "pd": 0.055212
+  },
+  {
+   "features": {
+    "business_age_months": 107.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.328,
+    "turnover_cv": 0.224,
+    "revenue_growth": 0.068,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 544,
+   "pd": 0.116569
+  },
+  {
+   "features": {
+    "business_age_months": 297.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.852,
+    "turnover_cv": 0.196,
+    "revenue_growth": 0.149,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 658,
+   "pd": 0.017972
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.455,
+    "turnover_cv": 0.402,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 441,
+   "pd": 0.44017
+  },
+  {
+   "features": {
+    "business_age_months": 39.0,
+    "overdue_30_12m": null,
+    "dscr": 20.0,
+    "turnover_cv": 0.187,
+    "revenue_growth": 0.167,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 696,
+   "pd": 0.009384
+  },
+  {
+   "features": {
+    "business_age_months": 10.0,
+    "overdue_30_12m": null,
+    "dscr": 3.111,
+    "turnover_cv": 0.248,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 573,
+   "pd": 0.073928
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 1.801,
+    "turnover_cv": 0.176,
+    "revenue_growth": 0.002,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 566,
+   "pd": 0.082674
+  },
+  {
+   "features": {
+    "business_age_months": 13.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.493,
+    "turnover_cv": 0.323,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 506,
+   "pd": 0.203131
+  },
+  {
+   "features": {
+    "business_age_months": 25.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.271,
+    "turnover_cv": 0.212,
+    "revenue_growth": -0.06,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 534,
+   "pd": 0.135634
+  },
+  {
+   "features": {
+    "business_age_months": 13.0,
+    "overdue_30_12m": null,
+    "dscr": 6.277,
+    "turnover_cv": 0.241,
+    "revenue_growth": -0.018,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 626,
+   "pd": 0.03088
+  },
+  {
+   "features": {
+    "business_age_months": 39.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.193,
+    "turnover_cv": 0.227,
+    "revenue_growth": 0.007,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 567,
+   "pd": 0.081369
+  },
+  {
+   "features": {
+    "business_age_months": 46.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.016,
+    "turnover_cv": 0.215,
+    "revenue_growth": 0.171,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 597,
+   "pd": 0.050033
+  },
+  {
+   "features": {
+    "business_age_months": 8.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.373,
+    "turnover_cv": 0.186,
+    "revenue_growth": 0.214,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 531,
+   "pd": 0.141845
+  },
+  {
+   "features": {
+    "business_age_months": 30.0,
+    "overdue_30_12m": null,
+    "dscr": 2.231,
+    "turnover_cv": 0.212,
+    "revenue_growth": -0.15,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 598,
+   "pd": 0.049216
+  },
+  {
+   "features": {
+    "business_age_months": 45.0,
+    "overdue_30_12m": null,
+    "dscr": 8.651,
+    "turnover_cv": 0.184,
+    "revenue_growth": 0.409,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 686,
+   "pd": 0.01114
+  },
+  {
+   "features": {
+    "business_age_months": 103.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.619,
+    "turnover_cv": 0.259,
+    "revenue_growth": -0.061,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 583,
+   "pd": 0.062906
+  },
+  {
+   "features": {
+    "business_age_months": 27.0,
+    "overdue_30_12m": null,
+    "dscr": 0.91,
+    "turnover_cv": 0.217,
+    "revenue_growth": 0.267,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 574,
+   "pd": 0.072751
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 2.164,
+    "turnover_cv": 0.282,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 512,
+   "pd": 0.18682
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": null,
+    "dscr": 20.0,
+    "turnover_cv": 0.304,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 623,
+   "pd": 0.032474
+  },
+  {
+   "features": {
+    "business_age_months": 73.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.403,
+    "turnover_cv": 0.313,
+    "revenue_growth": -0.13,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 551,
+   "pd": 0.104647
+  },
+  {
+   "features": {
+    "business_age_months": 32.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.503,
+    "turnover_cv": 0.208,
+    "revenue_growth": -0.018,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 539,
+   "pd": 0.125793
+  },
+  {
+   "features": {
+    "business_age_months": 70.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.569,
+    "turnover_cv": 0.158,
+    "revenue_growth": -0.057,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 594,
+   "pd": 0.052562
+  },
+  {
+   "features": {
+    "business_age_months": 68.0,
+    "overdue_30_12m": null,
+    "dscr": 1.525,
+    "turnover_cv": 0.164,
+    "revenue_growth": null,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 574,
+   "pd": 0.072751
+  },
+  {
+   "features": {
+    "business_age_months": 48.0,
+    "overdue_30_12m": null,
+    "dscr": 7.14,
+    "turnover_cv": 0.399,
+    "revenue_growth": 0.008,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 681,
+   "pd": 0.012136
+  },
+  {
+   "features": {
+    "business_age_months": 3.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.619,
+    "turnover_cv": 0.204,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 500,
+   "pd": 0.220481
+  },
+  {
+   "features": {
+    "business_age_months": 46.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.521,
+    "turnover_cv": 0.305,
+    "revenue_growth": 0.073,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 541,
+   "pd": 0.122031
+  },
+  {
+   "features": {
+    "business_age_months": 20.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 3.618,
+    "turnover_cv": 0.319,
+    "revenue_growth": 0.036,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 640,
+   "pd": 0.02439
+  },
+  {
+   "features": {
+    "business_age_months": 75.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.907,
+    "turnover_cv": 0.263,
+    "revenue_growth": 0.381,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 614,
+   "pd": 0.037748
+  },
+  {
+   "features": {
+    "business_age_months": 107.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.616,
+    "turnover_cv": 0.206,
+    "revenue_growth": -0.033,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 562,
+   "pd": 0.088085
+  },
+  {
+   "features": {
+    "business_age_months": 86.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.205,
+    "turnover_cv": 0.357,
+    "revenue_growth": 0.028,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 564,
+   "pd": 0.085341
+  },
+  {
+   "features": {
+    "business_age_months": 54.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.724,
+    "turnover_cv": 0.221,
+    "revenue_growth": 0.164,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 595,
+   "pd": 0.051706
+  },
+  {
+   "features": {
+    "business_age_months": 252.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 4.62,
+    "turnover_cv": 0.225,
+    "revenue_growth": -0.002,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 651,
+   "pd": 0.020243
+  },
+  {
+   "features": {
+    "business_age_months": 283.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.194,
+    "turnover_cv": 0.181,
+    "revenue_growth": 0.191,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 559,
+   "pd": 0.092351
+  },
+  {
+   "features": {
+    "business_age_months": 23.0,
+    "overdue_30_12m": null,
+    "dscr": 3.23,
+    "turnover_cv": 0.161,
+    "revenue_growth": -0.31,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 658,
+   "pd": 0.017972
+  },
+  {
+   "features": {
+    "business_age_months": 95.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.223,
+    "turnover_cv": 0.342,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 559,
+   "pd": 0.092351
+  },
+  {
+   "features": {
+    "business_age_months": 15.0,
+    "overdue_30_12m": null,
+    "dscr": 11.064,
+    "turnover_cv": 0.19,
+    "revenue_growth": 0.301,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 630,
+   "pd": 0.028872
+  },
+  {
+   "features": {
+    "business_age_months": 12.0,
+    "overdue_30_12m": null,
+    "dscr": 14.317,
+    "turnover_cv": 0.203,
+    "revenue_growth": 0.464,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 622,
+   "pd": 0.033023
+  },
+  {
+   "features": {
+    "business_age_months": 37.0,
+    "overdue_30_12m": null,
+    "dscr": 1.084,
+    "turnover_cv": 0.268,
+    "revenue_growth": -0.172,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 574,
+   "pd": 0.072751
+  },
+  {
+   "features": {
+    "business_age_months": 39.0,
+    "overdue_30_12m": null,
+    "dscr": 1.031,
+    "turnover_cv": 0.343,
+    "revenue_growth": 0.059,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 614,
+   "pd": 0.037748
+  },
+  {
+   "features": {
+    "business_age_months": 71.0,
+    "overdue_30_12m": null,
+    "dscr": 4.495,
+    "turnover_cv": 0.188,
+    "revenue_growth": 0.179,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 672,
+   "pd": 0.014155
+  },
+  {
+   "features": {
+    "business_age_months": 42.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 1.103,
+    "turnover_cv": 0.206,
+    "revenue_growth": -0.004,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 600,
+   "pd": 0.047619
+  },
+  {
+   "features": {
+    "business_age_months": 136.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.306,
+    "turnover_cv": 0.332,
+    "revenue_growth": -0.073,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 598,
+   "pd": 0.049216
+  },
+  {
+   "features": {
+    "business_age_months": 77.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.689,
+    "turnover_cv": 0.195,
+    "revenue_growth": 0.1,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 579,
+   "pd": 0.067118
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 3.974,
+    "turnover_cv": 0.15,
+    "revenue_growth": 0.141,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 647,
+   "pd": 0.021664
+  },
+  {
+   "features": {
+    "business_age_months": 110.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.515,
+    "turnover_cv": 0.18,
+    "revenue_growth": -0.262,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 633,
+   "pd": 0.027449
+  },
+  {
+   "features": {
+    "business_age_months": 110.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.438,
+    "turnover_cv": 0.239,
+    "revenue_growth": -0.049,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 198.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.909,
+    "turnover_cv": 0.161,
+    "revenue_growth": 0.17,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 705,
+   "pd": 0.00804
+  },
+  {
+   "features": {
+    "business_age_months": 33.0,
+    "overdue_30_12m": null,
+    "dscr": 2.143,
+    "turnover_cv": 0.135,
+    "revenue_growth": -0.136,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 616,
+   "pd": 0.036509
+  },
+  {
+   "features": {
+    "business_age_months": 142.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.263,
+    "turnover_cv": 0.269,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 574,
+   "pd": 0.072751
+  },
+  {
+   "features": {
+    "business_age_months": 13.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.944,
+    "turnover_cv": 0.246,
+    "revenue_growth": -0.075,
+    "inquiries_30d": 1.0,
+    "mass_address": 1.0
+   },
+   "score": 525,
+   "pd": 0.154978
+  },
+  {
+   "features": {
+    "business_age_months": 53.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.413,
+    "turnover_cv": 0.194,
+    "revenue_growth": -0.23,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 566,
+   "pd": 0.082674
+  },
+  {
+   "features": {
+    "business_age_months": 106.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.409,
+    "turnover_cv": 0.207,
+    "revenue_growth": 0.199,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 543,
+   "pd": 0.118366
+  },
+  {
+   "features": {
+    "business_age_months": 47.0,
+    "overdue_30_12m": null,
+    "dscr": 0.533,
+    "turnover_cv": 0.295,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 539,
+   "pd": 0.125793
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.983,
+    "turnover_cv": 0.201,
+    "revenue_growth": 0.017,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 594,
+   "pd": 0.052562
+  },
+  {
+   "features": {
+    "business_age_months": 12.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.521,
+    "turnover_cv": 0.219,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 509,
+   "pd": 0.194846
+  },
+  {
+   "features": {
+    "business_age_months": 23.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.862,
+    "turnover_cv": 0.171,
+    "revenue_growth": -0.052,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 640,
+   "pd": 0.02439
+  },
+  {
+   "features": {
+    "business_age_months": 195.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.969,
+    "turnover_cv": 0.198,
+    "revenue_growth": 0.054,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 666,
+   "pd": 0.015682
+  },
+  {
+   "features": {
+    "business_age_months": 100.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.368,
+    "turnover_cv": 0.275,
+    "revenue_growth": -0.0,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 568,
+   "pd": 0.080083
+  },
+  {
+   "features": {
+    "business_age_months": 12.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.203,
+    "turnover_cv": 0.173,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 521,
+   "pd": 0.164274
+  },
+  {
+   "features": {
+    "business_age_months": 76.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.234,
+    "turnover_cv": 0.201,
+    "revenue_growth": 0.315,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 549,
+   "pd": 0.107939
+  },
+  {
+   "features": {
+    "business_age_months": 76.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.557,
+    "turnover_cv": 0.416,
+    "revenue_growth": 0.085,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 568,
+   "pd": 0.080083
+  },
+  {
+   "features": {
+    "business_age_months": 8.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.19,
+    "turnover_cv": 0.284,
+    "revenue_growth": -0.024,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 521,
+   "pd": 0.164274
+  },
+  {
+   "features": {
+    "business_age_months": 16.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.77,
+    "turnover_cv": 0.291,
+    "revenue_growth": 0.275,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 553,
+   "pd": 0.101444
+  },
+  {
+   "features": {
+    "business_age_months": 39.0,
+    "overdue_30_12m": null,
+    "dscr": 0.959,
+    "turnover_cv": 0.159,
+    "revenue_growth": 0.118,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 635,
+   "pd": 0.026539
+  },
+  {
+   "features": {
+    "business_age_months": 4.0,
+    "overdue_30_12m": null,
+    "dscr": 2.497,
+    "turnover_cv": 0.284,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 540,
+   "pd": 0.123899
+  },
+  {
+   "features": {
+    "business_age_months": 18.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.186,
+    "turnover_cv": 0.248,
+    "revenue_growth": 0.208,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 630,
+   "pd": 0.028872
+  },
+  {
+   "features": {
+    "business_age_months": 51.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.281,
+    "turnover_cv": 0.176,
+    "revenue_growth": -0.039,
+    "inquiries_30d": 1.0,
+    "mass_address": 1.0
+   },
+   "score": 498,
+   "pd": 0.226495
+  },
+  {
+   "features": {
+    "business_age_months": 18.0,
+    "overdue_30_12m": null,
+    "dscr": 2.886,
+    "turnover_cv": 0.242,
+    "revenue_growth": 0.459,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 651,
+   "pd": 0.020243
+  },
+  {
+   "features": {
+    "business_age_months": 169.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.606,
+    "turnover_cv": 0.198,
+    "revenue_growth": 0.108,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 638,
+   "pd": 0.025229
+  },
+  {
+   "features": {
+    "business_age_months": 61.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 3.05,
+    "turnover_cv": 0.214,
+    "revenue_growth": -0.235,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 608,
+   "pd": 0.041712
+  },
+  {
+   "features": {
+    "business_age_months": 47.0,
+    "overdue_30_12m": null,
+    "dscr": 0.754,
+    "turnover_cv": 0.206,
+    "revenue_growth": null,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 499,
+   "pd": 0.223474
+  },
+  {
+   "features": {
+    "business_age_months": 39.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.519,
+    "turnover_cv": 0.189,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 570,
+   "pd": 0.077567
+  },
+  {
+   "features": {
+    "business_age_months": 12.0,
+    "overdue_30_12m": null,
+    "dscr": 1.459,
+    "turnover_cv": 0.222,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 600,
+   "pd": 0.047619
+  },
+  {
+   "features": {
+    "business_age_months": 20.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.513,
+    "turnover_cv": 0.19,
+    "revenue_growth": 0.346,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 572,
+   "pd": 0.075123
+  },
+  {
+   "features": {
+    "business_age_months": 35.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.43,
+    "turnover_cv": 0.308,
+    "revenue_growth": 0.072,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 588,
+   "pd": 0.057988
+  },
+  {
+   "features": {
+    "business_age_months": 28.0,
+    "overdue_30_12m": null,
+    "dscr": 3.237,
+    "turnover_cv": 0.371,
+    "revenue_growth": -0.234,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 648,
+   "pd": 0.0213
+  },
+  {
+   "features": {
+    "business_age_months": 24.0,
+    "overdue_30_12m": null,
+    "dscr": 2.102,
+    "turnover_cv": 0.161,
+    "revenue_growth": 0.079,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 666,
+   "pd": 0.015682
+  },
+  {
+   "features": {
+    "business_age_months": 67.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.161,
+    "turnover_cv": 0.14,
+    "revenue_growth": -0.041,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 650,
+   "pd": 0.02059
+  },
+  {
+   "features": {
+    "business_age_months": 70.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.693,
+    "turnover_cv": 0.186,
+    "revenue_growth": 0.219,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 593,
+   "pd": 0.053432
+  },
+  {
+   "features": {
+    "business_age_months": 33.0,
+    "overdue_30_12m": null,
+    "dscr": 3.097,
+    "turnover_cv": 0.184,
+    "revenue_growth": 0.238,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 706,
+   "pd": 0.007903
+  },
+  {
+   "features": {
+    "business_age_months": 35.0,
+    "overdue_30_12m": 2.0,
+    "dscr": 1.068,
+    "turnover_cv": 0.191,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 552,
+   "pd": 0.103034
+  },
+  {
+   "features": {
+    "business_age_months": 63.0,
+    "overdue_30_12m": null,
+    "dscr": 6.756,
+    "turnover_cv": 0.201,
+    "revenue_growth": 0.226,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 678,
+   "pd": 0.012775
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": null,
+    "dscr": 1.523,
+    "turnover_cv": 0.182,
+    "revenue_growth": -0.276,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 571,
+   "pd": 0.076336
+  },
+  {
+   "features": {
+    "business_age_months": 76.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.475,
+    "turnover_cv": 0.194,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 617,
+   "pd": 0.035905
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.304,
+    "turnover_cv": 0.341,
+    "revenue_growth": 0.176,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 483,
+   "pd": 0.275224
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.334,
+    "turnover_cv": 0.229,
+    "revenue_growth": 0.087,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 542,
+   "pd": 0.120186
+  },
+  {
+   "features": {
+    "business_age_months": 228.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.259,
+    "turnover_cv": 0.183,
+    "revenue_growth": 0.443,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 648,
+   "pd": 0.0213
+  },
+  {
+   "features": {
+    "business_age_months": 48.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.414,
+    "turnover_cv": 0.178,
+    "revenue_growth": -0.001,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 594,
+   "pd": 0.052562
+  },
+  {
+   "features": {
+    "business_age_months": 122.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.328,
+    "turnover_cv": 0.182,
+    "revenue_growth": 0.089,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 634,
+   "pd": 0.026991
+  },
+  {
+   "features": {
+    "business_age_months": 8.0,
+    "overdue_30_12m": null,
+    "dscr": 4.362,
+    "turnover_cv": 0.15,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 557,
+   "pd": 0.095298
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.636,
+    "turnover_cv": 0.232,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 609,
+   "pd": 0.041025
+  },
+  {
+   "features": {
+    "business_age_months": 47.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.391,
+    "turnover_cv": 0.231,
+    "revenue_growth": 0.208,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 605,
+   "pd": 0.04384
+  },
+  {
+   "features": {
+    "business_age_months": 11.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.028,
+    "turnover_cv": 0.313,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 564,
+   "pd": 0.085341
+  },
+  {
+   "features": {
+    "business_age_months": 23.0,
+    "overdue_30_12m": null,
+    "dscr": 2.095,
+    "turnover_cv": 0.3,
+    "revenue_growth": -0.206,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 597,
+   "pd": 0.050033
+  },
+  {
+   "features": {
+    "business_age_months": 40.0,
+    "overdue_30_12m": null,
+    "dscr": 3.577,
+    "turnover_cv": 0.187,
+    "revenue_growth": 0.214,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 686,
+   "pd": 0.01114
+  },
+  {
+   "features": {
+    "business_age_months": 31.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.563,
+    "turnover_cv": 0.148,
+    "revenue_growth": -0.13,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 596,
+   "pd": 0.050863
+  },
+  {
+   "features": {
+    "business_age_months": 76.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.28,
+    "turnover_cv": 0.237,
+    "revenue_growth": -0.062,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 58.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.676,
+    "turnover_cv": 0.34,
+    "revenue_growth": -0.292,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 555,
+   "pd": 0.098328
+  },
+  {
+   "features": {
+    "business_age_months": 32.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.797,
+    "turnover_cv": 0.312,
+    "revenue_growth": 0.214,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 558,
+   "pd": 0.093814
+  },
+  {
+   "features": {
+    "business_age_months": 181.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.87,
+    "turnover_cv": 0.217,
+    "revenue_growth": 0.027,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 658,
+   "pd": 0.017972
+  },
+  {
+   "features": {
+    "business_age_months": 23.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.446,
+    "turnover_cv": 0.324,
+    "revenue_growth": 0.284,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 581,
+   "pd": 0.06498
+  },
+  {
+   "features": {
+    "business_age_months": 53.0,
+    "overdue_30_12m": null,
+    "dscr": 1.12,
+    "turnover_cv": 0.218,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 588,
+   "pd": 0.057988
+  },
+  {
+   "features": {
+    "business_age_months": 190.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 10.111,
+    "turnover_cv": 0.156,
+    "revenue_growth": 0.11,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 707,
+   "pd": 0.007768
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.201,
+    "turnover_cv": 0.186,
+    "revenue_growth": 0.246,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 638,
+   "pd": 0.025229
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.905,
+    "turnover_cv": 0.208,
+    "revenue_growth": 0.243,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 529,
+   "pd": 0.146116
+  },
+  {
+   "features": {
+    "business_age_months": 27.0,
+    "overdue_30_12m": null,
+    "dscr": 7.117,
+    "turnover_cv": 0.331,
+    "revenue_growth": 0.069,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 661,
+   "pd": 0.017077
+  },
+  {
+   "features": {
+    "business_age_months": 18.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.859,
+    "turnover_cv": 0.321,
+    "revenue_growth": -0.119,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 13.0,
+    "overdue_30_12m": null,
+    "dscr": 0.933,
+    "turnover_cv": 0.165,
+    "revenue_growth": 0.083,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 578,
+   "pd": 0.068211
+  },
+  {
+   "features": {
+    "business_age_months": 143.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.194,
+    "turnover_cv": 0.22,
+    "revenue_growth": 0.079,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 652,
+   "pd": 0.019902
+  },
+  {
+   "features": {
+    "business_age_months": 51.0,
+    "overdue_30_12m": null,
+    "dscr": 12.194,
+    "turnover_cv": 0.223,
+    "revenue_growth": 0.444,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 698,
+   "pd": 0.009068
+  },
+  {
+   "features": {
+    "business_age_months": 41.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.22,
+    "turnover_cv": 0.205,
+    "revenue_growth": 0.126,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 543,
+   "pd": 0.118366
+  },
+  {
+   "features": {
+    "business_age_months": 54.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.169,
+    "turnover_cv": 0.209,
+    "revenue_growth": 0.14,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 641,
+   "pd": 0.023981
+  },
+  {
+   "features": {
+    "business_age_months": 47.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.269,
+    "turnover_cv": 0.258,
+    "revenue_growth": -0.224,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 555,
+   "pd": 0.098328
+  },
+  {
+   "features": {
+    "business_age_months": 28.0,
+    "overdue_30_12m": null,
+    "dscr": 0.679,
+    "turnover_cv": 0.174,
+    "revenue_growth": 0.002,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 536,
+   "pd": 0.131622
+  },
+  {
+   "features": {
+    "business_age_months": 42.0,
+    "overdue_30_12m": null,
+    "dscr": 1.257,
+    "turnover_cv": 0.17,
+    "revenue_growth": -0.103,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 633,
+   "pd": 0.027449
+  },
+  {
+   "features": {
+    "business_age_months": 7.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.629,
+    "turnover_cv": 0.203,
+    "revenue_growth": 0.124,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 600,
+   "pd": 0.047619
+  },
+  {
+   "features": {
+    "business_age_months": 207.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.542,
+    "turnover_cv": 0.347,
+    "revenue_growth": 0.091,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 591,
+   "pd": 0.055212
+  },
+  {
+   "features": {
+    "business_age_months": 63.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.612,
+    "turnover_cv": 0.235,
+    "revenue_growth": -0.258,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 578,
+   "pd": 0.068211
+  },
+  {
+   "features": {
+    "business_age_months": 9.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.974,
+    "turnover_cv": 0.196,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 520,
+   "pd": 0.166667
+  },
+  {
+   "features": {
+    "business_age_months": 56.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.726,
+    "turnover_cv": 0.318,
+    "revenue_growth": 0.085,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 568,
+   "pd": 0.080083
+  },
+  {
+   "features": {
+    "business_age_months": 51.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 1.013,
+    "turnover_cv": 0.223,
+    "revenue_growth": -0.181,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 529,
+   "pd": 0.146116
+  },
+  {
+   "features": {
+    "business_age_months": 80.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.383,
+    "turnover_cv": 0.177,
+    "revenue_growth": 0.1,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 583,
+   "pd": 0.062906
+  },
+  {
+   "features": {
+    "business_age_months": 4.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.607,
+    "turnover_cv": 0.2,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 500,
+   "pd": 0.220481
+  },
+  {
+   "features": {
+    "business_age_months": 34.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.388,
+    "turnover_cv": 0.15,
+    "revenue_growth": 0.346,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 660,
+   "pd": 0.017371
+  },
+  {
+   "features": {
+    "business_age_months": 82.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.317,
+    "turnover_cv": 0.219,
+    "revenue_growth": -0.124,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 554,
+   "pd": 0.099875
+  },
+  {
+   "features": {
+    "business_age_months": 114.0,
+    "overdue_30_12m": null,
+    "dscr": 0.449,
+    "turnover_cv": 0.297,
+    "revenue_growth": -0.19,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 575,
+   "pd": 0.07159
+  },
+  {
+   "features": {
+    "business_age_months": 242.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.535,
+    "turnover_cv": 0.317,
+    "revenue_growth": 0.022,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 623,
+   "pd": 0.032474
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": null,
+    "dscr": 4.218,
+    "turnover_cv": 0.405,
+    "revenue_growth": 0.065,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 681,
+   "pd": 0.012136
+  },
+  {
+   "features": {
+    "business_age_months": 31.0,
+    "overdue_30_12m": null,
+    "dscr": 7.922,
+    "turnover_cv": 0.221,
+    "revenue_growth": 0.283,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 678,
+   "pd": 0.012775
+  },
+  {
+   "features": {
+    "business_age_months": 131.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.021,
+    "turnover_cv": 0.223,
+    "revenue_growth": 0.095,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 672,
+   "pd": 0.014155
+  },
+  {
+   "features": {
+    "business_age_months": 51.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.116,
+    "turnover_cv": 0.196,
+    "revenue_growth": -0.111,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 632,
+   "pd": 0.027916
+  },
+  {
+   "features": {
+    "business_age_months": 33.0,
+    "overdue_30_12m": null,
+    "dscr": 8.479,
+    "turnover_cv": 0.258,
+    "revenue_growth": 0.082,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 681,
+   "pd": 0.012136
+  },
+  {
+   "features": {
+    "business_age_months": 35.0,
+    "overdue_30_12m": null,
+    "dscr": 6.851,
+    "turnover_cv": 0.206,
+    "revenue_growth": 0.113,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 664,
+   "pd": 0.016226
+  },
+  {
+   "features": {
+    "business_age_months": 18.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.458,
+    "turnover_cv": 0.319,
+    "revenue_growth": 0.005,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 515,
+   "pd": 0.17905
+  },
+  {
+   "features": {
+    "business_age_months": 23.0,
+    "overdue_30_12m": null,
+    "dscr": 2.72,
+    "turnover_cv": 0.204,
+    "revenue_growth": -0.033,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 608,
+   "pd": 0.041712
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": null,
+    "dscr": 2.026,
+    "turnover_cv": 0.222,
+    "revenue_growth": 0.481,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 625,
+   "pd": 0.031403
+  },
+  {
+   "features": {
+    "business_age_months": 76.0,
+    "overdue_30_12m": null,
+    "dscr": 0.468,
+    "turnover_cv": 0.291,
+    "revenue_growth": 0.073,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 588,
+   "pd": 0.057988
+  },
+  {
+   "features": {
+    "business_age_months": 30.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.584,
+    "turnover_cv": 0.332,
+    "revenue_growth": -0.127,
+    "inquiries_30d": 8.0,
+    "mass_address": 0.0
+   },
+   "score": 512,
+   "pd": 0.18682
+  },
+  {
+   "features": {
+    "business_age_months": 12.0,
+    "overdue_30_12m": null,
+    "dscr": 3.931,
+    "turnover_cv": 0.356,
+    "revenue_growth": null,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 599,
+   "pd": 0.048411
+  },
+  {
+   "features": {
+    "business_age_months": 54.0,
+    "overdue_30_12m": null,
+    "dscr": 1.79,
+    "turnover_cv": 0.168,
+    "revenue_growth": 0.242,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 656,
+   "pd": 0.018594
+  },
+  {
+   "features": {
+    "business_age_months": 17.0,
+    "overdue_30_12m": null,
+    "dscr": 2.437,
+    "turnover_cv": 0.229,
+    "revenue_growth": 0.161,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 158.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 1.29,
+    "turnover_cv": 0.25,
+    "revenue_growth": 0.246,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 652,
+   "pd": 0.019902
+  },
+  {
+   "features": {
+    "business_age_months": 64.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.418,
+    "turnover_cv": 0.203,
+    "revenue_growth": -0.151,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 558,
+   "pd": 0.093814
+  },
+  {
+   "features": {
+    "business_age_months": 43.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.374,
+    "turnover_cv": 0.231,
+    "revenue_growth": -0.071,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 35.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.497,
+    "turnover_cv": 0.163,
+    "revenue_growth": -0.16,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 83.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.233,
+    "turnover_cv": 0.242,
+    "revenue_growth": -0.063,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 586,
+   "pd": 0.05991
+  },
+  {
+   "features": {
+    "business_age_months": 33.0,
+    "overdue_30_12m": null,
+    "dscr": 0.663,
+    "turnover_cv": 0.18,
+    "revenue_growth": -0.066,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 531,
+   "pd": 0.141845
+  },
+  {
+   "features": {
+    "business_age_months": 31.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 3.47,
+    "turnover_cv": 0.142,
+    "revenue_growth": -0.242,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 689,
+   "pd": 0.010582
+  },
+  {
+   "features": {
+    "business_age_months": 156.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.757,
+    "turnover_cv": 0.203,
+    "revenue_growth": 0.167,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 630,
+   "pd": 0.028872
+  },
+  {
+   "features": {
+    "business_age_months": 43.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.075,
+    "turnover_cv": 0.225,
+    "revenue_growth": 0.077,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 613,
+   "pd": 0.038383
+  },
+  {
+   "features": {
+    "business_age_months": 22.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.657,
+    "turnover_cv": 0.211,
+    "revenue_growth": -0.035,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 541,
+   "pd": 0.122031
+  },
+  {
+   "features": {
+    "business_age_months": 22.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.225,
+    "turnover_cv": 0.393,
+    "revenue_growth": 0.148,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 617,
+   "pd": 0.035905
+  },
+  {
+   "features": {
+    "business_age_months": 300.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.895,
+    "turnover_cv": 0.167,
+    "revenue_growth": 0.054,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 619,
+   "pd": 0.034724
+  },
+  {
+   "features": {
+    "business_age_months": 8.0,
+    "overdue_30_12m": null,
+    "dscr": 17.812,
+    "turnover_cv": 0.237,
+    "revenue_growth": null,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 593,
+   "pd": 0.053432
+  },
+  {
+   "features": {
+    "business_age_months": 10.0,
+    "overdue_30_12m": null,
+    "dscr": 2.773,
+    "turnover_cv": 0.224,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 547,
+   "pd": 0.111322
+  },
+  {
+   "features": {
+    "business_age_months": 37.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.82,
+    "turnover_cv": 0.2,
+    "revenue_growth": 0.239,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 617,
+   "pd": 0.035905
+  },
+  {
+   "features": {
+    "business_age_months": 114.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.285,
+    "turnover_cv": 0.264,
+    "revenue_growth": 0.115,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 592,
+   "pd": 0.054315
+  },
+  {
+   "features": {
+    "business_age_months": 35.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.323,
+    "turnover_cv": 0.191,
+    "revenue_growth": 0.124,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 583,
+   "pd": 0.062906
+  },
+  {
+   "features": {
+    "business_age_months": 95.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.534,
+    "turnover_cv": 0.174,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 550,
+   "pd": 0.106282
+  },
+  {
+   "features": {
+    "business_age_months": 24.0,
+    "overdue_30_12m": null,
+    "dscr": 1.193,
+    "turnover_cv": 0.234,
+    "revenue_growth": 0.055,
+    "inquiries_30d": 8.0,
+    "mass_address": 0.0
+   },
+   "score": 574,
+   "pd": 0.072751
+  },
+  {
+   "features": {
+    "business_age_months": 19.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.501,
+    "turnover_cv": 0.17,
+    "revenue_growth": -0.092,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 549,
+   "pd": 0.107939
+  },
+  {
+   "features": {
+    "business_age_months": 21.0,
+    "overdue_30_12m": null,
+    "dscr": 3.467,
+    "turnover_cv": 0.167,
+    "revenue_growth": 0.054,
+    "inquiries_30d": 6.0,
+    "mass_address": 0.0
+   },
+   "score": 608,
+   "pd": 0.041712
+  },
+  {
+   "features": {
+    "business_age_months": 37.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.305,
+    "turnover_cv": 0.314,
+    "revenue_growth": 0.134,
+    "inquiries_30d": 2.0,
+    "mass_address": 0.0
+   },
+   "score": 568,
+   "pd": 0.080083
+  },
+  {
+   "features": {
+    "business_age_months": 193.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 2.345,
+    "turnover_cv": 0.295,
+    "revenue_growth": 0.067,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 690,
+   "pd": 0.010402
+  },
+  {
+   "features": {
+    "business_age_months": 68.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 1.258,
+    "turnover_cv": 0.214,
+    "revenue_growth": 0.107,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 642,
+   "pd": 0.023579
+  },
+  {
+   "features": {
+    "business_age_months": 22.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.469,
+    "turnover_cv": 0.173,
+    "revenue_growth": 0.295,
+    "inquiries_30d": 8.0,
+    "mass_address": 0.0
+   },
+   "score": 529,
+   "pd": 0.146116
+  },
+  {
+   "features": {
+    "business_age_months": 16.0,
+    "overdue_30_12m": null,
+    "dscr": 3.519,
+    "turnover_cv": 0.186,
+    "revenue_growth": 0.096,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 643,
+   "pd": 0.023183
+  },
+  {
+   "features": {
+    "business_age_months": 29.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.33,
+    "turnover_cv": 0.184,
+    "revenue_growth": -0.06,
+    "inquiries_30d": 3.0,
+    "mass_address": 0.0
+   },
+   "score": 547,
+   "pd": 0.111322
+  },
+  {
+   "features": {
+    "business_age_months": 44.0,
+    "overdue_30_12m": 1.0,
+    "dscr": 0.748,
+    "turnover_cv": 0.194,
+    "revenue_growth": -0.14,
+    "inquiries_30d": 5.0,
+    "mass_address": 0.0
+   },
+   "score": 491,
+   "pd": 0.248448
+  },
+  {
+   "features": {
+    "business_age_months": 59.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.432,
+    "turnover_cv": 0.321,
+    "revenue_growth": 0.179,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 592,
+   "pd": 0.054315
+  },
+  {
+   "features": {
+    "business_age_months": 22.0,
+    "overdue_30_12m": null,
+    "dscr": 7.818,
+    "turnover_cv": 0.194,
+    "revenue_growth": 0.207,
+    "inquiries_30d": 0.0,
+    "mass_address": 1.0
+   },
+   "score": 641,
+   "pd": 0.023981
+  },
+  {
+   "features": {
+    "business_age_months": 8.0,
+    "overdue_30_12m": null,
+    "dscr": 7.427,
+    "turnover_cv": 0.252,
+    "revenue_growth": null,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 570,
+   "pd": 0.077567
+  },
+  {
+   "features": {
+    "business_age_months": 42.0,
+    "overdue_30_12m": null,
+    "dscr": 3.318,
+    "turnover_cv": 0.158,
+    "revenue_growth": -0.156,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 679,
+   "pd": 0.012559
+  },
+  {
+   "features": {
+    "business_age_months": 14.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.442,
+    "turnover_cv": 0.219,
+    "revenue_growth": -0.078,
+    "inquiries_30d": 0.0,
+    "mass_address": 0.0
+   },
+   "score": 557,
+   "pd": 0.095298
+  },
+  {
+   "features": {
+    "business_age_months": 59.0,
+    "overdue_30_12m": 0.0,
+    "dscr": 0.383,
+    "turnover_cv": 0.317,
+    "revenue_growth": -0.015,
+    "inquiries_30d": 1.0,
+    "mass_address": 1.0
+   },
+   "score": 519,
+   "pd": 0.169087
+  },
+  {
+   "features": {
+    "business_age_months": 28.0,
+    "overdue_30_12m": 2.0,
+    "dscr": 0.414,
+    "turnover_cv": 0.227,
+    "revenue_growth": 0.244,
+    "inquiries_30d": 1.0,
+    "mass_address": 0.0
+   },
+   "score": 521,
+   "pd": 0.164274
+  },
+  {
+   "features": {
+    "business_age_months": 38.0,
+    "overdue_30_12m": null,
+    "dscr": 0.483,
+    "turnover_cv": 0.181,
+    "revenue_growth": 0.398,
+    "inquiries_30d": 4.0,
+    "mass_address": 0.0
+   },
+   "score": 550,
+   "pd": 0.106282
+  }
+ ]
+}

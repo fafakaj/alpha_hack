@@ -5,6 +5,8 @@
   backend/src/AlfaVovremya.Domain/Scoring/scorecard.json — бины, баллы и шкала; движок .NET читает этот файл
   ml/report.md — метрики: Gini/KS на обучении и «вне времени», устойчивость по кварталам, PSI, калибровка,
                  восстановление заложенных коэффициентов генератора
+  backend/tests/AlfaVovremya.Domain.Tests/scorecard_parity.json — контрольные заявки с баллом и PD из Python:
+                 тест .NET проверяет, что движок считает так же
 
 Схема — research/02 §A.2: монотонный WoE-биннинг → логрегрессия → шкала баллов PDO.
 """
@@ -26,8 +28,9 @@ from generator import CFADS_MARGIN, SEED, TRUE_BETA, generate, true_design
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACT = ROOT / "backend/src/AlfaVovremya.Domain/Scoring/scorecard.json"
 REPORT = ROOT / "ml/report.md"
+PARITY = ROOT / "backend/tests/AlfaVovremya.Domain.Tests/scorecard_parity.json"
 
-VERSION = "scorecard-2026.10-woe-lr"
+VERSION = "scorecard-2026.10.2-woe-lr"
 BASE_SCORE, BASE_ODDS, PDO = 600, 20, 40  # 600 баллов = шансы 20:1 (PD ≈ 4,8%), +40 баллов = шансы ×2
 GRADES = (("A", 0.02), ("B", 0.04), ("C", 0.08), ("D", 1.0))
 OOT_FROM = 18  # когорты 18..23 — проверка «вне времени»
@@ -45,15 +48,16 @@ class Feature:
 
 FEATURES = [
     Feature("business_age_months", "Срок бизнеса", "months", [6, 9, 12, 18, 24, 36, 60, 120]),
-    Feature("overdue_30_12m", "Просрочки 30+ за год", "count", [1, 2]),
+    # min_share 0,5%: бин «2 и больше» редкий, но самый рискованный — при слиянии с «1» хвост недооценивался
+    Feature("overdue_30_12m", "Просрочки 30+ за год", "count", [1, 2], 3, 0.005),
     Feature("dscr", "Покрытие платежей потоком (DSCR)", "ratio", [0.8, 1.0, 1.25, 1.5, 2.0, 3.0]),
     Feature("turnover_cv", "Колебания оборота", "percent", [0.12, 0.15, 0.2, 0.25, 0.3, 0.4]),
     Feature("revenue_growth", "Динамика выручки", "percent", [-0.1, 0.0, 0.05, 0.1, 0.2, 0.3]),
     Feature("inquiries_30d", "Запросы в БКИ за 30 дней", "count", [1, 2, 3, 4, 6]),
     Feature("mass_address", "Адрес массовой регистрации", "flag", [0.5], 2, 0.01),
 ]
-# Исключён: has_credit_history — после учёта DSCR знак коэффициента противоречит экономике
-# (у кого есть история, у того есть и платежи по долгам — их уже учитывает DSCR). См. ml/report.md.
+# Нет кредитной истории — не «0 просрочек», а отсутствие данных: у признака просрочек отдельный бин «нет данных»
+# со своим WoE. Так клиент без истории не получает баллы за дисциплину, которой никто не видел.
 
 
 def gini(y, p) -> float:
@@ -102,6 +106,7 @@ def label(feature: Feature, lower: float | None, upper: float | None) -> str:
 
 def main() -> None:
     data = generate()
+    data["overdue_30_12m"] = data["overdue_30_12m"].where(data["has_credit_history"] == 1)
     train, oot = data[data.cohort < OOT_FROM], data[data.cohort >= OOT_FROM]
 
     binnings: dict[str, FeatureBinning] = {
@@ -159,6 +164,23 @@ def main() -> None:
     def pd_from(score_values: np.ndarray) -> np.ndarray:
         return 1 / (1 + np.exp((score_values - offset) / factor))
 
+    # Калибровка сегмента «нет кредитной истории». WoE бина «нет данных» одномерный: у таких клиентов нет долгов,
+    # высокий DSCR, и бин получает больше баллов, чем «0 просрочек», — тонкие досье недооцениваются. Подбираем
+    # баллы бина так, чтобы средний прогноз PD сегмента на обучении совпал с его долей дефолтов, и не выше «0».
+    overdue_entry = next(e for e in features_json if e["name"] == "overdue_30_12m")
+    thin = train["overdue_30_12m"].isna().to_numpy()
+    raw_missing = overdue_entry["missingPoints"]
+    lo, hi = -100.0, 100.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        overdue_entry["missingPoints"] = mid
+        if pd_from(score(train)[thin]).mean() > train["default"].to_numpy()[thin].mean():
+            lo = mid
+        else:
+            hi = mid
+    overdue_entry["missingPoints"] = int(min(round(lo), overdue_entry["bins"][0]["points"]))
+    thin_file = {"rawPoints": raw_missing, "calibratedPoints": overdue_entry["missingPoints"]}
+
     s_train, s_oot = score(train), score(oot)
     pd_train, pd_oot = pd_from(s_train), pd_from(s_oot)
 
@@ -174,17 +196,30 @@ def main() -> None:
         "giniTrueModelOot": round(gini(oot["default"], oot["pd_true"]), 4),
     }
 
+    # Кварталы обучения — внутри выборки, кварталы 7–8 — вне времени: помечаем, чтобы не выдавать одно за другое
     quarters = []
     for q, part in data.assign(score=score(data)).groupby(data.cohort // 3):
-        quarters.append((int(q) + 1, len(part), part["default"].mean(), gini(part["default"], -part["score"])))
+        sample = "вне времени" if part["cohort"].min() >= OOT_FROM else "обучение"
+        quarters.append((int(q) + 1, sample, len(part), part["default"].mean(), gini(part["default"], -part["score"])))
 
+    # Калибровка — только вне времени: на обучении модель по построению сходится к средней доле дефолтов
     grades = []
-    all_pd = pd_from(score(data))
     lower = 0.0
     for name, upper in GRADES:
-        mask = (all_pd > lower) & (all_pd <= upper)
-        grades.append((name, lower, upper, int(mask.sum()), float(all_pd[mask].mean()), float(data["default"][mask].mean())))
+        mask = (pd_oot > lower) & (pd_oot <= upper)
+        grades.append((name, lower, upper, int(mask.sum()), float(pd_oot[mask].mean()) if mask.any() else 0.0, float(oot["default"][mask].mean()) if mask.any() else 0.0))
         lower = upper
+    tails = []
+    for title, mask in (
+        ("Просрочек 30+ за год: 2 и больше", oot["overdue_30_12m"] >= 2),
+        ("Просрочка 30+ за год: 1", oot["overdue_30_12m"] == 1),
+        ("Нет кредитной истории", oot["overdue_30_12m"].isna()),
+    ):
+        tails.append((title, int(mask.sum()), float(pd_oot[mask.to_numpy()].mean()), float(oot["default"][mask].mean())))
+
+    # Распределение баллов на обучении — эталон для PSI в рантайме (метрики пилота сравнивают с ним свежие заявки)
+    edges = np.unique(np.quantile(s_train, np.linspace(0, 1, 11)))[1:-1]
+    shares = np.histogram(s_train, [-np.inf, *edges, np.inf])[0] / len(s_train)
 
     # Проверка генератора: логрегрессия на истинной форме признаков должна восстановить TRUE_BETA
     recovery = []
@@ -201,15 +236,28 @@ def main() -> None:
         "cfadsMargin": CFADS_MARGIN,
         "features": features_json,
         "metrics": metrics,
+        "scoreDistribution": {"edges": [float(e) for e in edges], "shares": [round(float(s), 4) for s in shares]},
     }
     ARTIFACT.write_text(json.dumps(artifact, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    REPORT.write_text(render_report(features_json, metrics, quarters, grades, recovery, base_points), encoding="utf-8")
+    REPORT.write_text(render_report(features_json, metrics, quarters, grades, tails, recovery, base_points, thin_file), encoding="utf-8")
+
+    # Контрольные заявки для теста совпадения Python ↔ .NET: значения признаков, балл и PD, посчитанные здесь
+    sample = oot.sample(300, random_state=SEED)
+    cases = [
+        {
+            "features": {f.name: (None if pd.isna(row[f.name]) else float(row[f.name])) for f in FEATURES},
+            "score": int(s),
+            "pd": round(float(p), 6),
+        }
+        for (_, row), s, p in zip(sample.iterrows(), score(sample), pd_from(score(sample)))
+    ]
+    PARITY.write_text(json.dumps({"version": VERSION, "cases": cases}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
     print(f"Скоркарта → {ARTIFACT.relative_to(ROOT)}\nОтчёт → {REPORT.relative_to(ROOT)}")
 
 
-def render_report(features, metrics, quarters, grades, recovery, base_points) -> str:
+def render_report(features, metrics, quarters, grades, tails, recovery, base_points, thin_file) -> str:
     pct = lambda v: f"{v * 100:.1f}%".replace(".", ",")
     num = lambda v, d=2: f"{v:.{d}f}".replace(".", ",")
     lines = [
@@ -238,15 +286,21 @@ def render_report(features, metrics, quarters, grades, recovery, base_points) ->
         "",
         "## Устойчивость по кварталам выдачи",
         "",
-        "| Квартал | Заявок | Доля дефолтов | Gini |",
-        "|---|---|---|---|",
-        *[f"| Q{q} | {n} | {pct(dr)} | {num(g, 3)} |" for q, n, dr, g in quarters],
+        "| Квартал | Выборка | Заявок | Доля дефолтов | Gini |",
+        "|---|---|---|---|---|",
+        *[f"| Q{q} | {sample} | {n} | {pct(dr)} | {num(g, 3)} |" for q, sample, n, dr, g in quarters],
         "",
-        "## Калибровка по грейдам",
+        "## Калибровка по грейдам (вне времени)",
         "",
         "| Грейд | PD | Заявок | Средний прогноз PD | Факт дефолтов |",
         "|---|---|---|---|---|",
         *[f"| {g} | {pct(lo)} – {pct(hi)} | {n} | {pct(p)} | {pct(dr)} |" for g, lo, hi, n, p, dr in grades],
+        "",
+        "## Калибровка в хвостах (вне времени)",
+        "",
+        "| Группа | Заявок | Средний прогноз PD | Факт дефолтов |",
+        "|---|---|---|---|",
+        *[f"| {t} | {n} | {pct(p)} | {pct(dr)} |" for t, n, p, dr in tails],
         "",
         "## Восстановление заложенных коэффициентов",
         "",
@@ -263,9 +317,14 @@ def render_report(features, metrics, quarters, grades, recovery, base_points) ->
         "",
         "## Скоркарта",
         "",
-        "Признак «есть кредитная история» исключён: после учёта DSCR его коэффициент получил обратный знак "
-        "(у кого есть история, у того есть и платежи по долгам, а их уже учитывает DSCR). "
-        "Отбор признаков по знаку — стандартная практика скоркарт: модель должна объясняться экономикой.",
+        "Отсутствие кредитной истории — отдельный бин «нет данных» у признака просрочек, а не «0 просрочек»: "
+        "клиент без истории не получает баллы за платёжную дисциплину, которой никто не видел. "
+        "Бин «2 и больше» просрочек выделен отдельно — это самый рискованный хвост.",
+        "",
+        f"Баллы бина «нет данных» откалиброваны по сегменту: одномерный WoE дал бы {thin_file['rawPoints']:+d} "
+        "(у клиентов без истории нет долгов и высокий DSCR, поэтому сырая доля дефолтов ниже), "
+        f"после калибровки — {thin_file['calibratedPoints']:+d}: средний прогноз PD сегмента на обучении равен его доле дефолтов, "
+        "проверка — таблица «Калибровка в хвостах» вне времени.",
         "",
         f"Базовые баллы: **{base_points}**. Балл заявки = базовые + сумма баллов по признакам. "
         "PD = 1 / (1 + exp((балл − смещение) / фактор)).",
