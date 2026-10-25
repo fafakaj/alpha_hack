@@ -52,11 +52,13 @@ export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: b
           const done = i < shown || (finished && !catchingUp);
           const isCurrent = i === shown && !(finished && !catchingUp);
           const real = isCurrent && !catchingUp;
-          const warn = real && (app.status === 'NEED_INFO' || app.status === 'COUNTER_OFFER' || (app.status === 'ENRICHMENT' && bkiDown));
+          const warn = real && (app.status === 'NEED_INFO' || app.status === 'COUNTER_OFFER' || (app.status === 'ENRICHMENT' && bkiDown) || app.delay !== undefined);
           const bad = real && app.status === 'REJECTED';
           let hint = s.hint;
           if (real && app.status === 'NEED_INFO') hint = 'Нужна выписка по счёту — загрузите справа';
           if (real && app.status === 'ENRICHMENT' && bkiDown) hint = `Кредитное бюро не отвечает, повторяем запрос (попытка ${app.enrichmentRetries + 1}). Заявка не потеряется.`;
+          // Конвейер исчерпал повторы: текст для клиента — с сервера, банк уже видит заявку в «Требуют внимания»
+          if (real && app.delay) hint = app.delay.message;
           if (real && app.status === 'MANUAL_REVIEW') hint = 'Заявку смотрит кредитный аналитик, обычно до 1 рабочего дня';
           if (real && ['APPROVED', 'COUNTER_OFFER', 'REJECTED'].includes(app.status)) hint = outcomeTitle(app.status as 'APPROVED');
           const working = isCurrent && (catchingUp || ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'MANUAL_REVIEW', 'SIGNING'].includes(app.status));

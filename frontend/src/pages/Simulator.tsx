@@ -12,6 +12,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { DecisionPassport, outcomeTitle, paymentCushion, reliability } from '../components/DecisionPassport';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
+import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../components/CollateralFields';
 import { AnimatedNumber } from '../components/Motion';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import { allProducts, productById } from '../domain/products';
@@ -56,6 +57,9 @@ export function Simulator() {
   const term = clamp(Number(termInput) || product.minTerm, product.minTerm, product.maxTerm);
   const [umbrella, setUmbrella] = useState(params.get('umbrella') === '1');
   const [collateral, setCollateral] = useState(product.collateral === 'required');
+  // Оценка залога: из ссылки, иначе из демо-сценария компании. Без неё сервер не ограничит сумму залогом
+  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
+  const fullPledge = collateral ? completePledge(pledge) : undefined;
 
   const pick = (id: ProductId) => {
     const p = productById(id);
@@ -73,12 +77,12 @@ export function Simulator() {
   // Решение считает только API — тот же движок, что и конвейер заявки. Пока идёт пересчёт, показываем прошлый ответ
   const [remote, setRemote] = useState<{ key: string; decision: Decision } | null>(null);
   const [offline, setOffline] = useState(false);
-  const key = `${persona.company.inn}|${productId}|${amount}|${term}|${collateral}|${umbrella}`;
+  const key = `${persona.company.inn}|${productId}|${amount}|${term}|${collateral}|${umbrella}|${fullPledge?.type}|${fullPledge?.value}`;
   useEffect(() => {
     let alive = true;
     const t = window.setTimeout(() => {
       api
-        .simulate(persona.company.inn, { productId, amount, termMonths: term, collateral, umbrella })
+        .simulate(persona.company.inn, { productId, amount, termMonths: term, collateral, umbrella, pledge: fullPledge })
         .then((d) => {
           if (!alive) return;
           setRemote({ key, decision: d });
@@ -173,9 +177,16 @@ export function Simulator() {
               disabled={product.collateral !== 'optional'}
               onChange={(_, { checked }) => setCollateral(checked)}
               label="Залог"
-              hint={product.collateral === 'required' ? 'Для этого продукта обязателен' : product.collateral === 'none' ? 'Для этого продукта не нужен' : 'Недвижимость, транспорт или оборудование'}
+              hint={product.collateral === 'required' ? 'Для этого продукта обязателен' : product.collateral === 'none' ? 'Для этого продукта не нужен' : 'Недвижимость или оборудование'}
             />
           </div>
+          {collateral && (
+            <CollateralFields
+              value={pledge}
+              onChange={setPledge}
+              maxByCollateral={decision?.maxAmountByCollateral !== undefined && fresh ? `Под этот залог банк даст до ${formatRubShort(decision.maxAmountByCollateral)}` : undefined}
+            />
+          )}
         </section>
 
         <aside className={`card calc-summary ${fresh ? '' : 'stale'}`} aria-live="polite">
@@ -238,7 +249,7 @@ export function Simulator() {
                 disabled={decision.outcome === 'REJECTED'}
                 onClick={() =>
                   navigate(
-                    `/app/apply/${productId}?amount=${decision.offer?.amount ?? amount}&term=${decision.offer?.termMonths ?? term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}&source=simulator`,
+                    `/app/apply/${productId}?amount=${decision.offer?.amount ?? amount}&term=${decision.offer?.termMonths ?? term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}${pledgeParams(fullPledge)}&source=simulator`,
                   )
                 }
               >
@@ -299,6 +310,13 @@ export function Simulator() {
                   <dd>{formatRubShort(decision.maxAmountByDscr)}</dd>
                   <dd className="calc-metric-note">Наибольшая сумма на этот срок, при которой платежи не съедят запас</dd>
                 </div>
+                {decision.maxAmountByCollateral !== undefined && (
+                  <div>
+                    <dt>Под залог до</dt>
+                    <dd className={decision.maxAmountByCollateral < amount ? 'warn' : undefined}>{formatRubShort(decision.maxAmountByCollateral)}</dd>
+                    <dd className="calc-metric-note">Недвижимость — до 70% оценки, оборудование — до 50%: дисконт на случай продажи залога</dd>
+                  </div>
+                )}
               </dl>
             </div>
           )}

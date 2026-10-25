@@ -1,6 +1,6 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
 import { PERSONAS } from '../domain/personas';
-import type { AppStatus, Decision, LoanApplication, ProductId, Reason, SourceCheck } from '../domain/types';
+import type { AppStatus, CollateralType, Decision, LoanApplication, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
 const BASE = '/api/v1';
 
@@ -150,6 +150,10 @@ export interface ApplicationDto {
   purpose: string;
   collateral: boolean;
   umbrella: boolean;
+  collateralType?: CollateralType;
+  collateralValue?: number;
+  /** Конвейер исчерпал повторы шага (dead letter): с какого момента, причина для банка, текст для клиента */
+  delay?: { since: string; reason: string; message: string };
   source: 'MANUAL' | 'RADAR' | 'SIMULATOR';
   status: AppStatus;
   createdAt: string;
@@ -184,6 +188,8 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     purpose: a.purpose,
     collateral: a.collateral,
     umbrella: a.umbrella,
+    pledge: a.collateralType && a.collateralValue !== undefined ? { type: a.collateralType, value: a.collateralValue } : undefined,
+    delay: a.delay ? { ...a.delay, since: Date.parse(a.delay.since) } : undefined,
     status: a.status,
     createdAt: Date.parse(a.createdAt),
     updatedAt: Date.parse(a.updatedAt),
@@ -201,6 +207,11 @@ export function toApplication(a: ApplicationDto): LoanApplication {
 
 // ---------- Вызовы ----------
 
+/** Залог в запросе — парой collateralType + collateralValue, или ничего */
+function pledgeFields(pledge: Pledge | undefined) {
+  return pledge ? { collateralType: pledge.type, collateralValue: pledge.value } : {};
+}
+
 export interface SubmitInput {
   productId: ProductId;
   amount: number;
@@ -208,6 +219,8 @@ export interface SubmitInput {
   purpose: string;
   collateral: boolean;
   umbrella: boolean;
+  /** Обязателен, когда collateral: без оценки сервер вернёт 422 */
+  pledge?: Pledge;
   source: LoanApplication['source'];
   consents: { creditBureau: boolean; personalData: boolean; taxData: boolean };
 }
@@ -218,6 +231,8 @@ export interface SimulationInput {
   termMonths: number;
   collateral: boolean;
   umbrella: boolean;
+  /** С оценкой залога сервер ограничит сумму: maxAmountByCollateral в ответе */
+  pledge?: Pledge;
 }
 
 export interface CashflowDto {
@@ -395,6 +410,7 @@ export const api = {
         termMonths: r.termMonths,
         collateral: r.collateral,
         umbrella: r.umbrella,
+        ...pledgeFields(r.collateral ? r.pledge : undefined),
       }),
     ),
   cashflow: (inn: string) => request<CashflowDto>('GET', `/companies/${inn}/cashflow`),
@@ -413,6 +429,7 @@ export const api = {
           purpose: input.purpose,
           collateral: input.collateral,
           umbrella: input.umbrella,
+          ...pledgeFields(input.collateral ? input.pledge : undefined),
           source: input.source.toUpperCase(),
           consents: input.consents,
         },
@@ -440,6 +457,8 @@ export const api = {
 
   decide: async (id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment, ...terms })),
+  /** Повторить задержанный шаг конвейера (dead letter); 422 — заявка не задержана */
+  retryPipeline: async (id: string) => toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/retry`)),
 
   setFault: (source: string, down: boolean) => request<unknown>('POST', '/demo/faults', { source, mode: down ? 'DOWN' : 'OK' }),
   reset: () => request<void>('POST', '/demo/reset'),

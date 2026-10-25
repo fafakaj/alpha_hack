@@ -8,7 +8,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
-import type { LoanApplication } from '../domain/types';
+import { COLLATERAL_LABEL, type LoanApplication } from '../domain/types';
 import { useStore } from '../state/store';
 import type { BankOutletContext } from './bankContext';
 
@@ -145,12 +145,26 @@ export function BackofficeCard() {
           </Typography.Title>
           <p>
             {productById(app.productId).name} · {formatRubShort(app.amount)} · {app.termMonths} мес. · {app.purpose}
-            {app.collateral && ' · залог'}
+            {app.collateral && (app.pledge ? ` · залог: ${COLLATERAL_LABEL[app.pledge.type].toLowerCase()}, оценка ${formatRubShort(app.pledge.value)}` : ' · залог')}
             {app.umbrella && ' · поручительство МСП'}
           </p>
         </div>
         <StatusBadge status={app.status} />
       </div>
+
+      {app.delay && (
+        <div className="card uw-pending bo-delay" role="status">
+          <div>
+            <b>Конвейер остановился {new Date(app.delay.since).toLocaleString('ru-RU')}</b>
+            <p className="small" style={{ margin: '4px 0 0' }}>
+              {app.delay.reason}. Клиент видит: «{app.delay.message}»
+            </p>
+          </div>
+          <Button view="secondary" size={40} onClick={() => void store.retryPipeline(app.id).catch(() => undefined)}>
+            Повторить шаг
+          </Button>
+        </div>
+      )}
 
       <div className="grid-2">
         <div className="stack">

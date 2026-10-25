@@ -9,6 +9,7 @@ import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
 import { useStore } from '../state/store';
 import { sendFeedEvents } from '../domain/feed';
+import { CollateralFields, completePledge, pledgeFromParams, type PledgeDraft } from '../components/CollateralFields';
 import { Consent } from '../components/Consent';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
@@ -38,6 +39,10 @@ export function Apply() {
   const [sending, setSending] = useState(false);
   const [umbrella] = useState(params.get('umbrella') === '1');
   const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
+  // Заявку с залогом сервер не примет без вида и оценки залога (422)
+  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
+  const fullPledge = collateral ? completePledge(pledge) : undefined;
+  const pledgeMissing = collateral && !fullPledge;
   // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
@@ -70,6 +75,7 @@ export function Apply() {
         purpose,
         collateral,
         umbrella,
+        pledge: fullPledge,
         source,
         consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
       });
@@ -157,6 +163,7 @@ export function Apply() {
                   key={p}
                   size={32}
                   view={p === purpose ? 'primary' : 'secondary'}
+                  aria-pressed={p === purpose}
                   onClick={() => {
                     setPurpose(p);
                     setTyped((t) => Math.max(t, 3));
@@ -179,8 +186,8 @@ export function Apply() {
                 </>
               )}
               {umbrella && ' С поручительством Корпорации МСП.'}
-              {collateral && ' С залогом.'}
             </p>
+            {collateral && <CollateralFields value={pledge} onChange={setPledge} />}
           </div>
         )}
 
@@ -222,7 +229,7 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <Button view="accent" size={48} onClick={() => setStep(step + 1)}>
+            <Button view="accent" size={48} disabled={step === 0 && pledgeMissing} onClick={() => setStep(step + 1)}>
               Далее
             </Button>
           ) : (

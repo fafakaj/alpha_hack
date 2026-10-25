@@ -12,7 +12,10 @@ import { CompanyIcon } from '../components/Glyph';
 export function Backoffice() {
   const { applications } = useStore();
   const navigate = useNavigate();
-  const sorted = [...applications].sort((a, b) => Number(b.status === 'MANUAL_REVIEW') - Number(a.status === 'MANUAL_REVIEW') || b.updatedAt - a.updatedAt);
+  // Как на сервере: сначала задержанные конвейером, потом ждущие аналитика
+  const sorted = [...applications].sort(
+    (a, b) => Number(!!b.delay) - Number(!!a.delay) || Number(b.status === 'MANUAL_REVIEW') - Number(a.status === 'MANUAL_REVIEW') || b.updatedAt - a.updatedAt,
+  );
   const decided = applications.filter((a) => a.decision);
   const auto = decided.filter((a) => a.decision?.decidedBy === 'auto' && a.status !== 'MANUAL_REVIEW').length;
   const kpis = [
@@ -98,6 +101,7 @@ export function Backoffice() {
                   <td className="num">{a.decision ? `${a.decision.riskClass} · PD ${formatPercent(a.decision.pd)}` : '—'}</td>
                   <td>
                     <StatusBadge status={a.status} />
+                    {a.delay && <span className="bo-stalled">конвейер остановлен</span>}
                   </td>
                   <td className="small muted">{formatTime(a.updatedAt)}</td>
                 </tr>
