@@ -35,6 +35,18 @@ def req(name, method, path, body=None, tests=None, headers=None, description="",
     return item
 
 
+def raw_upload(name, path, text_var, filename, tests):
+    """Загрузка файла без файла на диске: текст из переменной коллекции уходит телом multipart/form-data"""
+    item = req(name, "POST", path, tests=tests)
+    boundary = "alfa-vovremya-boundary"
+    item["request"]["header"].append({"key": "Content-Type", "value": f"multipart/form-data; boundary={boundary}"})
+    item["request"]["body"] = {"mode": "raw", "raw": (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nBANK_STATEMENT\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
+        f"Content-Type: text/plain\r\n\r\n{{{{{text_var}}}}}\r\n--{boundary}--\r\n")}
+    return item
+
+
 def status_is(code, extra=()):
     return [f"pm.test('HTTP {code}', () => pm.response.to.have.status({code}));", *extra]
 
@@ -72,6 +84,14 @@ folders = [
     {
         "name": "1. Кофейня: радар → овердрафт → выдача",
         "item": [
+            req("Лента клиента: сигналы профиля и карточки «почему я это вижу»", "GET", f"/companies/{coffee}/feed", tests=status_is(200, [
+                "const f = pm.response.json();",
+                "pm.test('Первая карточка — радар', () => pm.expect(f.items[0].id).to.eql('radar'));",
+                "pm.collectionVariables.set('feedItem', f.items[0].id);",
+            ])),
+            req("События ленты: показ и клик", "POST", f"/companies/{coffee}/feed/events",
+                {"events": [{"cardId": "{{feedItem}}", "kind": "IMPRESSION"}, {"cardId": "{{feedItem}}", "kind": "CLICK"}]},
+                tests=status_is(204)),
             req("Прогноз денег и предложение радара", "GET", f"/companies/{coffee}/cashflow", tests=status_is(200, [
                 "const c = pm.response.json();",
                 "pm.test('Радар видит разрыв', () => pm.expect(c.radarOffer).to.not.be.null);",
@@ -103,6 +123,9 @@ folders = [
             req("Подписать", "POST", f"/companies/{coffee}/applications/{{{{coffeeApp}}}}/sign", tests=status_is(200)),
             req("Ждём зачисление", "GET", f"/companies/{coffee}/applications/{{{{coffeeApp}}}}",
                 tests=wait_status("innCoffee", "coffeeApp", ["DISBURSED"])),
+            req("Заявки компании", "GET", f"/companies/{coffee}/applications", tests=status_is(200, [
+                "pm.test('Выданный овердрафт в списке', () => pm.expect(pm.response.json().map(a => a.status)).to.include('DISBURSED'));",
+            ])),
         ],
     },
     {
@@ -114,10 +137,21 @@ folders = [
                 headers={"Idempotency-Key": "{{$guid}}"},
                 tests=status_is(201, ["pm.collectionVariables.set('retailApp', pm.response.json().id);"])),
             req("Ждём NEED_INFO", "GET", f"/companies/{retail}/applications/{{{{retailApp}}}}", tests=wait_status("innRetail", "retailApp", ["NEED_INFO"])),
-            req("Загрузить выписку (PDF)", "POST", f"/companies/{retail}/applications/{{{{retailApp}}}}/documents",
-                form=[{"key": "kind", "value": "BANK_STATEMENT", "type": "text"}, {"key": "file", "type": "file", "src": "statement.pdf"}],
-                description="Выберите любой PDF-файл до 5 МБ: сигнатура %PDF проверяется на сервере.", tests=status_is(200)),
+            req("Демо-выписка 1С из банк-клиента другого банка", "GET", f"/demo/statements/{retail}", tests=status_is(200, [
+                "pm.test('Формат обмена 1С', () => pm.expect(pm.response.text()).to.include('1CClientBankExchange'));",
+                "pm.collectionVariables.set('statementText', pm.response.text());",
+            ])),
+            raw_upload("Загрузить выписку 1С → разбор операций", f"/companies/{retail}/applications/{{{{retailApp}}}}/documents",
+                       "statementText", "kl_to_1c.txt", tests=status_is(200, [
+                           "const st = pm.response.json().documents.slice(-1)[0].statement;",
+                           "pm.test('Выписка разобрана', () => { pm.expect(st.format).to.eql('CLIENT_BANK_EXCHANGE'); pm.expect(st.operations).to.be.above(100); });",
+                       ])),
             req("Ждём одобрение", "GET", f"/companies/{retail}/applications/{{{{retailApp}}}}", tests=wait_status("innRetail", "retailApp", ["APPROVED"])),
+            req("Выписка в заявке", "GET", f"/companies/{retail}/applications/{{{{retailApp}}}}", tests=status_is(200, [
+                "const docs = pm.response.json().documents;",
+                "pm.test('Выписка приложена', () => pm.expect(docs).to.have.lengthOf.at.least(1));",
+                "pm.collectionVariables.set('retailDoc', docs[0].id);",
+            ])),
         ],
     },
     {
@@ -126,6 +160,9 @@ folders = [
             req("Без входа бэк-офис закрыт → 401", "GET", "/backoffice/applications", tests=status_is(401)),
             req("Вход аналитика (демо-учётка)", "POST", "/backoffice/login", {"login": "analyst", "password": "alfa-demo"}, tests=status_is(200, [
                 "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);",
+            ])),
+            req("Кто вошёл: имя и роль", "GET", "/backoffice/me", tests=status_is(200, [
+                "pm.test('Роль андеррайтера', () => pm.expect(pm.response.json().roles).to.include('underwriter'));",
             ])),
             req("Очередь MANUAL_REVIEW", "GET", "/backoffice/applications?status=MANUAL_REVIEW", tests=status_is(200, [
                 f"const f = pm.response.json().find(a => a.companyInn === pm.collectionVariables.get('innFactory'));",
@@ -146,6 +183,24 @@ folders = [
                     "const o = pm.response.json().decision.offer;",
                     "pm.test('Условия аналитика применены', () => { pm.expect(o.amount).to.eql(45000000); pm.expect(o.termMonths).to.eql(96); });",
                 ])),
+            req("Скачать выписку из заявки розницы", "GET", "/backoffice/applications/{{retailApp}}/documents/{{retailDoc}}", tests=status_is(200)),
+            req("Метрики пилота: воронки по источникам", "GET", "/backoffice/metrics", tests=status_is(200, [
+                "pm.test('Воронки есть', () => pm.expect(pm.response.json().funnels).to.be.an('array').that.is.not.empty);",
+            ])),
+            req("Материалы ленты с условиями показа", "GET", "/backoffice/feed/cards", tests=status_is(200, [
+                "const cards = pm.response.json();",
+                "pm.test('Материалы есть', () => pm.expect(cards).to.not.be.empty);",
+                "pm.collectionVariables.set('feedCard', cards[0].id);",
+            ])),
+            req("Аналитик не меняет ленту → 403", "POST", "/backoffice/feed/cards/{{feedCard}}", {"enabled": True, "priority": 50}, tests=status_is(403)),
+            req("Вход маркетолога (демо-учётка)", "POST", "/backoffice/login", {"login": "marketing", "password": "alfa-demo"}, tests=status_is(200, [
+                "pm.collectionVariables.set('marketingToken', pm.response.json().accessToken);",
+            ])),
+            req("Маркетинг: приоритет карточки ленты", "POST", "/backoffice/feed/cards/{{feedCard}}", {"enabled": True, "priority": 60},
+                headers={"Authorization": "Bearer {{marketingToken}}"},
+                tests=status_is(200, ["pm.test('Кто менял — записано', () => pm.expect(pm.response.json().updatedBy).to.not.be.empty);"])),
+            req("Маркетингу заявки закрыты → 403", "GET", "/backoffice/applications",
+                headers={"Authorization": "Bearer {{marketingToken}}"}, tests=status_is(403)),
         ],
     },
     {
@@ -176,6 +231,8 @@ folders = [
                 "pm.test('На 25 млн поток не покрывает платежи', () => pm.expect(d.dscr).to.be.below(1));",
                 "pm.test('Каждый вариант проходит по DSCR', () => d.alternatives.forEach(a => pm.expect(a.dscr).to.be.at.least(1.09)));",
             ])),
+            req("Клиент отказался от контроферты: отменить заявку", "POST", "/companies/{{innLogistics}}/applications/{{logApp}}/cancel",
+                tests=status_is(200, ["pm.test('Отменена', () => pm.expect(pm.response.json().status).to.eql('CANCELLED'));"])),
             req("Тендер → кредит не подходит, нужна гарантия", "POST", "/companies/{{innLogistics}}/recommendations",
                 {"text": "нужно обеспечение контракта по 44-ФЗ"},
                 tests=status_is(200, ["pm.test('Честное «ничего не подходит»', () => pm.expect(pm.response.json().nothingFits).to.include('гарантия'));"])),
@@ -213,6 +270,8 @@ collection = {
         {"key": "innFactory", "value": "5260913900"},
         {"key": "tries", "value": "0"},
         {"key": "bankToken", "value": ""},
+        {"key": "marketingToken", "value": ""},
+        {"key": "statementText", "value": ""},
     ],
     "item": folders,
 }

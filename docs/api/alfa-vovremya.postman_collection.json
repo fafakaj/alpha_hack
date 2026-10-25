@@ -33,6 +33,14 @@
     {
       "key": "bankToken",
       "value": ""
+    },
+    {
+      "key": "marketingToken",
+      "value": ""
+    },
+    {
+      "key": "statementText",
+      "value": ""
     }
   ],
   "item": [
@@ -164,6 +172,58 @@
     {
       "name": "1. Кофейня: радар → овердрафт → выдача",
       "item": [
+        {
+          "name": "Лента клиента: сигналы профиля и карточки «почему я это вижу»",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/feed",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json();",
+                  "pm.test('Первая карточка — радар', () => pm.expect(f.items[0].id).to.eql('radar'));",
+                  "pm.collectionVariables.set('feedItem', f.items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "События ленты: показ и клик",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/feed/events",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\n    {\n      \"cardId\": \"{{feedItem}}\",\n      \"kind\": \"IMPRESSION\"\n    },\n    {\n      \"cardId\": \"{{feedItem}}\",\n      \"kind\": \"CLICK\"\n    }\n  ]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Прогноз денег и предложение радара",
           "request": {
@@ -404,6 +464,27 @@
               }
             }
           ]
+        },
+        {
+          "name": "Заявки компании",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Выданный овердрафт в списке', () => pm.expect(pm.response.json().map(a => a.status)).to.include('DISBURSED'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -473,26 +554,42 @@
           ]
         },
         {
-          "name": "Загрузить выписку (PDF)",
+          "name": "Демо-выписка 1С из банк-клиента другого банка",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/demo/statements/{{innRetail}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Формат обмена 1С', () => pm.expect(pm.response.text()).to.include('1CClientBankExchange'));",
+                  "pm.collectionVariables.set('statementText', pm.response.text());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Загрузить выписку 1С → разбор операций",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=alfa-vovremya-boundary"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}/documents",
-            "description": "Выберите любой PDF-файл до 5 МБ: сигнатура %PDF проверяется на сервере.",
+            "description": "",
             "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "kind",
-                  "value": "BANK_STATEMENT",
-                  "type": "text"
-                },
-                {
-                  "key": "file",
-                  "type": "file",
-                  "src": "statement.pdf"
-                }
-              ]
+              "mode": "raw",
+              "raw": "--alfa-vovremya-boundary\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nBANK_STATEMENT\r\n--alfa-vovremya-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"kl_to_1c.txt\"\r\nContent-Type: text/plain\r\n\r\n{{statementText}}\r\n--alfa-vovremya-boundary--\r\n"
             }
           },
           "event": [
@@ -501,7 +598,9 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const st = pm.response.json().documents.slice(-1)[0].statement;",
+                  "pm.test('Выписка разобрана', () => { pm.expect(st.format).to.eql('CLIENT_BANK_EXCHANGE'); pm.expect(st.operations).to.be.above(100); });"
                 ]
               }
             }
@@ -530,6 +629,29 @@
                   "}",
                   "pm.collectionVariables.set('tries', 0);",
                   "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выписка в заявке",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const docs = pm.response.json().documents;",
+                  "pm.test('Выписка приложена', () => pm.expect(docs).to.have.lengthOf.at.least(1));",
+                  "pm.collectionVariables.set('retailDoc', docs[0].id);"
                 ]
               }
             }
@@ -585,6 +707,32 @@
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Кто вошёл: имя и роль",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/me",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Роль андеррайтера', () => pm.expect(pm.response.json().roles).to.include('underwriter'));"
                 ]
               }
             }
@@ -782,6 +930,207 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const o = pm.response.json().decision.offer;",
                   "pm.test('Условия аналитика применены', () => { pm.expect(o.amount).to.eql(45000000); pm.expect(o.termMonths).to.eql(96); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Скачать выписку из заявки розницы",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications/{{retailApp}}/documents/{{retailDoc}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Метрики пилота: воронки по источникам",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/metrics",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Воронки есть', () => pm.expect(pm.response.json().funnels).to.be.an('array').that.is.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Материалы ленты с условиями показа",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/feed/cards",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const cards = pm.response.json();",
+                  "pm.test('Материалы есть', () => pm.expect(cards).to.not.be.empty);",
+                  "pm.collectionVariables.set('feedCard', cards[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Аналитик не меняет ленту → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/feed/cards/{{feedCard}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"priority\": 50\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход маркетолога (демо-учётка)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"marketing\",\n  \"password\": \"alfa-demo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('marketingToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Маркетинг: приоритет карточки ленты",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{marketingToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/feed/cards/{{feedCard}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"priority\": 60\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Кто менял — записано', () => pm.expect(pm.response.json().updatedBy).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Маркетингу заявки закрыты → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{marketingToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
                 ]
               }
             }
@@ -1021,6 +1370,27 @@
                   "const d = pm.response.json().decision;",
                   "pm.test('На 25 млн поток не покрывает платежи', () => pm.expect(d.dscr).to.be.below(1));",
                   "pm.test('Каждый вариант проходит по DSCR', () => d.alternatives.forEach(a => pm.expect(a.dscr).to.be.at.least(1.09)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент отказался от контроферты: отменить заявку",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}/cancel",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Отменена', () => pm.expect(pm.response.json().status).to.eql('CANCELLED'));"
                 ]
               }
             }
