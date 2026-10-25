@@ -223,6 +223,7 @@ function NeedSummary({ need }: { need: ParsedNeed }) {
       {need.amount ? (
         <>
           , сумма — <b>{formatRubShort(need.amount)}</b>
+          {need.amountSource === 'radar' && ' (по прогнозу радара)'}
         </>
       ) : null}
       {need.termMonths ? (

@@ -240,11 +240,13 @@ export function BackofficeCard() {
                     block
                     onClick={() =>
                       void store
-                        .underwriterDecide(app.id, pending.verdict === 'APPROVE' ? 'APPROVED' : 'COUNTER_OFFER', comment || pending.comment || '', {
-                          amount: pending.amount,
-                          termMonths: pending.termMonths,
-                          rate: pending.rate,
-                        })
+                        // Одобрение — только на запрошенных условиях, его подтверждаем без условий; контроферту — с теми же условиями
+                        .underwriterDecide(
+                          app.id,
+                          pending.verdict === 'APPROVE' ? 'APPROVED' : 'COUNTER_OFFER',
+                          comment || pending.comment || '',
+                          pending.verdict === 'APPROVE' ? undefined : { amount: pending.amount, termMonths: pending.termMonths, rate: pending.rate },
+                        )
                         .catch(() => undefined)
                     }
                   >

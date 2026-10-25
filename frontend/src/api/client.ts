@@ -107,6 +107,8 @@ export interface ParsedNeed {
   missing: string[];
   /** llm — разобрала локальная модель по JSON-схеме, rules — правила, form — выбор плитки */
   source: 'llm' | 'rules' | 'form';
+  /** radar — сумму клиент не назвал, её подставил радар по прогнозу разрыва */
+  amountSource?: 'radar';
 }
 
 export interface ProductRecommendation {

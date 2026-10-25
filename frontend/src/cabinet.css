@@ -1902,3 +1902,14 @@ body {
     grid-template-columns: minmax(0, 1fr) 60px 24px;
   }
 }
+
+/* Калькулятор: расчёт предварительный, нужна выписка */
+.calc-note {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-left: 4px solid var(--attention);
+  background: var(--chip);
+  font-size: 14px;
+  line-height: 1.45;
+}

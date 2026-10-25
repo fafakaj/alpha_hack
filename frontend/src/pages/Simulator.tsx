@@ -181,6 +181,11 @@ export function Simulator() {
             <p className="muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</p>
           ) : (
             <>
+              {decision.needsStatement && (
+                <div className="calc-note" role="note">
+                  {decision.advice[0]}
+                </div>
+              )}
               <div className="calc-status" key={decision.outcome}>
                 <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
                 <div>
@@ -269,7 +274,8 @@ export function Simulator() {
           <div>
             <h2>Почему такое решение</h2>
             <div className="card">
-              <DecisionPassport decision={decision} compact />
+              {/* Текст про выписку уже показан плашкой над результатом */}
+              <DecisionPassport decision={decision.needsStatement ? { ...decision, advice: decision.advice.slice(1) } : decision} compact />
             </div>
           </div>
           {decision.modelVersion && (

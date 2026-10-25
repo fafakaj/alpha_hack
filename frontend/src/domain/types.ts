@@ -160,6 +160,8 @@ export interface Decision {
   policyVersion: string;
   modelVersion: string;
   decidedBy: 'auto' | 'underwriter';
+  /** Расчёт предварительный: банк не видит счёт клиента, в заявке попросят выписку (advice[0] — текст для клиента) */
+  needsStatement?: boolean;
 }
 
 export interface AppEvent {
