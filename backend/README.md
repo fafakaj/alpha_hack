@@ -30,7 +30,7 @@ cd backend
 dotnet tool restore
 dotnet run --project src/AlfaVovremya.MockExternal          # :5080
 dotnet run --project src/AlfaVovremya.Api                   # :8080, Swagger — /docs
-dotnet test --solution AlfaVovremya.slnx                    # 82 теста
+dotnet test --solution AlfaVovremya.slnx                    # 98 тестов
 ```
 
 Строка подключения — `ConnectionStrings:Postgres` в `appsettings.json` (или переменная окружения `ConnectionStrings__Postgres`).
