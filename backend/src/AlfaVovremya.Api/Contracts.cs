@@ -143,6 +143,9 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
             new("Бюро кредитных историй",
                 b.OverdueNow ? "Есть текущая просрочка"
                 : (b.Loans.Count == 0 ? "Действующих кредитов нет" : $"Кредитов: {b.Loans.Count}, платежи {b.MonthlyPayments:N0} ₽/мес")
+                  + (b.Loans.Count(l => l.FloatingRate) is var floating and > 0
+                      ? $"; с плавающей ставкой: {floating} — в DSCR с ростом ставки на {CreditPolicy.RateShock * 100:0.#} п. п., {CreditPolicy.StressedPayments(b):N0} ₽/мес"
+                      : "")
                   + (b.Overdue30Last12m > 0 ? $", просрочек 30+ за год: {b.Overdue30Last12m}" : ", просрочек нет"),
                 !b.OverdueNow && b.Overdue30Last12m == 0),
             s.Account.HasStatements

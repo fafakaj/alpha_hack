@@ -215,7 +215,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         decimal cfads,
         IReadOnlyList<BankExposure> exposures)
     {
-        private readonly decimal _existingPayments = borrower.Bureau.MonthlyPayments + exposures.Sum(e => e.MonthlyPayment);
+        // Как в ScoringContext.ExistingPayments: плавающие ставки из БКИ — со стрессом
+        private readonly decimal _existingPayments = CreditPolicy.StressedPayments(borrower.Bureau) + exposures.Sum(e => e.MonthlyPayment);
 
         private const int MaxAlternatives = 3;
 

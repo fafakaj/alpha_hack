@@ -40,7 +40,8 @@ public sealed record RiskFlags(bool MassAddress, bool TaxDebt, bool Bankrupt = f
 /// <summary>ГИР БО — годовая бухотчётность.</summary>
 public sealed record FinancialStatements(decimal RevenueLastYear, decimal RevenuePrevYear);
 
-public sealed record BureauLoan(string Creditor, decimal Balance, decimal MonthlyPayment);
+/// <summary>Действующий кредит из БКИ. FloatingRate — ставка привязана к ключевой: платёж вырастет вместе с ней.</summary>
+public sealed record BureauLoan(string Creditor, decimal Balance, decimal MonthlyPayment, bool FloatingRate = false);
 
 /// <summary>Отчёт бюро кредитных историй.</summary>
 public sealed record BureauReport(IReadOnlyList<BureauLoan> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d)

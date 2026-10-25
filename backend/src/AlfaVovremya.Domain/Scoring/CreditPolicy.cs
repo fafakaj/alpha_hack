@@ -37,11 +37,12 @@ public static class DebtCapacity
 /// Аппетит к риску — по ожидаемым потерям EL = PD × LGD: обеспечение и поручительство уменьшают потери (LGD),
 /// но не вероятность дефолта и не поток бизнеса, поэтому порог PD и порог DSCR от них не зависят.
 /// Залог ограничивает сумму: не больше LTV × оценочная стоимость (2026.10.4).
+/// Текущие кредиты с плавающей ставкой проверяются на тот же рост ставки, что и новый (2026.10.5).
 /// Версия политики попадает в паспорт решения.
 /// </summary>
 public static class CreditPolicy
 {
-    public const string Version = "policy-2026.10.4";
+    public const string Version = "policy-2026.10.5";
 
     /// <summary>Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.</summary>
     public const decimal MinDscr = 1.25m;
@@ -99,7 +100,21 @@ public static class CreditPolicy
     /// (PD на пороге рассмотрения при том же обеспечении), плюс 1 п. п. на рост ставок.
     /// </summary>
     public static decimal StressRate(CreditProduct product, LoanRequest request) =>
-        RateFor(product, product.MaxPdManual, request) + 0.01m;
+        RateFor(product, product.MaxPdManual, request) + RateShock;
+
+    /// <summary>Рост ставок в стресс-сценарии: и для нового кредита, и для текущих кредитов с плавающей ставкой.</summary>
+    public const decimal RateShock = 0.01m;
+
+    /// <summary>
+    /// Платёж по текущему кредиту из БКИ в стресс-сценарии. Плавающая ставка вырастет на <see cref="RateShock"/>:
+    /// проценты на весь остаток растут на остаток × 1 п. п. / 12. Это верхняя оценка — аннуитет при пересчёте
+    /// на оставшийся срок вырастет меньше, а ставку и срок бюро в отчёте не даёт.
+    /// </summary>
+    public static decimal StressedPayment(BureauLoan loan) =>
+        loan.FloatingRate ? loan.MonthlyPayment + Math.Round(loan.Balance * RateShock / 12, 2) : loan.MonthlyPayment;
+
+    /// <summary>Платежи по всем кредитам из БКИ в стресс-сценарии.</summary>
+    public static decimal StressedPayments(BureauReport bureau) => bureau.Loans.Sum(StressedPayment);
 
     /// <summary>
     /// Платёж для DSCR. Кредит — аннуитет по стрессовой ставке. Овердрафт гасится с поступлений, а не графиком:
