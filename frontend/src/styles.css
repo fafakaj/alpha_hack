@@ -632,6 +632,12 @@ a {
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
 }
+.table tbody th {
+  font-size: 14px;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+  padding: 10px;
+}
 .table td {
   padding: 10px;
   border-bottom: 1px solid var(--line);
@@ -643,6 +649,7 @@ a {
 .table tr.clickable:hover td {
   background: var(--chip);
 }
+.table th.num,
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

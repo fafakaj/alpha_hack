@@ -1792,3 +1792,102 @@ body {
   margin: 0;
 }
 
+
+/* ---------- Бэк-офис: метрики пилота и лента ---------- */
+.bo-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+.bo-kpis .kpi {
+  margin: 4px 0 2px;
+}
+.bo-note {
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.bo-note.bad {
+  color: var(--accent);
+}
+.bo-reasons {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.bo-reasons li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 24px;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+.bo-reason-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.bo-reason-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.bo-reasons b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bo-feed-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 24px;
+  align-items: start;
+}
+.bo-feed-card.off .bo-feed-main {
+  opacity: 0.55;
+}
+.bo-feed-card h4 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+.bo-feed-card p {
+  margin: 0;
+}
+.bo-feed-card code {
+  font-size: 12px;
+}
+.bo-feed-meta {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+.bo-feed-meta dt {
+  color: var(--text-2);
+}
+.bo-feed-meta dd {
+  margin: 0;
+}
+.bo-feed-controls {
+  display: grid;
+  gap: 16px;
+}
+@media (max-width: 1100px) {
+  .bo-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .bo-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-feed-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bo-reasons li {
+    grid-template-columns: minmax(0, 1fr) 60px 24px;
+  }
+}

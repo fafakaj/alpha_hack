@@ -3,6 +3,8 @@ import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } fr
 import { AssistantPanel } from './components/AssistantPanel';
 import { Logo } from './components/Brand';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
+import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
+import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
 import { CalculatorMIcon } from '@alfalab/icons-glyph/CalculatorMIcon';
 import { DocumentLinesMIcon } from '@alfalab/icons-glyph/DocumentLinesMIcon';
 import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
@@ -14,6 +16,9 @@ import { Applications } from './pages/Applications';
 import { Apply } from './pages/Apply';
 import { Backoffice } from './pages/Backoffice';
 import { BackofficeCard } from './pages/BackofficeCard';
+import { BackofficeFeed } from './pages/BackofficeFeed';
+import { BackofficeMetrics } from './pages/BackofficeMetrics';
+import type { BankOutletContext } from './pages/bankContext';
 import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
 import { Onboarding } from './pages/Onboarding';
@@ -137,6 +142,8 @@ function BankLayout() {
     return () => setBankView(false);
   }, [setBankView]);
   const signedIn = bank.name !== null;
+  const atQueue = useLocation().pathname.replace(/\/$/, '') === '/backoffice';
+  const context: BankOutletContext = { bank };
   return (
     <>
       <DemoBar />
@@ -144,10 +151,24 @@ function BankLayout() {
         <aside className="sidebar dark">
           <Logo to="/" inverted subtitle="бэк-офис банка" />
           <nav>
-            <NavLink to="/backoffice" end>
-              <BriefcaseMIcon />
-              <span>Очередь заявок</span>
-            </NavLink>
+            {(!signedIn || bank.isUnderwriter) && (
+              <NavLink to="/backoffice" end>
+                <BriefcaseMIcon />
+                <span>Очередь заявок</span>
+              </NavLink>
+            )}
+            {signedIn && (
+              <>
+                <NavLink to="/backoffice/metrics">
+                  <ChartLineAscMIcon />
+                  <span>Метрики пилота</span>
+                </NavLink>
+                <NavLink to="/backoffice/feed">
+                  <DocumentsLinesMIcon />
+                  <span>Лента клиентов</span>
+                </NavLink>
+              </>
+            )}
           </nav>
           {signedIn && (
             <div className="sidebar-foot">
@@ -155,7 +176,7 @@ function BankLayout() {
                 <span className="avatar dark">{bank.name!.replace(/^[^А-ЯA-Z]*/, '').slice(0, 1) || 'А'}</span>
                 <span>
                   <b>{bank.name}</b>
-                  <small>Кредитный аналитик МСБ</small>
+                  <small>{bank.isUnderwriter ? 'Кредитный аналитик МСБ' : 'Маркетинг МСБ'}</small>
                 </span>
               </div>
               <button className="link-btn" style={{ color: 'rgba(255,255,255,.6)' }} onClick={bank.logout}>
@@ -166,7 +187,8 @@ function BankLayout() {
         </aside>
         <div className="content">
           {!bank.checked ? null : signedIn ? (
-            <Outlet />
+            // Очередь и решения — только аналитику; маркетинг сразу попадает в метрики
+            atQueue && !bank.isUnderwriter ? <Navigate to="/backoffice/metrics" replace /> : <Outlet context={context} />
           ) : (
             <BankLogin
               onLogin={async (login, password) => {
@@ -197,6 +219,8 @@ export function App() {
       </Route>
       <Route path="/backoffice" element={<BankLayout />}>
         <Route index element={<Backoffice />} />
+        <Route path="metrics" element={<BackofficeMetrics />} />
+        <Route path="feed" element={<BackofficeFeed />} />
         <Route path=":id" element={<BackofficeCard />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
