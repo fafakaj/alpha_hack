@@ -12,4 +12,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Контрольные заявки из ml/train.py: балл и PD, посчитанные Python -->
+    <None Include="scorecard_parity.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

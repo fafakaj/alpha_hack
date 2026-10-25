@@ -85,15 +85,15 @@ public sealed class OverdueFeature : IScoringFeature
 {
     public string Name => "overdue_30_12m";
 
-    public double? Value(ScoringContext ctx) => ctx.Borrower.Bureau.Overdue30Last12m;
+    /// <summary>Нет кредитной истории — нет данных, а не «0 просрочек»: у модели для этого отдельный бин.</summary>
+    public double? Value(ScoringContext ctx) => ctx.Borrower.Bureau.HasHistory ? ctx.Borrower.Bureau.Overdue30Last12m : null;
 
     public Reason Explain(ScoringContext ctx, int points)
     {
         var bureau = ctx.Borrower.Bureau;
+        if (!bureau.HasHistory) return new("NO_HISTORY", "Кредитной истории нет — платёжную дисциплину пока не видно", points);
         if (bureau.Overdue30Last12m > 0) return new("OVERDUE_HISTORY", $"Просрочки 30+ дней за год: {bureau.Overdue30Last12m}", points);
-        return bureau.Loans.Count > 0
-            ? new("GOOD_HISTORY", "Кредиты гасились без просрочек", points)
-            : new("NO_OVERDUE", "Просрочек по кредитам нет", points);
+        return new("GOOD_HISTORY", "Кредиты гасились без просрочек", points);
     }
 }
 
