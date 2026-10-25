@@ -10,5 +10,6 @@
     <Project Path="tests/AlfaVovremya.TestKit/AlfaVovremya.TestKit.csproj" />
     <Project Path="tests/AlfaVovremya.Domain.Tests/AlfaVovremya.Domain.Tests.csproj" />
     <Project Path="tests/AlfaVovremya.Application.Tests/AlfaVovremya.Application.Tests.csproj" />
+    <Project Path="tests/AlfaVovremya.Integration.Tests/AlfaVovremya.Integration.Tests.csproj" />
   </Folder>
 </Solution>

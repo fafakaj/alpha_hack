@@ -18,7 +18,21 @@ public sealed class PipelineOptions
 
     public bool RunWorker { get; set; } = true;
     public int PollIntervalMs { get; set; } = 500;
+
+    /// <summary>После стольких попыток шага сообщение уходит в dead letter, а заявка — в список «требуют внимания».</summary>
     public int MaxAttempts { get; set; } = 8;
+
+    /// <summary>Сколько сообщений worker берёт в аренду за один заход.</summary>
+    public int BatchSize { get; set; } = 20;
+
+    /// <summary>Сколько сообщений пачки обрабатываются одновременно (внешние вызовы идут параллельно).</summary>
+    public int Concurrency { get; set; } = 4;
+
+    /// <summary>
+    /// Срок аренды сообщения. Если экземпляр упал посреди шага, после этого срока сообщение
+    /// подхватит другой экземпляр. Должен быть заметно больше самого долгого шага (обогащение — до 8 с).
+    /// </summary>
+    public int LeaseSeconds { get; set; } = 60;
 }
 
 /// <summary>Сообщение transactional outbox: «выполни следующий шаг конвейера для заявки».</summary>
@@ -34,6 +48,14 @@ public sealed class OutboxMessage
     public int Attempts { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>Статус заявки, для которого записан шаг. Если заявка уже ушла дальше, сообщение пропускается.</summary>
+    public string? Step { get; set; }
+
+    /// <summary>Аренда: до этого момента сообщение обрабатывает экземпляр <see cref="LockedBy"/>, другие его не берут.</summary>
+    public DateTimeOffset? LockedUntil { get; set; }
+
+    public string? LockedBy { get; set; }
 }
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline, TimeProvider clock) : DbContext(options)
@@ -97,6 +119,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.ToTable("outbox_messages");
             b.HasKey(m => m.Id);
             b.Property(m => m.Type).HasMaxLength(50);
+            b.Property(m => m.Step).HasMaxLength(20);
+            b.Property(m => m.LockedBy).HasMaxLength(100);
             b.HasIndex(m => new { m.ProcessedAt, m.AvailableAt });
         });
     }
@@ -117,6 +141,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 Outbox.Add(new OutboxMessage
                 {
                     ApplicationId = application.Id,
+                    Step = changed.To.ToString(),
                     CreatedAt = now,
                     AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs),
                 });

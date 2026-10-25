@@ -23,6 +23,7 @@ public enum StepResult
 /// <summary>
 /// Выполняет один шаг конвейера для заявки. Вызывается worker-ом по сообщению из outbox.
 /// Каждый шаг идемпотентен: повторная обработка того же сообщения смотрит на текущий статус.
+/// Внешние вызовы идут без открытой транзакции; результат сохраняется короткой транзакцией с проверкой версии (xmin).
 /// </summary>
 public sealed class PipelineProcessor(
     ILoanApplicationRepository repository,
@@ -31,10 +32,15 @@ public sealed class PipelineProcessor(
     TimeProvider clock,
     ILogger<PipelineProcessor> logger)
 {
-    public async Task<StepResult> AdvanceAsync(Guid applicationId, CancellationToken ct)
+    /// <param name="expectedStatus">
+    /// Статус, для которого записано сообщение. Если заявка уже в другом статусе (сообщение обработали,
+    /// а аренда истекла до отметки), шаг не повторяется.
+    /// </param>
+    public async Task<StepResult> AdvanceAsync(Guid applicationId, CancellationToken ct, ApplicationStatus? expectedStatus = null)
     {
         var application = await repository.FindAsync(applicationId, ct);
         if (application is null || !application.IsInPipeline) return StepResult.Skipped;
+        if (expectedStatus is { } expected && application.Status != expected) return StepResult.Skipped;
 
         var now = clock.GetUtcNow();
         switch (application.Status)

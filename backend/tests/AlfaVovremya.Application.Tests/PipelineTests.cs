@@ -91,6 +91,18 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Step_message_for_status_already_passed_is_skipped()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        Assert.Equal(StepResult.Advanced, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None, ApplicationStatus.Submitted));
+
+        // Повтор сообщения SUBMITTED после истёкшей аренды: заявка уже в VALIDATION, шаг не выполняется второй раз
+        Assert.Equal(StepResult.Skipped, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None, ApplicationStatus.Submitted));
+        Assert.Equal(ApplicationStatus.Validation, app.Status);
+        Assert.Equal(2, app.History.Count);
+    }
+
+    [Fact]
     public async Task Same_idempotency_key_returns_same_application()
     {
         var first = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, key: "k-1");

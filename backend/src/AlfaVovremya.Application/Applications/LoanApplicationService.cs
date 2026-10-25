@@ -30,21 +30,20 @@ public sealed class LoanApplicationService(
         {
             // Повторная отправка с тем же ключом (двойной клик, ретрай сети) не создаёт дубль
             var existing = await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct);
-            if (existing is not null)
-            {
-                if (existing.Product != command.Product || existing.Amount != command.Amount || existing.TermMonths != command.TermMonths)
-                    throw new DomainException("Этот Idempotency-Key уже использован для заявки с другими параметрами — для новой заявки нужен новый ключ");
-                return existing;
-            }
+            if (existing is not null) return SameRequest(existing, command);
         }
 
         _ = await gateway.FindRegistrationAsync(companyInn.Value, ct)
             ?? throw new NotFoundException($"Компания с ИНН {companyInn} не найдена в реестре");
 
         if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } duplicate)
+        {
+            // Параллельный запрос с тем же ключом успел сохраниться между двумя проверками: это та же заявка, а не дубль
+            if (idempotencyKey is not null && duplicate.IdempotencyKey == idempotencyKey) return SameRequest(duplicate, command);
             throw new DomainException(duplicate.Status == ApplicationStatus.Disbursed
                 ? $"У компании уже есть действующий овердрафт A-{duplicate.Number} — второй лимит не выдаём"
                 : $"По этому продукту уже есть заявка A-{duplicate.Number} — продолжите её, чтобы не получить два кредита");
+        }
 
         var application = LoanApplication.Submit(
             companyInn,
@@ -71,6 +70,14 @@ public sealed class LoanApplicationService(
                 ?? throw new DomainException("Повторите запрос");
         }
         return application;
+    }
+
+    /// <summary>Повтор с тем же Idempotency-Key отдаёт ту же заявку, но только для того же запроса.</summary>
+    private static LoanApplication SameRequest(LoanApplication existing, SubmitApplicationCommand command)
+    {
+        if (existing.Product != command.Product || existing.Amount != command.Amount || existing.TermMonths != command.TermMonths)
+            throw new DomainException("Этот Idempotency-Key уже использован для заявки с другими параметрами — для новой заявки нужен новый ключ");
+        return existing;
     }
 
     /// <summary>Заявка компании: чужая заявка неотличима от несуществующей (404), чтобы не раскрывать её наличие.</summary>
