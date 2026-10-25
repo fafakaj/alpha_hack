@@ -128,7 +128,7 @@ export function Products() {
 
       {result && (
         <>
-          <div ref={gridRef} className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
+          <div ref={gridRef} className="product-grid" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
             {result.products.map((r, index) => {
               const id = r.product.toLowerCase() as ProductId;
               const p = productById(id);

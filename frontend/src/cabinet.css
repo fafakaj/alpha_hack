@@ -2081,3 +2081,30 @@ body {
   overflow-x: auto;
   margin-top: 6px;
 }
+
+/* KPI очереди: 4 в ряд, на планшете и телефоне — 2×2 (сетка в классе, а не в style: иначе медиа-запрос не сработает) */
+.bo-queue-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+@media (max-width: 900px) {
+  .bo-queue-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+/* Карточки подбора: две равные колонки, на ≤ 900 px — одна */
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .product-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
