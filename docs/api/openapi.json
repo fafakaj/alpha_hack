@@ -1979,6 +1979,16 @@
             "items": {
               "$ref": "#/components/schemas/SourceCheckDto"
             }
+          },
+          "pendingDecision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PendingDecisionDto"
+              }
+            ]
           }
         }
       },
@@ -3142,6 +3152,61 @@
           },
           "source": {
             "type": "string"
+          }
+        }
+      },
+      "PendingDecisionDto": {
+        "required": [
+          "verdict",
+          "amount",
+          "termMonths",
+          "rate",
+          "comment",
+          "proposedBy",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "$ref": "#/components/schemas/UnderwriterVerdict"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "comment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "proposedBy": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
