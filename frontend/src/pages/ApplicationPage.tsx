@@ -203,7 +203,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               }}
             />
           </label>
-          <Button view="primary" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
+          <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
         </div>

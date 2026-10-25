@@ -249,7 +249,7 @@ export function BackofficeCard() {
                   <span className="small muted">Вы предложили это решение. Подтвердить его должен другой аналитик (демо: analyst2 / alfa-demo).</span>
                 ) : (
                   <Button
-                    view="primary"
+                    view="accent"
                     size={48}
                     block
                     onClick={() =>
@@ -274,7 +274,7 @@ export function BackofficeCard() {
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
                 <textarea className="uw-comment" placeholder="Комментарий (виден в истории заявки)" value={comment} onChange={(e) => setComment(e.target.value)} />
                 <div className="stack" style={{ gap: 8, marginTop: 12 }}>
-                  <Button view="primary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
+                  <Button view="accent" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
                     Одобрить запрошенную сумму
                   </Button>
                   <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
