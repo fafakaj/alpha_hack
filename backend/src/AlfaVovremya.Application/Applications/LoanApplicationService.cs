@@ -12,7 +12,8 @@ public sealed record SubmitApplicationCommand(
     bool Collateral,
     bool Umbrella,
     ConsentSet Consents,
-    ApplicationSource Source);
+    ApplicationSource Source,
+    Pledge? Pledge = null);
 
 public sealed record UploadedFile(string FileName, string ContentType, byte[] Content, DocumentKind? DeclaredKind = null);
 
@@ -60,7 +61,8 @@ public sealed class LoanApplicationService(
             command.Source,
             actor,
             idempotencyKey,
-            clock.GetUtcNow());
+            clock.GetUtcNow(),
+            command.Pledge);
         repository.Add(application);
         try
         {

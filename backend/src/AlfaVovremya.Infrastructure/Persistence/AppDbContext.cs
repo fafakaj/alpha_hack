@@ -89,6 +89,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.Source).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.Amount).HasPrecision(18, 2);
+            b.Property(a => a.CollateralType).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.CollateralValue).HasPrecision(18, 2);
+            b.Ignore(a => a.Pledge);
             b.Property(a => a.Purpose).HasMaxLength(200);
             b.Property(a => a.IdempotencyKey).HasMaxLength(100);
             b.Property(a => a.StallReason).HasMaxLength(200);

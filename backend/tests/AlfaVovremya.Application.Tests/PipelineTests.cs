@@ -204,7 +204,7 @@ public class PipelineTests
         var factory = SeedPersonas.Get("factory");
         var app = await _service.SubmitAsync(
             factory.Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
@@ -219,7 +219,7 @@ public class PipelineTests
     {
         var app = await _service.SubmitAsync(
             SeedPersonas.Get("factory").Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
@@ -284,7 +284,7 @@ public class PipelineTests
         var factory = SeedPersonas.Get("factory");
         var app = await _service.SubmitAsync(
             factory.Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
 

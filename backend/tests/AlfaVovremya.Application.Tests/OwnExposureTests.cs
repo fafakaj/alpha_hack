@@ -30,7 +30,8 @@ public class OwnExposureTests
     private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, string? key = null) =>
         _service.SubmitAsync(
             SeedPersonas.Get(persona).Inn,
-            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual,
+                product == ProductCode.Secured ? SeedPersonas.FactoryPledge : null),
             "Клиент", key, CancellationToken.None);
 
     private async Task RunPipelineAsync(Guid id)

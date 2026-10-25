@@ -62,6 +62,11 @@ public sealed class LoanApplication : AggregateRoot
     public string Purpose { get; private set; }
     public bool Collateral { get; private set; }
     public bool Umbrella { get; private set; }
+
+    /// <summary>Вид и оценочная стоимость залога (только у заявок с залогом).</summary>
+    public CollateralType? CollateralType { get; private set; }
+
+    public decimal? CollateralValue { get; private set; }
     public ApplicationSource Source { get; private set; }
     public ConsentSet Consents { get; private set; }
     public ApplicationStatus Status { get; private set; }
@@ -106,7 +111,8 @@ public sealed class LoanApplication : AggregateRoot
         Snapshot is { Account.HasStatements: false } snapshot && ParsedStatement is { } statement
             ? snapshot with { Account = statement.ToAccountProfile() }
             : Snapshot;
-    public LoanRequest Request => new(Product, Amount, TermMonths, Collateral, Umbrella);
+    public Pledge? Pledge => CollateralType is { } type && CollateralValue is { } value ? new Pledge(type, value) : null;
+    public LoanRequest Request => new(Product, Amount, TermMonths, Collateral, Umbrella, Pledge);
 
     public static LoanApplication Submit(
         Inn companyInn,
@@ -120,7 +126,8 @@ public sealed class LoanApplication : AggregateRoot
         ApplicationSource source,
         string actor,
         string? idempotencyKey,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Pledge? pledge = null)
     {
         var catalogProduct = ProductCatalog.Get(product);
         catalogProduct.EnsureTermsAllowed(amount, termMonths);
@@ -130,6 +137,10 @@ public sealed class LoanApplication : AggregateRoot
             throw new DomainException("Укажите цель кредита (до 200 символов)");
         if (catalogProduct.Collateral == CollateralPolicy.None && collateral)
             throw new DomainException($"Продукт «{catalogProduct.Name}» выдаётся без залога");
+        var withCollateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required;
+        // Без оценки залога лимит по LTV не посчитать: банк даёт под залог только долю его стоимости
+        if (withCollateral && pledge is null)
+            throw new DomainException($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}");
 
         var application = new LoanApplication
         {
@@ -139,7 +150,9 @@ public sealed class LoanApplication : AggregateRoot
             Amount = amount,
             TermMonths = termMonths,
             Purpose = purpose.Trim(),
-            Collateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required,
+            Collateral = withCollateral,
+            CollateralType = withCollateral ? pledge!.Type : null,
+            CollateralValue = withCollateral ? pledge!.Value : null,
             Umbrella = umbrella,
             Source = source,
             Consents = consents,

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AlfaVovremya.Domain.Borrowers;
+using AlfaVovremya.Domain.Products;
 
 namespace AlfaVovremya.TestKit;
 
@@ -12,6 +13,9 @@ public static class SeedPersonas
     public static IReadOnlyList<Persona> All => Cache.Value;
 
     public static Persona Get(string id) => All.Single(p => p.Id == id);
+
+    /// <summary>Залог завода, как в демо-сидере: цех с землёй за 95 млн ₽ (по LTV 70% — до 66,5 млн).</summary>
+    public static readonly Pledge FactoryPledge = new(CollateralType.RealEstate, 95_000_000m);
 
     private static IReadOnlyList<Persona> Load()
     {
