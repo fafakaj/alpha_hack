@@ -139,6 +139,44 @@ public class OwnExposureTests
     }
 
     [Fact]
+    public async Task Underwriter_counter_offer_is_rechecked_by_engine_for_dscr()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        await RunPipelineAsync(app.Id);
+
+        // Та же сумма на 5 лет вместо 10: платёж почти вдвое выше — поток завода его не покрывает
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null,
+            CancellationToken.None, new UnderwriterTerms(55_000_000, 60, null)));
+        Assert.Contains("DSCR", error.Message);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+    }
+
+    [Fact]
+    public async Task Underwriter_approval_sees_obligations_that_appeared_after_automatic_assessment()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        await RunPipelineAsync(app.Id);
+        // Пока заявка ждала аналитика, завод подал ещё одну — на развитие
+        await SubmitAsync("factory", ProductCode.Growth, 20_000_000, 60);
+
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер", null, CancellationToken.None));
+        Assert.Contains("лимит", error.Message);
+    }
+
+    [Fact]
+    public async Task Underwriter_rate_is_not_below_risk_price()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        await RunPipelineAsync(app.Id);
+
+        // 19% — в старом коридоре (база 20% − 2 п. п.), но ниже цены риска завода (база + надбавка по EL)
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null,
+            CancellationToken.None, new UnderwriterTerms(40_000_000, 120, 0.19m)));
+        Assert.Contains("цены риска", error.Message);
+    }
+
+    [Fact]
     public async Task Underwriter_cannot_approve_on_terms_other_than_requested()
     {
         var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);

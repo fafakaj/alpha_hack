@@ -1,6 +1,7 @@
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
 
 namespace AlfaVovremya.Application.Applications;
 
@@ -23,9 +24,11 @@ public sealed class LoanApplicationService(
     IBorrowerDataGateway gateway,
     DocumentPolicy documentPolicy,
     TimeProvider clock,
-    IDocumentStore? documentStore = null)
+    IDocumentStore? documentStore = null,
+    DecisionEngine? engine = null)
 {
     private readonly StatementParser _statementParser = new();
+    private readonly DecisionEngine _engine = engine ?? new DecisionEngine();
 
     public async Task<LoanApplication> SubmitAsync(string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
     {
@@ -127,8 +130,21 @@ public sealed class LoanApplicationService(
     public Task<LoanApplication> CancelAsync(Guid id, string actor, CancellationToken ct) =>
         MutateAsync(id, a => a.Cancel(actor, clock.GetUtcNow()), ct);
 
-    public Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null) =>
-        MutateAsync(id, a => a.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms), ct);
+    /// <summary>
+    /// Решение аналитика. Одобрение и контроферта пересчитываются движком на условиях аналитика и с текущими
+    /// обязательствами клиента: пока заявка ждала, могли появиться новые заявки и выдачи.
+    /// </summary>
+    public async Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null)
+    {
+        var application = await LoadAsync(id, ct);
+        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        Decision Reassess(LoanRequest request) => _engine.Decide(
+            application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures);
+        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, Reassess);
+        await repository.SaveChangesAsync(ct);
+        return application;
+    }
 
     /// <summary>Аналитик перезапускает шаг заявки, на которой конвейер исчерпал повторы.</summary>
     public Task<LoanApplication> RetryPipelineAsync(Guid id, string analyst, CancellationToken ct) =>
