@@ -101,6 +101,8 @@ export interface Offer {
   rate: number;
   monthlyPayment: number;
   overpayment: number;
+  /** До какого момента клиент может принять условия (ISO); просроченную оферту сервер не примет */
+  validUntil?: string;
 }
 
 /** Вариант контрпредложения из перебора сетки «сумма × срок × обеспечение» */
