@@ -119,9 +119,15 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
         <ul className="reasons" style={{ marginTop: 6 }}>
           {reasons.map((r) => (
             <li key={r.code}>
-              <span className={`sign ${r.impact}`}>{r.impact === 'positive' ? '+' : r.impact === 'negative' ? '−' : '·'}</span>
-              <span>{r.text}</span>
-              <span className="pts">{showTech ? `${r.points > 0 ? '+' : ''}${r.points}` : ''}</span>
+              {/* Нейтральный факт (0 баллов) — учтён, но балл не двигает: галочка без знака и без «0» */}
+              <span className={`sign ${r.impact}`} aria-hidden="true">
+                {r.impact === 'positive' ? '+' : r.impact === 'negative' ? '−' : '✓'}
+              </span>
+              <span>
+                {r.impact === 'neutral' && <span className="sr-only">Учтено: </span>}
+                {r.text}
+              </span>
+              <span className="pts">{showTech && r.points !== 0 ? `${r.points > 0 ? '+' : ''}${r.points}` : ''}</span>
             </li>
           ))}
         </ul>

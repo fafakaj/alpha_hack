@@ -561,7 +561,7 @@ a {
 }
 .sign.positive {
   background: var(--color-light-bg-positive-muted, #e6f9ec);
-  color: #0a8f3a;
+  color: #076b2c;
 }
 .sign.negative {
   background: var(--color-light-bg-negative-muted, #ffebeb);
