@@ -66,7 +66,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
     {
         await using var services = postgres.CreateServices(_clock, o => o.Concurrency = 2);
         var coffee = await SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
-        var factory = await SubmitAsync(services, "factory", ProductCode.Secured, 60_000_000, 84);
+        var factory = await SubmitAsync(services, "factory", ProductCode.Secured, 60_000_000, 120);
         var worker = PostgresFixture.CreateWorker(services);
 
         for (var i = 0; i < 10 && await worker.ProcessBatchAsync(CancellationToken.None) > 0; i++)
