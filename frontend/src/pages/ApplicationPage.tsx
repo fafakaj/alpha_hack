@@ -5,11 +5,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { LiveTracker } from '../components/LiveTracker';
+import { LiveTracker, shownStatus, useReplayedStage } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
-import { STATUS_LABEL } from '../domain/status';
+import { STATUS_LABEL, stageIndex } from '../domain/status';
 import type { LoanApplication, Offer } from '../domain/types';
 import { useStore } from '../state/store';
 
@@ -26,7 +26,16 @@ export function ApplicationPage() {
       </main>
     );
   }
-  const product = productById(app.productId);
+  return <ApplicationView app={app} />;
+}
+
+function ApplicationView({ app: actualApp }: { app: LoanApplication }) {
+  const store = useStore();
+  const product = productById(actualApp.productId);
+  // Свежая заявка: бейдж и панель действий показывают тот же этап, что проигрывает трекер, — решение появляется вместе с ним
+  const shown = useReplayedStage(stageIndex(actualApp.status), actualApp.createdAt);
+  const status = shownStatus(actualApp, shown);
+  const app = status === actualApp.status ? actualApp : { ...actualApp, status };
 
   return (
     <main className="page">
@@ -45,7 +54,7 @@ export function ApplicationPage() {
       <div className="app-layout">
         <div className="card">
           <h3 style={{ marginBottom: 16 }}>Где сейчас заявка</h3>
-          <LiveTracker app={app} bkiDown={store.bkiDown} />
+          <LiveTracker app={actualApp} shown={shown} bkiDown={store.bkiDown} />
         </div>
         <div className="stack">
           <ActionPanel app={app} />

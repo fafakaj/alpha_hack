@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { outcomeTitle, paymentCushion, reliability } from './DecisionPassport';
 import { TRACKER_STAGES, stageIndex } from '../domain/status';
-import type { LoanApplication } from '../domain/types';
+import type { AppStatus, LoanApplication } from '../domain/types';
 import { Confetti } from './Confetti';
 
 const STEP_MS = 700;
@@ -10,8 +10,9 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 /**
  * Показываемый этап «догоняет» фактический по одному шагу: конвейер работает за секунды,
  * а клиент видит, как заявка проходит каждый этап. Старые заявки открываются сразу на своём этапе.
+ * Этап считает страница заявки: по нему же рисуются бейдж статуса и панель действий, чтобы они не обгоняли трекер.
  */
-function useReplayedStage(actual: number, freshSince: number) {
+export function useReplayedStage(actual: number, freshSince: number) {
   const fresh = Date.now() - freshSince < 20_000 && !reducedMotion();
   const [shown, setShown] = useState(fresh ? Math.min(actual, 0) : actual);
   useEffect(() => {
@@ -25,10 +26,14 @@ function useReplayedStage(actual: number, freshSince: number) {
   return shown;
 }
 
-export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: boolean }) {
+/** Статус, который видит клиент: пока трекер догоняет конвейер — статус проигрываемого этапа */
+export function shownStatus(app: LoanApplication, shown: number): AppStatus {
+  return shown < stageIndex(app.status) ? TRACKER_STAGES[Math.max(0, shown)].statuses[0] : app.status;
+}
+
+export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; shown: number; bkiDown: boolean }) {
   const actual = stageIndex(app.status);
   const finished = app.status === 'DISBURSED';
-  const shown = useReplayedStage(actual, app.createdAt);
   const catchingUp = shown < actual;
   const target = finished && !catchingUp ? TRACKER_STAGES.length - 1 : Math.max(0, shown);
   const rail = useRail(target);
