@@ -3,8 +3,7 @@ import { SliderInput } from '@alfalab/core-components/slider-input';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { usePersona } from '../state/usePersona';
-import { averageMonthlyTurnover } from '../domain/cashflow';
+import { useCompanyProfile, usePersona } from '../state/usePersona';
 import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
@@ -19,7 +18,10 @@ export function Apply() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { submit } = useStore();
-  const { persona, forecast, businessAgeMonths } = usePersona();
+  const { persona, businessAgeMonths } = usePersona();
+  // Обороты и то, видит ли банк счёт, — из API (как их видит конвейер), а не из копии расчёта во фронте
+  const profile = useCompanyProfile();
+  const bankSeesTurnover = profile?.bankSeesTurnover ?? persona.hasStatements;
   const product = productById(productId as ProductId);
   const source = (params.get('source') as LoanApplication['source']) || 'manual';
   // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота
@@ -51,8 +53,8 @@ export function Apply() {
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
-      persona.hasStatements ? formatRubShort(averageMonthlyTurnover(forecast)) : 'нужна выписка из другого банка',
-      persona.hasStatements ? 'Выписка по счёту в банке' : '—',
+      !bankSeesTurnover ? 'нужна выписка из другого банка' : profile ? formatRubShort(profile.averageMonthlyTurnover) : '…',
+      bankSeesTurnover ? 'Выписка по счёту в банке' : '—',
     ],
   ];
   const allConsents = consents.bki && consents.pd && consents.fns;
@@ -195,7 +197,7 @@ export function Apply() {
                 </div>
               ))}
             </div>
-            {!persona.hasStatements && (
+            {!bankSeesTurnover && (
               <p className="small" style={{ marginTop: 16, color: '#b25e00' }}>
                 Вы обслуживаетесь в другом банке, поэтому обороты нам не видны. Заявку можно отправить сейчас — выписку попросим на этапе проверки.
               </p>

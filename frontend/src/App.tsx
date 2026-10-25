@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { Logo } from './components/Brand';
@@ -11,6 +11,7 @@ import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
 import { MagnifierMIcon } from '@alfalab/icons-glyph/MagnifierMIcon';
 import { LogoutIcon, ShieldIcon } from './components/Icons';
 import { PERSONAS } from './domain/personas';
+import { useProducts } from './domain/products';
 import { ApplicationPage } from './pages/ApplicationPage';
 import { Applications } from './pages/Applications';
 import { Apply } from './pages/Apply';
@@ -66,6 +67,28 @@ function DemoBar() {
       <span className={`api-dot ${store.online ? 'ok' : store.online === false ? 'bad' : ''}`}>{store.online === false ? 'API недоступно' : 'API'}</span>
       <button onClick={() => void store.reset()}>Сбросить данные</button>
     </div>
+  );
+}
+
+/** Кабинет и бэк-офис рисуются после загрузки каталога продуктов с сервера — копии каталога во фронте нет */
+function ProductsGate({ children }: { children: ReactNode }) {
+  const products = useProducts();
+  if (products.ready) return <>{children}</>;
+  return (
+    <main className="page">
+      <div className="card" role={products.error ? 'alert' : 'status'}>
+        {products.error ? (
+          <>
+            <p style={{ marginTop: 0 }}>Нет связи с сервером банка — каталог продуктов не загрузился.</p>
+            <button type="button" className="link-btn" onClick={products.retry}>
+              Повторить
+            </button>
+          </>
+        ) : (
+          'Загружаем продукты банка…'
+        )}
+      </div>
+    </main>
   );
 }
 
@@ -125,7 +148,9 @@ function CabinetLayout() {
           </div>
         </aside>
         <div className="content">
-          <Outlet />
+          <ProductsGate>
+            <Outlet />
+          </ProductsGate>
         </div>
       </div>
       <AssistantPanel />
@@ -188,7 +213,13 @@ function BankLayout() {
         <div className="content">
           {!bank.checked ? null : signedIn ? (
             // Очередь и решения — только аналитику; маркетинг сразу попадает в метрики
-            atQueue && !bank.isUnderwriter ? <Navigate to="/backoffice/metrics" replace /> : <Outlet context={context} />
+            atQueue && !bank.isUnderwriter ? (
+              <Navigate to="/backoffice/metrics" replace />
+            ) : (
+              <ProductsGate>
+                <Outlet context={context} />
+              </ProductsGate>
+            )
           ) : (
             <BankLogin
               onLogin={async (login, password) => {

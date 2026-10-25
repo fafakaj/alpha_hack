@@ -14,7 +14,7 @@ import { DecisionPassport, outcomeTitle, paymentCushion, reliability } from '../
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber } from '../components/Motion';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
-import { PRODUCTS, productById } from '../domain/products';
+import { allProducts, productById } from '../domain/products';
 import type { Alternative, Decision, ProductId } from '../domain/types';
 import { usePersona } from '../state/usePersona';
 
@@ -110,7 +110,7 @@ export function Simulator() {
         <section className="card calc-form" aria-label="Параметры кредита">
           <div className="calc-products-wrap">
             <SegmentedControl selectedId={productId} onChange={(id) => pick(id as ProductId)} size={40} className="calc-products">
-              {PRODUCTS.map((p) => (
+              {allProducts().map((p) => (
                 <Segment key={p.id} id={p.id} title={SHORT_NAME[p.id]} />
               ))}
             </SegmentedControl>

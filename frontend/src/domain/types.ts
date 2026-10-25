@@ -23,25 +23,6 @@ export interface Company {
   employees: number;
 }
 
-export interface BureauLoan {
-  bank: string;
-  balance: number;
-  monthlyPayment: number;
-}
-
-export interface BureauReport {
-  loans: BureauLoan[];
-  overdueNow: boolean;
-  overdue30Last12m: number;
-  inquiries30d: number;
-}
-
-export interface RegistryFlags {
-  status: 'ACTIVE' | 'LIQUIDATING';
-  massAddress: boolean;
-  taxDebt: boolean;
-}
-
 export interface RecurringPayment {
   name: string;
   amount: number;
@@ -50,24 +31,12 @@ export interface RecurringPayment {
   months?: number[];
 }
 
-export interface CashProfile {
-  balanceToday: number;
-  avgDailyIncome: number;
-  /** Множители выручки по месяцам, индекс 0 = январь */
-  seasonality: number[];
-  recurring: RecurringPayment[];
-  noise: number;
-}
-
 export interface Persona {
   id: string;
   shortName: string;
   story: string;
   user: { name: string; role: string };
   company: Company;
-  bureau: BureauReport;
-  flags: RegistryFlags;
-  cash: CashProfile;
   /** Есть ли у банка выписка по счёту (клиент РКО) */
   hasStatements: boolean;
   /** Что персонаж обычно просит — для демо-кнопки */
@@ -97,6 +66,8 @@ export interface CreditProduct {
   maxPdManual: number;
   decisionTime: string;
   purposes: string[];
+  /** Возобновляемый лимит (овердрафт): проценты за дни в минусе, не аннуитет */
+  isRevolving?: boolean;
 }
 
 export type AppStatus =
