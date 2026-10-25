@@ -1,3 +1,4 @@
+using AlfaVovremya.Domain.Cashflow;
 using System.Text.Json;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Recommendations;
@@ -95,6 +96,7 @@ public class RecommenderTests
             new NeedParser(new DisabledLlmClient(), NullLogger<NeedParser>.Instance),
             new FakeBorrowerGateway(clock),
             new DecisionEngine(),
+            new CashflowForecaster(),
             clock);
     }
 

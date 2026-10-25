@@ -18,7 +18,12 @@ public sealed class PipelineOptions
 
     public bool RunWorker { get; set; } = true;
     public int PollIntervalMs { get; set; } = 500;
+
+    /// <summary>Сколько сбоев шага (исключений) до dead letter. Недоступность источника сюда не входит — это повтор.</summary>
     public int MaxAttempts { get; set; } = 8;
+
+    /// <summary>Параллельных обработчиков конвейера в одном экземпляре API.</summary>
+    public int Parallelism { get; set; } = 4;
 }
 
 /// <summary>Сообщение transactional outbox: «выполни следующий шаг конвейера для заявки».</summary>
@@ -31,15 +36,36 @@ public sealed class OutboxMessage
     public string Type { get; set; } = PipelineStep;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset AvailableAt { get; set; }
+    /// <summary>Сколько раз сообщение брали в работу (включая повторы при недоступности источника).</summary>
     public int Attempts { get; set; }
+
+    /// <summary>Сколько раз шаг упал с ошибкой: при MaxAttempts — dead letter.</summary>
+    public int Failures { get; set; }
+
+    /// <summary>Аренда: до этого момента сообщение обрабатывает один из воркеров.</summary>
+    public DateTimeOffset? LockedUntil { get; set; }
+
     public DateTimeOffset? ProcessedAt { get; set; }
     public string? LastError { get; set; }
+}
+
+/// <summary>Содержимое документа заявки. В целевой версии — объектное хранилище с шифрованием (MinIO/S3).</summary>
+public sealed class DocumentContent
+{
+    public Guid DocumentId { get; set; }
+    public Guid ApplicationId { get; set; }
+    public string ContentType { get; set; } = "";
+    public byte[] Content { get; set; } = [];
+    public DateTimeOffset StoredAt { get; set; }
 }
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline, TimeProvider clock) : DbContext(options)
 {
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<DocumentContent> DocumentContents => Set<DocumentContent>();
+    public DbSet<Feed.FeedArticleRow> FeedArticles => Set<Feed.FeedArticleRow>();
+    public DbSet<Feed.FeedEventRow> FeedEvents => Set<Feed.FeedEventRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,6 +82,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.Source).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.Amount).HasPrecision(18, 2);
+            b.Property(a => a.CollateralValue).HasPrecision(18, 2);
+            b.Property(a => a.PipelineIssue).HasMaxLength(500);
+            JsonColumn(b.Property(a => a.PartialSnapshot));
+            JsonColumn(b.Property(a => a.StatementProfile));
             b.Property(a => a.Purpose).HasMaxLength(200);
             b.Property(a => a.IdempotencyKey).HasMaxLength(100);
             b.Property(a => a.Version).IsRowVersion(); // xmin в Postgres: оптимистичная блокировка
@@ -88,6 +118,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 d.Property(x => x.FileName).HasMaxLength(120);
                 d.Property(x => x.ContentType).HasMaxLength(100);
                 d.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+                d.Property(x => x.Sha256).HasMaxLength(64);
             });
             b.Navigation(a => a.Documents).UsePropertyAccessMode(PropertyAccessMode.Field);
         });
@@ -98,6 +129,39 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasKey(m => m.Id);
             b.Property(m => m.Type).HasMaxLength(50);
             b.HasIndex(m => new { m.ProcessedAt, m.AvailableAt });
+        });
+
+        modelBuilder.Entity<DocumentContent>(b =>
+        {
+            b.ToTable("document_contents");
+            b.HasKey(d => d.DocumentId);
+            b.Property(d => d.ContentType).HasMaxLength(100);
+            b.HasIndex(d => d.ApplicationId);
+        });
+
+        modelBuilder.Entity<Feed.FeedArticleRow>(b =>
+        {
+            b.ToTable("feed_articles");
+            b.HasKey(a => a.Id);
+            b.Property(a => a.Id).HasMaxLength(60);
+            b.Property(a => a.Kind).HasMaxLength(20);
+            b.Property(a => a.Title).HasMaxLength(200);
+            b.Property(a => a.Body).HasMaxLength(1000);
+            b.Property(a => a.Source).HasMaxLength(200);
+            b.Property(a => a.UpdatedBy).HasMaxLength(100);
+            b.Property(a => a.Targeting).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<Feed.FeedEventRow>(b =>
+        {
+            b.ToTable("feed_events");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.CompanyInn).HasMaxLength(12);
+            b.Property(e => e.ItemId).HasMaxLength(80);
+            b.Property(e => e.ItemKind).HasMaxLength(20);
+            b.Property(e => e.Type).HasMaxLength(20);
+            b.HasIndex(e => new { e.ItemKind, e.Type, e.At });
+            b.HasIndex(e => e.CompanyInn);
         });
     }
 
@@ -155,5 +219,5 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
 internal static class SnapshotTypes
 {
     // Явные ссылки, чтобы тримминг/рефлексия не потеряли типы jsonb-колонок
-    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision)];
+    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision), typeof(EnrichmentParts), typeof(AccountProfile)];
 }

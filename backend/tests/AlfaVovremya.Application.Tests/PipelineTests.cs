@@ -20,7 +20,7 @@ public class PipelineTests
     public PipelineTests()
     {
         _gateway = new FakeBorrowerGateway(_clock);
-        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
+        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), new StatementParser(), new InMemoryDocumentStore(), _clock);
         _pipeline = new PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
     }
 
@@ -50,7 +50,7 @@ public class PipelineTests
         Assert.Equal(DecisionMaker.Auto, app.Decision!.DecidedBy);
 
         await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
-        await _service.SignAsync(app.Id, "Клиент", CancellationToken.None);
+        await _service.SignAsync(app.Id, "Клиент", (await _repository.FindAsync(app.Id, CancellationToken.None))!.OfferDigest(), CancellationToken.None);
         await RunPipelineAsync(app.Id);
 
         Assert.Equal(ApplicationStatus.Disbursed, app.Status);
@@ -66,11 +66,19 @@ public class PipelineTests
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
 
+        // PDF сохраняется как документ, но обороты из него не разобрать — заявка ждёт выписку
         var pdf = "%PDF-1.7 demo"u8.ToArray();
         await _service.UploadDocumentAsync(app.Id, new UploadedFile("Выписка за 6 мес.pdf", "application/pdf", pdf), "Клиент", CancellationToken.None);
+        Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
+
+        var statement = StatementSamples.OneC(SeedPersonas.Get("retail"), new DateOnly(2026, 10, 19));
+        await _service.UploadDocumentAsync(app.Id, new UploadedFile("выписка.txt", "text/plain", statement), "Клиент", CancellationToken.None);
         await RunPipelineAsync(app.Id);
 
         Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(AlfaVovremya.Domain.Borrowers.AccountDataSource.Statement, app.Snapshot!.Account.Source);
+        Assert.Equal(6, app.Snapshot.Account.StatementMonths);
+        Assert.All(app.Documents, d => Assert.NotNull(d.Sha256));
     }
 
     [Fact]
@@ -84,10 +92,16 @@ public class PipelineTests
         Assert.Equal(StepResult.RetryLater, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None));
         Assert.Equal(2, app.EnrichmentAttempts);
 
+        // Ответы остальных источников сохранены — повтор запросит только БКИ
+        Assert.NotNull(app.PartialSnapshot?.Registration);
+        Assert.Null(app.PartialSnapshot!.Bureau);
+
         _gateway.BureauDown = false;
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.Approved, app.Status);
         Assert.Contains(app.History, h => h.Note?.Contains("после 2 повторов") == true);
+        Assert.Equal(1, _gateway.FullBureauRequests);
+        Assert.Null(app.PartialSnapshot);
     }
 
     [Fact]
@@ -104,7 +118,7 @@ public class PipelineTests
         var factory = SeedPersonas.Get("factory");
         var app = await _service.SubmitAsync(
             factory.Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, 95_000_000),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
@@ -121,7 +135,7 @@ public class PipelineTests
         var factory = SeedPersonas.Get("factory");
         var app = await _service.SubmitAsync(
             factory.Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, 95_000_000),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
 

@@ -46,7 +46,7 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
     doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
     doc.Info.Version = "v1";
-    doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
+    doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — bearer-токен с ИНН компании (POST /api/v1/auth/demo-login), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Ошибки — RFC 9457 problem+json. Внешние системы — mock-external.";
     return Task.CompletedTask;
 }));
 
@@ -54,7 +54,7 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST")
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization")));
+    .WithHeaders("Content-Type", "Idempotency-Key", "Authorization")));
 
 builder.Services.AddBackofficeAuth();
 

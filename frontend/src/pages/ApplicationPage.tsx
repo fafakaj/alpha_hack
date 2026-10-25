@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { Checkbox } from '@alfalab/core-components/checkbox';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -73,8 +74,10 @@ export function ApplicationPage() {
 }
 
 function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boolean }) {
-  if (revolving) {
+  if (revolving || offer.revolving) {
+    const daily = offer.dailyInterest ?? (offer.amount * offer.rate) / 365;
     return (
+      <>
       <div className="row" style={{ gap: 28 }}>
         <span>
           <span className="label">Лимит</span>
@@ -97,6 +100,11 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
           <b>автоматически с поступлений</b>
         </span>
       </div>
+      <p className="small" style={{ margin: '10px 0 0' }}>
+        Графика платежей нет: проценты — только за дни, когда остаток ниже нуля. День на весь лимит — <b>{formatRub(daily)}</b>, 10 дней —{' '}
+        <b>{formatRub(daily * 10)}</b>. Раз в 60 дней остаток должен хотя бы на день вернуться в ноль.
+      </p>
+      </>
     );
   }
   return (
@@ -130,9 +138,10 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
   );
 }
 
-/** Небольшой PDF-файл для демо-загрузки выписки (проходит проверку сигнатуры на бэкенде) */
-function demoStatement(): File {
-  return new File(['%PDF-1.4\n% демо-выписка за 6 месяцев\n'], 'Выписка_за_6_мес.pdf', { type: 'application/pdf' });
+/** Демо: выписка компании из «другого банка» в формате 1С (её выгружает mock-external по профилю счёта) */
+async function demoStatement(inn: string): Promise<File> {
+  const text = await api.demoStatement(inn);
+  return new File([text], 'Выписка_1С_6_мес.txt', { type: 'text/plain' });
 }
 
 /** «Объясните простыми словами»: LLM пересказывает паспорт решения (или шаблон, если модель недоступна) */
@@ -173,8 +182,15 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
       <div className="card">
-        <h3>Работаем над заявкой</h3>
-        <p className="muted">Ничего делать не нужно — статус обновится сам. Обычно решение по этому продукту приходит {productById(app.productId).decisionTime}.</p>
+        <h3>{app.pipelineIssue ? 'Проверка задерживается' : 'Работаем над заявкой'}</h3>
+        {app.pipelineIssue ? (
+          <p className="muted">
+            Один из внешних источников отвечает дольше обычного. Ничего делать не нужно: мы продолжаем попытки, а дежурный аналитик уже знает о задержке.
+            Сообщим в ленте, как только продолжим.
+          </p>
+        ) : (
+          <p className="muted">Ничего делать не нужно — статус обновится сам. Обычно решение по этому продукту приходит {productById(app.productId).decisionTime}.</p>
+        )}
       </div>
     );
   }
@@ -183,26 +199,34 @@ function ActionPanel({ app }: { app: LoanApplication }) {
     return (
       <div className="card">
         <h3>Нужна выписка по расчётному счёту</h3>
-        <p className="muted">Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Загрузите выписку за последние 6 месяцев (PDF или 1С-формат).</p>
+        <p className="muted">
+          Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Выгрузите выписку за последние 6 месяцев из интернет-банка в формате 1С (файл TXT)
+          или CSV — мы разберём поступления и регулярные платежи и посчитаем, какой платёж бизнесу по силам.
+        </p>
+        {app.documents.length > 0 && (
+          <p className="small">
+            Загружено: {app.documents.map((doc) => doc.name).join(', ')}. {app.statementMonths ? '' : 'Обороты из PDF не разобрать — нужна выгрузка 1С или CSV.'}
+          </p>
+        )}
         <div className="row" style={{ marginTop: 12 }}>
-          <label className="goal" style={{ padding: '10px 14px' }}>
+          <label className="file-btn">
             Выбрать файл
             <input
               type="file"
-              accept=".pdf,.txt,.csv"
-              hidden
+              accept=".txt,.csv,.pdf"
+              className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
               }}
             />
           </label>
-          <Button view="primary" size={48} onClick={() => void store.uploadStatement(app.id, demoStatement()).catch(() => undefined)}>
+          <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>
-          В целевой версии — импорт оборотов из другого банка по согласию через открытые API.
+          В целевой версии — импорт оборотов из другого банка по согласию через открытые API (Open Banking).
         </p>
       </div>
     );
@@ -228,8 +252,18 @@ function ActionPanel({ app }: { app: LoanApplication }) {
             </div>
           )}
           {app.status === 'COUNTER_OFFER' && (
-            <p className="small">Вы просили {formatRubShort(app.amount)}. Банк подобрал вариант, при котором поток бизнеса покрывает платежи с запасом.</p>
+            <p className="small">
+              Вы просили {formatRubShort(app.amount)}
+              {d.requested ? ` на ${d.requested.termMonths} мес. — на такие платежи поток бизнеса покрывает только ×${d.requested.dscr.toLocaleString('ru-RU')}` : ''}. Банк
+              подобрал вариант, при котором денег на платежи хватает с запасом.
+            </p>
           )}
+          {app.statementMonths && <p className="small">Обороты посчитаны по вашей выписке за {app.statementMonths} мес.</p>}
+          {d.conditions.map((c) => (
+            <p key={c} className="small condition">
+              {c}
+            </p>
+          ))}
           <RiskStats decision={d} />
           {app.status !== 'REJECTED' && (
             <div className="row" style={{ marginTop: 14 }}>
@@ -263,19 +297,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   }
 
   if (app.status === 'OFFER_ACCEPTED' && d?.offer) {
-    return (
-      <div className="card">
-        <h3>Подпишите оферту</h3>
-        <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
-        <p className="small muted">
-          Нажимая «Подписать», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение кодом отключено; в целевом решении
-          — повторное подтверждение (step-up) внутри кабинета, без SMS.
-        </p>
-        <Button view="accent" size={48} onClick={() => void store.sign(app.id).catch(() => undefined)}>
-          Подписать договор
-        </Button>
-      </div>
-    );
+    return <SignOffer app={app} offer={d.offer} />;
   }
 
   if (app.status === 'SIGNING') {
@@ -356,6 +378,41 @@ function Schedule({ offer }: { offer: Offer }) {
         </tbody>
       </table>
       {rows.length > shown.length && <p className="small muted">…и ещё {rows.length - shown.length} платежей</p>}
+    </div>
+  );
+}
+
+/** Подписание: клиент подтверждает именно те условия, что видит; отпечаток условий уходит на сервер вместе с подписью */
+function SignOffer({ app, offer }: { app: LoanApplication; offer: Offer }) {
+  const store = useStore();
+  const [confirmed, setConfirmed] = useState(false);
+  const [sending, setSending] = useState(false);
+  return (
+    <div className="card">
+      <h3>Подпишите договор</h3>
+      <OfferView offer={offer} revolving={app.productId === 'overdraft'} />
+      <div style={{ margin: '16px 0' }}>
+        <Checkbox
+          size={24}
+          checked={confirmed}
+          onChange={(_, { checked }) => setConfirmed(checked)}
+          label={`Я проверил условия: ${formatRub(offer.amount)}, ${formatPercent(offer.rate)} годовых, ${offer.termMonths} мес.`}
+          hint={app.offerDigest ? `Отпечаток условий договора: ${app.offerDigest}. Если банк изменит условия, подпись не пройдёт.` : undefined}
+        />
+      </div>
+      <p className="small muted">Договор подписывается простой электронной подписью внутри кабинета, без SMS и звонков.</p>
+      <Button
+        view="accent"
+        size={48}
+        disabled={!confirmed || !app.offerDigest || sending}
+        loading={sending}
+        onClick={() => {
+          setSending(true);
+          void store.sign(app.id, app.offerDigest!).catch(() => setSending(false));
+        }}
+      >
+        Подписать договор
+      </Button>
     </div>
   );
 }

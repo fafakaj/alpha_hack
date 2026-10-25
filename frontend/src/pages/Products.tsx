@@ -9,7 +9,7 @@ import { api, type LoanPurpose, type ParsedNeed, type RecommendationResult } fro
 import { formatPercent, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import type { ProductId } from '../domain/types';
-import { usePersona } from '../state/usePersona';
+import { useCompany } from '../state/company';
 
 interface Goal {
   purpose: LoanPurpose;
@@ -46,8 +46,7 @@ const OUTCOME_CHIP: Record<string, { text: string; tone: string }> = {
 
 export function Products() {
   const navigate = useNavigate();
-  const { persona } = usePersona();
-  const inn = persona.company.inn;
+  const { inn } = useCompany();
   const [text, setText] = useState('');
   const [goal, setGoal] = useState<LoanPurpose | null>(null);
   const [result, setResult] = useState<RecommendationResult | null>(null);
@@ -100,7 +99,7 @@ export function Products() {
           }}
         >
           <Input block size={56} label="Например: нужно 2 млн на вторую кофейню на 3 года" value={text} onChange={(_, { value }) => setText(value)} />
-          <Button view="primary" size={56} type="submit" loading={loading && !!text} disabled={!text.trim()}>
+          <Button view="accent" size={56} type="submit" loading={loading && !!text} disabled={!text.trim()}>
             Подобрать
           </Button>
         </form>
@@ -125,10 +124,11 @@ export function Products() {
 
       {error && <div className="card muted">Не получилось подобрать: {error}</div>}
       {result?.nothingFits && <div className="nothing-fits">{result.nothingFits}</div>}
+      {result?.hint && <div className="card hint-card">{result.hint}</div>}
 
       {result && (
         <>
-          <div ref={gridRef} className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
+          <div ref={gridRef} className="grid-2 products-grid" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
             {result.products.map((r, index) => {
               const id = r.product.toLowerCase() as ProductId;
               const p = productById(id);
@@ -178,7 +178,7 @@ export function Products() {
                     </span>
                   </div>
                   <div className="row" style={{ marginTop: 6 }}>
-                    <Button view="primary" size={40} disabled={!r.eligible} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
+                    <Button view="accent" size={40} disabled={!r.eligible} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
                       Оформить
                     </Button>
                     <Button view="secondary" size={40} onClick={() => navigate(`/app/simulator?product=${id}${amountParam}${termParam}`)}>
@@ -190,7 +190,8 @@ export function Products() {
             })}
           </div>
           <p className="small muted" style={{ marginTop: 16 }}>
-            Как считаем: соответствие = шанс одобрения (тот же движок решений, что у заявки) × ценность для вас — цель{' '}
+            Как считаем: соответствие = шанс одобрения × ценность для вас. Шанс: автоодобрение — 100% (85%, пока банк не видит обороты), решение
+            аналитика — доля одобрений аналитиков по истории заявок, другие условия — доля запрошенной суммы, которую банк готов дать. Ценность — цель{' '}
             {Math.round(result.weights.fit * 100)}%, стоимость {Math.round(result.weights.cost * 100)}%, скорость {Math.round(result.weights.speed * 100)}%, без залога{' '}
             {Math.round(result.weights.noCollateral * 100)}%. Продукты, которые не подходят по условиям, показываем с причиной.
           </p>

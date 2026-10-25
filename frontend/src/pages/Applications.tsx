@@ -1,6 +1,5 @@
 import { Typography } from '@alfalab/core-components/typography';
 import { Link, useNavigate } from 'react-router-dom';
-import { usePersona } from '../state/usePersona';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
@@ -8,9 +7,9 @@ import { useStore } from '../state/store';
 
 export function Applications() {
   const { applications } = useStore();
-  const { persona } = usePersona();
   const navigate = useNavigate();
-  const mine = applications.filter((a) => a.personaId === persona.id);
+  // Список уже ограничен компанией из токена — API не отдаёт чужие заявки
+  const mine = applications;
 
   return (
     <main className="page">
@@ -35,9 +34,21 @@ export function Applications() {
             </thead>
             <tbody>
               {mine.map((a) => (
-                <tr key={a.id} className="clickable" onClick={() => navigate(`/app/applications/${a.id}`)}>
+                <tr
+                  key={a.id}
+                  className="clickable"
+                  tabIndex={0}
+                  aria-label={`Заявка ${a.number}: ${productById(a.productId).name}, ${formatRubShort(a.amount)}`}
+                  onClick={() => navigate(`/app/applications/${a.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      navigate(`/app/applications/${a.id}`);
+                    }
+                  }}
+                >
                   <td>
-                    <Link to={`/app/applications/${a.id}`} onClick={(e) => e.stopPropagation()}>
+                    <Link to={`/app/applications/${a.id}`} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
                       {a.number}
                     </Link>
                   </td>

@@ -12,7 +12,8 @@ public sealed record SubmitApplicationCommand(
     bool Collateral,
     bool Umbrella,
     ConsentSet Consents,
-    ApplicationSource Source);
+    ApplicationSource Source,
+    decimal? CollateralValue = null);
 
 public sealed record UploadedFile(string FileName, string ContentType, byte[] Content, DocumentKind? DeclaredKind = null);
 
@@ -21,6 +22,8 @@ public sealed class LoanApplicationService(
     ILoanApplicationRepository repository,
     IBorrowerDataGateway gateway,
     DocumentPolicy documentPolicy,
+    StatementParser statementParser,
+    IDocumentStore documents,
     TimeProvider clock)
 {
     public async Task<LoanApplication> SubmitAsync(string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
@@ -32,7 +35,7 @@ public sealed class LoanApplicationService(
             var existing = await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct);
             if (existing is not null)
             {
-                if (existing.Product != command.Product || existing.Amount != command.Amount || existing.TermMonths != command.TermMonths)
+                if (existing.Product != command.Product || existing.Amount != command.Amount || existing.TermMonths != command.TermMonths || existing.CompanyInn != companyInn.Value)
                     throw new DomainException("Этот Idempotency-Key уже использован для заявки с другими параметрами — для новой заявки нужен новый ключ");
                 return existing;
             }
@@ -58,7 +61,8 @@ public sealed class LoanApplicationService(
             command.Source,
             actor,
             idempotencyKey,
-            clock.GetUtcNow());
+            clock.GetUtcNow(),
+            command.CollateralValue);
         repository.Add(application);
         try
         {
@@ -81,13 +85,23 @@ public sealed class LoanApplicationService(
         return application;
     }
 
+    /// <summary>
+    /// Документ сохраняется в хранилище с отпечатком SHA-256. Выписка (1С или CSV) разбирается сразу: если формат не тот,
+    /// период короче 3 месяцев или счёт чужой — клиент видит причину, а заявка не идёт дальше на пустом файле.
+    /// </summary>
     public async Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, string actor, CancellationToken ct)
     {
         var application = await LoadAsync(id, ct);
-        var kind = file.DeclaredKind ?? documentPolicy.Validate(file);
-        if (file.DeclaredKind is not null) documentPolicy.Validate(file);
-        var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow());
-        application.AttachDocument(document, actor, clock.GetUtcNow());
+        var detected = documentPolicy.Validate(file);
+        if (file.DeclaredKind == DocumentKind.BankStatement && detected != DocumentKind.BankStatement)
+            throw new DomainException("Выписку загрузите выгрузкой из интернет-банка в формате 1С (TXT) или CSV — PDF банк не может разобрать автоматически");
+        var kind = detected;
+        var statement = kind == DocumentKind.BankStatement ? statementParser.Parse(file.Content, application.CompanyInn).Profile : null;
+        var now = clock.GetUtcNow();
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(file.Content));
+        var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, now, sha);
+        application.AttachDocument(document, actor, now, statement);
+        await documents.SaveAsync(application.Id, document.Id, file.ContentType, file.Content, ct);
         await repository.SaveChangesAsync(ct);
         return application;
     }
@@ -95,8 +109,11 @@ public sealed class LoanApplicationService(
     public Task<LoanApplication> AcceptOfferAsync(Guid id, string actor, CancellationToken ct) =>
         MutateAsync(id, a => a.AcceptOffer(actor, clock.GetUtcNow()), ct);
 
-    public Task<LoanApplication> SignAsync(Guid id, string actor, CancellationToken ct) =>
-        MutateAsync(id, a => a.Sign(actor, clock.GetUtcNow()), ct);
+    public Task<LoanApplication> SignAsync(Guid id, string actor, string? offerDigest, CancellationToken ct) =>
+        MutateAsync(id, a => a.Sign(actor, offerDigest, clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> RestartPipelineAsync(Guid id, string actor, CancellationToken ct) =>
+        MutateAsync(id, a => a.RestartPipeline(actor, clock.GetUtcNow()), ct);
 
     public Task<LoanApplication> CancelAsync(Guid id, string actor, CancellationToken ct) =>
         MutateAsync(id, a => a.Cancel(actor, clock.GetUtcNow()), ct);

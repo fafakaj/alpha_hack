@@ -1,3 +1,4 @@
+using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
@@ -90,8 +91,11 @@ public class LoanApplicationTests
         app.CompleteValidation(bankSeesTurnover: false, Now);
         Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
 
-        app.AttachDocument(new ApplicationDocument(Guid.NewGuid(), "выписка.pdf", "application/pdf", 10, DocumentKind.BankStatement, Now), "Клиент", Now);
+        // Документ без разобранных оборотов (например, PDF) не снимает запрос — нужна выписка 1С/CSV
+        var statement = SeedPersonas.Get("retail").Account with { HasStatements = true, Source = AccountDataSource.Statement, StatementMonths = 6 };
+        app.AttachDocument(new ApplicationDocument(Guid.NewGuid(), "выписка.txt", "text/plain", 10, DocumentKind.BankStatement, Now), "Клиент", Now, statement);
         Assert.Equal(ApplicationStatus.Validation, app.Status);
+        Assert.True(app.HasBankStatement);
         app.CompleteValidation(bankSeesTurnover: false, Now);
         Assert.Equal(ApplicationStatus.Enrichment, app.Status);
     }
@@ -112,7 +116,8 @@ public class DecisionEngineTests
     public void Persona_gets_expected_outcome(string persona, ProductCode product, decimal amount, int term, bool collateral, Outcome expected)
     {
         var p = SeedPersonas.Get(persona);
-        var decision = _engine.Decide(p.Snapshot(FixedTimeProvider.Default), new LoanRequest(product, amount, term, collateral, false), Today);
+        // Залог завода — цех и линия, оценка 95 млн ₽ (как в демо-заявке)
+        var decision = _engine.Decide(p.Snapshot(FixedTimeProvider.Default), new LoanRequest(product, amount, term, collateral, false, collateral ? 95_000_000 : null), Today);
         Assert.Equal(expected, decision.Outcome);
     }
 
@@ -141,7 +146,7 @@ public class DecisionEngineTests
     {
         var p = SeedPersonas.Get("factory").Snapshot(FixedTimeProvider.Default);
         var express = _engine.Decide(p, new LoanRequest(ProductCode.Express, 3_000_000, 24, false, false), Today);
-        var secured = _engine.Decide(p, new LoanRequest(ProductCode.Secured, 60_000_000, 84, true, false), Today);
+        var secured = _engine.Decide(p, new LoanRequest(ProductCode.Secured, 60_000_000, 84, true, false, 95_000_000), Today);
         // Заёмщик один и тот же, а политика продуктов разная: мелкий кредит — автоматом, крупный залоговый — к аналитику
         Assert.Equal(Outcome.Approved, express.Outcome);
         Assert.Equal(Outcome.ManualReview, secured.Outcome);

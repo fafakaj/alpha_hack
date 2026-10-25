@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Brand';
 import { ArrowIcon, BriefcaseIcon, ChatIcon, DocIcon, PulseIcon, ShieldIcon, SlidersIcon } from '../components/Icons';
 import { CountUp, Reveal } from '../components/Motion';
-import { PERSONAS } from '../domain/personas';
+import { DEMO_COMPANIES } from '../domain/demo';
 import { useStore } from '../state/store';
 import '../landing.css';
 import { CompanyIcon } from '../components/Glyph';
@@ -154,10 +154,19 @@ export function Landing() {
   const [intro, closeIntro] = useIntro();
   const navigate = useNavigate();
   const { login } = useStore();
-  const enterAs = (id: string) => {
-    const p = PERSONAS.find((x) => x.id === id)!;
-    login({ personaId: p.id, userName: p.user.name, role: p.user.role });
-    navigate('/app');
+  const [entering, setEntering] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const enterAs = async (id: string) => {
+    const p = DEMO_COMPANIES.find((x) => x.id === id)!;
+    setEntering(id);
+    setError(null);
+    try {
+      await login(p.inn, p.user.role, p.user.name);
+      navigate('/app');
+    } catch (e) {
+      setError((e as Error).message);
+      setEntering(null);
+    }
   };
 
   return (
@@ -398,9 +407,9 @@ export function Landing() {
           <p className="lead">Синтетические компании с разными сюжетами: от автоодобрения до отказа с планом.</p>
         </Reveal>
         <div className="personas">
-          {PERSONAS.map((p, i) => (
+          {DEMO_COMPANIES.map((p, i) => (
             <Reveal key={p.id} delay={i * 80}>
-              <button className="persona" onClick={() => enterAs(p.id)}>
+              <button className="persona" disabled={entering !== null} aria-busy={entering === p.id} onClick={() => void enterAs(p.id)}>
                 <CompanyIcon personaId={p.id} size={48} />
                 <b>{p.shortName}</b>
                 <span>{p.story}</span>
@@ -411,6 +420,11 @@ export function Landing() {
             </Reveal>
           ))}
         </div>
+        {error && (
+          <p className="ob-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="bank-link">
           <BriefcaseIcon size={20} /> Или откройте <Link to="/backoffice">бэк-офис банка</Link> — очередь заявок глазами андеррайтера.
         </div>

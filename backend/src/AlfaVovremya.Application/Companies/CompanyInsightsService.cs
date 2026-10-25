@@ -13,7 +13,7 @@ public sealed record RadarOffer(ProductCode Product, decimal Amount, bool Covers
 /// <summary>ActiveOverdraft — уже одобренный или выданный овердрафт: радар учитывает его лимит и не предлагает второй.</summary>
 public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null);
 
-public sealed record CompanyProfile(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover);
+public sealed record CompanyProfile(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover, decimal BalanceToday = 0);
 
 /// <summary>Данные для кабинета: профиль компании (автозаполнение), прогноз денежного потока (радар) и симулятор.</summary>
 public sealed class CompanyInsightsService(
@@ -30,7 +30,7 @@ public sealed class CompanyInsightsService(
         var registration = await FindAsync(inn, ct);
         var account = await gateway.GetAccountProfileAsync(registration.Inn, ct);
         var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today());
-        return new CompanyProfile(registration, Finance.MonthsBetween(registration.RegisteredAt, Today()), account.HasStatements, Math.Round(forecast.AverageMonthlyTurnover));
+        return new CompanyProfile(registration, Finance.MonthsBetween(registration.RegisteredAt, Today()), account.HasStatements, Math.Round(forecast.AverageMonthlyTurnover), account.BalanceToday);
     }
 
     public async Task<CashflowInsight> GetCashflowAsync(string inn, CancellationToken ct)

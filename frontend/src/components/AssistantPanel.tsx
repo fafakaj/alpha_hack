@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type AssistantAction, type AssistantReply } from '../api/client';
-import { usePersona } from '../state/usePersona';
+import { useCompany } from '../state/company';
 import { useStore } from '../state/store';
 import { BubbleMIcon } from '@alfalab/icons-glyph/BubbleMIcon';
 import { ChatIcon, CloseIcon, SendIcon } from './Icons';
@@ -16,7 +16,7 @@ const SUGGESTIONS = ['Хватит ли денег на зарплату в бл
 
 /** Плавающий ИИ-ассистент кабинета. Предлагает действия кнопками — сам ничего не отправляет */
 export function AssistantPanel() {
-  const { persona } = usePersona();
+  const { inn } = useCompany();
   const { aiModel } = useStore();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -26,7 +26,7 @@ export function AssistantPanel() {
   const listRef = useRef<HTMLDivElement>(null);
 
   // Новая компания — новый разговор
-  useEffect(() => setMessages([]), [persona.id]);
+  useEffect(() => setMessages([]), [inn]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, busy]);
@@ -39,7 +39,7 @@ export function AssistantPanel() {
     setInput('');
     setBusy(true);
     try {
-      const reply = await api.ask(persona.company.inn, question, history);
+      const reply = await api.ask(inn, question, history);
       setMessages((m) => [...m, { role: 'assistant', content: reply.text, reply }]);
     } catch (e) {
       setMessages((m) => [...m, { role: 'assistant', content: `Не получилось ответить: ${(e as Error).message}` }]);
@@ -62,7 +62,8 @@ export function AssistantPanel() {
         <BubbleMIcon />
         <span>Спросить ассистента</span>
       </button>
-      <aside className={`assistant ${open ? 'open' : ''}`} aria-label="ИИ-ассистент" aria-hidden={!open}>
+      {/* Закрытая панель не должна ловить фокус клавиатуры: inert выключает её целиком */}
+      <aside className={`assistant ${open ? 'open' : ''}`} aria-label="ИИ-ассистент" aria-hidden={!open} {...(open ? {} : { inert: '' })}>
         <header>
           <div>
             <b>Ассистент</b>

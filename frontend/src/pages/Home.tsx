@@ -1,6 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
 import { Link, useNavigate } from 'react-router-dom';
-import { useBankCashflow, usePersona } from '../state/usePersona';
 import { BubbleMIcon } from '@alfalab/icons-glyph/BubbleMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
@@ -9,73 +8,72 @@ import { ExclamationCircleMIcon } from '@alfalab/icons-glyph/ExclamationCircleMI
 import { InformationCircleMIcon } from '@alfalab/icons-glyph/InformationCircleMIcon';
 import { ShieldMIcon } from '@alfalab/icons-glyph/ShieldMIcon';
 import { WalletMIcon } from '@alfalab/icons-glyph/WalletMIcon';
+import type { FeedItem, FeedKind } from '../api/client';
 import { CashflowChart } from '../components/CashflowChart';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
-import { buildFeed, type FeedItem } from '../domain/feed';
 import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import { INDUSTRY_LABEL } from '../domain/types';
+import { useCompany } from '../state/company';
 import { useStore } from '../state/store';
 
-const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
-  radar: ChartLineAscMIcon,
-  status: DocumentMIcon,
-  offer: WalletMIcon,
-  program: ShieldMIcon,
-  news: BubbleMIcon,
-  insight: InformationCircleMIcon,
+const KIND_ICON: Record<FeedKind, GlyphIcon> = {
+  RADAR: ChartLineAscMIcon,
+  STATUS: DocumentMIcon,
+  OFFER: WalletMIcon,
+  PROGRAM: ShieldMIcon,
+  NEWS: BubbleMIcon,
+  INSIGHT: InformationCircleMIcon,
 };
 
-const KIND_LABEL: Record<FeedItem['kind'], string> = {
-  radar: 'Радар денежного потока',
-  status: 'Ваша заявка',
-  offer: 'Кредит',
-  program: 'Господдержка',
-  news: 'Новости отрасли',
-  insight: 'Совет',
+const KIND_LABEL: Record<FeedKind, string> = {
+  RADAR: 'Прогноз денег',
+  STATUS: 'Ваша заявка',
+  OFFER: 'Кредит',
+  PROGRAM: 'Господдержка',
+  NEWS: 'Новости отрасли',
+  INSIGHT: 'Совет',
 };
 
 export function Home() {
-  const { persona, businessAgeMonths } = usePersona();
-  const { forecast, radar, activeOverdraft } = useBankCashflow();
+  const company = useCompany();
+  const { forecast, radar, activeOverdraft, businessAgeMonths, feed } = company;
+  const c = company.company;
   const { applications } = useStore();
   const navigate = useNavigate();
-  const feed = buildFeed({ persona, forecast, applications, businessAgeMonths, radar });
-  const mine = applications.filter((a) => a.personaId === persona.id);
-  const greeting = persona.user.name.split(' ')[0];
+  const items = feed?.items ?? [];
+  const greeting = company.userName.split(' ')[0];
+  const gap = forecast?.gap ?? null;
   // Одна правда для шапки, ленты и ассистента: выданный лимит закрывает разрыв, структурный отток кредитом не лечится
-  const radarState = !forecast.gap
-    ? 'calm'
-    : activeOverdraft && activeOverdraft.amount >= forecast.gap.amount
-      ? 'covered'
-      : forecast.gap.structural
-        ? 'structural'
-        : 'alert';
-  const feedRef = useFlip<HTMLElement>([persona.id, feed.map((f) => f.id).join()]);
+  const radarState = !gap ? 'calm' : activeOverdraft && activeOverdraft.amount >= gap.amount ? 'covered' : gap.structural ? 'structural' : 'alert';
+  const feedRef = useFlip<HTMLElement>([company.inn, items.map((f) => f.id).join()]);
   const signals = [
-    INDUSTRY_LABEL[persona.company.industry].toLowerCase(),
-    persona.company.region,
+    INDUSTRY_LABEL[c.industry].toLowerCase(),
+    c.region,
     `${businessAgeMonths} мес. бизнесу`,
-    forecast.gap ? `разрыв ${formatDate(forecast.gap.date.getTime())}` : 'без разрывов',
-    mine.length ? `заявок: ${mine.length}` : 'заявок нет',
+    gap ? (gap.structural ? 'расходы выше поступлений' : `разрыв ${formatDate(gap.date.getTime())}`) : 'без разрывов',
+    applications.length ? `заявок: ${applications.length}` : 'заявок нет',
   ];
+
+  const open = (item: FeedItem) => {
+    company.trackClick(item);
+    if (item.action) navigate(item.action.to);
+  };
 
   return (
     <main className="page">
-      <section className="home-hero" key={persona.id}>
+      <section className="home-hero" key={company.inn}>
         <div className="hh-main">
           <span className="hh-hello">Добрый день, {greeting}</span>
-          <h1>{persona.company.name}</h1>
+          <h1>{c.name}</h1>
           <p>
-            {INDUSTRY_LABEL[persona.company.industry]} · {persona.company.region} · {businessAgeMonths} мес. на рынке
+            {INDUSTRY_LABEL[c.industry]} · {c.region} · {businessAgeMonths} мес. на рынке
           </p>
           <div className="hh-balance">
-            <span>Остаток на счёте</span>
-            <b>
-              <AnimatedNumber value={persona.cash.balanceToday} format={formatRubShort} />
-            </b>
+            <span>{company.bankSeesTurnover ? 'Остаток на счёте' : 'Счёт в другом банке'}</span>
+            <b>{company.bankSeesTurnover ? <AnimatedNumber value={company.balanceToday} format={formatRubShort} /> : 'нужна выписка'}</b>
           </div>
         </div>
         <div className={`hh-radar ${radarState}`}>
@@ -87,24 +85,30 @@ export function Home() {
             />
             Прогноз денег на 60 дней
           </div>
-          {radarState === 'covered' && forecast.gap && activeOverdraft ? (
+          {!company.bankSeesTurnover ? (
+            <>
+              <b>Прогноза пока нет</b>
+              <span>банк не видит обороты: загрузите выписку в заявке — и прогноз появится</span>
+            </>
+          ) : radarState === 'covered' && gap && activeOverdraft ? (
             <>
               <b>Разрыв закрыт</b>
               <span>
-                Минимум −{formatRubShort(forecast.gap.amount)} покрывает овердрафт {activeOverdraft.number} на {formatRubShort(activeOverdraft.amount)}
+                Минимум −{formatRubShort(gap.amount)} {formatDate(gap.troughDate.getTime())} покрывает овердрафт {activeOverdraft.number} на {formatRubShort(activeOverdraft.amount)}
               </span>
             </>
-          ) : radarState === 'structural' && forecast.gap ? (
+          ) : radarState === 'structural' && gap ? (
             <>
-              <b>−{formatRubShort(forecast.gap.amount)}</b>
+              <b>−{formatRubShort(gap.amount)}</b>
               <span>расходы стабильно выше поступлений — кредит этот минус не закроет</span>
             </>
-          ) : forecast.gap ? (
+          ) : gap ? (
             <>
-              <b>−{formatRubShort(forecast.gap.amount)}</b>
+              <b>−{formatRubShort(gap.amount)}</b>
               <span>
-                минимум остатка {formatDate(forecast.gap.date.getTime())}
-                {forecast.gap.recoveryDate ? `, к ${formatDate(forecast.gap.recoveryDate.getTime())} вернётся в плюс` : ''}
+                самый глубокий минус {formatDate(gap.troughDate.getTime())} (в минус — с {formatDate(gap.date.getTime())})
+                {gap.recoveryDate ? `, к ${formatDate(gap.recoveryDate.getTime())} вернётся в плюс` : ''}
+                {radar ? `. Овердрафт на ${formatRubShort(radar.amount)} уже рассчитан` : ''}
               </span>
             </>
           ) : (
@@ -119,55 +123,59 @@ export function Home() {
         </div>
       </section>
 
-      <div className="grid-2">
+      <div className="grid-2 home-grid">
         <section className="stack" aria-label="Персональная лента" ref={feedRef}>
-          <div className="feed-signals" key={persona.id}>
+          <div className="feed-signals" key={company.inn}>
             <h2>Для вас</h2>
             <p>Подобрано по профилю: {signals.join(' · ')}</p>
           </div>
-          {feed.map((item) => (
-            <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
-              <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />
+          {feed === null && <p className="muted small">Лента временно недоступна — данные счёта и заявки работают.</p>}
+          {items.map((item) => (
+            <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind.toLowerCase()}`}>
+              <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'RADAR' ? 'accent' : 'neutral'} />
               <div>
-              <div className="feed-kind">{KIND_LABEL[item.kind]}</div>
-              <h4>{item.title}</h4>
-              <p>{item.body}</p>
-              {(item.action || item.source) && (
-                <div className="row between" style={{ marginTop: 14 }}>
-                  {item.source ? <span className="small muted">{item.source}</span> : <span />}
-                  {item.action && (
-                    <Button view={item.kind === 'radar' ? 'accent' : 'secondary'} size={40} onClick={() => navigate(item.action!.to)}>
-                      {item.action.label}
-                    </Button>
-                  )}
-                </div>
-              )}
-              <details className="why">
-                <summary>Почему я это вижу ▾</summary>
-                <ul>
-                  {item.why.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              </details>
+                <div className="feed-kind">{KIND_LABEL[item.kind]}</div>
+                <h4>{item.title}</h4>
+                <p>{item.body}</p>
+                {(item.action || item.source) && (
+                  <div className="row between" style={{ marginTop: 14 }}>
+                    {item.source ? <span className="small muted">{item.source}</span> : <span />}
+                    {item.action && (
+                      <Button view={item.kind === 'RADAR' ? 'accent' : 'secondary'} size={40} onClick={() => open(item)}>
+                        {item.action.label}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <details className="why">
+                  <summary>Почему я это вижу</summary>
+                  <ul>
+                    {item.why.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </details>
               </div>
             </article>
           ))}
         </section>
 
         <aside className="stack">
-          <div className="card">
-            <div className="row between">
-              <h3>Деньги на счёте</h3>
-              <span className="small muted">факт и прогноз</span>
+          {forecast && company.bankSeesTurnover && (
+            <div className="card">
+              <div className="row between">
+                <h3>Деньги на счёте</h3>
+                <span className="small muted">факт и прогноз</span>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <CashflowChart data={forecast} />
+              </div>
+              <p className="small muted" style={{ margin: '8px 0 0' }}>
+                Сплошная линия — факт по счёту, пунктир — прогноз банка по сезонности и регулярным платежам. Красная точка с подписью — самый глубокий минус,
+                как в шапке. Наведите на график или выберите его и листайте стрелками.
+              </p>
             </div>
-            <div style={{ marginTop: 12 }}>
-              <CashflowChart data={forecast} />
-            </div>
-            <p className="small muted" style={{ margin: '8px 0 0' }}>
-              Сплошная линия — факт по выписке, пунктир — прогноз по сезонности и регулярным платежам. Наведите на график, чтобы увидеть платежи.
-            </p>
-          </div>
+          )}
 
           <div className="card">
             <div className="row between">
@@ -176,11 +184,11 @@ export function Home() {
                 Новая заявка
               </Link>
             </div>
-            {mine.length === 0 ? (
+            {applications.length === 0 ? (
               <p className="muted small">Пока нет заявок. Подберите продукт или откройте калькулятор.</p>
             ) : (
               <div className="stack" style={{ gap: 10, marginTop: 10 }}>
-                {mine.map((a) => (
+                {applications.map((a) => (
                   <Link key={a.id} to={`/app/applications/${a.id}`} className="row between" style={{ textDecoration: 'none' }}>
                     <span>
                       <b>{productById(a.productId).name}</b>
@@ -199,11 +207,11 @@ export function Home() {
           <div className="card small">
             <h3 style={{ fontSize: 16 }}>О компании</h3>
             <p className="muted" style={{ margin: '6px 0 0', lineHeight: 1.6 }}>
-              ИНН {persona.company.inn}
+              ИНН {c.inn}
               <br />
-              {persona.company.okved}
+              {c.okved}
               <br />
-              Зарегистрирована {new Date(persona.company.registeredAt).toLocaleDateString('ru-RU')} ({businessAgeMonths} мес.)
+              Зарегистрирована {new Date(c.registeredAt).toLocaleDateString('ru-RU')} ({businessAgeMonths} мес.)
             </p>
           </div>
         </aside>

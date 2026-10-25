@@ -60,13 +60,14 @@ public sealed class PipelineProcessor(
             case ApplicationStatus.Enrichment:
                 try
                 {
-                    var snapshot = await gateway.CollectAsync(application.CompanyInn, BureauRequestKind.Full, ct);
+                    // Повтор после сбоя запрашивает только недостающие источники: полный запрос в БКИ — один на заявку
+                    var snapshot = await gateway.CollectAsync(application.CompanyInn, BureauRequestKind.Full, ct, application.PartialSnapshot);
                     application.CompleteEnrichment(snapshot, now);
                 }
                 catch (ExternalSourceUnavailableException ex)
                 {
                     logger.LogWarning("Заявка {ApplicationId}: {Source} недоступен, попытка {Attempt}", application.Id, ex.SourceName, application.EnrichmentAttempts + 1);
-                    application.RecordEnrichmentFailure(ex.SourceName, now);
+                    application.RecordEnrichmentFailure(ex.SourceName, ex.Obtained ?? application.PartialSnapshot, now);
                     await repository.SaveChangesAsync(ct);
                     return StepResult.RetryLater;
                 }

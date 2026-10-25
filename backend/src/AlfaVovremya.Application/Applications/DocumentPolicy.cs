@@ -5,6 +5,7 @@ namespace AlfaVovremya.Application.Applications;
 
 /// <summary>
 /// Проверка загружаемых файлов: белый список расширений и MIME, лимит размера, сигнатура (magic bytes).
+/// Выписка принимается в машиночитаемом формате (1С, CSV) — PDF сохраняется как дополнительный документ.
 /// Имя файла очищается — в хранилище и логи не попадают пути и управляющие символы.
 /// </summary>
 public sealed class DocumentPolicy
@@ -34,10 +35,8 @@ public sealed class DocumentPolicy
         if (!extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && file.Content.Take(4096).Any(b => b == 0))
             throw new DomainException("Текстовый файл содержит двоичные данные");
 
-        var name = SafeName(file.FileName).ToLowerInvariant();
-        return name.Contains("выписк") || name.Contains("statement") || name.Contains("1c") || name.Contains("1с")
-            ? DocumentKind.BankStatement
-            : DocumentKind.Other;
+        // Выписка определяется по содержимому (формат 1С или CSV), а не по имени файла: её разбирает StatementParser
+        return StatementParser.LooksLikeStatement(file.Content) ? DocumentKind.BankStatement : DocumentKind.Other;
     }
 
     public string SafeName(string fileName)

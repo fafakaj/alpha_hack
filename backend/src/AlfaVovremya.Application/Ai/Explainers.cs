@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.Extensions.Logging;
@@ -120,12 +121,15 @@ public sealed class UnderwriterCopilot(ILlmClient llm, CashflowForecaster foreca
         if (s.Bureau.Loans.Count > 0) rules.Add($"Текущий долг {s.Bureau.TotalDebt:N0} ₽ у {s.Bureau.Loans.Count} кредиторов, платежи {s.Bureau.MonthlyPayments:N0} ₽/мес.");
         if (s.Bureau.Overdue30Last12m > 0) rules.Add($"В БКИ {s.Bureau.Overdue30Last12m} просрочка 30+ за 12 мес. — уточнить причину");
         if (s.Flags.MassAddress) rules.Add("ФНС: адрес массовой регистрации — запросить договор аренды");
-        if (a.Collateral) rules.Add("Заявлен залог — нужна оценка и проверка обременений");
+        if (a.Collateral) rules.Add("Заявлен залог — нужна независимая оценка и проверка обременений");
+        if (a.Snapshot?.Account.Source == AccountDataSource.Statement) rules.Add($"Обороты — по выписке другого банка за {a.Snapshot.Account.StatementMonths} мес.: сверить с декларацией");
         if (a.Decision is { } d)
         {
             var ru = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
-            var minDscr = CreditPolicy.MinDscrFor(new LoanRequest(a.Product, a.Amount, a.TermMonths, a.Collateral, a.Umbrella));
+            var minDscr = CreditPolicy.MinDscr;
             rules.Add($"PD по скоркарте {(d.Pd * 100).ToString("0.#", ru)}% (грейд {d.RiskClass}), DSCR {d.Dscr.ToString("0.00", ru)} при пороге {minDscr.ToString("0.00", ru)}");
+            if (d.Lgd > 0) rules.Add($"LGD {(d.Lgd * 100).ToString("0", ru)}%, ожидаемые потери EL {(d.ExpectedLoss * 100).ToString("0.0#", ru)}% суммы");
+            if (a.CollateralValue is { } pledge) rules.Add($"Залог оценён в {pledge:N0} ₽: LTV {(a.Amount / pledge * 100).ToString("0", ru)}% при максимуме {(CreditPolicy.Config.Collateral.MaxLtv * 100).ToString("0", ru)}%");
             if (d.MaxAmountByDscr < a.Amount) rules.Add($"По DSCR бизнес обслужит не больше {d.MaxAmountByDscr:N0} ₽ на этот срок");
         }
         if (forecast.TurnoverVariation > 0.3) rules.Add("Сильные колебания выручки — проверить сезонность и крупных контрагентов");

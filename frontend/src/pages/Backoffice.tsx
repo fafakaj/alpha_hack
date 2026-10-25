@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../domain/money';
-import { personaById } from '../domain/personas';
+import { demoByInn } from '../domain/demo';
 import { productById } from '../domain/products';
 import { TRACKER_STAGES, stageIndex } from '../domain/status';
 import { useStore } from '../state/store';
@@ -35,7 +35,7 @@ export function Backoffice() {
         </Typography.Title>
         <p>Заявки из кабинета клиентов появляются здесь сразу. Сначала — те, что ждут решения аналитика.</p>
       </div>
-      <div className="grid-3" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginBottom: 20 }}>
+      <div className="grid-3 kpi-grid" style={{ marginBottom: 20 }}>
         {kpis.map((k) => (
           <div key={k.label} className="card">
             <div className="label">{k.label}</div>
@@ -75,16 +75,32 @@ export function Backoffice() {
           </thead>
           <tbody ref={bodyRef}>
             {sorted.map((a) => {
-              const p = personaById(a.personaId);
+              const open = () => navigate(`/backoffice/${a.id}`);
               return (
-                <tr key={a.id} data-flip-key={a.id} className={`clickable ${now - a.updatedAt < 8000 ? 'fresh' : ''}`} onClick={() => navigate(`/backoffice/${a.id}`)}>
-                  <td>{a.number}</td>
+                <tr
+                  key={a.id}
+                  data-flip-key={a.id}
+                  className={`clickable ${now - a.updatedAt < 8000 ? 'fresh' : ''}`}
+                  tabIndex={0}
+                  aria-label={`Заявка ${a.number}, ${a.companyName || 'ИНН ' + a.companyInn}`}
+                  onClick={open}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      open();
+                    }
+                  }}
+                >
+                  <td>
+                    {a.number}
+                    {a.pipelineIssue && <span className="chip tone-attention small">задержка</span>}
+                  </td>
                   <td>
                     <span className="bo-client">
-                      <CompanyIcon personaId={p.id} />
+                      <CompanyIcon personaId={demoByInn(a.companyInn)?.id ?? ''} />
                       <span>
-                        {p.company.name}
-                        <span className="small muted">ИНН {p.company.inn}</span>
+                        {a.companyName || demoByInn(a.companyInn)?.shortName || 'Данные ещё собираются'}
+                        <span className="small muted">ИНН {a.companyInn}</span>
                       </span>
                     </span>
                   </td>

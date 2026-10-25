@@ -23,14 +23,14 @@ public class OwnExposureTests
     public OwnExposureTests()
     {
         _gateway = new FakeBorrowerGateway(_clock);
-        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
+        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), new StatementParser(), new InMemoryDocumentStore(), _clock);
         _pipeline = new PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
     }
 
     private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, string? key = null) =>
         _service.SubmitAsync(
             SeedPersonas.Get(persona).Inn,
-            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual, product == ProductCode.Secured ? 95_000_000 : null),
             "Клиент", key, CancellationToken.None);
 
     private async Task RunPipelineAsync(Guid id)
@@ -45,7 +45,7 @@ public class OwnExposureTests
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.Approved, app.Status);
         await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
-        await _service.SignAsync(app.Id, "Клиент", CancellationToken.None);
+        await _service.SignAsync(app.Id, "Клиент", (await _repository.FindAsync(app.Id, CancellationToken.None))!.OfferDigest(), CancellationToken.None);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.Disbursed, app.Status);
         return app;

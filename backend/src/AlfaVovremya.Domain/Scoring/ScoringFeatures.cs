@@ -23,8 +23,11 @@ public sealed record ScoringContext(
 
     public IReadOnlyList<BankExposure> Exposures => OwnExposures ?? [];
 
-    /// <summary>Платежи по всем долгам: из бюро плюс уже одобренные и выданные продукты нашего банка (в БКИ их ещё нет).</summary>
-    public decimal ExistingPayments => Borrower.Bureau.MonthlyPayments + Exposures.Sum(e => e.MonthlyPayment);
+    /// <summary>
+    /// Платежи по всем долгам: из бюро (со стрессом на плавающие ставки) плюс уже одобренные и выданные продукты
+    /// нашего банка (в БКИ их ещё нет).
+    /// </summary>
+    public decimal ExistingPayments => CreditPolicy.StressedBureauPayments(Borrower.Bureau) + Exposures.Sum(e => e.MonthlyPayment);
 
     /// <summary>DSCR: во сколько раз поток на обслуживание долга покрывает все платежи по кредитам, включая новый.</summary>
     public double Dscr => DebtCapacity.Dscr(Cfads, ExistingPayments + NewPayment);
@@ -85,15 +88,15 @@ public sealed class OverdueFeature : IScoringFeature
 {
     public string Name => "overdue_30_12m";
 
-    public double? Value(ScoringContext ctx) => ctx.Borrower.Bureau.Overdue30Last12m;
+    /// <summary>Без кредитной истории число просрочек неизвестно: отдельная категория скоркарты, а не «0 просрочек».</summary>
+    public double? Value(ScoringContext ctx) => ctx.Borrower.Bureau.HasCreditHistory ? ctx.Borrower.Bureau.Overdue30Last12m : null;
 
     public Reason Explain(ScoringContext ctx, int points)
     {
         var bureau = ctx.Borrower.Bureau;
+        if (!bureau.HasCreditHistory) return new("NO_HISTORY", "Кредитной истории пока нет — банку не на что опереться", points);
         if (bureau.Overdue30Last12m > 0) return new("OVERDUE_HISTORY", $"Просрочки 30+ дней за год: {bureau.Overdue30Last12m}", points);
-        return bureau.Loans.Count > 0
-            ? new("GOOD_HISTORY", "Кредиты гасились без просрочек", points)
-            : new("NO_OVERDUE", "Просрочек по кредитам нет", points);
+        return new("GOOD_HISTORY", "Кредиты гасились без просрочек", points);
     }
 }
 
@@ -107,12 +110,8 @@ public sealed class DscrFeature : IScoringFeature
     {
         var dscr = ctx.Dscr;
         var text = $"Поток бизнеса покрывает платежи по кредитам в {Text.Ratio(dscr)} раза";
-        return dscr switch
-        {
-            < 1 => new("DSCR_LOW", $"{text} — денег на платежи не хватает", points),
-            < (double)CreditPolicy.MinDscr => new("DSCR_THIN", $"{text} — впритык", points),
-            _ => new("DSCR_OK", text, points),
-        };
+        if (dscr < 1) return new("DSCR_LOW", $"{text} — денег на платежи не хватает", points);
+        return dscr < (double)CreditPolicy.MinDscr ? new("DSCR_THIN", $"{text} — впритык", points) : new("DSCR_OK", text, points);
     }
 }
 

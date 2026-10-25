@@ -1,10 +1,11 @@
+import { Input } from '@alfalab/core-components/input';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type CompanyProfileDto } from '../api/client';
 import { Logo } from '../components/Brand';
+import { ConsentCheckbox } from '../components/Consent';
 import { ArrowIcon, ShieldIcon } from '../components/Icons';
-import { PERSONAS } from '../domain/personas';
-import type { Persona } from '../domain/types';
+import { DEMO_COMPANIES, demoByInn } from '../domain/demo';
 import { useStore } from '../state/store';
 
 const K10 = [2, 4, 10, 3, 5, 9, 4, 6, 8];
@@ -19,7 +20,7 @@ export function isValidInn(v: string): boolean {
 }
 
 const ROLES = ['Владелец', 'Генеральный директор', 'Финансовый директор', 'Бухгалтер'];
-const CHECKS = ['ЕГРЮЛ / ЕГРИП', 'ФНС «Прозрачный бизнес»', 'Бухотчётность ГИР БО', 'Обороты по счёту'];
+const CHECKS = ['ЕГРЮЛ / ЕГРИП', 'ФНС «Прозрачный бизнес»', 'Реестр МСП', 'Обороты по счёту'];
 
 export function Onboarding() {
   const navigate = useNavigate();
@@ -29,7 +30,6 @@ export function Onboarding() {
   const [error, setError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [checksDone, setChecksDone] = useState(0);
-  const [persona, setPersona] = useState<Persona | null>(null);
   const [profile, setProfile] = useState<CompanyProfileDto | null>(null);
   const [name, setName] = useState('');
   const [role, setRole] = useState(ROLES[0]);
@@ -38,7 +38,7 @@ export function Onboarding() {
   // Анимация «проверяем источники» — по одной галочке
   useEffect(() => {
     if (!searching) return;
-    if (checksDone >= CHECKS.length) {
+    if (checksDone >= CHECKS.length && profile) {
       const t = window.setTimeout(() => {
         setSearching(false);
         setStep(1);
@@ -47,7 +47,7 @@ export function Onboarding() {
     }
     const t = window.setTimeout(() => setChecksDone((n) => n + 1), 420);
     return () => window.clearTimeout(t);
-  }, [searching, checksDone]);
+  }, [searching, checksDone, profile]);
 
   const find = async (value = inn) => {
     const clean = value.replace(/\D/g, '');
@@ -57,31 +57,33 @@ export function Onboarding() {
       setError('Проверьте ИНН: 10 цифр для компании или 12 для ИП, контрольная сумма не сходится');
       return;
     }
-    const found = PERSONAS.find((p) => p.company.inn === clean);
-    if (!found) {
-      setError('Не нашли компанию в реестре. В демо-версии доступны 5 синтетических компаний — выберите одну ниже');
-      return;
-    }
-    setPersona(found);
-    setName(found.user.name);
-    setRole(ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
     setChecksDone(0);
     setSearching(true);
     try {
-      setProfile(await api.companyProfile(clean));
-    } catch {
-      setProfile(null); // API недоступно — показываем данные из локального справочника
+      // Демо-вход по ИНН (в целевой версии — Альфа ID): токен с ИНН, затем профиль из реестров
+      const me = await api.clientLogin(clean);
+      const found = await api.companyProfile(clean);
+      const demo = demoByInn(clean);
+      setProfile(found);
+      setName(demo?.user.name ?? me.name);
+      setRole(demo && ROLES.includes(demo.user.role) ? demo.user.role : ROLES[0]);
+    } catch (e) {
+      setSearching(false);
+      setError((e as Error).message);
     }
   };
 
-  const finish = () => {
-    if (!persona) return;
-    login({ personaId: persona.id, userName: name.trim() || persona.user.name, role });
-    setStep(3);
-    window.setTimeout(() => navigate('/app'), 1100);
+  const finish = async () => {
+    if (!profile) return;
+    try {
+      await login(profile.registration.inn, role, name.trim());
+      setStep(3);
+      window.setTimeout(() => navigate('/app'), 1100);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   };
 
-  const c = persona?.company;
   const reg = profile?.registration;
 
   return (
@@ -113,12 +115,27 @@ export function Onboarding() {
                 void find();
               }}
             >
-              <input inputMode="numeric" autoFocus placeholder="ИНН компании или ИП" value={inn} maxLength={12} onChange={(e) => setInn(e.target.value.replace(/\D/g, ''))} disabled={searching} />
+              <Input
+                block
+                size={56}
+                label="ИНН компании или ИП"
+                hint="10 цифр для компании, 12 — для ИП. Подойдёт любой корректный ИНН: демо-стенд сгенерирует синтетическую компанию"
+                inputMode="numeric"
+                autoFocus
+                value={inn}
+                maxLength={12}
+                onChange={(_, { value }) => setInn(value.replace(/\D/g, ''))}
+                disabled={searching}
+              />
               <button className="btn red" disabled={searching || inn.length < 10}>
                 Найти <ArrowIcon size={18} />
               </button>
             </form>
-            {error && <p className="ob-error">{error}</p>}
+            {error && (
+              <p className="ob-error" role="alert">
+                {error}
+              </p>
+            )}
             {searching ? (
               <ul className="checks">
                 {CHECKS.map((s, i) => (
@@ -131,8 +148,8 @@ export function Onboarding() {
             ) : (
               <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
-                {PERSONAS.map((p) => (
-                  <button key={p.id} type="button" onClick={() => void find(p.company.inn)}>
+                {DEMO_COMPANIES.map((p) => (
+                  <button key={p.id} type="button" onClick={() => void find(p.inn)}>
                     {p.shortName}
                   </button>
                 ))}
@@ -141,40 +158,38 @@ export function Onboarding() {
           </section>
         )}
 
-        {step === 1 && persona && c && (
+        {step === 1 && reg && (
           <section className="ob-card">
             <div className="found">
-              <span className="found-badge">✓ Нашли в {c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
-              <h2>
-                {reg?.name ?? c.name}
-              </h2>
+              <span className="found-badge">✓ Нашли в {reg.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
+              <h2>{reg.name}</h2>
               <div className="found-grid">
                 <div>
                   <span>ИНН</span>
-                  {c.inn}
+                  {reg.inn}
                 </div>
                 <div>
                   <span>ОГРН</span>
-                  {reg?.ogrn ?? c.ogrn}
+                  {reg.ogrn}
                 </div>
                 <div>
                   <span>Руководитель</span>
-                  {reg?.director ?? c.director}
+                  {reg.director}
                 </div>
                 <div>
                   <span>Регион</span>
-                  {reg?.region ?? c.region}
+                  {reg.region}
                 </div>
                 <div className="wide">
                   <span>Вид деятельности</span>
-                  {reg?.okved ?? c.okved}
+                  {reg.okved}
                 </div>
               </div>
             </div>
-            <h3>Кто вы в компании?</h3>
-            <div className="role-grid">
+            <h3 id="role-title">Кто вы в компании?</h3>
+            <div className="role-grid" role="radiogroup" aria-labelledby="role-title">
               {ROLES.map((r) => (
-                <button key={r} className={r === role ? 'on' : ''} onClick={() => setRole(r)}>
+                <button key={r} role="radio" aria-checked={r === role} className={r === role ? 'on' : ''} onClick={() => setRole(r)}>
                   {r}
                 </button>
               ))}
@@ -198,26 +213,22 @@ export function Onboarding() {
         {step === 2 && (
           <section className="ob-card">
             <h1>Последний шаг</h1>
-            <label className="check">
-              <input type="checkbox" checked={consent.pd} onChange={(e) => setConsent({ ...consent, pd: e.target.checked })} />
-              <span>Согласие на обработку персональных данных (152-ФЗ)</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consent.dbo} onChange={(e) => setConsent({ ...consent, dbo: e.target.checked })} />
-              <span>Условия дистанционного банковского обслуживания</span>
-            </label>
+            <div className="stack" style={{ gap: 14, margin: '8px 0 16px' }}>
+              <ConsentCheckbox kind="pd" checked={consent.pd} onChange={(v) => setConsent({ ...consent, pd: v })} label="Согласие на обработку персональных данных (152-ФЗ)" />
+              <ConsentCheckbox kind="dbo" checked={consent.dbo} onChange={(v) => setConsent({ ...consent, dbo: v })} label="Условия дистанционного банковского обслуживания" />
+            </div>
             <div className="security-note">
               <ShieldIcon size={20} />
               <span>
-                В целевой версии вход — через Альфа ID или электронную подпись, с подтверждением в приложении. В прототипе вход упрощён, чтобы жюри могло
-                пройти сценарий без паролей.
+                Вход по ИНН выдаёт токен только на эту компанию: чужие заявки и данные недоступны. В целевой версии вход — через Альфа ID с
+                подтверждением в приложении; в прототипе без пароля, чтобы жюри прошло сценарий без учётных данных.
               </span>
             </div>
             <div className="ob-actions">
               <button className="btn ghost" onClick={() => setStep(1)}>
                 Назад
               </button>
-              <button className="btn red" onClick={finish} disabled={!consent.pd || !consent.dbo}>
+              <button className="btn red" onClick={() => void finish()} disabled={!consent.pd || !consent.dbo}>
                 Открыть кабинет <ArrowIcon size={18} />
               </button>
             </div>

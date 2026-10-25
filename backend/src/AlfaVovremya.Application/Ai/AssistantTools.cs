@@ -122,7 +122,8 @@ public sealed class SimulateTool(CompanyInsightsService insights) : IAssistantTo
         ("amount", "number", "Сумма в рублях", true),
         ("termMonths", "integer", "Срок в месяцах", false),
         ("umbrella", "boolean", "С поручительством Корпорации МСП", false),
-        ("collateral", "boolean", "С залогом", false));
+        ("collateral", "boolean", "С залогом", false),
+        ("collateralValue", "number", "Оценочная стоимость залога в рублях, если известна", false));
     public string Label => "Считаю условия в симуляторе";
 
     public async Task<ToolResult> ExecuteAsync(AssistantContext ctx, JsonElement args, CancellationToken ct)
@@ -150,7 +151,9 @@ public sealed class SimulateTool(CompanyInsightsService insights) : IAssistantTo
         var clampedAmount = Math.Clamp(amount.Value, product.MinAmount, product.MaxAmount);
         var collateral = ToolJson.Bool(args, "collateral") || product.Collateral == CollateralPolicy.Required;
         if (product.Collateral == CollateralPolicy.None) collateral = false;
-        return (product, new LoanRequest(code.Value, clampedAmount, Math.Clamp(term, product.MinTerm, product.MaxTerm), collateral, ToolJson.Bool(args, "umbrella")), null);
+        // Стоимость залога не названа — предварительно считаем залог достаточным по LTV; точную оценку спросит аналитик
+        var collateralValue = collateral ? ToolJson.Num(args, "collateralValue") ?? Math.Ceiling(clampedAmount / CreditPolicy.Config.Collateral.MaxLtv) : (decimal?)null;
+        return (product, new LoanRequest(code.Value, clampedAmount, Math.Clamp(term, product.MinTerm, product.MaxTerm), collateral, ToolJson.Bool(args, "umbrella"), collateralValue), null);
     }
 }
 

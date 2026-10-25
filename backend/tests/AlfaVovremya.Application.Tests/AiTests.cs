@@ -66,7 +66,7 @@ public class AiTests
     {
         _gateway = new FakeBorrowerGateway(_clock);
         _insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock);
-        _applications = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
+        _applications = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), new StatementParser(), new InMemoryDocumentStore(), _clock);
     }
 
     private CreditAssistant Assistant(ILlmClient llm) => new(

@@ -32,14 +32,27 @@ public interface IBorrowerDataGateway
     Task<CompanyRegistration?> FindRegistrationAsync(string inn, CancellationToken ct);
     Task<AccountProfile> GetAccountProfileAsync(string inn, CancellationToken ct);
 
-    /// <summary>Собирает полный снимок. Если источник недоступен — бросает <see cref="ExternalSourceUnavailableException"/>.</summary>
-    Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct);
+    /// <summary>
+    /// Собирает полный снимок. <paramref name="known"/> — ответы, полученные в прошлых попытках: их не запрашиваем снова.
+    /// Если источник недоступен — бросает <see cref="ExternalSourceUnavailableException"/> с тем, что удалось получить.
+    /// </summary>
+    Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct, EnrichmentParts? known = null);
 }
 
-public sealed class ExternalSourceUnavailableException(string source, Exception? inner = null)
+/// <summary>Хранилище содержимого документов заявки (в прототипе — таблица Postgres, в целевом — S3/MinIO с шифрованием).</summary>
+public interface IDocumentStore
+{
+    Task SaveAsync(Guid applicationId, Guid documentId, string contentType, byte[] content, CancellationToken ct);
+    Task<(string ContentType, byte[] Content)?> LoadAsync(Guid documentId, CancellationToken ct);
+}
+
+public sealed class ExternalSourceUnavailableException(string source, Exception? inner = null, EnrichmentParts? obtained = null)
     : Exception($"Источник «{source}» недоступен", inner)
 {
     public string SourceName { get; } = source;
+
+    /// <summary>Что успели получить от других источников до сбоя.</summary>
+    public EnrichmentParts? Obtained { get; } = obtained;
 }
 
 public sealed class NotFoundException(string message) : Exception(message);

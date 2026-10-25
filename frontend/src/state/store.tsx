@@ -1,13 +1,26 @@
-// Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера.
-// Локально храним только «сессию» (какая компания зашла) — вход в прототипе без паролей.
+// Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера, профиль компании.
+// Локально храним только сессию вкладки: какая компания вошла (токен клиента с ИНН — в api/client).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, BANK_AUTH_EVENT, hasBankToken, setActor, setBankToken, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
-import { PERSONAS, personaById } from '../domain/personas';
+import {
+  api,
+  ApiError,
+  BANK_AUTH_EVENT,
+  CLIENT_AUTH_EVENT,
+  hasBankToken,
+  hasClientToken,
+  setBankToken,
+  setClientToken,
+  type DemoCompany,
+  type SubmitInput,
+  type UnderwriterTerms,
+  type Verdict,
+} from '../api/client';
 import type { LoanApplication } from '../domain/types';
 
 export interface Session {
-  personaId: string;
+  inn: string;
   userName: string;
+  companyName: string;
   role: string;
 }
 
@@ -16,11 +29,11 @@ const IN_FLIGHT = new Set(['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', '
 
 interface Store {
   session: Session | null;
-  /** Персона текущей сессии (для бэк-офиса без сессии — первая) */
-  personaId: string;
-  login(session: Session): void;
+  /** Вход клиента по ИНН: токен с ИНН компании (демо Альфа ID) */
+  login(inn: string, role?: string, userName?: string): Promise<Session>;
   logout(): void;
-  switchCompany(personaId: string): void;
+  switchCompany(inn: string): Promise<void>;
+  demoCompanies: DemoCompany[];
 
   /** Кабинет: заявки своей компании. Бэк-офис: очередь всех заявок */
   applications: LoanApplication[];
@@ -37,9 +50,10 @@ interface Store {
   submit(input: SubmitInput): Promise<string>;
   uploadStatement(id: string, file: File): Promise<void>;
   acceptOffer(id: string): Promise<void>;
-  sign(id: string): Promise<void>;
+  sign(id: string, offerDigest: string): Promise<void>;
   cancel(id: string): Promise<void>;
   underwriterDecide(id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms): Promise<void>;
+  restartPipeline(id: string): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -47,8 +61,8 @@ const StoreContext = createContext<Store | null>(null);
 
 function loadSession(): Session | null {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as Session) : null;
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw && hasClientToken() ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;
   }
@@ -56,8 +70,8 @@ function loadSession(): Session | null {
 
 function saveSession(session: Session | null) {
   try {
-    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    else localStorage.removeItem(SESSION_KEY);
+    if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else sessionStorage.removeItem(SESSION_KEY);
   } catch {
     // приватный режим — сессия живёт до перезагрузки
   }
@@ -71,23 +85,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [bkiDown, setBkiDownState] = useState(false);
   const [aiModel, setAiModel] = useState<string | null>(null);
   const [bankView, setBankView] = useState(false);
+  const [demoCompanies, setDemoCompanies] = useState<DemoCompany[]>([]);
   const appsRef = useRef(applications);
   appsRef.current = applications;
-  const scopeRef = useRef({ bankView, inn: personaById(session?.personaId ?? PERSONAS[0].id).company.inn, hasSession: !!session });
-  scopeRef.current = { bankView, inn: personaById(session?.personaId ?? PERSONAS[0].id).company.inn, hasSession: !!session };
+  const scopeRef = useRef({ bankView, inn: session?.inn ?? null });
+  scopeRef.current = { bankView, inn: session?.inn ?? null };
 
-  useEffect(() => setActor(session?.userName ?? 'Клиент'), [session]);
+  // Токен клиента истёк — сессия закончилась, кабинет попросит войти снова
+  useEffect(() => {
+    const onExpired = () => {
+      saveSession(null);
+      setSession(null);
+    };
+    window.addEventListener(CLIENT_AUTH_EVENT, onExpired);
+    return () => window.removeEventListener(CLIENT_AUTH_EVENT, onExpired);
+  }, []);
+
+  useEffect(() => {
+    api
+      .demoCompanies()
+      .then(setDemoCompanies)
+      .catch(() => setDemoCompanies([]));
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
       const scope = scopeRef.current;
       if (scope.bankView) setApplications(hasBankToken() ? await api.queue() : []);
-      else if (scope.hasSession) setApplications(await api.companyApplications(scope.inn));
+      else if (scope.inn && hasClientToken()) setApplications(await api.companyApplications(scope.inn));
       else setApplications([]);
       setOnline(true);
     } catch (e) {
-      setOnline(false);
-      if (!(e instanceof ApiError) || e.status !== 0) setError((e as Error).message);
+      setOnline(e instanceof ApiError && e.status !== 0 ? true : false);
+      if (!(e instanceof ApiError) || (e.status !== 0 && e.status !== 401)) setError((e as Error).message);
     }
   }, []);
 
@@ -95,7 +125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setApplications([]);
     void refresh();
-  }, [bankView, session?.personaId, refresh]);
+  }, [bankView, session?.inn, refresh]);
 
   // Опрос: часто, пока заявки едут по конвейеру; редко в покое
   useEffect(() => {
@@ -129,26 +159,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  const login = useCallback(async (inn: string, role?: string, userName?: string) => {
+    const me = await api.clientLogin(inn);
+    const next: Session = { inn: me.inn, userName: userName?.trim() || me.name, companyName: me.companyName, role: role ?? 'Владелец' };
+    saveSession(next);
+    setSession(next);
+    return next;
+  }, []);
+
   const store = useMemo<Store>(() => {
-    const personaId = session?.personaId ?? PERSONAS[0].id;
-    const inn = personaById(personaId).company.inn;
+    const inn = session?.inn ?? '';
     return {
       session,
-      personaId,
-      login: (s) => {
-        saveSession(s);
-        setSession(s);
-      },
+      login,
       logout: () => {
+        setClientToken(null);
         saveSession(null);
         setSession(null);
       },
-      switchCompany: (id) => {
-        const p = personaById(id);
-        const next = { personaId: p.id, userName: p.user.name, role: p.user.role };
-        saveSession(next);
-        setSession(next);
+      switchCompany: async (nextInn) => {
+        try {
+          await login(nextInn);
+        } catch (e) {
+          setError((e as Error).message);
+        }
       },
+      demoCompanies,
       applications,
       setBankView,
       online,
@@ -170,12 +206,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       uploadStatement: (id, file) => run(() => api.uploadStatement(inn, id, file)),
       acceptOffer: (id) => run(() => api.acceptOffer(inn, id)),
-      sign: (id) => run(() => api.sign(inn, id)),
+      sign: (id, digest) => run(() => api.sign(inn, id, digest)),
       cancel: (id) => run(() => api.cancel(inn, id)),
       underwriterDecide: (id, outcome, comment, terms) => run(() => api.decide(id, outcome, comment, terms)),
+      restartPipeline: (id) => run(() => api.restart(id)),
       reset: () => run(() => api.reset()),
     };
-  }, [session, applications, online, error, refresh, bkiDown, aiModel, run]);
+  }, [session, login, demoCompanies, applications, online, error, refresh, bkiDown, aiModel, run]);
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }
@@ -214,4 +251,3 @@ export function useBankUser() {
     logout: () => setBankToken(null),
   };
 }
-

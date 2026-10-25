@@ -45,15 +45,18 @@ class Feature:
 
 FEATURES = [
     Feature("business_age_months", "Срок бизнеса", "months", [6, 9, 12, 18, 24, 36, 60, 120]),
-    Feature("overdue_30_12m", "Просрочки 30+ за год", "count", [1, 2]),
+    # Нет кредитной истории → значение пустое и получает свои баллы (категория «нет КИ», thin-file),
+    # а не баллы бина «0 просрочек». «2 и больше» — отдельный бин: хвост калибруется отдельно от «1»
+    Feature("overdue_30_12m", "Просрочки 30+ за год", "count", [1, 2], 3, 0.004),
     Feature("dscr", "Покрытие платежей потоком (DSCR)", "ratio", [0.8, 1.0, 1.25, 1.5, 2.0, 3.0]),
     Feature("turnover_cv", "Колебания оборота", "percent", [0.12, 0.15, 0.2, 0.25, 0.3, 0.4]),
     Feature("revenue_growth", "Динамика выручки", "percent", [-0.1, 0.0, 0.05, 0.1, 0.2, 0.3]),
     Feature("inquiries_30d", "Запросы в БКИ за 30 дней", "count", [1, 2, 3, 4, 6]),
     Feature("mass_address", "Адрес массовой регистрации", "flag", [0.5], 2, 0.01),
 ]
-# Исключён: has_credit_history — после учёта DSCR знак коэффициента противоречит экономике
-# (у кого есть история, у того есть и платежи по долгам — их уже учитывает DSCR). См. ml/report.md.
+# Отдельный признак has_credit_history не используем: после учёта DSCR его знак противоречит экономике
+# (у кого есть история, у того есть и платежи по долгам — их уже учитывает DSCR). Отсутствие истории
+# кодируется пустым значением overdue_30_12m — см. observed().
 
 
 def gini(y, p) -> float:
@@ -100,8 +103,18 @@ def label(feature: Feature, lower: float | None, upper: float | None) -> str:
     return f"{fmt(lower)} – {fmt(upper)}{suffix}"
 
 
+def observed(df: pd.DataFrame) -> pd.DataFrame:
+    """Признаки так, как их видит движок: без кредитной истории число просрочек неизвестно (а не ноль)."""
+    out = df.copy()
+    out["overdue_30_12m"] = df["overdue_30_12m"].where(df["has_credit_history"] == 1)
+    return out
+
+
+GOLDEN = ROOT / "ml/golden_cases.json"
+
+
 def main() -> None:
-    data = generate()
+    data = observed(generate())
     train, oot = data[data.cohort < OOT_FROM], data[data.cohort >= OOT_FROM]
 
     binnings: dict[str, FeatureBinning] = {
@@ -109,11 +122,19 @@ def main() -> None:
         for f in FEATURES
     }
 
+    # «Нет кредитной истории» оцениваем внутри регрессии отдельным индикатором, а не одномерным WoE:
+    # у клиентов без истории нет платежей по долгам и выше DSCR, и одномерный WoE посчитал бы это дважды
+    no_history_feature = "overdue_30_12m"
+    binnings[no_history_feature].missing = None
+
     def woe_matrix(df: pd.DataFrame) -> np.ndarray:
-        return np.column_stack([binnings[f.name].transform(df[f.name]) for f in FEATURES])
+        columns = [binnings[f.name].transform(df[f.name]) for f in FEATURES]
+        columns.append(df[no_history_feature].isna().to_numpy(dtype=float))
+        return np.column_stack(columns)
 
     model = LogisticRegression(C=1e6, max_iter=1000).fit(woe_matrix(train), train["default"])
-    beta0, betas = float(model.intercept_[0]), model.coef_[0]
+    beta0, betas = float(model.intercept_[0]), model.coef_[0][: len(FEATURES)]
+    beta_no_history = float(model.coef_[0][len(FEATURES)])
     wrong_sign = [f.name for f, b in zip(FEATURES, betas) if b > 0]
     if wrong_sign:
         raise SystemExit(f"Признаки с обратным знаком коэффициента, пересмотрите биннинг: {wrong_sign}")
@@ -141,6 +162,11 @@ def main() -> None:
         entry = {"name": f.name, "title": f.title, "iv": round(fb.iv, 4), "coefficient": round(float(b), 4), "bins": bins_json}
         if fb.missing:
             entry["missingPoints"] = int(round(-b * fb.missing.woe * factor))
+        if f.name == no_history_feature:
+            # Консервативно: без истории — не больше баллов, чем у клиента с чистой историей
+            entry["missingPoints"] = min(int(round(-beta_no_history * factor)), bins_json[0]["points"])
+            entry["missingLabel"] = "нет кредитной истории"
+            entry["missingCoefficient"] = round(beta_no_history, 4)
         features_json.append(entry)
 
     def score(df: pd.DataFrame) -> np.ndarray:
@@ -174,23 +200,52 @@ def main() -> None:
         "giniTrueModelOot": round(gini(oot["default"], oot["pd_true"]), 4),
     }
 
+    # Устойчивость по кварталам: кварталы обучения (in-sample) и «вне времени» подписаны отдельно
     quarters = []
     for q, part in data.assign(score=score(data)).groupby(data.cohort // 3):
-        quarters.append((int(q) + 1, len(part), part["default"].mean(), gini(part["default"], -part["score"])))
+        sample = "вне времени" if part["cohort"].min() >= OOT_FROM else "обучение"
+        quarters.append((int(q) + 1, sample, len(part), part["default"].mean(), gini(part["default"], -part["score"])))
 
+    # Калибровка — только на выборке «вне времени»: на обучающей она совпадает по построению
     grades = []
-    all_pd = pd_from(score(data))
     lower = 0.0
+    oot_default = oot["default"].to_numpy()
     for name, upper in GRADES:
-        mask = (all_pd > lower) & (all_pd <= upper)
-        grades.append((name, lower, upper, int(mask.sum()), float(all_pd[mask].mean()), float(data["default"][mask].mean())))
+        mask = (pd_oot > lower) & (pd_oot <= upper)
+        grades.append((name, lower, upper, int(mask.sum()), float(pd_oot[mask].mean()), float(oot_default[mask].mean())))
         lower = upper
+
+    # Хвосты: просрочки 2+ и «нет кредитной истории» — прогноз против факта вне времени
+    tails = []
+    for title, mask in (
+        ("Просрочек 30+ нет", (oot["overdue_30_12m"] == 0).to_numpy()),
+        ("1 просрочка 30+", (oot["overdue_30_12m"] == 1).to_numpy()),
+        ("2+ просрочки 30+", (oot["overdue_30_12m"] >= 2).to_numpy()),
+        ("Нет кредитной истории", oot["overdue_30_12m"].isna().to_numpy()),
+    ):
+        tails.append((title, int(mask.sum()), float(pd_oot[mask].mean()), float(oot_default[mask].mean())))
+
+    # Распределение баллов на обучении — эталон для мониторинга PSI в бэк-офисе
+    edges = np.unique(np.quantile(s_train, np.linspace(0, 1, 11))[1:-1])
+    shares = np.histogram(s_train, [-np.inf, *edges, np.inf])[0] / len(s_train)
+    score_distribution = {"edges": [float(e) for e in edges], "shares": [round(float(v), 4) for v in shares]}
+
+    # Эталонные случаи для теста совпадения Python ↔ .NET: признаки → балл и PD, как их считает обучение
+    sample = oot.sample(300, random_state=SEED)
+    golden = []
+    for (_, row), sc, p in zip(sample.iterrows(), score(sample), pd_from(score(sample))):
+        golden.append({
+            "features": {f.name: (None if pd.isna(row[f.name]) else float(row[f.name])) for f in FEATURES},
+            "score": int(sc),
+            "pd": round(float(p), 6),
+        })
 
     # Проверка генератора: логрегрессия на истинной форме признаков должна восстановить TRUE_BETA
     recovery = []
+    raw = generate()
     for column in ("dscr_true", "dscr"):
-        x = true_design(data, column)
-        fit = LogisticRegression(C=1e6, max_iter=2000).fit(x, data["default"])
+        x = true_design(raw, column)
+        fit = LogisticRegression(C=1e6, max_iter=2000).fit(x, raw["default"])
         recovery.append({"intercept": fit.intercept_[0], **dict(zip(x.columns, fit.coef_[0]))})
 
     artifact = {
@@ -201,15 +256,18 @@ def main() -> None:
         "cfadsMargin": CFADS_MARGIN,
         "features": features_json,
         "metrics": metrics,
+        "scoreDistribution": score_distribution,
     }
     ARTIFACT.write_text(json.dumps(artifact, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    REPORT.write_text(render_report(features_json, metrics, quarters, grades, recovery, base_points), encoding="utf-8")
+    golden_json = json.dumps({"version": VERSION, "cases": golden}, ensure_ascii=False, indent=1) + "\n"
+    GOLDEN.write_text(golden_json, encoding="utf-8")  # читает тест ScorecardParityTests (.NET)
+    REPORT.write_text(render_report(features_json, metrics, quarters, grades, tails, recovery, base_points), encoding="utf-8")
 
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
     print(f"Скоркарта → {ARTIFACT.relative_to(ROOT)}\nОтчёт → {REPORT.relative_to(ROOT)}")
 
 
-def render_report(features, metrics, quarters, grades, recovery, base_points) -> str:
+def render_report(features, metrics, quarters, grades, tails, recovery, base_points) -> str:
     pct = lambda v: f"{v * 100:.1f}%".replace(".", ",")
     num = lambda v, d=2: f"{v:.{d}f}".replace(".", ",")
     lines = [
@@ -238,15 +296,25 @@ def render_report(features, metrics, quarters, grades, recovery, base_points) ->
         "",
         "## Устойчивость по кварталам выдачи",
         "",
-        "| Квартал | Заявок | Доля дефолтов | Gini |",
-        "|---|---|---|---|",
-        *[f"| Q{q} | {n} | {pct(dr)} | {num(g, 3)} |" for q, n, dr, g in quarters],
+        "Кварталы Q1–Q6 — обучающая выборка (оценка in-sample, оптимистична), Q7–Q8 — проверка «вне времени».",
         "",
-        "## Калибровка по грейдам",
+        "| Квартал | Выборка | Заявок | Доля дефолтов | Gini |",
+        "|---|---|---|---|---|",
+        *[f"| Q{q} | {smp} | {n} | {pct(dr)} | {num(g, 3)} |" for q, smp, n, dr, g in quarters],
+        "",
+        "## Калибровка по грейдам (вне времени)",
+        "",
+        "Считается только на выборке «вне времени»: на обучающей логрегрессия калибрована по построению.",
         "",
         "| Грейд | PD | Заявок | Средний прогноз PD | Факт дефолтов |",
         "|---|---|---|---|---|",
         *[f"| {g} | {pct(lo)} – {pct(hi)} | {n} | {pct(p)} | {pct(dr)} |" for g, lo, hi, n, p, dr in grades],
+        "",
+        "## Хвосты: просрочки и клиенты без кредитной истории (вне времени)",
+        "",
+        "| Группа | Заявок | Средний прогноз PD | Факт дефолтов |",
+        "|---|---|---|---|",
+        *[f"| {t} | {n} | {pct(p)} | {pct(dr)} |" for t, n, p, dr in tails],
         "",
         "## Восстановление заложенных коэффициентов",
         "",
@@ -263,9 +331,10 @@ def render_report(features, metrics, quarters, grades, recovery, base_points) ->
         "",
         "## Скоркарта",
         "",
-        "Признак «есть кредитная история» исключён: после учёта DSCR его коэффициент получил обратный знак "
-        "(у кого есть история, у того есть и платежи по долгам, а их уже учитывает DSCR). "
-        "Отбор признаков по знаку — стандартная практика скоркарт: модель должна объясняться экономикой.",
+        "Отдельный признак «есть кредитная история» не используется: после учёта DSCR его коэффициент получает "
+        "обратный знак (у кого есть история, у того есть и платежи по долгам, а их уже учитывает DSCR). "
+        "Отсутствие истории закодировано категорией «нет данных» у признака просрочек: клиент без истории "
+        "получает свои баллы, а не баллы «просрочек нет».",
         "",
         f"Базовые баллы: **{base_points}**. Балл заявки = базовые + сумма баллов по признакам. "
         "PD = 1 / (1 + exp((балл − смещение) / фактор)).",
@@ -275,7 +344,7 @@ def render_report(features, metrics, quarters, grades, recovery, base_points) ->
         lines += [f"### {f['title']} (`{f['name']}`), IV = {num(f['iv'], 3)}", "", "| Бин | Баллы | Доля | Дефолтов |", "|---|---|---|---|"]
         lines += [f"| {b['label']} | {b['points']:+d} | {pct(b['share'])} | {pct(b['badRate'])} |" for b in f["bins"]]
         if "missingPoints" in f:
-            lines.append(f"| нет данных | {f['missingPoints']:+d} | — | — |")
+            lines.append(f"| {f.get('missingLabel', 'нет данных')} | {f['missingPoints']:+d} | — | — |")
         lines.append("")
     return "\n".join(lines)
 

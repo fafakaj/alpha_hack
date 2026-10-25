@@ -5,11 +5,11 @@ namespace AlfaVovremya.Domain.Cashflow;
 public sealed record DayPoint(DateOnly Date, decimal Balance, decimal Income, IReadOnlyList<RecurringPayment> Outflows, bool IsForecast);
 
 /// <summary>
-/// Кассовый разрыв: Date — первый день в минусе, Amount — худшая точка на всём горизонте прогноза.
+/// Кассовый разрыв: Date — первый день в минусе, Amount — худшая точка на всём горизонте прогноза, TroughDate — её дата.
 /// Structural — отток постоянный (к концу горизонта остаток в минусе или в минусе больше 40% дней):
 /// овердрафт такой разрыв не закрывает и стал бы постоянным финансированием, поэтому радар его не предлагает.
 /// </summary>
-public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit, bool Structural = false, DateOnly? RecoveryDate = null);
+public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit, bool Structural = false, DateOnly? RecoveryDate = null, DateOnly? TroughDate = null);
 
 public sealed record CashflowForecast(
     IReadOnlyList<DayPoint> History,
@@ -98,7 +98,7 @@ public sealed class CashflowForecaster
         var recovery = forecast.FirstOrDefault(p => p.Date > troughDate && p.Balance >= 0)?.Date;
         var amount = -trough;
         var suggested = Math.Ceiling(amount * 1.2m / 50_000m) * 50_000m;
-        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested, structural, recovery);
+        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested, structural, recovery, troughDate);
     }
 
     private static decimal ExpectedIncome(Industry industry, AccountProfile account, DateOnly date) =>

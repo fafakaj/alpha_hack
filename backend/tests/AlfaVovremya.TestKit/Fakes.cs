@@ -34,10 +34,20 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
     public Task<AccountProfile> GetAccountProfileAsync(string inn, CancellationToken ct) =>
         Task.FromResult(ByInn(inn).Account);
 
-    public Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
+    /// <summary>Сколько раз запрашивали БКИ полным запросом — повтор после сбоя не должен запрашивать снова.</summary>
+    public int FullBureauRequests { get; private set; }
+
+    public Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct, EnrichmentParts? known = null)
     {
-        if (BureauDown) throw new ExternalSourceUnavailableException("БКИ");
-        return Task.FromResult(ByInn(inn).Snapshot(clock.GetUtcNow()));
+        var persona = ByInn(inn);
+        if (BureauDown && known?.Bureau is null)
+        {
+            // Остальные источники ответили — их ответы сохраняются для повтора
+            var obtained = new EnrichmentParts(persona.Registration, persona.Flags, persona.Statements, null, persona.Account, persona.Sme);
+            throw new ExternalSourceUnavailableException("БКИ", null, obtained);
+        }
+        if (known?.Bureau is null && bureauRequest == BureauRequestKind.Full) FullBureauRequests++;
+        return Task.FromResult(persona.Snapshot(clock.GetUtcNow()));
     }
 
     private static Persona ByInn(string inn) => SeedPersonas.All.Single(p => p.Inn == inn);
@@ -68,4 +78,19 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
         foreach (var a in _items) a.ClearDomainEvents();
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Хранилище документов в памяти.</summary>
+public sealed class InMemoryDocumentStore : IDocumentStore
+{
+    public Dictionary<Guid, (string ContentType, byte[] Content)> Items { get; } = [];
+
+    public Task SaveAsync(Guid applicationId, Guid documentId, string contentType, byte[] content, CancellationToken ct)
+    {
+        Items[documentId] = (contentType, content);
+        return Task.CompletedTask;
+    }
+
+    public Task<(string ContentType, byte[] Content)?> LoadAsync(Guid documentId, CancellationToken ct) =>
+        Task.FromResult<(string, byte[])?>(Items.TryGetValue(documentId, out var item) ? item : null);
 }

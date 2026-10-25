@@ -5,7 +5,7 @@
     "baseScore": 600,
     "baseOdds": 20,
     "pdo": 40,
-    "basePoints": 588
+    "basePoints": 597
   },
   "grades": [
     {
@@ -37,11 +37,11 @@
       "name": "business_age_months",
       "title": "Срок бизнеса",
       "iv": 0.1374,
-      "coefficient": -1.1073,
+      "coefficient": -1.058,
       "bins": [
         {
           "upper": 12,
-          "points": -49,
+          "points": -47,
           "label": "< 12 мес.",
           "woe": -0.7734,
           "share": 0.0887,
@@ -73,7 +73,7 @@
         },
         {
           "upper": null,
-          "points": 42,
+          "points": 41,
           "label": "≥ 120 мес.",
           "woe": 0.6634,
           "share": 0.1114,
@@ -84,36 +84,47 @@
     {
       "name": "overdue_30_12m",
       "title": "Просрочки 30+ за год",
-      "iv": 0.094,
-      "coefficient": -0.8925,
+      "iv": 0.1263,
+      "coefficient": -1.078,
       "bins": [
         {
           "upper": 1,
-          "points": 6,
+          "points": 0,
           "label": "0",
-          "woe": 0.1223,
-          "share": 0.9039,
-          "badRate": 0.0515
+          "woe": 0.0054,
+          "share": 0.5899,
+          "badRate": 0.0576
+        },
+        {
+          "upper": 2,
+          "points": -44,
+          "label": "1",
+          "woe": -0.7077,
+          "share": 0.0889,
+          "badRate": 0.1107
         },
         {
           "upper": null,
-          "points": -40,
-          "label": "1 и больше",
-          "woe": -0.7731,
-          "share": 0.0961,
-          "badRate": 0.1173
+          "points": -87,
+          "label": "2 и больше",
+          "woe": -1.4065,
+          "share": 0.0072,
+          "badRate": 0.1991
         }
-      ]
+      ],
+      "missingPoints": -10,
+      "missingLabel": "нет кредитной истории",
+      "missingCoefficient": 0.1764
     },
     {
       "name": "dscr",
       "title": "Покрытие платежей потоком (DSCR)",
       "iv": 0.3618,
-      "coefficient": -1.0951,
+      "coefficient": -1.1651,
       "bins": [
         {
           "upper": 0.8,
-          "points": -34,
+          "points": -36,
           "label": "< 0,8",
           "woe": -0.5389,
           "share": 0.3925,
@@ -129,7 +140,7 @@
         },
         {
           "upper": 1.25,
-          "points": 16,
+          "points": 18,
           "label": "1 – 1,25",
           "woe": 0.2604,
           "share": 0.0844,
@@ -137,7 +148,7 @@
         },
         {
           "upper": 3.0,
-          "points": 39,
+          "points": 42,
           "label": "1,25 – 3",
           "woe": 0.6193,
           "share": 0.2453,
@@ -145,7 +156,7 @@
         },
         {
           "upper": null,
-          "points": 68,
+          "points": 72,
           "label": "≥ 3",
           "woe": 1.0687,
           "share": 0.1912,
@@ -157,7 +168,7 @@
       "name": "turnover_cv",
       "title": "Колебания оборота",
       "iv": 0.0306,
-      "coefficient": -0.6696,
+      "coefficient": -0.6681,
       "bins": [
         {
           "upper": 0.15,
@@ -197,11 +208,11 @@
       "name": "revenue_growth",
       "title": "Динамика выручки",
       "iv": 0.1211,
-      "coefficient": -0.6834,
+      "coefficient": -0.7125,
       "bins": [
         {
           "upper": -0.1,
-          "points": -8,
+          "points": -9,
           "label": "< -10%",
           "woe": -0.2099,
           "share": 0.1512,
@@ -233,20 +244,20 @@
         },
         {
           "upper": null,
-          "points": 19,
+          "points": 20,
           "label": "≥ +20%",
           "woe": 0.4769,
           "share": 0.2102,
           "badRate": 0.0367
         }
       ],
-      "missingPoints": -25
+      "missingPoints": -26
     },
     {
       "name": "inquiries_30d",
       "title": "Запросы в БКИ за 30 дней",
       "iv": 0.0883,
-      "coefficient": -1.0854,
+      "coefficient": -1.0671,
       "bins": [
         {
           "upper": 1,
@@ -282,7 +293,7 @@
         },
         {
           "upper": null,
-          "points": -42,
+          "points": -41,
           "label": "4 и больше",
           "woe": -0.6729,
           "share": 0.0644,
@@ -294,7 +305,7 @@
       "name": "mass_address",
       "title": "Адрес массовой регистрации",
       "iv": 0.0286,
-      "coefficient": -1.0939,
+      "coefficient": -1.1044,
       "bins": [
         {
           "upper": 0.5,
@@ -320,10 +331,35 @@
     "ootSize": 10013,
     "defaultRateTrain": 0.0579,
     "defaultRateOot": 0.0572,
-    "giniTrain": 0.4951,
-    "giniOot": 0.4997,
-    "ksOot": 0.3698,
-    "psiScore": 0.0059,
+    "giniTrain": 0.4987,
+    "giniOot": 0.5005,
+    "ksOot": 0.3712,
+    "psiScore": 0.0065,
     "giniTrueModelOot": 0.5738
+  },
+  "scoreDistribution": {
+    "edges": [
+      541.0,
+      565.0,
+      581.0,
+      595.0,
+      610.0,
+      626.0,
+      643.0,
+      661.0,
+      681.0
+    ],
+    "shares": [
+      0.0988,
+      0.0959,
+      0.1025,
+      0.1017,
+      0.1007,
+      0.0957,
+      0.0994,
+      0.1025,
+      0.0972,
+      0.1055
+    ]
   }
 }

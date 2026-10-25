@@ -1,0 +1,103 @@
+{
+  "version": "policy-2026.10.3",
+  "description": "Кредитная политика МСБ. Модель (scorecard.json) даёт PD, решение принимает эта политика. Меняется без переобучения модели, версия пишется в каждое решение.",
+  "minDscr": 1.25,
+  "stressBuffer": 0.02,
+  "existingDebtStress": 1.05,
+  "pdCeiling": 0.15,
+  "lgd": {
+    "unsecured": 0.6,
+    "floor": 0.1
+  },
+  "collateral": {
+    "maxLtv": 0.7,
+    "haircut": 0.4
+  },
+  "umbrella": {
+    "coverage": 0.5,
+    "feeRate": 0.0075,
+    "excludedOkvedPrefixes": [ "47" ]
+  },
+  "overdraft": {
+    "repaymentMonths": 12,
+    "zeroBalanceDays": 60
+  },
+  "products": [
+    {
+      "code": "Overdraft",
+      "name": "Овердрафт",
+      "tagline": "Закрыть кассовый разрыв: деньги списываются, когда на счёте ноль, и гасятся с поступлений",
+      "minAmount": 100000,
+      "maxAmount": 20000000,
+      "minTerm": 12,
+      "maxTerm": 12,
+      "baseRate": 0.19,
+      "collateral": "None",
+      "minBusinessAgeMonths": 6,
+      "autoDecisionLimit": 5000000,
+      "turnoverMultiplier": 0.3,
+      "maxPdAuto": 0.06,
+      "maxPdManual": 0.12,
+      "referenceLgd": 0.6,
+      "decisionTime": "за 2 минуты",
+      "purposes": [ "Кассовый разрыв", "Зарплата и налоги", "Оплата поставщику" ]
+    },
+    {
+      "code": "Express",
+      "name": "Экспресс-кредит",
+      "tagline": "На любые цели бизнеса без залога и визита в офис",
+      "minAmount": 300000,
+      "maxAmount": 5000000,
+      "minTerm": 6,
+      "maxTerm": 36,
+      "baseRate": 0.225,
+      "collateral": "None",
+      "minBusinessAgeMonths": 9,
+      "autoDecisionLimit": 5000000,
+      "turnoverMultiplier": 1.5,
+      "maxPdAuto": 0.05,
+      "maxPdManual": 0.10,
+      "referenceLgd": 0.6,
+      "decisionTime": "за 5 минут",
+      "purposes": [ "Оборудование", "Закупка товара", "Ремонт", "Маркетинг" ]
+    },
+    {
+      "code": "Growth",
+      "name": "Кредит на развитие",
+      "tagline": "Крупная сумма на рост: новая точка, транспорт, расширение",
+      "minAmount": 1000000,
+      "maxAmount": 30000000,
+      "minTerm": 12,
+      "maxTerm": 60,
+      "baseRate": 0.18,
+      "collateral": "Optional",
+      "minBusinessAgeMonths": 12,
+      "autoDecisionLimit": 10000000,
+      "turnoverMultiplier": 3,
+      "maxPdAuto": 0.04,
+      "maxPdManual": 0.10,
+      "referenceLgd": 0.6,
+      "decisionTime": "до 1 дня",
+      "purposes": [ "Открытие новой точки", "Покупка транспорта", "Расширение производства" ]
+    },
+    {
+      "code": "Secured",
+      "name": "Инвестиционный под залог",
+      "tagline": "До 150 млн под залог недвижимости или оборудования",
+      "minAmount": 5000000,
+      "maxAmount": 150000000,
+      "minTerm": 24,
+      "maxTerm": 120,
+      "baseRate": 0.165,
+      "collateral": "Required",
+      "minBusinessAgeMonths": 24,
+      "autoDecisionLimit": 0,
+      "turnoverMultiplier": 8,
+      "maxPdAuto": 0.04,
+      "maxPdManual": 0.12,
+      "referenceLgd": 0.25,
+      "decisionTime": "3–5 дней",
+      "purposes": [ "Покупка недвижимости", "Модернизация производства", "Крупный проект" ]
+    }
+  ]
+}

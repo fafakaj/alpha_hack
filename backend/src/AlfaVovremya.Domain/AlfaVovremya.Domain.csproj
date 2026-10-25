@@ -3,5 +3,7 @@
   <ItemGroup>
     <!-- Обученная скоркарта из ml/train.py -->
     <EmbeddedResource Include="Scoring\scorecard.json" LogicalName="scorecard.json" />
+    <!-- Кредитная политика и каталог продуктов: меняются без переобучения модели -->
+    <EmbeddedResource Include="Scoring\credit-policy.json" LogicalName="credit-policy.json" />
   </ItemGroup>
 </Project>

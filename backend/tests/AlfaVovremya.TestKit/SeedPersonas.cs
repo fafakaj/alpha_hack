@@ -30,7 +30,7 @@ public static class SeedPersonas
             p.Flags.Status == "ACTIVE" ? RegistryStatus.Active : RegistryStatus.Liquidating),
         new RiskFlags(p.Flags.MassAddress, p.Flags.TaxDebt, p.Flags.Bankrupt, p.Flags.AccountsSuspended, p.Flags.EnforcementDebt),
         new FinancialStatements(p.Company.RevenueLastYear, p.Company.RevenuePrevYear),
-        new BureauReport(p.Bureau.Loans.Select(l => new BureauLoan(l.Bank, l.Balance, l.MonthlyPayment)).ToList(), p.Bureau.OverdueNow, p.Bureau.Overdue30Last12m, p.Bureau.Inquiries30d),
+        new BureauReport(p.Bureau.Loans.Select(l => new BureauLoan(l.Bank, l.Balance, l.MonthlyPayment)).ToList(), p.Bureau.OverdueNow, p.Bureau.Overdue30Last12m, p.Bureau.Inquiries30d, p.Bureau.HasHistory),
         new AccountProfile(
             p.Cash.BalanceToday, p.Cash.AvgDailyIncome, p.Cash.Seasonality,
             p.Cash.Recurring.Select(r => new RecurringPayment(r.Name, r.Amount, r.DayOfMonth, r.Months)).ToList(),
@@ -39,7 +39,7 @@ public static class SeedPersonas
     private sealed record PersonaJson(string Id, UserJson User, CompanyJson Company, BureauJson Bureau, FlagsJson Flags, CashJson Cash, bool HasStatements);
     private sealed record UserJson(string Name, string Role);
     private sealed record CompanyJson(string Inn, string Ogrn, string Name, string Form, string Okved, string Industry, string Region, string RegisteredAt, string Director, decimal RevenueLastYear, decimal RevenuePrevYear, int Employees);
-    private sealed record BureauJson(List<LoanJson> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d);
+    private sealed record BureauJson(List<LoanJson> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d, bool? HasHistory = null);
     private sealed record LoanJson(string Bank, decimal Balance, decimal MonthlyPayment);
     private sealed record FlagsJson(string Status, bool MassAddress, bool TaxDebt, bool Bankrupt = false, bool AccountsSuspended = false, decimal EnforcementDebt = 0);
     private sealed record CashJson(decimal BalanceToday, decimal AvgDailyIncome, List<decimal> Seasonality, List<RecurringJson> Recurring, decimal Noise);
@@ -57,5 +57,8 @@ public sealed record Persona(
 {
     public string Inn => Registration.Inn;
 
-    public EnrichmentSnapshot Snapshot(DateTimeOffset at) => new(Registration, Flags, Statements, Bureau, Account, at);
+    /// <summary>Реестр МСП — как отвечает mock-external: действующая компания в реестре, категория по выручке.</summary>
+    public SmeRegistryEntry Sme => new(Registration.Status == RegistryStatus.Active, Statements.RevenueLastYear <= 120_000_000 ? "micro" : "small");
+
+    public EnrichmentSnapshot Snapshot(DateTimeOffset at) => new(Registration, Flags, Statements, Bureau, Account, at, Sme);
 }

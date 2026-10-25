@@ -40,7 +40,7 @@ export function RiskStats({ decision }: { decision: Decision }) {
         <b>{reliability(decision)}</b>
       </span>
       <span title="Во сколько раз денежный поток бизнеса покрывает все платежи по кредитам, включая новый. Банку нужно от 1,25">
-        <span className="label">{decision.outcome === 'COUNTER_OFFER' ? 'Запас на платежи по запросу' : 'Запас на платежи'}</span>
+        <span className="label">{decision.outcome === 'COUNTER_OFFER' ? 'Запас на платежи по предложению банка' : 'Запас на платежи'}</span>
         <b className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</b>
       </span>
       {more && (
@@ -65,7 +65,7 @@ export function Alternatives({ decision, onPick }: { decision: Decision; onPick?
             <div>
               <b>{a.title}</b>
               <div className="small muted">
-                {formatPercent(a.offer.rate)} · платёж {formatRub(a.offer.monthlyPayment)}/мес. · покрытие ×{ratio(a.dscr)}
+                {formatPercent(a.offer.rate)} · {a.offer.revolving ? 'проценты только за дни в минусе' : `платёж ${formatRub(a.offer.monthlyPayment)}/мес.`} · запас на платежи ×{ratio(a.dscr)}
               </div>
             </div>
             {onPick && (
@@ -127,6 +127,13 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
           {decision.modelVersion && <span className="chip">PD {formatPercent(decision.pd)}</span>}
           <span className="chip">Грейд {decision.riskClass}</span>
           {decision.modelVersion && <span className="chip">DSCR {ratio(decision.dscr)}</span>}
+          {decision.lgd !== undefined && decision.lgd > 0 && <span className="chip">LGD {formatPercent(decision.lgd)}</span>}
+          {decision.expectedLoss !== undefined && decision.expectedLoss > 0 && <span className="chip">EL {formatPercent(decision.expectedLoss)}</span>}
+          {decision.requested && (
+            <span className="chip">
+              Запрошено: {formatRubShort(decision.requested.amount)} · PD {formatPercent(decision.requested.pd)} · DSCR {ratio(decision.requested.dscr)}
+            </span>
+          )}
           {decision.modelVersion && <span className="chip">{decision.modelVersion}</span>}
           <span className="chip">{decision.policyVersion}</span>
           <span className="chip">Решение: {decision.decidedBy === 'auto' ? 'автоматически' : 'андеррайтер'}</span>

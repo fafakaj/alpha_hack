@@ -10,6 +10,10 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Эталонные случаи ml/train.py: тест совпадения расчёта балла Python ↔ .NET -->
+    <None Include="../../../ml/golden_cases.json" Link="golden_cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

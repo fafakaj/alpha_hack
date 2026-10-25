@@ -1792,3 +1792,233 @@ body {
   margin: 0;
 }
 
+
+/* ---------- Доработки по замечаниям коллегии ---------- */
+.gate {
+  min-height: 60vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.demo-bar.collapsed {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.demo-bar .demo-toggle {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+}
+.toast {
+  cursor: default;
+  align-items: center;
+}
+.toast-close {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+.file-btn:focus-within {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.condition {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff4e5;
+  color: #6b3d00;
+}
+.hint-card {
+  margin-bottom: 20px;
+  border-left: 4px solid var(--text);
+}
+.products-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kpi-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metrics-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.funnel {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.funnel li {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.2fr) 2fr auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+.funnel-bar {
+  height: 10px;
+  border-radius: 6px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.funnel-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 6px;
+  transition: width 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.funnel-conv {
+  grid-column: 2 / 4;
+}
+.attention-card {
+  border-left: 4px solid #f5a623;
+}
+.doc-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.doc-list li {
+  display: grid;
+}
+.feed-editor {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.feed-editor label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.feed-editor input,
+.feed-editor select,
+.feed-editor textarea,
+.period select {
+  font: inherit;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.feed-admin.off {
+  opacity: 0.6;
+}
+.period {
+  display: grid;
+  gap: 4px;
+}
+.consent-text {
+  line-height: 1.55;
+  margin: 0 0 12px;
+}
+.link-btn.inverted {
+  color: rgba(255, 255, 255, 0.75);
+}
+/* Плавающая кнопка ассистента не перекрывает последние карточки */
+.content .page {
+  padding-bottom: 104px;
+}
+@media (max-width: 960px) {
+  .products-grid,
+  .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  /* Мобильная навигация — нижняя панель с подписями, как в приложении банка */
+  .sidebar nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    overflow: visible;
+  }
+  .sidebar.dark nav {
+    background: #121213;
+  }
+  .sidebar nav a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 2px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .sidebar nav a span {
+    display: block;
+    line-height: 1.2;
+  }
+  .assistant-fab {
+    bottom: 84px;
+    right: 16px;
+    padding: 12px 16px;
+  }
+  .assistant-fab span {
+    display: none;
+  }
+  .toast {
+    bottom: 88px;
+    width: calc(100% - 32px);
+  }
+  .content .page {
+    padding-bottom: 150px;
+  }
+  .demo-bar {
+    padding: 6px 12px;
+    gap: 6px 12px;
+  }
+}
+@media (max-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .funnel li {
+    grid-template-columns: 1fr auto;
+  }
+  .funnel-bar {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .funnel-conv {
+    grid-column: 1 / 3;
+  }
+}

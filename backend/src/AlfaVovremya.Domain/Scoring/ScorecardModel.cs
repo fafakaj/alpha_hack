@@ -14,7 +14,8 @@ public sealed record ScorecardModel(
     ScoreScale Scale,
     IReadOnlyList<GradeBand> Grades,
     IReadOnlyDictionary<string, decimal> CfadsMargin,
-    IReadOnlyList<FeatureBins> Features)
+    IReadOnlyList<FeatureBins> Features,
+    ScoreDistribution? ScoreDistribution = null)
 {
     private static readonly Lazy<ScorecardModel> EmbeddedModel = new(LoadEmbedded);
 
@@ -59,15 +60,42 @@ public sealed record ScoreScale(int BaseScore, double BaseOdds, double Pdo, int 
 
 public sealed record GradeBand(RiskClass Grade, double MaxPd);
 
-public sealed record FeatureBins(string Name, string Title, double Iv, IReadOnlyList<ScoreBin> Bins, int? MissingPoints)
+public sealed record FeatureBins(string Name, string Title, double Iv, IReadOnlyList<ScoreBin> Bins, int? MissingPoints, string? MissingLabel = null)
 {
     /// <summary>Баллы за значение признака: бины упорядочены, верхняя граница не включается.</summary>
     public (int Points, string Label) PointsFor(double? value)
     {
-        if (value is null) return (MissingPoints ?? 0, "нет данных");
+        if (value is null) return (MissingPoints ?? 0, MissingLabel ?? "нет данных");
         var bin = Bins.First(b => b.Upper is null || value < b.Upper);
         return (bin.Points, bin.Label);
     }
 }
 
 public sealed record ScoreBin(double? Upper, int Points, string Label);
+
+/// <summary>
+/// Распределение баллов на обучающей выборке (границы децилей и доли) — эталон для мониторинга стабильности (PSI).
+/// </summary>
+public sealed record ScoreDistribution(IReadOnlyList<double> Edges, IReadOnlyList<double> Shares)
+{
+    /// <summary>PSI = Σ (факт − эталон) × ln(факт / эталон). До 0,1 — стабильно, 0,1–0,25 — наблюдать, больше — пересматривать модель.</summary>
+    public double Psi(IReadOnlyCollection<int> scores)
+    {
+        if (scores.Count == 0) return 0;
+        var counts = new int[Shares.Count];
+        foreach (var score in scores)
+        {
+            var bucket = 0;
+            while (bucket < Edges.Count && score >= Edges[bucket]) bucket++;
+            counts[bucket]++;
+        }
+        var psi = 0.0;
+        for (var i = 0; i < Shares.Count; i++)
+        {
+            var expected = Shares[i] + 1e-6;
+            var actual = counts[i] / (double)scores.Count + 1e-6;
+            psi += (actual - expected) * Math.Log(actual / expected);
+        }
+        return psi;
+    }
+}

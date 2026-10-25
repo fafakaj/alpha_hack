@@ -65,13 +65,15 @@ public class DebtCapacityTests
         var decision = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
 
         Assert.Equal(Outcome.CounterOffer, decision.Outcome);
-        Assert.True(decision.Dscr < 1, "на запрошенных 25 млн поток не покрывает платежи");
+        Assert.True(decision.Requested!.Dscr < 1, "на запрошенных 25 млн поток не покрывает платежи");
         Assert.NotEmpty(decision.Alternatives!);
         var growth = ProductCatalog.Get(ProductCode.Growth);
         Assert.All(decision.Alternatives!, a =>
         {
-            Assert.True(a.Dscr >= (double)(a.Umbrella ? CreditPolicy.MinDscrUmbrella : CreditPolicy.MinDscr) - 0.01, a.Title);
-            Assert.True(a.Pd <= CreditPolicy.MaxPdManual(growth, new LoanRequest(ProductCode.Growth, 0, 36, false, a.Umbrella)), a.Title);
+            // Порог DSCR один для всех: обеспечение не увеличивает поток бизнеса
+            Assert.True(a.Dscr >= (double)CreditPolicy.MinDscr - 0.01, a.Title);
+            var lgd = CreditPolicy.Lgd(new LoanRequest(ProductCode.Growth, a.Offer.Amount, a.Offer.TermMonths, false, a.Umbrella));
+            Assert.True(CreditPolicy.WithinManual(growth, a.Pd, lgd), a.Title);
         });
         // Основной вариант — на запрошенный срок, остальные дают больше денег
         var main = decision.Alternatives![0];
@@ -81,12 +83,16 @@ public class DebtCapacityTests
     }
 
     [Fact]
-    public void Longer_term_and_umbrella_give_more_money()
+    public void Longer_term_gives_more_money_but_guarantee_does_not_inflate_capacity()
     {
         var p = SeedPersonas.Get("logistics").Snapshot(FixedTimeProvider.Default);
         var decision = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
         Assert.Contains(decision.Alternatives!, a => a.Offer.TermMonths > 36);
-        Assert.Contains(decision.Alternatives!, a => a.Umbrella);
+        // Ограничение — поток бизнеса (DSCR). Поручительство снижает потери банка, но не увеличивает поток,
+        // поэтому вариант «с поручительством» больше денег не даёт и не предлагается
+        Assert.DoesNotContain(decision.Alternatives!, a => a.Umbrella);
+        var withUmbrella = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, true), Today);
+        Assert.InRange(withUmbrella.MaxAmountByDscr, decision.MaxAmountByDscr - 300_000m, decision.MaxAmountByDscr + 300_000m);
     }
 
     [Fact]

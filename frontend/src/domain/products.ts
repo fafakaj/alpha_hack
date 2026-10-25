@@ -1,82 +1,28 @@
+import { api, toProduct, type PolicyDto } from '../api/client';
 import type { CreditProduct, ProductId } from './types';
 
-export const PRODUCTS: CreditProduct[] = [
-  {
-    id: 'overdraft',
-    name: 'Овердрафт',
-    tagline: 'Закрыть кассовый разрыв: деньги списываются, когда на счёте ноль, и гасятся с поступлений',
-    minAmount: 100_000,
-    maxAmount: 20_000_000,
-    minTerm: 12,
-    maxTerm: 12,
-    baseRate: 0.19,
-    collateral: 'none',
-    minBusinessAgeMonths: 6,
-    autoDecisionLimit: 5_000_000,
-    turnoverMultiplier: 0.3,
-    maxPdAuto: 0.06,
-    maxPdManual: 0.12,
-    decisionTime: 'за 2 минуты',
-    purposes: ['Кассовый разрыв', 'Зарплата и налоги', 'Оплата поставщику'],
-  },
-  {
-    id: 'express',
-    name: 'Экспресс-кредит',
-    tagline: 'На любые цели бизнеса без залога и визита в офис',
-    minAmount: 300_000,
-    maxAmount: 5_000_000,
-    minTerm: 6,
-    maxTerm: 36,
-    baseRate: 0.225,
-    collateral: 'none',
-    minBusinessAgeMonths: 9,
-    autoDecisionLimit: 5_000_000,
-    turnoverMultiplier: 1.5,
-    maxPdAuto: 0.05,
-    maxPdManual: 0.1,
-    decisionTime: 'за 5 минут',
-    purposes: ['Оборудование', 'Закупка товара', 'Ремонт', 'Маркетинг'],
-  },
-  {
-    id: 'growth',
-    name: 'Кредит на развитие',
-    tagline: 'Крупная сумма на рост: новая точка, транспорт, расширение',
-    minAmount: 1_000_000,
-    maxAmount: 30_000_000,
-    minTerm: 12,
-    maxTerm: 60,
-    baseRate: 0.18,
-    collateral: 'optional',
-    minBusinessAgeMonths: 12,
-    autoDecisionLimit: 10_000_000,
-    turnoverMultiplier: 3,
-    maxPdAuto: 0.04,
-    maxPdManual: 0.1,
-    decisionTime: 'до 1 дня',
-    purposes: ['Открытие новой точки', 'Покупка транспорта', 'Расширение производства'],
-  },
-  {
-    id: 'secured',
-    name: 'Инвестиционный под залог',
-    tagline: 'До 150 млн под залог недвижимости или оборудования',
-    minAmount: 5_000_000,
-    maxAmount: 150_000_000,
-    minTerm: 24,
-    maxTerm: 120,
-    baseRate: 0.165,
-    collateral: 'required',
-    minBusinessAgeMonths: 24,
-    autoDecisionLimit: 0,
-    turnoverMultiplier: 8,
-    maxPdAuto: 0.04,
-    maxPdManual: 0.12,
-    decisionTime: '3–5 дней',
-    purposes: ['Покупка недвижимости', 'Модернизация производства', 'Крупный проект'],
-  },
-];
+// Каталог продуктов и кредитная политика — из API (credit-policy.json на бэкенде). Фронт не держит копию порогов:
+// загружаем один раз при старте (main.tsx), дальше читаем синхронно.
+let products: CreditProduct[] = [];
+let policy: Omit<PolicyDto, 'products'> | null = null;
+
+export async function loadCatalog(): Promise<void> {
+  const p = await api.policy();
+  const { products: list, ...rest } = p;
+  products = list.map(toProduct);
+  policy = rest;
+}
+
+export function allProducts(): CreditProduct[] {
+  return products;
+}
+
+export function currentPolicy() {
+  return policy;
+}
 
 export function productById(id: ProductId): CreditProduct {
-  const product = PRODUCTS.find((p) => p.id === id);
-  if (!product) throw new Error(`Unknown product ${id}`);
+  const product = products.find((p) => p.id === id);
+  if (!product) throw new Error(`Каталог не загружен или нет продукта ${id}`);
   return product;
 }

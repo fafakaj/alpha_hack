@@ -29,7 +29,7 @@ public static class OwnExposures
     public static IReadOnlyList<BankExposure> From(IEnumerable<LoanApplication> applications, Guid? except = null) =>
         applications
             .Where(a => a.Id != except && Committed.Contains(a.Status) && a.Decision?.Offer is not null)
-            .Select(a => new BankExposure(a.Product, a.Decision!.Offer!.Amount, a.Decision.Offer.MonthlyPayment, "A-" + a.Number))
+            .Select(a => new BankExposure(a.Product, a.Decision!.Offer!.Amount, CreditPolicy.DebtService(ProductCatalog.Get(a.Product), a.Decision.Offer), "A-" + a.Number))
             .ToList();
 
     /// <summary>Повторная заявка: открытая на тот же продукт или второй овердрафт при действующем.</summary>

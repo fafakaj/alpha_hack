@@ -33,20 +33,33 @@ public sealed class MockExternalGateway(HttpClient http, ILogger<MockExternalGat
         await CallAsync("РКО", () => http.GetFromJsonAsync<AccountProfile>($"rko/{inn}/profile", Json.Options, ct))
         ?? throw new ExternalSourceUnavailableException("РКО");
 
-    public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
+    public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct, EnrichmentParts? known = null)
     {
-        // Источники независимы — запрашиваем параллельно
-        var registration = CallAsync("ЕГРЮЛ/ЕГРИП", () => http.GetFromJsonAsync<CompanyRegistration>($"egrul/{inn}", Json.Options, ct));
-        var flags = CallAsync("«Прозрачный бизнес»", () => http.GetFromJsonAsync<RiskFlags>($"pb/{inn}", Json.Options, ct));
-        var statements = CallAsync("ГИР БО", () => http.GetFromJsonAsync<FinancialStatements>($"girbo/{inn}", Json.Options, ct));
-        var account = CallAsync("РКО", () => http.GetFromJsonAsync<AccountProfile>($"rko/{inn}/profile", Json.Options, ct));
-        var bureau = CallAsync("БКИ", async () =>
+        known ??= new EnrichmentParts();
+        // Источники независимы — запрашиваем параллельно и только те, что ещё не ответили
+        var registration = Part(known.Registration, "ЕГРЮЛ/ЕГРИП", () => http.GetFromJsonAsync<CompanyRegistration>($"egrul/{inn}", Json.Options, ct));
+        var flags = Part(known.Flags, "«Прозрачный бизнес»", () => http.GetFromJsonAsync<RiskFlags>($"pb/{inn}", Json.Options, ct));
+        var statements = Part(known.Statements, "ГИР БО", () => http.GetFromJsonAsync<FinancialStatements>($"girbo/{inn}", Json.Options, ct));
+        var account = Part(known.Account, "РКО", () => http.GetFromJsonAsync<AccountProfile>($"rko/{inn}/profile", Json.Options, ct));
+        var sme = Part(known.Sme, "Реестр МСП", () => http.GetFromJsonAsync<SmeRegistryEntry>($"rmsp/{inn}", Json.Options, ct));
+        var bureau = Part(known.Bureau, "БКИ", async () =>
         {
             using var response = await http.PostAsJsonAsync("bki/reports", new { inn, kind = bureauRequest }, Json.Options, ct);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<BureauReport>(Json.Options, ct);
         });
-        await Task.WhenAll(registration, flags, statements, account, bureau);
+        var all = new Task[] { registration, flags, statements, account, sme, bureau };
+        try
+        {
+            await Task.WhenAll(all);
+        }
+        catch (ExternalSourceUnavailableException)
+        {
+            // Сохраняем то, что успели получить: повтор не будет заново запрашивать БКИ и остальных
+            var obtained = new EnrichmentParts(Ok(registration), Ok(flags), Ok(statements), Ok(bureau), Ok(account), Ok(sme));
+            var failed = all.First(t => t.IsFaulted).Exception!.InnerException as ExternalSourceUnavailableException;
+            throw new ExternalSourceUnavailableException(failed?.SourceName ?? "Внешний источник", failed, obtained);
+        }
 
         return new EnrichmentSnapshot(
             await registration ?? throw new ExternalSourceUnavailableException("ЕГРЮЛ/ЕГРИП"),
@@ -54,8 +67,14 @@ public sealed class MockExternalGateway(HttpClient http, ILogger<MockExternalGat
             await statements ?? throw new ExternalSourceUnavailableException("ГИР БО"),
             await bureau ?? throw new ExternalSourceUnavailableException("БКИ"),
             await account ?? throw new ExternalSourceUnavailableException("РКО"),
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            await sme);
     }
+
+    private Task<T?> Part<T>(T? known, string source, Func<Task<T?>> call) where T : class =>
+        known is not null ? Task.FromResult<T?>(known) : CallAsync(source, call);
+
+    private static T? Ok<T>(Task<T?> task) where T : class => task.IsCompletedSuccessfully ? task.Result : null;
 
     private async Task<T?> CallAsync<T>(string source, Func<Task<T?>> call)
     {

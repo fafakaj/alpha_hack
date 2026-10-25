@@ -1,5 +1,6 @@
-// Имитация внешних систем для автономной проверки: ЕГРЮЛ/ЕГРИП, «Прозрачный бизнес», ГИР БО, БКИ, РКО.
-// Контракты упрощены, но сохраняют смысл интеграций. Данные — seed/personas.json (синтетика).
+// Имитация внешних систем для автономной проверки: ЕГРЮЛ/ЕГРИП, «Прозрачный бизнес», ГИР БО, БКИ, РКО, реестр МСП.
+// Контракты упрощены, но сохраняют смысл интеграций. Данные — seed/personas.json (синтетика); для любого другого
+// ИНН с корректной контрольной суммой компания генерируется детерминированно (SyntheticCompanies).
 // POST /admin/faults позволяет «уронить» источник, чтобы показать устойчивость конвейера.
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -70,6 +71,16 @@ app.MapPost("/bki/reports", (BureauRequest request, PersonaStore store) => store
         p.Bureau.OverdueNow,
         p.Bureau.Overdue30Last12m,
         p.Bureau.Inquiries30d,
+        HasHistory = p.Bureau.HasHistory ?? (p.Bureau.Loans.Count > 0 || p.Bureau.Overdue30Last12m > 0),
+    })
+    : Results.NotFound());
+
+// Единый реестр субъектов МСП (ФНС): категория по выручке — до 120 млн микро, до 2 млрд малое, иначе среднее
+app.MapGet("/rmsp/{inn}", (string inn, PersonaStore store) => store.Find(inn) is { } p
+    ? Results.Ok(new
+    {
+        Included = p.Flags.Status == "ACTIVE",
+        Category = p.Company.RevenueLastYear <= 120_000_000 ? "micro" : p.Company.RevenueLastYear <= 2_000_000_000 ? "small" : "medium",
     })
     : Results.NotFound());
 
@@ -83,6 +94,11 @@ app.MapGet("/rko/{inn}/profile", (string inn, PersonaStore store) => store.Find(
         p.Cash.Noise,
         p.HasStatements,
     })
+    : Results.NotFound());
+
+// «Выгрузка из интернет-банка другого банка» в формате 1CClientBankExchange за 6 месяцев — для демо загрузки выписки
+app.MapGet("/rko/{inn}/statement-1c", (string inn, PersonaStore store) => store.Find(inn) is { } p
+    ? Results.Text(StatementExport.OneC(p, DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3)).AddDays(-1)), "text/plain; charset=utf-8")
     : Results.NotFound());
 
 app.MapGet("/admin/faults", (FaultRegistry faults) => faults.Snapshot());
@@ -124,7 +140,7 @@ namespace AlfaVovremya.MockExternal
     {
         public IReadOnlyList<PersonaSeed> All { get; } = all;
 
-        public PersonaSeed? Find(string inn) => All.FirstOrDefault(p => p.Company.Inn == inn);
+        public PersonaSeed? Find(string inn) => All.FirstOrDefault(p => p.Company.Inn == inn) ?? SyntheticCompanies.Generate(inn);
 
         public static PersonaStore Load(string path)
         {
@@ -138,9 +154,10 @@ namespace AlfaVovremya.MockExternal
     public sealed record PersonaSeed(string Id, string ShortName, UserSeed User, CompanySeed Company, BureauSeed Bureau, FlagsSeed Flags, CashSeed Cash, bool HasStatements);
     public sealed record UserSeed(string Name, string Role);
     public sealed record CompanySeed(string Inn, string Ogrn, string Name, string Form, string Okved, string Industry, string Region, string RegisteredAt, string Director, decimal RevenueLastYear, decimal RevenuePrevYear, int Employees);
-    public sealed record BureauSeed(List<LoanSeed> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d);
+    public sealed record BureauSeed(List<LoanSeed> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d, bool? HasHistory = null);
     public sealed record LoanSeed(string Bank, decimal Balance, decimal MonthlyPayment);
     public sealed record FlagsSeed(string Status, bool MassAddress, bool TaxDebt, bool Bankrupt = false, bool AccountsSuspended = false, decimal EnforcementDebt = 0);
     public sealed record CashSeed(decimal BalanceToday, decimal AvgDailyIncome, List<decimal> Seasonality, List<RecurringSeed> Recurring, decimal Noise);
+    // Для реестра МСП и ЕГРЮЛ синтетических компаний — те же записи, что у демо-персон
     public sealed record RecurringSeed(string Name, decimal Amount, int DayOfMonth, List<int>? Months);
 }

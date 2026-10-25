@@ -14,6 +14,9 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
 {
     private const string FactoryInn = "5260913900";
 
+    /// <summary>Залог завода: цех и линия, оценка 95 млн ₽ — LTV 63% при лимите 70%.</summary>
+    private const decimal FactoryCollateralValue = 95_000_000m;
+
     public async Task StartAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -22,6 +25,8 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.Database.MigrateAsync(ct);
         }
+        // Стартовый контент ленты — в контент-систему, если она пуста (дальше его правит банк в бэк-офисе)
+        await Infrastructure.Feed.EfFeedStore.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, ct);
         if (!config.GetValue("Demo:Seed", true)) return;
 
         // Моки могут подниматься дольше API — сеем в фоне с повторами, не блокируя старт
@@ -50,7 +55,7 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
     public static Task SeedFactoryAsync(LoanApplicationService service, CancellationToken ct) =>
         service.SubmitAsync(
             FactoryInn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, FactoryCollateralValue),
             "Марина Ларина",
             "demo-seed-factory",
             ct);

@@ -3,8 +3,8 @@ import { SliderInput } from '@alfalab/core-components/slider-input';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { usePersona } from '../state/usePersona';
-import { averageMonthlyTurnover } from '../domain/cashflow';
+import { ConsentCheckbox } from '../components/Consent';
+import { useCompany } from '../state/company';
 import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
@@ -18,39 +18,44 @@ export function Apply() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { submit } = useStore();
-  const { persona, forecast, businessAgeMonths } = usePersona();
+  const company = useCompany();
+  const { businessAgeMonths } = company;
+  const demo = company.demoRequest;
   const product = productById(productId as ProductId);
   const source = (params.get('source') as LoanApplication['source']) || 'manual';
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const [step, setStep] = useState(0);
-  const [amount, setAmount] = useState(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
-  const [term, setTerm] = useState(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const [amount, setAmount] = useState(clamp(Number(params.get('amount')) || demo.amount, product.minAmount, product.maxAmount));
+  const [term, setTerm] = useState(clamp(Number(params.get('term')) || demo.termMonths, product.minTerm, product.maxTerm));
   const [purpose, setPurpose] = useState(
-    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
+    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(demo.purpose) ? demo.purpose : product.purposes[0]),
   );
   const [sending, setSending] = useState(false);
   const [umbrella] = useState(params.get('umbrella') === '1');
   const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
+  // Оценка залога — от неё зависят лимит (LTV) и ставка; для продукта под залог обязательна
+  const [collateralValue, setCollateralValue] = useState<number>(() => Number(params.get('collateralValue')) || demo.collateralValue || Math.round(amount * 1.6));
   // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
 
-  const c = persona.company;
+  const c = company.company;
+  const registry = c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ';
   const autofilled: Array<[string, string, string]> = [
-    ['Наименование', c.name, 'ЕГРЮЛ/ЕГРИП'],
-    ['ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, 'ЕГРЮЛ/ЕГРИП'],
-    ['Руководитель', c.director, 'ЕГРЮЛ/ЕГРИП'],
-    ['Основной ОКВЭД', c.okved, 'ЕГРЮЛ/ЕГРИП'],
-    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, 'ЕГРЮЛ/ЕГРИП'],
-    ['Регион', c.region, 'ЕГРЮЛ/ЕГРИП'],
-    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', 'ГИР БО (бухотчётность ФНС)'],
+    ['Наименование', c.name, registry],
+    ['ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, registry],
+    ['Руководитель', c.director, registry],
+    ['Основной ОКВЭД', c.okved, registry],
+    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, registry],
+    ['Регион', c.region, registry],
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
-      persona.hasStatements ? formatRubShort(averageMonthlyTurnover(forecast)) : 'нужна выписка из другого банка',
-      persona.hasStatements ? 'Выписка по счёту в банке' : '—',
+      company.bankSeesTurnover ? formatRubShort(company.averageMonthlyTurnover) : 'нужна выписка из другого банка',
+      company.bankSeesTurnover ? 'Счёт в банке' : '—',
     ],
+    ['Выручка и отчётность', 'запросим при проверке заявки', c.form === 'ИП' ? 'ФНС: декларация ИП' : 'ГИР БО'],
   ];
   const allConsents = consents.bki && consents.pd && consents.fns;
 
@@ -63,6 +68,7 @@ export function Apply() {
         termMonths: term,
         purpose,
         collateral,
+        collateralValue: collateral ? collateralValue : undefined,
         umbrella,
         source,
         consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
@@ -170,8 +176,23 @@ export function Apply() {
                 </>
               )}
               {umbrella && ' С поручительством Корпорации МСП.'}
-              {collateral && ' С залогом.'}
             </p>
+            {collateral && (
+              <SliderInput
+                block
+                size={56}
+                label="Оценочная стоимость залога"
+                value={collateralValue.toLocaleString('ru-RU')}
+                sliderValue={collateralValue}
+                min={product.minAmount}
+                max={product.maxAmount * 2}
+                step={product.maxAmount > 30_000_000 ? 1_000_000 : 100_000}
+                rightAddons="₽"
+                steps={[formatRubShort(product.minAmount), formatRubShort(product.maxAmount * 2)]}
+                onChange={(_, { value }) => setCollateralValue(Math.max(0, Number(value) || 0))}
+                hint="Рыночная оценка недвижимости, транспорта или оборудования. Банк закажет независимую оценку при проверке"
+              />
+            )}
           </div>
         )}
 
@@ -191,9 +212,10 @@ export function Apply() {
                 </div>
               ))}
             </div>
-            {!persona.hasStatements && (
+            {!company.bankSeesTurnover && (
               <p className="small" style={{ marginTop: 16, color: '#b25e00' }}>
-                Вы обслуживаетесь в другом банке, поэтому обороты нам не видны. Заявку можно отправить сейчас — выписку попросим на этапе проверки.
+                Вы обслуживаетесь в другом банке, поэтому обороты нам не видны. Заявку можно отправить сейчас — на этапе проверки попросим выписку за 6 месяцев
+                в формате 1С или CSV (выгружается из любого интернет-банка).
               </p>
             )}
           </div>
@@ -201,18 +223,11 @@ export function Apply() {
 
         {step === 2 && (
           <div>
-            <label className="check">
-              <input type="checkbox" checked={consents.bki} onChange={(e) => setConsents({ ...consents, bki: e.target.checked })} />
-              <span>Согласие на запрос кредитной истории в бюро кредитных историй</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consents.pd} onChange={(e) => setConsents({ ...consents, pd: e.target.checked })} />
-              <span>Согласие на обработку персональных данных руководителя и поручителей (152-ФЗ)</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consents.fns} onChange={(e) => setConsents({ ...consents, fns: e.target.checked })} />
-              <span>Согласие на получение сведений из ФНС и бухгалтерской отчётности</span>
-            </label>
+            <div className="stack" style={{ gap: 14 }}>
+              <ConsentCheckbox kind="bki" checked={consents.bki} onChange={(v) => setConsents({ ...consents, bki: v })} label="Согласие на запрос кредитной истории в бюро кредитных историй" />
+              <ConsentCheckbox kind="pd" checked={consents.pd} onChange={(v) => setConsents({ ...consents, pd: v })} label="Согласие на обработку персональных данных руководителя и поручителей (152-ФЗ)" />
+              <ConsentCheckbox kind="fns" checked={consents.fns} onChange={(v) => setConsents({ ...consents, fns: v })} label="Согласие на получение сведений из ФНС и бухгалтерской отчётности" />
+            </div>
             <p className="small muted">Согласие можно отозвать в любой момент — незавершённая заявка тогда отменится. Отправка заявки не обязывает брать кредит.</p>
           </div>
         )}
@@ -222,7 +237,7 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <Button view="primary" size={48} onClick={() => setStep(step + 1)}>
+            <Button view="accent" size={48} onClick={() => setStep(step + 1)}>
               Далее
             </Button>
           ) : (

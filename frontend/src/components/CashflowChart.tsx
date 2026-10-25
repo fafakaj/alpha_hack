@@ -6,7 +6,11 @@ const W = 460;
 const H = 230;
 const PAD = { top: 16, right: 8, bottom: 26, left: 56 };
 
-/** Остаток на счёте: факт 60 дней (сплошная) + прогноз 60 дней (пунктир), зона ниже нуля подсвечена */
+/**
+ * Остаток на счёте: факт 60 дней (сплошная) + прогноз 60 дней (пунктир), зона ниже нуля подсвечена.
+ * Отмечены первый день в минусе и самый глубокий минус — та же цифра, что в шапке кабинета.
+ * С клавиатуры: фокус на графике и стрелки влево/вправо.
+ */
 export function CashflowChart({ data }: { data: CashflowForecast }) {
   const points = useMemo(() => [...data.history, ...data.forecast], [data]);
   const [hover, setHover] = useState<number | null>(null);
@@ -41,6 +45,17 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
   };
 
   const hp: DayPoint | null = hover !== null ? points[hover] : null;
+  const troughIdx = data.gap ? points.findIndex((p) => p.forecast && p.date.getTime() === data.gap!.troughDate.getTime()) : -1;
+  const summary = data.gap
+    ? `Остаток на счёте: сегодня ${formatRubShort(data.history.at(-1)?.balance ?? 0)}, по прогнозу самый глубокий минус −${formatRubShort(data.gap.amount)} ${data.gap.troughDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`
+    : `Остаток на счёте: сегодня ${formatRubShort(data.history.at(-1)?.balance ?? 0)}, по прогнозу на 60 дней в минус не уходит`;
+
+  const onKey = (e: React.KeyboardEvent<SVGSVGElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    setHover((h) => Math.min(points.length - 1, Math.max(0, (h ?? todayIdx) + step)));
+  };
 
   return (
     <div className="chart">
@@ -48,9 +63,12 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label="Остаток на счёте: история и прогноз на 60 дней"
+        tabIndex={0}
+        aria-label={`${summary}. Стрелками влево и вправо можно посмотреть отдельные дни`}
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
+        onKeyDown={onKey}
+        onBlur={() => setHover(null)}
       >
         <defs>
           <clipPath id="below-zero">
@@ -60,13 +78,13 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={t === 0 ? 1.5 : 1} />
-            <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="var(--text-3)">
+            <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill="var(--text-2)">
               {formatRubShort(t).replace(' ₽', '')}
             </text>
           </g>
         ))}
         {monthMarks.map(({ p, i }) => (
-          <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize={11} fill="var(--text-3)">
+          <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize={12} fill="var(--text-2)">
             {p.date.toLocaleDateString('ru-RU', { month: 'short' })}
           </text>
         ))}
@@ -86,8 +104,23 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
         {data.gap && (
           <g>
             <circle cx={x(todayIdx + data.gap.daysAhead)} cy={zeroY} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
-            <text x={x(todayIdx + data.gap.daysAhead)} y={zeroY - 10} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--accent)">
+            <text x={x(todayIdx + data.gap.daysAhead)} y={zeroY - 10} textAnchor="middle" fontSize={12} fontWeight={600} fill="var(--accent)">
               разрыв
+            </text>
+          </g>
+        )}
+        {troughIdx >= 0 && data.gap && (
+          <g>
+            <circle cx={x(troughIdx)} cy={y(-data.gap.amount)} r={5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2.5} />
+            <text
+              x={Math.min(x(troughIdx), W - PAD.right - 4)}
+              y={Math.min(y(-data.gap.amount) + 18, H - PAD.bottom - 4)}
+              textAnchor={x(troughIdx) > W - 90 ? 'end' : 'middle'}
+              fontSize={12}
+              fontWeight={700}
+              fill="var(--accent)"
+            >
+              минимум −{formatRubShort(data.gap.amount)}
             </text>
           </g>
         )}
@@ -104,10 +137,10 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
           <b>{hp.date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</b> · {hp.forecast ? 'прогноз' : 'факт'}
           <br />
           Остаток: {formatRubShort(hp.balance)}
-          {hp.outflows.length > 0 && (
+          {hp.payments.length > 0 && (
             <>
               <br />
-              {hp.outflows.map((o) => (o.amount ? `${o.name}: −${formatRubShort(o.amount)}` : o.name)).join(', ')}
+              {hp.payments.join(', ')}
             </>
           )}
         </div>

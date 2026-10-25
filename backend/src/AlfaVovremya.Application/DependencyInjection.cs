@@ -27,11 +27,15 @@ public static class DependencyInjection
         services.AddSingleton<CashflowForecaster>();
         services.AddSingleton<DecisionEngine>();
         services.AddSingleton<DocumentPolicy>();
+        services.AddSingleton<StatementParser>();
         services.AddScoped<LoanApplicationService>();
         services.AddScoped<CompanyInsightsService>();
         services.AddScoped<NeedParser>();
         services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
+        services.AddScoped<Feed.FeedService>();
+        services.AddScoped<Feed.FeedContentService>();
+        services.AddScoped<Backoffice.PilotMetricsService>();
 
         // ИИ: агент с инструментами + объяснения. LLM по умолчанию выключена (режим правил),
         // Infrastructure подменяет ILlmClient на Ollama, если задан Ai:BaseUrl.

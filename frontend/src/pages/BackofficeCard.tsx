@@ -2,11 +2,10 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api, type AiPoints, type UnderwriterTerms } from '../api/client';
+import { api, type AiPoints, type BackofficeSnapshot, type UnderwriterTerms } from '../api/client';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
-import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
 import type { LoanApplication } from '../domain/types';
@@ -70,7 +69,7 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
       </Button>
     );
   }
-  const payment = annuityPayment(amount, ratePct / 100, term);
+  const payment = product.id === 'overdraft' ? (amount * ratePct) / 100 / 12 : annuityPayment(amount, ratePct / 100, term);
   return (
     <div className="uw-terms">
       <label>
@@ -86,8 +85,9 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
         <input type="number" step={0.5} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
       </label>
       <div className="uw-preview">
-        Платёж <b>{formatRub(Math.round(payment))}</b> в месяц · лимит модели {d ? formatRubShort(d.limit) : '—'}
-        {d && amount > d.limit && <span className="uw-warn"> · выше лимита модели — под вашу ответственность</span>}
+        {product.id === 'overdraft' ? 'Проценты при полном использовании' : 'Платёж'} <b>{formatRub(Math.round(payment))}</b> в месяц · лимит по политике{' '}
+        {d ? formatRubShort(d.limit) : '—'}
+        {d && amount > d.limit && <span className="uw-warn"> · выше лимита по политике — сервер не примет, нужно решение кредитного комитета</span>}
       </div>
       <Button view="secondary" size={48} block onClick={() => onSubmit({ amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) })}>
         Отправить контроферту {formatRubShort(amount)} на {term} мес.
@@ -101,15 +101,28 @@ export function BackofficeCard() {
   const store = useStore();
   const [comment, setComment] = useState('');
   const app = store.applications.find((a) => a.id === id);
-  const persona = app ? personaById(app.personaId) : null;
-  if (!app || !persona) {
+  // Снимок источников — из карточки бэк-офиса: на каких данных принято решение
+  const [snapshot, setSnapshot] = useState<BackofficeSnapshot | null>(null);
+  const snapshotKey = app ? `${app.id}:${app.status}` : '';
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    api
+      .backofficeCard(id)
+      .then((r) => alive && setSnapshot(r.snapshot))
+      .catch(() => alive && setSnapshot(null));
+    return () => {
+      alive = false;
+    };
+  }, [id, snapshotKey]);
+  if (!app) {
     return (
       <main className="page">
         <Link to="/backoffice">← К очереди</Link>
       </main>
     );
   }
-  const c = persona.company;
+  const reg = snapshot?.registration;
   const canDecide = app.status === 'MANUAL_REVIEW';
   const d = app.decision;
 
@@ -121,11 +134,11 @@ export function BackofficeCard() {
       <div className="page-head row between" style={{ marginTop: 8 }}>
         <div>
           <Typography.Title tag="h1" view="medium">
-            {app.number} · {c.name}
+            {app.number} · {reg?.name ?? app.companyName ?? `ИНН ${app.companyInn}`}
           </Typography.Title>
           <p>
             {productById(app.productId).name} · {formatRubShort(app.amount)} · {app.termMonths} мес. · {app.purpose}
-            {app.collateral && ' · залог'}
+            {app.collateral && ` · залог${app.collateralValue ? ` (оценка ${formatRubShort(app.collateralValue)}, LTV ${Math.round((app.amount / app.collateralValue) * 100)}%)` : ''}`}
             {app.umbrella && ' · поручительство МСП'}
           </p>
         </div>
@@ -143,30 +156,71 @@ export function BackofficeCard() {
             </div>
           )}
 
+          {app.pipelineIssue && (
+            <div className="card attention-card">
+              <h3>Конвейер не может продвинуть заявку</h3>
+              <p className="small">{app.pipelineIssue}</p>
+              <Button view="accent" size={40} onClick={() => void store.restartPipeline(app.id).catch(() => undefined)}>
+                Перезапустить шаг
+              </Button>
+            </div>
+          )}
+
           <div className="card">
             <h3 style={{ marginBottom: 10 }}>Данные из источников</h3>
+            {!snapshot ? (
+              <p className="small muted">Снимок появится после этапа «Собираем сведения».</p>
+            ) : (
             <div className="prefilled small">
               <div>
-                <span>ЕГРЮЛ/ЕГРИП</span>
-                {persona.flags.status === 'ACTIVE' ? 'Действующая' : 'Ликвидация'} · рег. {new Date(c.registeredAt).toLocaleDateString('ru-RU')}
+                <span>{reg?.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
+                {reg?.status === 'ACTIVE' ? 'Действующая' : 'Ликвидация'} · рег. {reg ? new Date(reg.registeredAt).toLocaleDateString('ru-RU') : '—'}
                 <br />
-                {c.okved}
+                {reg?.okved}
               </div>
               <div>
                 <span>«Прозрачный бизнес» ФНС</span>
-                Массовый адрес: {persona.flags.massAddress ? 'да' : 'нет'} · Налоговый долг: {persona.flags.taxDebt ? 'да' : 'нет'}
+                Массовый адрес: {snapshot.flags.massAddress ? 'да' : 'нет'} · Налоговый долг: {snapshot.flags.taxDebt ? 'да' : 'нет'}
               </div>
               <div>
                 <span>БКИ</span>
-                Текущая просрочка: {persona.bureau.overdueNow ? 'да' : 'нет'} · 30+ за год: {persona.bureau.overdue30Last12m} · запросов за 30 дн.:{' '}
-                {persona.bureau.inquiries30d}
+                {snapshot.bureau.hasHistory === false && snapshot.bureau.loans.length === 0 ? 'Кредитной истории нет · ' : ''}
+                Текущая просрочка: {snapshot.bureau.overdueNow ? 'да' : 'нет'} · 30+ за год: {snapshot.bureau.overdue30Last12m} · запросов за 30 дн.: {snapshot.bureau.inquiries30d}
               </div>
               <div>
-                <span>ГИР БО</span>
-                Выручка {c.revenueLastYear ? formatRubShort(c.revenueLastYear) : '—'} (пред. год {c.revenuePrevYear ? formatRubShort(c.revenuePrevYear) : '—'})
+                <span>{reg?.form === 'ИП' ? 'ФНС: декларация ИП' : 'ГИР БО'}</span>
+                Выручка {snapshot.statements.revenueLastYear ? formatRubShort(snapshot.statements.revenueLastYear) : '—'} (пред. год{' '}
+                {snapshot.statements.revenuePrevYear ? formatRubShort(snapshot.statements.revenuePrevYear) : '—'})
+              </div>
+              <div>
+                <span>Обороты</span>
+                {formatRubShort(snapshot.account.avgDailyIncome * 30.4)} поступлений в месяц ·{' '}
+                {snapshot.account.source === 'STATEMENT' ? `по выписке другого банка за ${snapshot.account.statementMonths} мес.` : 'счёт в нашем банке'}
+              </div>
+              <div>
+                <span>Реестр МСП</span>
+                {snapshot.sme ? (snapshot.sme.included ? `в реестре (${snapshot.sme.category})` : 'нет в реестре') : 'не проверялся'}
               </div>
             </div>
-            {persona.bureau.loans.length > 0 && (
+            )}
+            {app.documents.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <div className="label">Документы клиента</div>
+                <ul className="doc-list">
+                  {app.documents.map((doc) => (
+                    <li key={doc.id}>
+                      <button className="link-button" onClick={() => void api.downloadDocument(app.id, doc.id, doc.name).catch(() => undefined)}>
+                        {doc.name}
+                      </button>
+                      <span className="small muted">
+                        {doc.kind === 'BANK_STATEMENT' ? 'выписка, обороты разобраны' : 'документ'} · SHA-256 {doc.sha256?.slice(0, 12)}…
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {snapshot && snapshot.bureau.loans.length > 0 && (
               <table className="table small" style={{ marginTop: 12 }}>
                 <thead>
                   <tr>
@@ -176,9 +230,9 @@ export function BackofficeCard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {persona.bureau.loans.map((l) => (
-                    <tr key={l.bank}>
-                      <td>{l.bank}</td>
+                  {snapshot.bureau.loans.map((l) => (
+                    <tr key={l.creditor}>
+                      <td>{l.creditor}</td>
                       <td className="num">{formatRubShort(l.balance)}</td>
                       <td className="num">{formatRubShort(l.monthlyPayment)}</td>
                     </tr>
@@ -197,7 +251,7 @@ export function BackofficeCard() {
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
                 <textarea className="uw-comment" placeholder="Комментарий (виден в истории заявки)" value={comment} onChange={(e) => setComment(e.target.value)} />
                 <div className="stack" style={{ gap: 8, marginTop: 12 }}>
-                  <Button view="primary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
+                  <Button view="accent" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
                     Одобрить запрошенную сумму
                   </Button>
                   <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
