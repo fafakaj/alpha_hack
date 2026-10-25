@@ -37,6 +37,8 @@ class Assumptions:
     overdraft_rate: float = 0.20            # [кейс/прототип] ставка: база 19% + надбавка за риск
     overdraft_limit_fee: float = 0.01       # [гипотеза] комиссия за установление лимита, % от лимита в год
     overdraft_cor: float = 0.025            # [гипотеза] стоимость риска по овердрафту, % от средней задолженности
+    radar_cor_uplift: float = 1.4           # [гипотеза] отрицательный отбор: радар приходит к клиентам в кассовом стрессе — риск ×1,4 к среднему по овердрафтам
+    radar_incrementality: float = 0.70      # [гипотеза] каннибализация 30%: столько лимитов клиенты взяли бы и без радара — меряется контрольной группой
 
     # Онлайн-заявки на небольшие кредиты (экспресс)
     online_applications: int = 200_000      # [гипотеза] начатых онлайн-заявок МСБ в год при полном охвате
@@ -79,6 +81,8 @@ SCENARIOS: dict[str, Assumptions] = {
         Assumptions(),
         rollout=(0.05, 0.25, 0.50),
         gap_clients_per_year=0.15,
+        radar_cor_uplift=1.8,
+        radar_incrementality=0.5,
         radar_takeup=0.04,
         completion_uplift=0.02,
         manual_share_tobe=0.32,
@@ -91,6 +95,8 @@ SCENARIOS: dict[str, Assumptions] = {
         Assumptions(),
         gap_clients_per_year=0.30,
         radar_takeup=0.15,
+        radar_cor_uplift=1.2,
+        radar_incrementality=0.85,
         completion_uplift=0.10,
         manual_share_tobe=0.15,
         cor_reduction=0.005,
@@ -129,7 +135,7 @@ def overdraft_unit(a: Assumptions) -> Unit:
         "Овердрафт из радара (1 лимит, год)",
         income=balance * a.overdraft_rate + a.overdraft_limit * a.overdraft_limit_fee,
         funding=balance * a.ftp_rate,
-        risk=balance * a.overdraft_cor,
+        risk=balance * a.overdraft_cor * a.radar_cor_uplift,
         opex=a.auto_processing_cost,
         capital=balance * a.capital_ratio * a.cost_of_equity,
         tax_rate=a.profit_tax,
@@ -191,7 +197,8 @@ def simulate(a: Assumptions) -> list[YearResult]:
         new_limits = active * cov * a.gap_clients_per_year * a.radar_eligible * a.radar_takeup
         od_stock = od_stock * 0.8 + new_limits
         r.radar_limits = od_stock
-        r.radar_margin = od_stock * od.margin
+        # В эффект идут только дополнительные лимиты: остальные клиенты взяли бы овердрафт и без радара
+        r.radar_margin = od_stock * od.margin * a.radar_incrementality
 
         # 2. Рост конверсии онлайн-заявок → дополнительные кредиты
         apps = a.online_applications * cov
@@ -269,9 +276,12 @@ def scenario_table(name: str, a: Assumptions) -> tuple[str, dict]:
     ]
     nets = [r.net for r in res]
     total_cost = sum(r.costs for r in res)
+    # Экономия на ручном разборе держится на гипотезе о текущей доле (40%) — показываем NPV и без этого рычага
+    nets_no_ops = [r.net - r.ops_saving for r in res]
     summary = {
         "Сценарий": name,
         "NPV, млн ₽": round(npv(nets, a.discount_rate), 1),
+        "NPV без экономии на разборе": round(npv(nets_no_ops, a.discount_rate), 1),
         "Эффект за 3 года, млн ₽": round(sum(r.benefit for r in res), 1),
         "Затраты за 3 года, млн ₽": round(total_cost, 1),
         "ROI": f"{sum(nets) / total_cost:.1f}x",
@@ -290,6 +300,9 @@ def sensitivity(base: Assumptions) -> str:
         ("overdraft_cor", "Стоимость риска овердрафта", 0.040, 0.015),
         ("ftp_rate", "Стоимость фондирования", 0.17, 0.13),
         ("manual_share_tobe", "Доля ручного разбора после", 0.32, 0.15),
+        ("manual_share_asis", "Доля ручного разбора сейчас", 0.30, 0.50),
+        ("radar_incrementality", "Доля дополнительных лимитов радара", 0.5, 0.85),
+        ("radar_cor_uplift", "Отрицательный отбор радара (риск ×)", 1.8, 1.2),
     ]
     base_npv = npv([r.net for r in simulate(base)], base.discount_rate)
     rows = ["| Допущение | Хуже | NPV, млн ₽ | Лучше | NPV, млн ₽ |", "|---|---:|---:|---:|---:|"]
