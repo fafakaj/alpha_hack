@@ -95,7 +95,7 @@ export const PERSONAS: Persona[] = [
   {
     id: 'factory',
     shortName: 'ООО «ТехПрофиль»',
-    story: 'Производство металлопрофиля, 7 лет. Просит 60 млн под залог цеха на модернизацию — такие сделки всегда смотрит андеррайтер.',
+    story: 'Производство металлопрофиля, 7 лет. Просит 55 млн под залог цеха на модернизацию — такие сделки всегда смотрит андеррайтер.',
     user: { name: 'Марина Ларина', role: 'Финансовый директор' },
     company: {
       inn: '5260913900',
@@ -112,7 +112,7 @@ export const PERSONAS: Persona[] = [
       employees: 120,
     },
     hasStatements: true,
-    demoRequest: { productId: 'secured', amount: 60_000_000, termMonths: 120, purpose: 'Модернизация производства', collateral: true, pledge: { type: 'REAL_ESTATE', value: 95_000_000 } },
+    demoRequest: { productId: 'secured', amount: 55_000_000, termMonths: 120, purpose: 'Модернизация производства', collateral: true, pledge: { type: 'REAL_ESTATE', value: 95_000_000 } },
   },
 ];
 
