@@ -210,6 +210,32 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Offer_is_valid_for_30_days_after_decision()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(_clock.GetUtcNow().AddDays(LoanApplication.OfferValidDays), app.Decision!.Offer!.ValidUntil);
+
+        // Через 31 день поток и долги клиента могли измениться — старые условия принять нельзя
+        _clock.Now = _clock.Now.AddDays(31);
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None));
+        Assert.Contains("Условия устарели", error.Message);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
+    public async Task Offer_can_be_accepted_on_its_last_day()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+
+        _clock.Now = _clock.Now.AddDays(LoanApplication.OfferValidDays);
+        await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+        Assert.Equal(ApplicationStatus.OfferAccepted, app.Status);
+    }
+
+    [Fact]
     public async Task Request_for_documents_on_large_application_needs_one_signature()
     {
         var factory = SeedPersonas.Get("factory");

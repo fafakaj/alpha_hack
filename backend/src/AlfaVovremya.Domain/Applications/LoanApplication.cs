@@ -216,7 +216,7 @@ public sealed class LoanApplication : AggregateRoot
     public void ApplyAutomaticDecision(Decision decision, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Scoring);
-        Decision = decision;
+        Decision = WithValidity(decision, ToStatus(decision.Outcome), now);
         var note = decision.Outcome == Outcome.ManualReview
             ? "Нужен взгляд аналитика"
             : $"Балл {decision.Score}, PD {Text.Percent(decision.Pd)}, грейд {decision.RiskClass}";
@@ -274,11 +274,22 @@ public sealed class LoanApplication : AggregateRoot
             _history.Add(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
     }
 
+    /// <summary>Срок действия оферты: дальше поток и долги клиента могли измениться, условия считаются заново.</summary>
+    public const int OfferValidDays = 30;
+
     public void AcceptOffer(string actor, DateTimeOffset now)
     {
-        if (Decision?.Offer is null) throw new DomainException("По заявке нет оферты");
+        if (Decision?.Offer is not { } offer) throw new DomainException("По заявке нет оферты");
+        if (offer.ValidUntil < now)
+            throw new DomainException($"Условия устарели: оферта действовала до {offer.ValidUntil.Value.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}. Подайте заявку заново — условия рассчитаем по свежим данным");
         MoveTo(ApplicationStatus.OfferAccepted, actor, null, now);
     }
+
+    /// <summary>Оферту, которую клиент может принять (одобрение или контроферта), ограничиваем сроком.</summary>
+    private static Decision WithValidity(Decision decision, ApplicationStatus next, DateTimeOffset now) =>
+        next is ApplicationStatus.Approved or ApplicationStatus.CounterOffer && decision.Offer is { } offer
+            ? decision with { Offer = offer with { ValidUntil = now.AddDays(OfferValidDays) } }
+            : decision;
 
     public void Sign(string actor, DateTimeOffset now) =>
         MoveTo(ApplicationStatus.Signing, actor, "Оферта подписана (в целевом решении — с подтверждением)", now);
@@ -306,7 +317,7 @@ public sealed class LoanApplication : AggregateRoot
             && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, comment, now))
             return;
         PendingDecision = null;
-        Decision = decision;
+        Decision = WithValidity(decision, next, now);
         MoveTo(next, underwriter, next == ApplicationStatus.NeedInfo ? comment ?? "Нужны дополнительные документы" : comment, now);
     }
 
