@@ -178,7 +178,7 @@ folders = [
             req("Ставка вне коридора продукта → 422", "POST", "/backoffice/applications/{{factoryApp}}/decision",
                 {"verdict": "COUNTER_OFFER", "amount": 45000000, "rate": 0.9}, tests=status_is(422)),
             req("Решение андеррайтера: контроферта на своих условиях", "POST", "/backoffice/applications/{{factoryApp}}/decision",
-                {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45000000, "termMonths": 96, "rate": 0.175},
+                {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45000000, "termMonths": 96, "rate": 0.21},
                 tests=status_is(200, [
                     "const o = pm.response.json().decision.offer;",
                     "pm.test('Условия аналитика применены', () => { pm.expect(o.amount).to.eql(45000000); pm.expect(o.termMonths).to.eql(96); });",
@@ -237,7 +237,7 @@ folders = [
                 {"text": "нужно обеспечение контракта по 44-ФЗ"},
                 tests=status_is(200, ["pm.test('Честное «ничего не подходит»', () => pm.expect(pm.response.json().nothingFits).to.include('гарантия'));"])),
             req("Залог: оборудование за 80 млн → не больше 50% (LTV)", "POST", f"/companies/{factory}/simulations",
-                {"product": "SECURED", "amount": 60000000, "termMonths": 120, "collateral": True, "umbrella": False,
+                {"product": "SECURED", "amount": 55000000, "termMonths": 120, "collateral": True, "umbrella": False,
                  "collateralType": "EQUIPMENT", "collateralValue": 80000000},
                 tests=status_is(200, [
                     "const d = pm.response.json();",

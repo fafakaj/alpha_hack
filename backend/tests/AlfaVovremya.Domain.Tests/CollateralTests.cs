@@ -26,7 +26,7 @@ public class CollateralTests
     [Fact]
     public void Pledge_covering_request_does_not_change_outcome()
     {
-        var decision = DecideFactory(60_000_000, new Pledge(CollateralType.RealEstate, 95_000_000));
+        var decision = DecideFactory(55_000_000, new Pledge(CollateralType.RealEstate, 95_000_000));
 
         Assert.Equal(Outcome.ManualReview, decision.Outcome);
         Assert.Equal(66_500_000m, decision.MaxAmountByCollateral);
@@ -36,8 +36,8 @@ public class CollateralTests
     [Fact]
     public void Amount_above_ltv_gets_counter_offer_within_pledge()
     {
-        // Оборудование за 80 млн: до 50% — 40 млн. Поток завода тянет и 60 млн, ограничивает именно залог
-        var decision = DecideFactory(60_000_000, new Pledge(CollateralType.Equipment, 80_000_000));
+        // Оборудование за 80 млн: до 50% — 40 млн. Поток завода тянет и 55 млн, ограничивает именно залог
+        var decision = DecideFactory(55_000_000, new Pledge(CollateralType.Equipment, 80_000_000));
 
         Assert.Equal(Outcome.CounterOffer, decision.Outcome);
         Assert.Equal(40_000_000m, decision.MaxAmountByCollateral);
@@ -60,7 +60,7 @@ public class CollateralTests
     [Fact]
     public void Collateral_without_valuation_is_only_preliminary()
     {
-        var decision = DecideFactory(60_000_000, pledge: null);
+        var decision = DecideFactory(55_000_000, pledge: null);
 
         Assert.Null(decision.MaxAmountByCollateral);
         Assert.Contains(decision.Advice, a => a.StartsWith("Укажите вид и оценочную стоимость залога", StringComparison.Ordinal));
@@ -71,7 +71,7 @@ public class CollateralTests
     {
         var factory = SeedPersonas.Get("factory");
         LoanApplication Submit(Pledge? pledge) => LoanApplication.Submit(
-            new Inn(factory.Inn), ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false,
+            new Inn(factory.Inn), ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false,
             new ConsentSet(true, true, true), ApplicationSource.Manual, "Клиент", null, FixedTimeProvider.Default, pledge);
 
         Assert.Throws<DomainException>(() => Submit(null));

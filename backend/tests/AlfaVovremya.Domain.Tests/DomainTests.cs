@@ -108,7 +108,7 @@ public class DecisionEngineTests
     [InlineData("logistics", ProductCode.Growth, 25_000_000, 36, false, Outcome.CounterOffer)]
     [InlineData("construction", ProductCode.Express, 3_000_000, 24, false, Outcome.Rejected)]
     [InlineData("retail", ProductCode.Express, 1_000_000, 24, false, Outcome.Approved)]
-    [InlineData("factory", ProductCode.Secured, 60_000_000, 120, true, Outcome.ManualReview)]
+    [InlineData("factory", ProductCode.Secured, 55_000_000, 120, true, Outcome.ManualReview)]
     public void Persona_gets_expected_outcome(string persona, ProductCode product, decimal amount, int term, bool collateral, Outcome expected)
     {
         var p = SeedPersonas.Get(persona);
@@ -172,9 +172,10 @@ public class DecisionEngineTests
     public void Overdraft_is_priced_as_interest_on_used_limit_not_as_annuity()
     {
         var overdraft = ProductCatalog.Get(ProductCode.Overdraft);
-        var offer = DecisionEngine.MakeOffer(overdraft, 500_000, 12, 0.19m);
-        Assert.Equal(Math.Round(500_000m * 0.19m / 12, 2), offer.MonthlyPayment);
-        Assert.Equal(500_000m * 0.19m, offer.Overpayment);
+        var offer = DecisionEngine.MakeOffer(overdraft, 500_000, 12, 0.20m);
+        // Платёж — проценты за месяц при выбранном лимите (8 333,33 ₽) и комиссия за лимит (416,67 ₽), не аннуитет
+        Assert.Equal(8_333.33m, offer.MonthlyPayment - offer.LimitFeePerMonth);
+        Assert.Equal(100_000m, offer.Overpayment - offer.LimitFeePerYear);
     }
 
     [Fact]
@@ -182,7 +183,7 @@ public class DecisionEngineTests
     {
         var p = SeedPersonas.Get("factory").Snapshot(FixedTimeProvider.Default);
         var express = _engine.Decide(p, new LoanRequest(ProductCode.Express, 3_000_000, 24, false, false), Today);
-        var secured = _engine.Decide(p, new LoanRequest(ProductCode.Secured, 60_000_000, 120, true, false), Today);
+        var secured = _engine.Decide(p, new LoanRequest(ProductCode.Secured, 55_000_000, 120, true, false), Today);
         // Заёмщик один и тот же, а политика продуктов разная: мелкий кредит — автоматом, крупный залоговый — к аналитику
         Assert.Equal(Outcome.Approved, express.Outcome);
         Assert.Equal(Outcome.ManualReview, secured.Outcome);
