@@ -9,7 +9,7 @@ public static class MetricsEndpoints
     {
         api.MapGet("/backoffice/metrics", (PilotMetricsService s, CancellationToken ct) => s.CollectAsync(ct))
             .WithTags("Бэк-офис")
-            .RequireAuthorization(BackofficeAuth.StaffPolicy)
+            .RequiresStaff(BackofficeAuth.StaffPolicy)
             .WithSummary("Метрики пилота: воронка по каналам, доля автоматических решений, время до решения, одобрение, отказы по причинам, заявки, требующие внимания");
     }
 }

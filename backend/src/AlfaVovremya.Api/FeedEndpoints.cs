@@ -37,6 +37,7 @@ public static class FeedEndpoints
     {
         var companies = api.MapGroup("/companies/{inn}/feed").WithTags("Лента");
         companies.MapGet("", (string inn, FeedService s, CancellationToken ct) => s.BuildAsync(inn, ct))
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Персональная лента: сигналы профиля и карточки с причинами «почему я это вижу»");
         companies.MapPost("/events", async (string inn, FeedEventsRequest r, FeedService s, CancellationToken ct) =>
             {
@@ -45,16 +46,19 @@ public static class FeedEndpoints
                 return Results.NoContent();
             })
             .RequireRateLimiting("simulations")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status429TooManyRequests)
             .WithSummary("События ленты: IMPRESSION, CLICK, DISMISS (карточка больше не показывается), APPLY (заявка из карточки, applicationId)");
 
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис");
         backoffice.MapGet("/feed/cards", async (FeedService s, CancellationToken ct) =>
                 (await s.ListCardsAsync(ct)).Select(FeedCardDto.From))
-            .RequireAuthorization(BackofficeAuth.StaffPolicy)
+            .RequiresStaff(BackofficeAuth.StaffPolicy)
             .WithSummary("Материалы ленты с условиями показа и настройками банка");
         backoffice.MapPost("/feed/cards/{id}", async (string id, FeedCardSettingsRequest r, ClaimsPrincipal user, FeedService s, CancellationToken ct) =>
                 FeedCardDto.From(await s.ConfigureCardAsync(id, r.Enabled, r.Priority, BackofficeAuth.Editor(user), ct)))
-            .RequireAuthorization(BackofficeAuth.FeedEditorPolicy)
+            .RequiresStaff(BackofficeAuth.FeedEditorPolicy)
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Включить или выключить карточку и задать базовый приоритет 0–100 (роль marketing)");
     }
 }

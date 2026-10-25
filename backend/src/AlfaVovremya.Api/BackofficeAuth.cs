@@ -53,13 +53,16 @@ public static class BackofficeAuth
             })
             .RequireRateLimiting("login")
             .AllowAnonymous()
+            .Produces<AccessTokenResponse>()
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status401Unauthorized, StatusCodes.Status429TooManyRequests)
             .WithSummary("Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README)");
         auth.MapGet("/me", (ClaimsPrincipal user) =>
             {
                 var roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
                 return new MeDto(user.Identity?.Name ?? "", roles.FirstOrDefault() ?? "", roles);
             })
-            .RequireAuthorization(StaffPolicy)
+            .Produces<MeDto>()
+            .RequiresStaff(StaffPolicy)
             .WithSummary("Кто вошёл в бэк-офис");
     }
 

@@ -31,7 +31,9 @@ public class PilotMetricsTests
 
     private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, ApplicationSource source) =>
         _service.SubmitAsync(Inn(persona),
-            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), source),
+            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), source,
+                // Залог под 60 млн: недвижимость за 95 млн (LTV 70% — до 66,5 млн), как у завода в демо-данных
+                product == ProductCode.Secured ? new Pledge(CollateralType.RealEstate, 95_000_000m) : null),
             "Клиент", null, CancellationToken.None);
 
     /// <summary>Шаги конвейера идут с паузой: время до решения в метриках не нулевое.</summary>

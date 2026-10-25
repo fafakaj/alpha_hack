@@ -78,6 +78,15 @@ public sealed class CollateralRequiredRule : IStopRule
         ctx.Product.Collateral == CollateralPolicy.Required && !ctx.Request.Collateral ? "Для продукта обязателен залог" : null;
 }
 
+/// <summary>Залога не хватает даже на минимальную сумму продукта: LTV × стоимость ниже минимума.</summary>
+public sealed class CollateralCoverageRule : IStopRule
+{
+    public string? Check(ScoringContext ctx) =>
+        ctx.Request is { Collateral: true, Pledge: { } pledge } && CreditPolicy.CollateralCap(ctx.Request) < ctx.Product.MinAmount
+            ? $"Залога не хватает: под {pledge.NameGenitive} стоимостью {Text.RubShort(pledge.Value)} банк даёт до {Text.RubShort(CreditPolicy.CollateralCap(ctx.Request))}, а минимальная сумма продукта — {Text.RubShort(ctx.Product.MinAmount)}"
+            : null;
+}
+
 /// <summary>
 /// Движок решений по слоям (research/02 §A.0): стоп-факторы → скоркарта (балл, PD, грейд) → финансовая ёмкость
 /// (DSCR) → кредитная политика продукта → контрпредложение перебором сетки «сумма × срок × обеспечение».
@@ -97,6 +106,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         new EnforcementDebtRule(),
         new MinBusinessAgeRule(),
         new CollateralRequiredRule(),
+        new CollateralCoverageRule(),
         new ExistingOverdraftRule(),
     ];
 
@@ -129,6 +139,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         var stopFactors = stopRules.Select(r => r.Check(asked.Context)).OfType<string>().ToList();
         var maxByDscr = assessment.MaxAmountByDscr(effective);
         var cap = assessment.Cap(effective);
+        decimal? maxByCollateral = effective is { Collateral: true, Pledge: not null } ? CreditPolicy.CollateralCap(effective) : null;
 
         Outcome outcome;
         Offer? offer = null;
@@ -166,14 +177,15 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, asked, stopFactors, request, umbrellaAvailable, offer, CreditPolicy.NeedsGuaranteeCheck(product, effective, asked.Score.Pd)),
+            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, CreditPolicy.NeedsGuaranteeCheck(product, effective, asked.Score.Pd), request.Umbrella),
             PolicyVersion,
             DecisionMaker.Auto,
             Math.Round(asked.Score.Pd, 4),
             Math.Round(asked.Context.Dscr, 2),
             maxByDscr,
             scorecard.Model.Version,
-            alternatives);
+            alternatives,
+            MaxAmountByCollateral: maxByCollateral);
     }
 
     /// <summary>
@@ -220,13 +232,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             return CreditPolicy.RoundDown(CreditPolicy.AmountForPayment(product, request, payment, request.TermMonths));
         }
 
-        /// <summary>Потолок суммы: максимум продукта, кратность обороту, DSCR не ниже порога и совокупный лимит на клиента.</summary>
+        /// <summary>Потолок суммы: максимум продукта, кратность обороту, DSCR не ниже порога, совокупный лимит на клиента и LTV залога.</summary>
         public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(new[]
         {
             product.MaxAmount,
             CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella),
             MaxAmountByDscr(request),
             CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures),
+            CreditPolicy.CollateralCap(request),
         }.Min());
 
         /// <summary>Наибольшая сумма не больше запрошенной, которая проходит и по потолку, и по PD.</summary>
@@ -272,7 +285,9 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
     }
 
-    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, bool guaranteeCheck)
+    /// <param name="request">Заявка с учётом доступности поручительства.</param>
+    /// <param name="umbrellaAsked">Клиент просил поручительство (даже если для продукта его нет).</param>
+    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, bool guaranteeCheck, bool umbrellaAsked)
     {
         var ctx = asked.Context;
         var advice = new List<string>();
@@ -289,13 +304,17 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             advice.Add($"На запрошенных условиях не проходит, но можем дать {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес. Ниже — другие варианты, которые проходят по политике банка.");
         if (asked.Score.Reasons.Any(r => r.Code is "DSCR_LOW" or "DSCR_THIN"))
             advice.Add("Платёж съедает почти весь свободный поток бизнеса: возьмите меньше, на более долгий срок или снизьте текущие долги.");
+        if (request is { Collateral: true, Pledge: { } pledge } && request.Amount > CreditPolicy.CollateralCap(request) && stopFactors.Count == 0)
+            advice.Add($"Сумму ограничивает залог: под {pledge.NameGenitive} банк даёт до {pledge.MaxLtv:P0} оценочной стоимости — {Text.RubShort(CreditPolicy.CollateralCap(request))}. Чтобы получить больше, добавьте залог.");
+        if (request is { Collateral: true, Pledge: null })
+            advice.Add($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}. Пока расчёт без учёта залога предварительный.");
         if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))
             advice.Add("Подтвердите фактический адрес: договор аренды снимет флаг ФНС.");
         if (outcome == Outcome.ManualReview)
             advice.Add(guaranteeCheck
                 ? "Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно до 1 рабочего дня."
                 : "Заявку смотрит кредитный аналитик. Обычно это занимает до 1 рабочего дня.");
-        if (request.Umbrella && !umbrellaAvailable)
+        if (umbrellaAsked && !umbrellaAvailable)
             advice.Add("Поручительство Корпорации МСП недоступно для этого продукта или при основном ОКВЭД 47 — посчитали без него.");
         else if (!request.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)
             advice.Add("Проверьте госпрограммы: зонтичное поручительство закрывает половину риска банка и снижает ставку.");

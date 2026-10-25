@@ -31,6 +31,9 @@ public enum DocumentKind
 
 public sealed record ApplicationStatusChanged(Guid ApplicationId, ApplicationStatus? From, ApplicationStatus To, DateTimeOffset OccurredAt) : IDomainEvent;
 
+/// <summary>Аналитик перезапустил задержанный шаг конвейера: нужен новый шаг для текущего статуса.</summary>
+public sealed record PipelineResumed(Guid ApplicationId, ApplicationStatus Status, DateTimeOffset OccurredAt) : IDomainEvent;
+
 /// <summary>
 /// Корень агрегата «Кредитная заявка». Статус нельзя присвоить напрямую — только через поведение,
 /// которое проверяет допустимость перехода и пишет историю.
@@ -59,6 +62,11 @@ public sealed class LoanApplication : AggregateRoot
     public string Purpose { get; private set; }
     public bool Collateral { get; private set; }
     public bool Umbrella { get; private set; }
+
+    /// <summary>Вид и оценочная стоимость залога (только у заявок с залогом).</summary>
+    public CollateralType? CollateralType { get; private set; }
+
+    public decimal? CollateralValue { get; private set; }
     public ApplicationSource Source { get; private set; }
     public ConsentSet Consents { get; private set; }
     public ApplicationStatus Status { get; private set; }
@@ -66,8 +74,20 @@ public sealed class LoanApplication : AggregateRoot
     public DateTimeOffset UpdatedAt { get; private set; }
     public int EnrichmentAttempts { get; private set; }
     public EnrichmentSnapshot? Snapshot { get; private set; }
+
+    /// <summary>Ответы источников, полученные до сбоя одного из них. После успешного обогащения — пусто, всё в <see cref="Snapshot"/>.</summary>
+    public PartialSnapshot? PartialSnapshot { get; private set; }
     public Decision? Decision { get; private set; }
     public string? IdempotencyKey { get; private set; }
+
+    /// <summary>
+    /// Конвейер исчерпал повторы шага (dead letter): с этого момента заявка ждёт аналитика в списке «требуют внимания».
+    /// Сбрасывается, когда аналитик перезапускает шаг или заявка меняет статус.
+    /// </summary>
+    public DateTimeOffset? StalledAt { get; private set; }
+
+    /// <summary>Почему задержка — коротко, для клиента и аналитика: «БКИ не отвечает».</summary>
+    public string? StallReason { get; private set; }
 
     /// <summary>Крупное ручное решение, которое ждёт второй подписи (принцип четырёх глаз).</summary>
     public PendingDecision? PendingDecision { get; private set; }
@@ -77,6 +97,7 @@ public sealed class LoanApplication : AggregateRoot
     public IReadOnlyList<ApplicationDocument> Documents => _documents;
 
     public bool IsInPipeline => StatusTransitions.Automatic.Contains(Status);
+    public bool IsStalled => StalledAt is not null && IsInPipeline;
     public bool HasBankStatement => _documents.Any(d => d.Kind == DocumentKind.BankStatement);
 
     /// <summary>Последняя разобранная выписка: по ней считаем поток, если банк не видит счёт клиента.</summary>
@@ -90,7 +111,8 @@ public sealed class LoanApplication : AggregateRoot
         Snapshot is { Account.HasStatements: false } snapshot && ParsedStatement is { } statement
             ? snapshot with { Account = statement.ToAccountProfile() }
             : Snapshot;
-    public LoanRequest Request => new(Product, Amount, TermMonths, Collateral, Umbrella);
+    public Pledge? Pledge => CollateralType is { } type && CollateralValue is { } value ? new Pledge(type, value) : null;
+    public LoanRequest Request => new(Product, Amount, TermMonths, Collateral, Umbrella, Pledge);
 
     public static LoanApplication Submit(
         Inn companyInn,
@@ -104,7 +126,8 @@ public sealed class LoanApplication : AggregateRoot
         ApplicationSource source,
         string actor,
         string? idempotencyKey,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Pledge? pledge = null)
     {
         var catalogProduct = ProductCatalog.Get(product);
         catalogProduct.EnsureTermsAllowed(amount, termMonths);
@@ -114,6 +137,10 @@ public sealed class LoanApplication : AggregateRoot
             throw new DomainException("Укажите цель кредита (до 200 символов)");
         if (catalogProduct.Collateral == CollateralPolicy.None && collateral)
             throw new DomainException($"Продукт «{catalogProduct.Name}» выдаётся без залога");
+        var withCollateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required;
+        // Без оценки залога лимит по LTV не посчитать: банк даёт под залог только долю его стоимости
+        if (withCollateral && pledge is null)
+            throw new DomainException($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}");
 
         var application = new LoanApplication
         {
@@ -123,7 +150,9 @@ public sealed class LoanApplication : AggregateRoot
             Amount = amount,
             TermMonths = termMonths,
             Purpose = purpose.Trim(),
-            Collateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required,
+            Collateral = withCollateral,
+            CollateralType = withCollateral ? pledge!.Type : null,
+            CollateralValue = withCollateral ? pledge!.Value : null,
             Umbrella = umbrella,
             Source = source,
             Consents = consents,
@@ -152,20 +181,26 @@ public sealed class LoanApplication : AggregateRoot
             MoveTo(ApplicationStatus.Enrichment, PipelineActor, null, now);
     }
 
-    /// <summary>Источник недоступен: заявка остаётся на шаге и будет повторена, а не теряется.</summary>
-    public void RecordEnrichmentFailure(string source, DateTimeOffset now)
+    /// <summary>
+    /// Часть источников недоступна: заявка остаётся на шаге и будет повторена, а не теряется.
+    /// Полученные ответы сохраняются — повтор запросит только недостающие.
+    /// </summary>
+    public void RecordEnrichmentFailure(PartialSnapshot collected, IReadOnlyList<string> unavailable, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Enrichment);
+        PartialSnapshot = collected;
         EnrichmentAttempts++;
         UpdatedAt = now;
         if (EnrichmentAttempts == 1)
-            _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor, $"{source} не отвечает — повторяем запрос"));
+            _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor,
+                $"{string.Join(", ", unavailable)} {(unavailable.Count == 1 ? "не отвечает" : "не отвечают")} — повторяем запрос"));
     }
 
     public void CompleteEnrichment(EnrichmentSnapshot snapshot, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Enrichment);
         Snapshot = snapshot;
+        PartialSnapshot = null;
         var note = EnrichmentAttempts > 0
             ? $"Данные получены после {EnrichmentAttempts} повторов"
             : "ЕГРЮЛ, ГИР БО, «Прозрачный бизнес», БКИ, обороты";
@@ -180,6 +215,38 @@ public sealed class LoanApplication : AggregateRoot
             ? "Нужен взгляд аналитика"
             : $"Балл {decision.Score}, PD {Text.Percent(decision.Pd)}, грейд {decision.RiskClass}";
         MoveTo(ToStatus(decision.Outcome), EngineActor, note, now);
+    }
+
+    /// <summary>
+    /// Повторы шага исчерпаны. Заявка не висит молча: клиент видит понятную причину задержки,
+    /// аналитик — заявку в списке «требуют внимания» с кнопкой «Повторить».
+    /// </summary>
+    public void MarkStalled(string reason, DateTimeOffset now)
+    {
+        if (!IsInPipeline)
+            throw new DomainException($"Заявка в статусе {Status} не на автоматическом шаге");
+        if (IsStalled) return;
+        StalledAt = now;
+        StallReason = reason;
+        UpdatedAt = now;
+        _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor, StallMessage));
+    }
+
+    /// <summary>Что видит клиент, пока заявка задержана.</summary>
+    public string? StallMessage => IsStalled
+        ? $"{(Status == ApplicationStatus.Signing ? "Выдача задерживается" : "Проверка задерживается")}: {StallReason}. Специалист банка уже видит заявку и продолжит её — ничего делать не нужно"
+        : null;
+
+    /// <summary>Аналитик перезапускает задержанный шаг: конвейер получит новый шаг для текущего статуса.</summary>
+    public void ResumePipeline(string actor, DateTimeOffset now)
+    {
+        if (!IsStalled)
+            throw new DomainException("Заявка не ждёт перезапуска: конвейер обрабатывает её сам");
+        StalledAt = null;
+        StallReason = null;
+        UpdatedAt = now;
+        _history.Add(new ApplicationEvent(now, Status, Status, actor, "Проверка перезапущена"));
+        Raise(new PipelineResumed(Id, Status, now));
     }
 
     public void CompleteDisbursement(DateTimeOffset now) =>
@@ -300,6 +367,8 @@ public sealed class LoanApplication : AggregateRoot
         var previous = Status;
         Status = next;
         UpdatedAt = now;
+        StalledAt = null;
+        StallReason = null;
         _history.Add(new ApplicationEvent(now, previous, next, actor, note));
         Raise(new ApplicationStatusChanged(Id, previous, next, now));
     }

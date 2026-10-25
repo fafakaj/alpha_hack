@@ -20,33 +20,48 @@ public static class Endpoints
     private const string DemoUserHeader = "X-Demo-User";
     private const string IdempotencyHeader = "Idempotency-Key";
 
+    // Коды problem+json для контракта OpenAPI — те, что эндпоинты действительно отдают (см. ProblemExceptionHandler)
+    private const int BadRequest = StatusCodes.Status400BadRequest;          // битый JSON, неверный enum
+    private const int NotFound = StatusCodes.Status404NotFound;              // нет компании, заявки или документа
+    private const int Conflict = StatusCodes.Status409Conflict;              // заявку одновременно изменили (xmin), повтор запроса
+    private const int Unprocessable = StatusCodes.Status422UnprocessableEntity; // бизнес-правило: ИНН, статус, условия
+    private const int TooManyRequests = StatusCodes.Status429TooManyRequests;
+    private const int Unavailable = StatusCodes.Status503ServiceUnavailable; // внешний источник недоступен
+
     public static void MapApi(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1");
 
         api.MapGet("/products", () => ProductCatalog.All)
+            .Produces<IReadOnlyList<CreditProduct>>()
             .WithTags("Каталог").WithSummary("Кредитные продукты для МСБ");
 
         var companies = api.MapGroup("/companies").WithTags("Компании");
         companies.MapGet("/", (CompanyInsightsService s, CancellationToken ct) => s.ListDemoCompaniesAsync(ct))
+            .Problems(Unavailable)
             .WithSummary("Демо-компании (синтетические персоны)");
         companies.MapGet("/{inn}", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
+            .Problems(NotFound, Unprocessable, Unavailable)
             .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
         companies.MapGet("/{inn}/cashflow", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
+            .Problems(NotFound, Unprocessable, Unavailable)
             .WithSummary("Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара");
         companies.MapPost("/{inn}/simulations", (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
-                s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella), ct))
+                s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella, r.Collateral ? PledgeInput.From(r.CollateralType, r.CollateralValue) : null), ct))
             .RequireRateLimiting("simulations")
+            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithSummary("Симулятор «а что если»: тот же движок решений, ничего не сохраняется");
         companies.MapPost("/{inn}/recommendations", (string inn, RecommendationRequest r, ProductRecommender s, CancellationToken ct) =>
                 s.RecommendAsync(inn, new NeedRequest(Limit(r.Text, NeedParser.MaxTextLength), r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct))
             .RequireRateLimiting("assistant")
+            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithSummary("Подбор продуктов: текст разбирает локальная LLM по JSON-схеме (или правила), ранжирование P(одобрения) × ценность для клиента");
 
         companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.From))
+            .Problems(Unprocessable)
             .WithTags("Заявки").WithSummary("Заявки компании");
         companies.MapPost("/{inn}/applications", async (
                 string inn,
@@ -57,18 +72,23 @@ public static class Endpoints
                 CancellationToken ct) =>
             {
                 var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose, r.Collateral, r.Umbrella,
-                    new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source);
+                    new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source,
+                    PledgeInput.From(r.CollateralType, r.CollateralValue));
                 var application = await s.SubmitAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
                 return Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.From(application));
             })
             .RequireRateLimiting("submissions")
+            .Produces<ApplicationDto>(StatusCodes.Status201Created)
+            .Problems(BadRequest, NotFound, Conflict, Unprocessable, TooManyRequests, Unavailable)
             .WithTags("Заявки").WithSummary("Отправить заявку (поддерживает заголовок Idempotency-Key)");
 
         // Заявка всегда адресуется через компанию: чужая заявка → 404 (защита от BOLA/IDOR).
         // В прототипе компания берётся из пути; в целевой версии — из токена OIDC, и путь сверяется с ним.
         var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки");
         owned.MapGet("", async (string inn, Guid id, LoanApplicationService s, CancellationToken ct) =>
-            ApplicationDto.From(await s.GetOwnedAsync(inn, id, ct)));
+                ApplicationDto.From(await s.GetOwnedAsync(inn, id, ct)))
+            .Problems(NotFound, Unprocessable)
+            .WithSummary("Заявка компании: статус, журнал, паспорт решения, проверки источников");
         owned.MapPost("/documents", async (string inn, Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
@@ -79,40 +99,57 @@ public static class Endpoints
                 return Results.Ok(ApplicationDto.From(application));
             })
             .DisableAntiforgery()
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<ApplicationDto>()
+            .Problems(BadRequest, NotFound, Conflict, StatusCodes.Status413PayloadTooLarge, Unprocessable)
             .WithSummary("Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER");
         owned.MapPost("/offer/accept", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-        {
-            await s.GetOwnedAsync(inn, id, ct);
-            return ApplicationDto.From(await s.AcceptOfferAsync(id, Actor(user), ct));
-        });
+            {
+                await s.GetOwnedAsync(inn, id, ct);
+                return ApplicationDto.From(await s.AcceptOfferAsync(id, Actor(user), ct));
+            })
+            .Problems(NotFound, Conflict, Unprocessable)
+            .WithSummary("Принять оферту (одобрение или контрпредложение)");
         owned.MapPost("/sign", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 await s.GetOwnedAsync(inn, id, ct);
                 return ApplicationDto.From(await s.SignAsync(id, Actor(user), ct));
             })
+            .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Подписать оферту (в прототипе без step-up подтверждения)");
         owned.MapPost("/cancel", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-        {
-            await s.GetOwnedAsync(inn, id, ct);
-            return ApplicationDto.From(await s.CancelAsync(id, Actor(user), ct));
-        });
+            {
+                await s.GetOwnedAsync(inn, id, ct);
+                return ApplicationDto.From(await s.CancelAsync(id, Actor(user), ct));
+            })
+            .Problems(NotFound, Conflict, Unprocessable)
+            .WithSummary("Отменить заявку");
         owned.MapGet("/explanation", async (string inn, Guid id, LoanApplicationService s, DecisionExplainer explainer, CancellationToken ct) =>
                 await explainer.ExplainAsync(await s.GetOwnedAsync(inn, id, ct), ct))
             .WithTags("ИИ")
+            .Problems(NotFound, Unprocessable)
             .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
 
         api.MapBackofficeAuth();
         api.MapFeedApi();
         api.MapMetricsApi();
-        var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequireAuthorization(BackofficeAuth.Policy);
+        var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequiresAnalyst();
         backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListForBackofficeAsync(ParseEnum<ApplicationStatus>(status), ct)).Select(ApplicationDto.From))
-            .WithSummary("Очередь заявок: сначала ожидающие аналитика");
+            .WithSummary("Очередь заявок: сначала задержанные конвейером и ожидающие аналитика");
+        backoffice.MapGet("/applications/attention", async (LoanApplicationService s, CancellationToken ct) =>
+                (await s.ListStalledAsync(ct)).Select(ApplicationDto.From))
+            .WithSummary("Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска");
+        backoffice.MapPost("/applications/{id:guid}/retry", async (Guid id, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct)))
+            .Problems(NotFound, Conflict, Unprocessable)
+            .WithSummary("Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля");
         backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
             {
                 var a = await s.GetAsync(id, ct);
                 return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot);
             })
+            .Problems(NotFound)
             .WithSummary("Карточка заявки со снимком данных источников");
         backoffice.MapGet("/applications/{id:guid}/documents/{documentId:guid}", async (Guid id, Guid documentId, LoanApplicationService s, IDocumentStore store, CancellationToken ct) =>
             {
@@ -121,9 +158,12 @@ public static class Endpoints
                 var content = await store.GetAsync(documentId, ct) ?? throw new NotFoundException("Файл документа не сохранён");
                 return Results.File(content, document.ContentType, document.FileName);
             })
+            .Produces(StatusCodes.Status200OK, typeof(byte[]), "application/octet-stream")
+            .Problems(NotFound)
             .WithSummary("Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора");
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
                 ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms)))
+            .Problems(BadRequest, NotFound, Conflict, Unprocessable)
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
 
         var ai = api.MapGroup("").WithTags("ИИ");
@@ -136,10 +176,12 @@ public static class Endpoints
         ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, CreditAssistant assistant, CancellationToken ct) =>
                 assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
             .RequireRateLimiting("assistant")
+            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
             .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
-            .RequireAuthorization(BackofficeAuth.Policy)
+            .RequiresAnalyst()
+            .Problems(NotFound)
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
 
         api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, CancellationToken ct) =>
@@ -153,6 +195,8 @@ public static class Endpoints
                 await DemoSeeder.SeedFactoryAsync(s, ct);
                 return Results.NoContent();
             })
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
 
         api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, TimeProvider clock, CancellationToken ct) =>
@@ -163,6 +207,8 @@ public static class Endpoints
                 var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
                 return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
             })
+            .Produces(StatusCodes.Status200OK, typeof(string), "text/plain")
+            .Problems(NotFound, Unprocessable, Unavailable)
             .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
@@ -176,11 +222,32 @@ public static class Endpoints
                 using var response = await client.PostAsJsonAsync($"{baseUrl}/admin/faults", r, ct);
                 return Results.Content(await response.Content.ReadAsStringAsync(ct), "application/json", statusCode: (int)response.StatusCode);
             })
+            .Produces<Dictionary<string, string>>() // режимы источников: { "bki": "down", … }
+            .Produces(NotFound)
+            .Problems(BadRequest)
             .WithTags("Демо").WithSummary("Имитация сбоя внешнего источника (source: bki|egrul|pb|girbo|rko; mode: ok|down|slow)");
     }
 
     private static readonly HashSet<string> DemoFaultSources = new(StringComparer.OrdinalIgnoreCase) { "bki", "egrul", "pb", "girbo", "rko" };
     private static readonly HashSet<string> DemoFaultModes = new(StringComparer.OrdinalIgnoreCase) { "ok", "down", "slow" };
+
+    /// <summary>Только для аналитика. Без токена — 401 от схемы bearer, без тела.</summary>
+    internal static TBuilder RequiresAnalyst<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(BackofficeAuth.Policy).WithMetadata(new ProducesResponseTypeAttribute(StatusCodes.Status401Unauthorized));
+
+    /// <summary>Сотрудник банка с политикой policy (аналитик, маркетинг). Без токена — 401, чужая роль — 403; оба без тела.</summary>
+    internal static TBuilder RequiresStaff<TBuilder>(this TBuilder builder, string policy) where TBuilder : IEndpointConventionBuilder =>
+        builder.RequireAuthorization(policy)
+            .WithMetadata(new ProducesResponseTypeAttribute(StatusCodes.Status401Unauthorized))
+            .WithMetadata(new ProducesResponseTypeAttribute(StatusCodes.Status403Forbidden));
+
+    /// <summary>Описывает в OpenAPI ответы problem+json (RFC 9457) с перечисленными кодами.</summary>
+    internal static TBuilder Problems<TBuilder>(this TBuilder builder, params int[] statusCodes) where TBuilder : IEndpointConventionBuilder
+    {
+        foreach (var status in statusCodes)
+            builder.WithMetadata(new ProducesResponseTypeAttribute(typeof(ProblemDetails), status, "application/problem+json"));
+        return builder;
+    }
 
     /// <summary>Enum из query/формы: принимаем и "MANUAL_REVIEW" (как в JSON), и "ManualReview".</summary>
     private static T? ParseEnum<T>(string? value) where T : struct, Enum =>

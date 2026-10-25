@@ -137,6 +137,14 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Collateral")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("CollateralType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("CollateralValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("CompanyInn")
                         .IsRequired()
                         .HasMaxLength(12)
@@ -160,6 +168,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasDefaultValueSql("nextval('application_number_seq')");
 
+                    b.Property<string>("PartialSnapshot")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("PendingDecision")
                         .HasColumnType("jsonb");
 
@@ -180,6 +191,13 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StallReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("StalledAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -222,6 +240,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
+                    b.HasIndex("StalledAt")
+                        .HasFilter("\"StalledAt\" IS NOT NULL");
+
                     b.HasIndex("Status");
 
                     b.HasIndex("CompanyInn", "IdempotencyKey")
@@ -254,8 +275,19 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<string>("LastError")
                         .HasColumnType("text");
 
+                    b.Property<string>("LockedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("ProcessedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Step")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Type")
                         .IsRequired()
