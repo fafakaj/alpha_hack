@@ -732,6 +732,12 @@ a {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+.uw-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
 textarea.uw-comment {
   width: 100%;
   font: inherit;

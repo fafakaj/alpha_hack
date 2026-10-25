@@ -2,6 +2,7 @@ import { Switch } from '@alfalab/core-components/switch';
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { Logo } from './components/Brand';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
@@ -39,6 +40,7 @@ function DemoBar() {
   const bank = useLocation().pathname.startsWith('/backoffice');
   // На телефоне панель свёрнута в одну строку: «Демо ▾» и статус API; настройки — по нажатию
   const [open, setOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   return (
     <div className={`demo-bar ${open ? 'open' : ''}`}>
       <b>Демо</b>
@@ -74,9 +76,12 @@ function DemoBar() {
       </div>
       <span className="spacer" />
       <span className={`api-dot ${store.online ? 'ok' : store.online === false ? 'bad' : ''}`}>{store.online === false ? 'API недоступно' : 'API'}</span>
-      <button className="demo-reset" onClick={() => void store.reset()}>
+      <button className="demo-reset" onClick={() => setConfirmReset(true)} aria-haspopup="dialog">
         Сбросить данные
       </button>
+      <ConfirmDialog open={confirmReset} title="Сбросить демо-данные?" confirmLabel="Сбросить" onConfirm={() => void store.reset()} onClose={() => setConfirmReset(false)}>
+        <p>Все заявки, решения и действия в ленте удалятся, стенд вернётся к начальным данным. Отменить сброс нельзя.</p>
+      </ConfirmDialog>
     </div>
   );
 }

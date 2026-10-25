@@ -17,8 +17,8 @@ export function Consent({ id, checked, onChange }: { id: ConsentId; checked: boo
       <button type="button" className="link-btn consent-read" onClick={() => setOpen(true)} aria-haspopup="dialog">
         Текст согласия
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} size={600}>
-        <Modal.Header hasCloser={true} title={text.title} />
+      <Modal open={open} onClose={() => setOpen(false)} size={600} wrapperProps={{ 'aria-label': text.title }}>
+        <Modal.Header hasCloser={false} title={text.title} />
         <Modal.Content>
           {text.paragraphs.map((p) => (
             <p key={p}>{p}</p>

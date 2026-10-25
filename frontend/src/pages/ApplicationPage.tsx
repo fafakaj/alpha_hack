@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LiveTracker } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
@@ -175,6 +176,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const store = useStore();
   const navigate = useNavigate();
   const d = app.decision;
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
@@ -242,11 +244,20 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               <Button view="accent" size={48} onClick={() => void store.acceptOffer(app.id).catch(() => undefined)}>
                 Принять условия
               </Button>
-              <Button view="secondary" size={48} onClick={() => void store.cancel(app.id).catch(() => undefined)}>
+              <Button view="secondary" size={48} onClick={() => setConfirmCancel(true)} aria-haspopup="dialog">
                 Отказаться
               </Button>
             </div>
           )}
+          <ConfirmDialog
+            open={confirmCancel}
+            title="Отказаться от предложения?"
+            confirmLabel="Отказаться"
+            onConfirm={() => void store.cancel(app.id).catch(() => undefined)}
+            onClose={() => setConfirmCancel(false)}
+          >
+            <p>Заявка закроется, условия банка перестанут действовать. Чтобы получить деньги позже, понадобится новая заявка.</p>
+          </ConfirmDialog>
         </div>
         <div className="card">
           <h3 style={{ marginBottom: 12 }}>Паспорт решения</h3>
