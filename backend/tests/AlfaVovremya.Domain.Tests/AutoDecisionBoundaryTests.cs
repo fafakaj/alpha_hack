@@ -1,0 +1,71 @@
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
+using AlfaVovremya.TestKit;
+
+namespace AlfaVovremya.Domain.Tests;
+
+/// <summary>
+/// Контрпредложение — тоже решение без человека: клиент принимает его и получает деньги. Поэтому оно проходит те же
+/// проверки, что и одобрение: лимит авторешения продукта, аппетит по ожидаемым потерям и проверку поручительства.
+/// </summary>
+public class AutoDecisionBoundaryTests
+{
+    private static readonly DateOnly Today = new(2026, 10, 20);
+    private readonly DecisionEngine _engine = new();
+
+    private Decision Decide(string persona, LoanRequest request) =>
+        _engine.Decide(SeedPersonas.Get(persona).Snapshot(FixedTimeProvider.Default), request, Today);
+
+    [Fact]
+    public void Secured_counter_offer_above_auto_limit_goes_to_analyst()
+    {
+        // Залог недвижимости за 120 млн (до 84 млн по LTV), просим 70 млн: поток завода тянет меньше,
+        // а у залогового продукта лимит авторешения 0 — любую сумму смотрит аналитик
+        var decision = Decide("factory", new LoanRequest(ProductCode.Secured, 70_000_000, 120, true, false, new Pledge(CollateralType.RealEstate, 120_000_000)));
+
+        Assert.Equal(Outcome.ManualReview, decision.Outcome);
+        Assert.NotNull(decision.Offer);
+        Assert.True(decision.Offer!.Amount < 70_000_000);
+        Assert.Contains(decision.Advice, a => a.Contains("принимает кредитный аналитик: по продукту «Инвестиционный под залог» каждую сделку смотрит аналитик", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Longer_term_variant_above_auto_limit_is_not_offered_automatically()
+    {
+        // «Вся сумма 30 млн на 36 мес.» при лимите авторешения «На развитие» 10 млн
+        var decision = Decide("factory", new LoanRequest(ProductCode.Growth, 30_000_000, 12, false, false));
+
+        Assert.DoesNotContain(decision.Alternatives ?? [], a => decision.Outcome == Outcome.CounterOffer && a.Offer.Amount > 10_000_000);
+    }
+
+    public static TheoryData<string, ProductCode, decimal, int> Requests()
+    {
+        var data = new TheoryData<string, ProductCode, decimal, int>();
+        foreach (var persona in SeedPersonas.All.Select(p => p.Id))
+        foreach (var product in ProductCatalog.All)
+        foreach (var amount in new[] { product.MinAmount * 2, product.MaxAmount / 4, product.MaxAmount })
+            data.Add(persona, product.Code, amount, product.MinTerm);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Requests))]
+    public void Every_automatic_offer_is_within_auto_limit_and_loss_appetite(string persona, ProductCode code, decimal amount, int term)
+    {
+        var product = ProductCatalog.Get(code);
+        var collateral = product.Collateral == CollateralPolicy.Required;
+        var request = new LoanRequest(code, amount, term, collateral, false, collateral ? new Pledge(CollateralType.RealEstate, amount * 2) : null);
+        var decision = Decide(persona, request);
+        if (decision.Outcome is not (Outcome.Approved or Outcome.CounterOffer)) return;
+
+        foreach (var offer in new[] { decision.Offer! }.Concat((decision.Alternatives ?? []).Select(a => a.Offer)))
+            Assert.True(offer.Amount <= product.AutoDecisionLimit, $"{decision.Outcome}: {offer.Amount:N0} при лимите авторешения {product.AutoDecisionLimit:N0}");
+        foreach (var a in decision.Alternatives ?? [])
+        {
+            var variant = request with { Amount = a.Offer.Amount, TermMonths = a.Offer.TermMonths, Umbrella = a.Umbrella };
+            Assert.True(CreditPolicy.ExpectedLoss(a.Pd, variant) <= CreditPolicy.MaxElAuto(product) + 1e-4,
+                $"вариант «{a.Title}»: EL {CreditPolicy.ExpectedLoss(a.Pd, variant):P2} выше аппетита {CreditPolicy.MaxElAuto(product):P2}");
+            Assert.False(a.Umbrella, $"вариант «{a.Title}» с поручительством без подтверждения Корпорацией МСП");
+        }
+    }
+}

@@ -183,7 +183,8 @@ def collateral_ltv():
     assert status == 200 and d["maxAmountByCollateral"] == 66_500_000 and d["outcome"] == "MANUAL_REVIEW", (status, d)
     # Оборудование за 80 млн — до 40 млн: поток завода тянет 55 млн, ограничивает залог
     status, d = call("POST", simulate, {**request, "collateralType": "EQUIPMENT", "collateralValue": 80_000_000})
-    assert status == 200 and d["outcome"] == "COUNTER_OFFER" and d["offer"]["amount"] <= 40_000_000, (status, d)
+    # Вариант в пределах залога — залоговые сделки смотрит аналитик, авторешения нет
+    assert status == 200 and d["outcome"] == "MANUAL_REVIEW" and d["offer"]["amount"] <= 40_000_000, (status, d)
     assert any(a.startswith("Сумму ограничивает залог") for a in d["advice"]), d["advice"]
     equipment_offer = d["offer"]["amount"]
     # Оборудование за 8 млн — до 4 млн, меньше минимума продукта: отказ по стоп-фактору
@@ -197,7 +198,7 @@ def collateral_ltv():
         "product": "GROWTH", "amount": 5_000_000, "termMonths": 36, "purpose": "Техника",
         "collateral": True, "umbrella": False, "consents": CONSENTS, "source": "MANUAL"})
     assert status == 422 and "оценочную стоимость залога" in problem["detail"], (status, problem)
-    print(f"    оборудование за 80 млн → контроферта {equipment_offer:,.0f} ₽ (LTV 50%); без оценки залога — 422")
+    print(f"    оборудование за 80 млн → аналитику вариант {equipment_offer:,.0f} ₽ (LTV 50%); без оценки залога — 422")
 
 
 @scenario("Бэк-офис: демо-заявка завода у аналитика → контроферта андеррайтера")
