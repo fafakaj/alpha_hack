@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
+from scipy.stats import binomtest, chi2
 from sklearn.metrics import roc_auc_score
 
 from binning import FeatureBinning, fit_feature
@@ -30,7 +31,7 @@ ARTIFACT = ROOT / "backend/src/AlfaVovremya.Domain/Scoring/scorecard.json"
 REPORT = ROOT / "ml/report.md"
 PARITY = ROOT / "backend/tests/AlfaVovremya.Domain.Tests/scorecard_parity.json"
 
-VERSION = "scorecard-2026.10.2-woe-lr"
+VERSION = "scorecard-2026.10.3-woe-lr"
 BASE_SCORE, BASE_ODDS, PDO = 600, 20, 40  # 600 баллов = шансы 20:1 (PD ≈ 4,8%), +40 баллов = шансы ×2
 GRADES = (("A", 0.02), ("B", 0.04), ("C", 0.08), ("D", 1.0))
 OOT_FROM = 18  # когорты 18..23 — проверка «вне времени»
@@ -161,8 +162,22 @@ def main() -> None:
             total += pts
         return total
 
+    # Отображение «балл → PD». Баллы строятся по номинальной шкале PDO, но после округления баллов до целых
+    # и калибровки бина «нет данных» средний прогноз уходит вверх. Поэтому шкалу калибруем отдельно:
+    # логрегрессия дефолта на балле (на обучении) даёт фактор и смещение; баллы и их порядок не меняются.
+    scale = {"factor": factor, "offset": offset}
+
     def pd_from(score_values: np.ndarray) -> np.ndarray:
-        return 1 / (1 + np.exp((score_values - offset) / factor))
+        return 1 / (1 + np.exp((score_values - scale["offset"]) / scale["factor"]))
+
+    def calibrate_scale() -> None:
+        fit = LogisticRegression(C=1e6, max_iter=1000).fit(score(train).reshape(-1, 1), train["default"])
+        a, b = float(fit.intercept_[0]), float(fit.coef_[0][0])
+        # Округляем параметры так же, как они попадут в scorecard.json, — тогда Python и .NET считают одинаково
+        pdo, odds = round(-np.log(2) / b, 6), round(float(np.exp(a + b * BASE_SCORE)) ** -1, 6)
+        scale["factor"] = pdo / np.log(2)
+        scale["offset"] = BASE_SCORE - scale["factor"] * np.log(odds)
+        scale["pdo"], scale["odds"] = pdo, odds
 
     # Калибровка сегмента «нет кредитной истории». WoE бина «нет данных» одномерный: у таких клиентов нет долгов,
     # высокий DSCR, и бин получает больше баллов, чем «0 просрочек», — тонкие досье недооцениваются. Подбираем
@@ -170,15 +185,41 @@ def main() -> None:
     overdue_entry = next(e for e in features_json if e["name"] == "overdue_30_12m")
     thin = train["overdue_30_12m"].isna().to_numpy()
     raw_missing = overdue_entry["missingPoints"]
-    lo, hi = -100.0, 100.0
-    for _ in range(60):
-        mid = (lo + hi) / 2
-        overdue_entry["missingPoints"] = mid
-        if pd_from(score(train)[thin]).mean() > train["default"].to_numpy()[thin].mean():
-            lo = mid
-        else:
-            hi = mid
-    overdue_entry["missingPoints"] = int(min(round(lo), overdue_entry["bins"][0]["points"]))
+    def calibrate_thin_file() -> None:
+        lo, hi = -100.0, 100.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            overdue_entry["missingPoints"] = mid
+            if pd_from(score(train)[thin]).mean() > train["default"].to_numpy()[thin].mean():
+                lo = mid
+            else:
+                hi = mid
+        overdue_entry["missingPoints"] = int(min(round(lo), overdue_entry["bins"][0]["points"]))
+
+    # Бин «0 просрочек» (60% заявок) после калибровки бина «нет данных» получал завышенный PD: логрегрессия
+    # делила их общий эффект. Подбираем его баллы так же — по доле дефолтов сегмента на обучении,
+    # с сохранением монотонности (не меньше баллов бина «1»).
+    clean = (train["overdue_30_12m"] == 0).to_numpy()
+    zero_bin = overdue_entry["bins"][0]
+
+    def calibrate_zero_bin() -> None:
+        lo, hi = float(overdue_entry["bins"][1]["points"]), 200.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            zero_bin["points"] = mid
+            if pd_from(score(train)[clean]).mean() > train["default"].to_numpy()[clean].mean():
+                lo = mid
+            else:
+                hi = mid
+        zero_bin["points"] = int(round(lo))
+
+    calibrate_thin_file()
+    # Шкала и бины просрочек зависят друг от друга: несколько проходов сходятся (изменение баллов — меньше 1)
+    for _ in range(4):
+        calibrate_scale()
+        calibrate_zero_bin()
+        calibrate_thin_file()
+    calibrate_scale()
     thin_file = {"rawPoints": raw_missing, "calibratedPoints": overdue_entry["missingPoints"]}
 
     s_train, s_oot = score(train), score(oot)
@@ -203,19 +244,39 @@ def main() -> None:
         quarters.append((int(q) + 1, sample, len(part), part["default"].mean(), gini(part["default"], -part["score"])))
 
     # Калибровка — только вне времени: на обучении модель по построению сходится к средней доле дефолтов
+    y_oot = oot["default"].to_numpy()
+
+    def binomial_p(mask: np.ndarray) -> float:
+        # Двусторонний биномиальный тест: совместим ли факт дефолтов со средним прогнозом PD группы
+        return float(binomtest(int(y_oot[mask].sum()), int(mask.sum()), float(pd_oot[mask].mean())).pvalue)
+
     grades = []
     lower = 0.0
     for name, upper in GRADES:
         mask = (pd_oot > lower) & (pd_oot <= upper)
-        grades.append((name, lower, upper, int(mask.sum()), float(pd_oot[mask].mean()) if mask.any() else 0.0, float(oot["default"][mask].mean()) if mask.any() else 0.0))
+        grades.append((name, lower, upper, int(mask.sum()), float(pd_oot[mask].mean()), float(y_oot[mask].mean()), binomial_p(mask)))
         lower = upper
     tails = []
     for title, mask in (
         ("Просрочек 30+ за год: 2 и больше", oot["overdue_30_12m"] >= 2),
         ("Просрочка 30+ за год: 1", oot["overdue_30_12m"] == 1),
+        ("Просрочек 30+ за год: 0", oot["overdue_30_12m"] == 0),
         ("Нет кредитной истории", oot["overdue_30_12m"].isna()),
     ):
-        tails.append((title, int(mask.sum()), float(pd_oot[mask.to_numpy()].mean()), float(oot["default"][mask].mean())))
+        mask = mask.to_numpy()
+        tails.append((title, int(mask.sum()), float(pd_oot[mask].mean()), float(y_oot[mask].mean()), binomial_p(mask)))
+
+    # Хосмер–Лемешов по децилям прогноза вне времени: p > 0,05 — калибровку не отвергаем
+    deciles = np.array_split(np.argsort(pd_oot), 10)
+    hl = sum((y_oot[d].sum() - pd_oot[d].sum()) ** 2 / (pd_oot[d].sum() * (1 - pd_oot[d].mean())) for d in deciles)
+    calibration = {
+        "meanPd": float(pd_oot.mean()),
+        "defaultRate": float(y_oot.mean()),
+        "meanPdTrain": float(pd_train.mean()),
+        "hl": float(hl),
+        "hlP": float(chi2.sf(hl, 8)),
+        "allP": binomial_p(np.ones(len(y_oot), dtype=bool)),
+    }
 
     # Распределение баллов на обучении — эталон для PSI в рантайме (метрики пилота сравнивают с ним свежие заявки)
     edges = np.unique(np.quantile(s_train, np.linspace(0, 1, 11)))[1:-1]
@@ -231,7 +292,7 @@ def main() -> None:
     artifact = {
         "version": VERSION,
         "trainedOn": f"синтетика ml/generator.py, seed {SEED}, {len(train)} заявок (когорты 0–{OOT_FROM - 1})",
-        "scale": {"baseScore": BASE_SCORE, "baseOdds": BASE_ODDS, "pdo": PDO, "basePoints": base_points},
+        "scale": {"baseScore": BASE_SCORE, "baseOdds": scale["odds"], "pdo": scale["pdo"], "basePoints": base_points},
         "grades": [{"grade": g, "maxPd": p} for g, p in GRADES],
         "cfadsMargin": CFADS_MARGIN,
         "features": features_json,
@@ -239,7 +300,7 @@ def main() -> None:
         "scoreDistribution": {"edges": [float(e) for e in edges], "shares": [round(float(s), 4) for s in shares]},
     }
     ARTIFACT.write_text(json.dumps(artifact, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    REPORT.write_text(render_report(features_json, metrics, quarters, grades, tails, recovery, base_points, thin_file), encoding="utf-8")
+    REPORT.write_text(render_report(features_json, metrics, quarters, grades, tails, calibration, recovery, base_points, thin_file, scale), encoding="utf-8")
 
     # Контрольные заявки для теста совпадения Python ↔ .NET: значения признаков, балл и PD, посчитанные здесь
     sample = oot.sample(300, random_state=SEED)
@@ -257,7 +318,7 @@ def main() -> None:
     print(f"Скоркарта → {ARTIFACT.relative_to(ROOT)}\nОтчёт → {REPORT.relative_to(ROOT)}")
 
 
-def render_report(features, metrics, quarters, grades, tails, recovery, base_points, thin_file) -> str:
+def render_report(features, metrics, quarters, grades, tails, calibration, recovery, base_points, thin_file, scale) -> str:
     pct = lambda v: f"{v * 100:.1f}%".replace(".", ",")
     num = lambda v, d=2: f"{v:.{d}f}".replace(".", ",")
     lines = [
@@ -265,8 +326,9 @@ def render_report(features, metrics, quarters, grades, tails, recovery, base_poi
         "",
         "> Файл генерируется `python ml/train.py`. Не править руками.",
         "",
-        f"Версия **{VERSION}**. Метод — монотонный WoE-биннинг + логистическая регрессия, шкала: "
-        f"{BASE_SCORE} баллов = шансы {BASE_ODDS}:1, +{PDO} баллов = шансы ×2. "
+        f"Версия **{VERSION}**. Метод — монотонный WoE-биннинг + логистическая регрессия. Баллы — по шкале "
+        f"{BASE_SCORE} баллов = шансы {BASE_ODDS}:1, +{PDO} баллов = шансы ×2; отображение «балл → PD» откалибровано "
+        f"на обучении: {BASE_SCORE} баллов = шансы {num(scale['odds'], 1)}:1, +{num(scale['pdo'], 1)} балла = шансы ×2. "
         "Данные — структурный генератор `ml/generator.py` с заданными «истинными» зависимостями.",
         "",
         "## Качество",
@@ -290,17 +352,32 @@ def render_report(features, metrics, quarters, grades, tails, recovery, base_poi
         "|---|---|---|---|---|",
         *[f"| Q{q} | {sample} | {n} | {pct(dr)} | {num(g, 3)} |" for q, sample, n, dr, g in quarters],
         "",
-        "## Калибровка по грейдам (вне времени)",
+        "## Калибровка вне времени",
         "",
-        "| Грейд | PD | Заявок | Средний прогноз PD | Факт дефолтов |",
+        "Баллы округляются до целых, а бин «нет данных» калибруется отдельно — поэтому отображение «балл → PD» "
+        "подбирается после этого логрегрессией дефолта на балле (на обучении). Порядок заявок и Gini от этого не меняются.",
+        "",
+        "| Проверка | Значение |",
+        "|---|---|",
+        f"| Средний прогноз PD / факт: обучение | {pct(calibration['meanPdTrain'])} / {pct(metrics['defaultRateTrain'])} |",
+        f"| Средний прогноз PD / факт: вне времени | {pct(calibration['meanPd'])} / {pct(calibration['defaultRate'])} (биномиальный p = {num(calibration['allP'], 3)}) |",
+        f"| Хосмер–Лемешов по децилям, вне времени | χ² = {num(calibration['hl'], 1)}, p = {num(calibration['hlP'], 3)} "
+        f"({'калибровку не отвергаем' if calibration['hlP'] > 0.05 else 'калибровка отвергается'} при 5%) |",
+        "",
+        "### По грейдам",
+        "",
+        "| Грейд | PD | Заявок | Средний прогноз PD | Факт дефолтов | Биномиальный p |",
+        "|---|---|---|---|---|---|",
+        *[f"| {g} | {pct(lo)} – {pct(hi)} | {n} | {pct(p)} | {pct(dr)} | {num(pv, 3)} |" for g, lo, hi, n, p, dr, pv in grades],
+        "",
+        "### В хвостах и сегментах",
+        "",
+        "| Группа | Заявок | Средний прогноз PD | Факт дефолтов | Биномиальный p |",
         "|---|---|---|---|---|",
-        *[f"| {g} | {pct(lo)} – {pct(hi)} | {n} | {pct(p)} | {pct(dr)} |" for g, lo, hi, n, p, dr in grades],
+        *[f"| {t} | {n} | {pct(p)} | {pct(dr)} | {num(pv, 3)} |" for t, n, p, dr, pv in tails],
         "",
-        "## Калибровка в хвостах (вне времени)",
-        "",
-        "| Группа | Заявок | Средний прогноз PD | Факт дефолтов |",
-        "|---|---|---|---|",
-        *[f"| {t} | {n} | {pct(p)} | {pct(dr)} |" for t, n, p, dr in tails],
+        "p < 0,05 в отдельной строке при десятке строк ожидаем примерно раз из двадцати; на истории банка "
+        "калибровку проверяют тем же отчётом, а при провале переобучают модель или пересчитывают отображение «балл → PD».",
         "",
         "## Восстановление заложенных коэффициентов",
         "",
@@ -327,7 +404,8 @@ def render_report(features, metrics, quarters, grades, tails, recovery, base_poi
         "проверка — таблица «Калибровка в хвостах» вне времени.",
         "",
         f"Базовые баллы: **{base_points}**. Балл заявки = базовые + сумма баллов по признакам. "
-        "PD = 1 / (1 + exp((балл − смещение) / фактор)).",
+        "PD = 1 / (1 + exp((балл − смещение) / фактор)), фактор = PDO / ln 2, смещение = 600 − фактор × ln(шансы) — "
+        "по откалиброванной шкале из `scorecard.json`.",
         "",
     ]
     for f in features:
