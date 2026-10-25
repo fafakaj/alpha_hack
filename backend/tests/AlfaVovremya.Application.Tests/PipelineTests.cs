@@ -210,6 +210,24 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Request_for_documents_on_large_application_needs_one_signature()
+    {
+        var factory = SeedPersonas.Get("factory");
+        var app = await _service.SubmitAsync(
+            factory.Inn,
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            "Клиент", null, CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+
+        // «Четыре глаза» — для решений о деньгах; запрос документов денег не выдаёт
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.RequestInfo, "Андеррайтер Е. Волкова", "Нужна оценка залога", CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
+        Assert.Null(app.PendingDecision);
+        Assert.DoesNotContain(app.History, h => h.Note?.Contains("вторая подпись", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    [Fact]
     public async Task Underwriter_decides_large_secured_loan()
     {
         var factory = SeedPersonas.Get("factory");

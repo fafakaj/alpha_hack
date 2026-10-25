@@ -300,7 +300,9 @@ public sealed class LoanApplication : AggregateRoot
         EnsureStatus(ApplicationStatus.ManualReview);
         // Сначала проверяем условия: на вторую подпись не должно уйти решение, которое политика не пропустит
         var (decision, next) = PlanManual(verdict, terms, reassess);
-        if (decision.Offer is { Amount: >= FourEyesThreshold } offer
+        // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
+        if (verdict is UnderwriterVerdict.Approve or UnderwriterVerdict.CounterOffer
+            && decision.Offer is { Amount: >= FourEyesThreshold } offer
             && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, comment, now))
             return;
         PendingDecision = null;
@@ -379,9 +381,17 @@ public sealed class LoanApplication : AggregateRoot
         }
         PendingDecision = proposal;
         UpdatedAt = now;
-        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{(verdict == UnderwriterVerdict.Approve ? "одобрить" : "контроферта")}» — нужна вторая подпись (от 50 млн ₽)"));
+        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{VerdictName(verdict)}» — нужна вторая подпись (от 50 млн ₽)"));
         return false;
     }
+
+    private static string VerdictName(UnderwriterVerdict verdict) => verdict switch
+    {
+        UnderwriterVerdict.Approve => "одобрить",
+        UnderwriterVerdict.CounterOffer => "контроферта",
+        UnderwriterVerdict.RequestInfo => "запросить документы",
+        _ => "отказать",
+    };
 
     private void MoveTo(ApplicationStatus next, string actor, string? note, DateTimeOffset now)
     {
