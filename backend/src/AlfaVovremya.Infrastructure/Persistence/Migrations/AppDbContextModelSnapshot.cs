@@ -256,6 +256,25 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.ToTable("loan_applications", (string)null);
                 });
 
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.DataProtectionKeyRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("data_protection_keys", (string)null);
+                });
+
             modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.OutboxMessage", b =>
                 {
                     b.Property<long>("Id")

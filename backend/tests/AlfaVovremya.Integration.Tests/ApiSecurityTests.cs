@@ -60,4 +60,37 @@ public class ApiSecurityTests(PostgresFixture postgres)
 
         Assert.Equal("Клиент", body.RootElement.GetProperty("history")[0].GetProperty("actor").GetString());
     }
+
+    internal static async Task<string> LoginAsync(HttpClient client, string login = "analyst", string password = "test-pass")
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/backoffice/login", new { login, password }, TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return body.RootElement.GetProperty("accessToken").GetString()!;
+    }
+
+    [Fact]
+    public async Task Backoffice_token_survives_api_restart()
+    {
+        var database = await ApiFactory.CreateDatabaseAsync(postgres);
+        string token;
+        await using (var first = new ApiFactory(database))
+        {
+            using var client = first.CreateClient();
+            token = await LoginAsync(client);
+        }
+
+        // Новый экземпляр API (перезапуск контейнера или второй экземпляр за балансировщиком): ключи — из общей базы
+        await using var second = new ApiFactory(database);
+        using var again = second.CreateClient();
+        again.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        var me = await again.GetAsync("/api/v1/backoffice/me", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        // Ключ — в базе, а не в файле профиля: в контейнере файловая система только для чтения
+        await using var connection = new Npgsql.NpgsqlConnection(database);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var count = new Npgsql.NpgsqlCommand("SELECT count(*) FROM data_protection_keys", connection);
+        Assert.True((long)(await count.ExecuteScalarAsync(TestContext.Current.CancellationToken))! > 0);
+    }
 }

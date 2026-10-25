@@ -86,9 +86,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
 
+    /// <summary>Ключи Data Protection (подпись bearer-токенов бэк-офиса): общие для всех экземпляров API и переживают перезапуск.</summary>
+    public DbSet<DataProtectionKeyRecord> DataProtectionKeys => Set<DataProtectionKeyRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
+        modelBuilder.Entity<DataProtectionKeyRecord>().ToTable("data_protection_keys");
 
         modelBuilder.Entity<LoanApplication>(b =>
         {
