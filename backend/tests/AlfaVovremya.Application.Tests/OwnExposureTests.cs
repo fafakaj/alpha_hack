@@ -106,7 +106,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Underwriter_cannot_approve_on_terms_other_than_requested()
     {
-        var app = await SubmitAsync("factory", ProductCode.Secured, 60_000_000, 84);
+        var app = await SubmitAsync("factory", ProductCode.Secured, 60_000_000, 120);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
 

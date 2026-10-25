@@ -70,7 +70,7 @@ public class DebtCapacityTests
         var growth = ProductCatalog.Get(ProductCode.Growth);
         Assert.All(decision.Alternatives!, a =>
         {
-            Assert.True(a.Dscr >= (double)(a.Umbrella ? CreditPolicy.MinDscrUmbrella : CreditPolicy.MinDscr) - 0.01, a.Title);
+            Assert.True(a.Dscr >= (double)CreditPolicy.MinDscr - 0.01, a.Title);
             Assert.True(a.Pd <= CreditPolicy.MaxPdManual(growth, new LoanRequest(ProductCode.Growth, 0, 36, false, a.Umbrella)), a.Title);
         });
         // Основной вариант — на запрошенный срок, остальные дают больше денег
@@ -81,12 +81,12 @@ public class DebtCapacityTests
     }
 
     [Fact]
-    public void Longer_term_and_umbrella_give_more_money()
+    public void Longer_term_gives_more_money_within_the_same_dscr()
     {
         var p = SeedPersonas.Get("logistics").Snapshot(FixedTimeProvider.Default);
         var decision = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
-        Assert.Contains(decision.Alternatives!, a => a.Offer.TermMonths > 36);
-        Assert.Contains(decision.Alternatives!, a => a.Umbrella);
+        var main = decision.Alternatives![0];
+        Assert.Contains(decision.Alternatives!, a => a.Offer.TermMonths > 36 && a.Offer.Amount > main.Offer.Amount);
     }
 
     [Fact]
