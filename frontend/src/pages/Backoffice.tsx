@@ -38,7 +38,7 @@ export function Backoffice() {
         </Typography.Title>
         <p>Заявки из кабинета клиентов появляются здесь сразу. Сначала — те, что ждут решения аналитика.</p>
       </div>
-      <div className="grid-3" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginBottom: 20 }}>
+      <div className="bo-queue-kpis">
         {kpis.map((k) => (
           <div key={k.label} className="card">
             <div className="label">{k.label}</div>

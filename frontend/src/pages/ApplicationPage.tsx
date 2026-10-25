@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LiveTracker } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
@@ -60,7 +61,7 @@ export function ApplicationPage() {
                       <b>{STATUS_LABEL[e.to]}</b>
                       {e.note && <div className="muted">{e.note}</div>}
                     </td>
-                    <td className="muted">{e.actor}</td>
+                    <td className="muted">{clientActor(e.actor)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -70,6 +71,12 @@ export function ApplicationPage() {
       </div>
     </main>
   );
+}
+
+/** Клиенту — кто действовал простыми словами: он сам или банк (конвейер, движок и аналитик — внутренняя кухня банка) */
+const BANK_ACTOR = /^(Конвейер|Движок|Андеррайтер|Банк|Система)/;
+function clientActor(actor: string): string {
+  return BANK_ACTOR.test(actor) ? 'Банк' : 'Вы';
 }
 
 function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boolean }) {
@@ -169,6 +176,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const store = useStore();
   const navigate = useNavigate();
   const d = app.decision;
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
@@ -197,7 +205,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               }}
             />
           </label>
-          <Button view="primary" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
+          <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
         </div>
@@ -236,11 +244,20 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               <Button view="accent" size={48} onClick={() => void store.acceptOffer(app.id).catch(() => undefined)}>
                 Принять условия
               </Button>
-              <Button view="secondary" size={48} onClick={() => void store.cancel(app.id).catch(() => undefined)}>
+              <Button view="secondary" size={48} onClick={() => setConfirmCancel(true)} aria-haspopup="dialog">
                 Отказаться
               </Button>
             </div>
           )}
+          <ConfirmDialog
+            open={confirmCancel}
+            title="Отказаться от предложения?"
+            confirmLabel="Отказаться"
+            onConfirm={() => void store.cancel(app.id).catch(() => undefined)}
+            onClose={() => setConfirmCancel(false)}
+          >
+            <p>Заявка закроется, условия банка перестанут действовать. Чтобы получить деньги позже, понадобится новая заявка.</p>
+          </ConfirmDialog>
         </div>
         <div className="card">
           <h3 style={{ marginBottom: 12 }}>Паспорт решения</h3>
@@ -265,11 +282,11 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'OFFER_ACCEPTED' && d?.offer) {
     return (
       <div className="card">
-        <h3>Подпишите оферту</h3>
+        <h3>Подпишите договор</h3>
         <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
         <p className="small muted">
-          Нажимая «Подписать», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение кодом отключено; в целевом решении
-          — повторное подтверждение (step-up) внутри кабинета, без SMS.
+          Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
+          версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
         </p>
         <Button view="accent" size={48} onClick={() => void store.sign(app.id).catch(() => undefined)}>
           Подписать договор

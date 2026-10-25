@@ -100,7 +100,7 @@ export function Products() {
           }}
         >
           <Input block size={56} label="Например: нужно 2 млн на вторую кофейню на 3 года" value={text} onChange={(_, { value }) => setText(value)} />
-          <Button view="primary" size={56} type="submit" loading={loading && !!text} disabled={!text.trim()}>
+          <Button view="secondary" size={56} type="submit" loading={loading && !!text} disabled={!text.trim()}>
             Подобрать
           </Button>
         </form>
@@ -128,7 +128,7 @@ export function Products() {
 
       {result && (
         <>
-          <div ref={gridRef} className="grid-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
+          <div ref={gridRef} className="product-grid" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .2s' }}>
             {result.products.map((r, index) => {
               const id = r.product.toLowerCase() as ProductId;
               const p = productById(id);
@@ -178,7 +178,7 @@ export function Products() {
                     </span>
                   </div>
                   <div className="row" style={{ marginTop: 6 }}>
-                    <Button view="primary" size={40} disabled={!r.eligible} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
+                    <Button view="accent" size={40} disabled={!r.eligible} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
                       Оформить
                     </Button>
                     <Button view="secondary" size={40} onClick={() => navigate(`/app/simulator?product=${id}${amountParam}${termParam}`)}>

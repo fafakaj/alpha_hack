@@ -74,9 +74,9 @@ export const TRACKER_STAGES: TrackerStage[] = [
   { key: 'submit', title: 'Заявка отправлена', hint: 'Мы получили параметры и согласия', statuses: ['SUBMITTED'] },
   { key: 'check', title: 'Проверяем данные', hint: 'Полнота анкеты и документов', statuses: ['VALIDATION', 'NEED_INFO'] },
   { key: 'enrich', title: 'Собираем сведения', hint: 'ЕГРЮЛ, бухотчётность, кредитная история, обороты', statuses: ['ENRICHMENT'] },
-  { key: 'score', title: 'Считаем условия', hint: 'Скоринг и кредитная политика продукта', statuses: ['SCORING', 'MANUAL_REVIEW'] },
+  { key: 'score', title: 'Считаем условия', hint: 'Оцениваем надёжность бизнеса и подбираем сумму, срок и ставку', statuses: ['SCORING', 'MANUAL_REVIEW'] },
   { key: 'decision', title: 'Решение', hint: 'Одобрение, другие условия или отказ с объяснением', statuses: ['APPROVED', 'COUNTER_OFFER', 'REJECTED'] },
-  { key: 'sign', title: 'Подписание', hint: 'Подпись оферты в кабинете', statuses: ['OFFER_ACCEPTED', 'SIGNING'] },
+  { key: 'sign', title: 'Подписание', hint: 'Подпись договора в кабинете', statuses: ['OFFER_ACCEPTED', 'SIGNING'] },
   { key: 'money', title: 'Деньги на счёте', hint: 'Зачисление и график платежей', statuses: ['DISBURSED'] },
 ];
 

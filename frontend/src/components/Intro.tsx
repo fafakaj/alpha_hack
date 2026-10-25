@@ -1,27 +1,31 @@
 import { AlfaBankLogoMIcon } from '@alfalab/icons-logotype/AlfaBankLogoMIcon';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { gapText, limitText, useStory, type Story } from '../domain/story';
 import '../intro.css';
 
-// Сцены вступления: логотип → баланс уходит в минус → овердрафт закрывает разрыв → заголовок и кнопка
-const BALANCE_KEYS: Array<[number, number]> = [
-  [1900, 520_000],
-  [3300, -353_000],
-  [4300, -353_000],
-  [5000, 77_000],
-];
+// Сцены вступления: логотип → баланс уходит в минус → овердрафт закрывает разрыв → заголовок и кнопка.
+// Цифры — кофейни из API, как в её кабинете: остаток сегодня → худший минус → минус, закрытый лимитом
+function balanceKeys(s: Story): Array<[number, number]> {
+  return [
+    [1900, s.balanceToday],
+    [3300, -s.gap],
+    [4300, -s.gap],
+    [5000, s.limit - s.gap],
+  ];
+}
 
-function balanceAt(t: number): number {
-  if (t <= BALANCE_KEYS[0][0]) return BALANCE_KEYS[0][1];
-  for (let i = 1; i < BALANCE_KEYS.length; i++) {
-    const [t1, v1] = BALANCE_KEYS[i];
-    const [t0, v0] = BALANCE_KEYS[i - 1];
+function balanceAt(t: number, keys: Array<[number, number]>): number {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1] = keys[i];
+    const [t0, v0] = keys[i - 1];
     if (t <= t1) {
       const k = (t - t0) / (t1 - t0);
       const ease = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       return v0 + (v1 - v0) * ease;
     }
   }
-  return BALANCE_KEYS[BALANCE_KEYS.length - 1][1];
+  return keys[keys.length - 1][1];
 }
 
 const rub = (v: number) => `${v < 0 ? '−' : ''}${Math.abs(Math.round(v / 1000) * 1000).toLocaleString('ru-RU')} ₽`;
@@ -29,7 +33,11 @@ const rub = (v: number) => `${v < 0 ? '−' : ''}${Math.abs(Math.round(v / 1000)
 /** Полноэкранное вступление в духе промо-ролика. Кнопка «Перейти» открывает лендинг */
 export function Intro({ onDone }: { onDone: () => void }) {
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const [balance, setBalance] = useState(reduced ? 77_000 : 520_000);
+  const story = useStory();
+  const storyRef = useRef(story);
+  storyRef.current = story;
+  // null — анимация закончилась: показываем итог по актуальным цифрам
+  const [balance, setBalance] = useState<number | null>(reduced ? null : story.balanceToday);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
@@ -38,12 +46,12 @@ export function Intro({ onDone }: { onDone: () => void }) {
     let frame = 0;
     const tick = (now: number) => {
       const t = now - start;
-      setBalance(balanceAt(t));
+      setBalance(balanceAt(t, balanceKeys(storyRef.current)));
       if (t < 5100) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     // rAF засыпает в фоновой вкладке — финальное значение гарантируем таймером
-    const done = window.setTimeout(() => setBalance(77_000), 5300);
+    const done = window.setTimeout(() => setBalance(null), 5300);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(done);
@@ -58,6 +66,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
       document.body.style.overflow = prev;
     };
   }, []);
+
+  const shown = balance ?? story.limit - story.gap;
 
   const leave = () => {
     if (leaving) return;
@@ -82,7 +92,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       <div className="intro-chart" aria-hidden="true">
         <div className="intro-balance">
           <span>Остаток на счёте</span>
-          <b className={balance < 0 ? 'neg' : ''}>{rub(balance)}</b>
+          <b className={shown < 0 ? 'neg' : ''}>{rub(shown)}</b>
         </div>
         <svg viewBox="0 0 1200 420">
           <defs>
@@ -108,11 +118,11 @@ export function Intro({ onDone }: { onDone: () => void }) {
         </svg>
         <div className="intro-tag gap">
           <i />
-          Через 9 дней не хватит 353 тыс. ₽ на зарплату
+          {gapText(story)}
         </div>
         <div className="intro-tag fix">
           <i />
-          Овердрафт на 450 тыс. ₽ уже рассчитан — разрыв закрыт
+          {limitText(story)} — разрыв закрыт
         </div>
       </div>
 

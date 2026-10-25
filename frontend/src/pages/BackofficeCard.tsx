@@ -3,6 +3,7 @@ import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { api, type AiPoints, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
@@ -103,6 +104,7 @@ export function BackofficeCard() {
   const { id } = useParams();
   const store = useStore();
   const [comment, setComment] = useState('');
+  const [confirmReject, setConfirmReject] = useState(false);
   const { bank } = useOutletContext<BankOutletContext>();
   const app = store.applications.find((a) => a.id === id);
   // Данные источников — снимок конвейера с сервера: на нём принято решение, копия персоны во фронте не нужна
@@ -249,7 +251,7 @@ export function BackofficeCard() {
                   <span className="small muted">Вы предложили это решение. Подтвердить его должен другой аналитик (демо: analyst2 / alfa-demo).</span>
                 ) : (
                   <Button
-                    view="primary"
+                    view="accent"
                     size={48}
                     block
                     onClick={() =>
@@ -274,17 +276,32 @@ export function BackofficeCard() {
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
                 <textarea className="uw-comment" placeholder="Комментарий (виден в истории заявки)" value={comment} onChange={(e) => setComment(e.target.value)} />
                 <div className="stack" style={{ gap: 8, marginTop: 12 }}>
-                  <Button view="primary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
+                  <Button view="accent" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
                     Одобрить запрошенную сумму
                   </Button>
                   <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
                   <Button view="secondary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'NEED_INFO', comment || 'Нужны дополнительные документы').catch(() => undefined)}>
                     Запросить документы
                   </Button>
-                  <Button view="outlined" size={48} block onClick={() => void store.underwriterDecide(app.id, 'REJECTED', comment).catch(() => undefined)}>
+                  <Button view="outlined" size={48} block onClick={() => setConfirmReject(true)} aria-haspopup="dialog">
                     Отказать
                   </Button>
                 </div>
+                {/* Отказ — необратимое решение: причина обязательна, клиент увидит её в истории заявки */}
+                <ConfirmDialog
+                  open={confirmReject}
+                  title={`Отказать по заявке ${app.number}?`}
+                  confirmLabel="Отказать"
+                  disabled={!comment.trim()}
+                  onConfirm={() => void store.underwriterDecide(app.id, 'REJECTED', comment.trim()).catch(() => undefined)}
+                  onClose={() => setConfirmReject(false)}
+                >
+                  <label className="uw-label" htmlFor="uw-reject-reason">
+                    Причина отказа — обязательно
+                  </label>
+                  <textarea id="uw-reject-reason" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+                  <p className="small muted">Клиент увидит причину в истории заявки. Изменить решение после отказа нельзя.</p>
+                </ConfirmDialog>
                 <p className="small muted" style={{ marginBottom: 0 }}>
                   Сервер проверяет условия по политике продукта: сумма не выше запроса и лимита политики, срок в пределах продукта, ставка в коридоре.
                   Одобрение и контроферту от 50 млн ₽ подтверждает второй аналитик (принцип четырёх глаз).
