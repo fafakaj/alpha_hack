@@ -54,7 +54,7 @@ public class ClientHistoryTests
     public async Task Manual_review_note_tells_client_about_analyst()
     {
         var app = await DecideAsync("factory",
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge));
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge));
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
 
         Assert.Equal(ClientHistory.ManualReviewNote, EngineNote(ApplicationDto.ForClient(app)));
