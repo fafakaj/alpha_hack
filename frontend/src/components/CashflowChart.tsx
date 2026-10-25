@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import type { CashflowForecast, DayPoint } from '../domain/cashflow';
+import { lowestPoint, type CashflowForecast, type DayPoint } from '../domain/cashflow';
 import { formatRubShort } from '../domain/money';
 
 const W = 460;
@@ -20,6 +20,10 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
   const y = (v: number) => PAD.top + (1 - (v - min) / span) * (H - PAD.top - PAD.bottom);
   const todayIdx = data.history.length - 1;
   const zeroY = y(0);
+  // Минимум прогноза подписан на графике: та же точка API, что цифра в шапке главной
+  const low = lowestPoint(data);
+  const lowIdx = low ? points.indexOf(low) : -1;
+  const lowLabel = low ? `минимум прогноза ${formatRubShort(low.balance).replace('-', '−')} · ${low.date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}` : '';
 
   const path = (from: number, to: number) =>
     points
@@ -48,7 +52,7 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label="Остаток на счёте: история и прогноз на 60 дней"
+        aria-label={`Остаток на счёте: история и прогноз на 60 дней${low ? `, ${lowLabel}` : ''}`}
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
       >
@@ -70,6 +74,9 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
             {p.date.toLocaleDateString('ru-RU', { month: 'short' })}
           </text>
         ))}
+        <text x={4} y={10} fontSize={11} fill="var(--text-3)">
+          остаток, ₽
+        </text>
         {/* зона прогноза */}
         <rect x={x(todayIdx)} y={PAD.top} width={W - PAD.right - x(todayIdx)} height={H - PAD.top - PAD.bottom} fill="var(--chip)" opacity={0.6} />
         <text x={x(todayIdx) + 6} y={PAD.top + 12} fontSize={11} fill="var(--text-3)">
@@ -87,7 +94,25 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
           <g>
             <circle cx={x(todayIdx + data.gap.daysAhead)} cy={zeroY} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
             <text x={x(todayIdx + data.gap.daysAhead)} y={zeroY - 10} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--accent)">
-              разрыв
+              в минус
+            </text>
+          </g>
+        )}
+        {low && lowIdx >= 0 && (
+          <g>
+            <circle cx={x(lowIdx)} cy={y(low.balance)} r={4.5} fill={low.balance < 0 ? 'var(--accent)' : 'var(--text)'} stroke="var(--surface)" strokeWidth={2} />
+            <text
+              x={Math.min(x(lowIdx), W - PAD.right - 2)}
+              y={y(low.balance) + (y(low.balance) + 18 < H - PAD.bottom ? 16 : -10)}
+              textAnchor={x(lowIdx) > W - 90 ? 'end' : 'middle'}
+              fontSize={11}
+              fontWeight={600}
+              fill={low.balance < 0 ? 'var(--accent-text)' : 'var(--text)'}
+              stroke="var(--surface)"
+              strokeWidth={3}
+              paintOrder="stroke"
+            >
+              {lowLabel}
             </text>
           </g>
         )}

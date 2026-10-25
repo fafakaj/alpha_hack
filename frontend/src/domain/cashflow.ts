@@ -21,6 +21,14 @@ export interface CashGap {
   suggestedLimit: number;
 }
 
+/**
+ * Худший день прогноза — та же точка API, что на графике. При разрыве её остаток равен −gap.amount,
+ * а gap.date — день, когда остаток уходит в минус (он раньше худшего дня или совпадает с ним).
+ */
+export function lowestPoint(data: CashflowForecast): DayPoint | null {
+  return data.forecast.reduce<DayPoint | null>((low, p) => (low === null || p.balance < low.balance ? p : low), null);
+}
+
 export interface CashflowForecast {
   history: DayPoint[];
   forecast: DayPoint[];

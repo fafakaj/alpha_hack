@@ -10,6 +10,7 @@ import { InformationCircleMIcon } from '@alfalab/icons-glyph/InformationCircleMI
 import { ShieldMIcon } from '@alfalab/icons-glyph/ShieldMIcon';
 import { WalletMIcon } from '@alfalab/icons-glyph/WalletMIcon';
 import { CashflowChart } from '../components/CashflowChart';
+import { lowestPoint } from '../domain/cashflow';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
@@ -41,6 +42,7 @@ export function Home() {
   const { persona, businessAgeMonths } = usePersona();
   const { forecast, balanceToday, activeOverdraft, error: cashflowError } = useBankCashflow();
   const gap = forecast?.gap ?? null;
+  const low = forecast ? lowestPoint(forecast) : null;
   const { applications } = useStore();
   const navigate = useNavigate();
   const mine = applications.filter((a) => a.personaId === persona.id);
@@ -106,7 +108,8 @@ export function Home() {
             <>
               <b>−{formatRubShort(gap.amount)}</b>
               <span>
-                минимум остатка {formatDate(gap.date.getTime())}
+                в минус с {formatDate(gap.date.getTime())}
+                {low && low.date.getTime() !== gap.date.getTime() ? `, худший день ${formatDate(low.date.getTime())}` : ''}
                 {gap.recoveryDate ? `, к ${formatDate(gap.recoveryDate.getTime())} вернётся в плюс` : ''}
               </span>
             </>
@@ -186,7 +189,7 @@ export function Home() {
               {forecast ? <CashflowChart data={forecast} /> : <div className="chart-placeholder" aria-busy="true" />}
             </div>
             <p className="small muted" style={{ margin: '8px 0 0' }}>
-              Сплошная линия — факт по выписке, пунктир — прогноз по сезонности и регулярным платежам. Наведите на график, чтобы увидеть платежи.
+              Сплошная линия — факт по выписке, пунктир — прогноз по сезонности и регулярным платежам. Точка — худший день прогноза, та же цифра, что в блоке «Прогноз денег». Наведите на график, чтобы увидеть платежи.
             </p>
           </div>
 
