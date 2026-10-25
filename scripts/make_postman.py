@@ -132,6 +132,10 @@ folders = [
                 "pm.test('Заявка завода в очереди', () => pm.expect(f).to.exist);",
                 "pm.collectionVariables.set('factoryApp', f.id);",
             ])),
+            req("Требуют внимания: конвейер исчерпал повторы", "GET", "/backoffice/applications/attention", tests=status_is(200, [
+                "pm.test('Список задержанных заявок', () => pm.expect(pm.response.json()).to.be.an('array'));",
+            ])),
+            req("Повторить шаг заявки, которая не задержана → 422", "POST", "/backoffice/applications/{{factoryApp}}/retry", tests=status_is(422)),
             req("Карточка со снимком источников", "GET", "/backoffice/applications/{{factoryApp}}", tests=status_is(200)),
             req("Сводка для аналитика (ИИ или правила)", "GET", "/backoffice/applications/{{factoryApp}}/copilot", tests=status_is(200)),
             req("Ставка вне коридора продукта → 422", "POST", "/backoffice/applications/{{factoryApp}}/decision",
