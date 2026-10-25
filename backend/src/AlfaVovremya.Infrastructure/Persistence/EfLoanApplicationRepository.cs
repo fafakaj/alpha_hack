@@ -39,8 +39,9 @@ public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicat
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } unique)
         {
+            if (unique.ConstraintName == AppDbContext.OpenApplicationIndex) throw new OpenApplicationExistsException(ex);
             throw new DuplicateRequestException(ex);
         }
     }

@@ -171,14 +171,20 @@ public sealed class LoanApplication : AggregateRoot
 
     public void StartValidation(DateTimeOffset now) => MoveTo(ApplicationStatus.Validation, PipelineActor, null, now);
 
-    /// <summary>Проверка полноты: без данных об оборотах (не клиент РКО и нет выписки) просим документы.</summary>
-    public void CompleteValidation(bool bankSeesTurnover, DateTimeOffset now)
+    /// <summary>
+    /// Проверка полноты: без данных об оборотах (не клиент РКО и нет выписки) просим документы.
+    /// Профиль РКО, полученный на проверке, становится частью снимка — обогащение не запрашивает его ещё раз.
+    /// </summary>
+    public void CompleteValidation(AccountProfile account, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Validation);
-        if (!bankSeesTurnover && !HasBankStatement)
+        if (!account.HasStatements && !HasBankStatement)
+        {
             MoveTo(ApplicationStatus.NeedInfo, PipelineActor, "Нет данных об оборотах: компания не обслуживается в банке", now);
-        else
-            MoveTo(ApplicationStatus.Enrichment, PipelineActor, null, now);
+            return;
+        }
+        MoveTo(ApplicationStatus.Enrichment, PipelineActor, null, now);
+        PartialSnapshot = (PartialSnapshot ?? PartialSnapshot.Empty) with { Account = account };
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using AlfaVovremya.Application;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.TestKit;
@@ -55,6 +56,31 @@ public sealed class RepositoryTests(PostgresFixture postgres) : IAsyncLifetime
         byPipeline.StartValidation(_clock.GetUtcNow());
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => pipelineRepository.SaveChangesAsync(CancellationToken.None));
         Assert.Equal(ApplicationStatus.Cancelled, (await OutboxWorkerTests.LoadAsync(services, id)).Status);
+    }
+
+    [Fact]
+    public async Task Parallel_submissions_without_key_cannot_create_two_open_applications_for_one_product()
+    {
+        await using var services = postgres.CreateServices(_clock);
+
+        // Двойной клик без Idempotency-Key: обе подачи проходят проверку дублей до того, как другая сохранилась
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            try
+            {
+                return (Id: (Guid?)await OutboxWorkerTests.SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12), Error: (string?)null);
+            }
+            catch (DomainException ex)
+            {
+                return (Id: null, Error: ex.Message);
+            }
+        }));
+
+        var created = Assert.Single(attempts, a => a.Id is not null);
+        var number = (await OutboxWorkerTests.LoadAsync(services, created.Id!.Value)).Number;
+        Assert.All(attempts.Where(a => a.Id is null), a => Assert.Contains($"A-{number}", a.Error));
+        await using var scope = services.CreateAsyncScope();
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Applications.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

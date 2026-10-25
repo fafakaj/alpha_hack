@@ -43,6 +43,17 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Account_profile_from_validation_is_reused_on_enrichment()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Account)); // проверка уже спросила РКО — обогащение не спрашивает ещё раз
+        Assert.Equal(SeedPersonas.Get("coffee").Account, app.Snapshot!.Account);
+    }
+
+    [Fact]
     public async Task Radar_overdraft_goes_from_submit_to_disbursement()
     {
         var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);

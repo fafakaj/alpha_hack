@@ -151,6 +151,10 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
+                    b.HasIndex(new[] { "CompanyInn", "Product" }, "ux_loan_applications_open_product")
+                        .IsUnique()
+                        .HasFilter("\"Status\" NOT IN ('Rejected', 'Cancelled', 'Disbursed')");
+
                     b.ToTable("loan_applications", (string)null);
                 });
 

@@ -35,12 +35,15 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// DI как у Api (AddApplicationLayer + AddInfrastructure), но со своими часами, фейковыми внешними
     /// системами и без фонового worker-а: тесты вызывают шаги worker-а сами.
     /// </summary>
-    public ServiceProvider CreateServices(FixedTimeProvider clock, Action<PipelineOptions>? pipeline = null, FakeBorrowerGateway? gateway = null)
+    public ServiceProvider CreateServices(FixedTimeProvider clock, Action<PipelineOptions>? pipeline = null, FakeBorrowerGateway? gateway = null, string? database = null)
     {
+        var connectionString = database is null
+            ? ConnectionString
+            : new Npgsql.NpgsqlConnectionStringBuilder(ConnectionString) { Database = database }.ConnectionString;
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Postgres"] = ConnectionString,
+                ["ConnectionStrings:Postgres"] = connectionString,
                 ["Pipeline:RunWorker"] = "false",
                 ["Pipeline:StepDelayMs"] = "0",
             })

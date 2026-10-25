@@ -13,7 +13,9 @@
 | Microsoft.Extensions.Http.Resilience (Polly) | 10.10.0 | MIT / BSD-3-Clause |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.3 | PostgreSQL License |
 | Scalar.AspNetCore | 2.17.12 | MIT |
-| xunit.v3 | 4.0.1 | Apache-2.0 |
+| xunit.v3 (с Microsoft.Testing.Platform 2.4.0, MIT) | 4.0.1 | Apache-2.0 |
+| Testcontainers, Testcontainers.PostgreSql (только тесты: PostgreSQL в контейнере) | 4.15.0 | MIT |
+| Docker.DotNet.Enhanced, SSH.NET, BouncyCastle.Cryptography, SharpZipLib (зависимости Testcontainers) | 4.3.3, 2026.0.0, 2.7.0, 1.4.2 | MIT |
 | dotnet-ef (инструмент) | 10.0.12 | MIT |
 
 Точные транзитивные версии зафиксированы в `backend/**/packages.lock.json`.
