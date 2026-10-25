@@ -1,7 +1,16 @@
 import { Button } from '@alfalab/core-components/button';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBankCashflow, usePersona } from '../state/usePersona';
+import { BubbleMIcon } from '@alfalab/icons-glyph/BubbleMIcon';
+import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
+import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
+import { DocumentMIcon } from '@alfalab/icons-glyph/DocumentMIcon';
+import { ExclamationCircleMIcon } from '@alfalab/icons-glyph/ExclamationCircleMIcon';
+import { InformationCircleMIcon } from '@alfalab/icons-glyph/InformationCircleMIcon';
+import { ShieldMIcon } from '@alfalab/icons-glyph/ShieldMIcon';
+import { WalletMIcon } from '@alfalab/icons-glyph/WalletMIcon';
 import { CashflowChart } from '../components/CashflowChart';
+import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
 import { buildFeed, type FeedItem } from '../domain/feed';
@@ -9,6 +18,15 @@ import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import { INDUSTRY_LABEL } from '../domain/types';
 import { useStore } from '../state/store';
+
+const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
+  radar: ChartLineAscMIcon,
+  status: DocumentMIcon,
+  offer: WalletMIcon,
+  program: ShieldMIcon,
+  news: BubbleMIcon,
+  insight: InformationCircleMIcon,
+};
 
 const KIND_LABEL: Record<FeedItem['kind'], string> = {
   radar: 'Радар денежного потока',
@@ -29,7 +47,7 @@ export function Home() {
   const greeting = persona.user.name.split(' ')[0];
   const feedRef = useFlip<HTMLElement>([persona.id, feed.map((f) => f.id).join()]);
   const signals = [
-    INDUSTRY_LABEL[persona.company.industry],
+    INDUSTRY_LABEL[persona.company.industry].toLowerCase(),
     persona.company.region,
     `${businessAgeMonths} мес. бизнесу`,
     forecast.gap ? `разрыв ${formatDate(forecast.gap.date.getTime())}` : 'без разрывов',
@@ -40,7 +58,7 @@ export function Home() {
     <main className="page">
       <section className="home-hero" key={persona.id}>
         <div className="hh-main">
-          <span className="hh-hello">Добрый день, {greeting} 👋</span>
+          <span className="hh-hello">Добрый день, {greeting}</span>
           <h1>{persona.company.name}</h1>
           <p>
             {INDUSTRY_LABEL[persona.company.industry]} · {persona.company.region} · {businessAgeMonths} мес. на рынке
@@ -53,7 +71,10 @@ export function Home() {
           </div>
         </div>
         <div className={`hh-radar ${forecast.gap ? 'alert' : 'calm'}`}>
-          <span className="hh-radar-title">Радар · 60 дней</span>
+          <div className="hh-radar-head">
+            <IconTile icon={forecast.gap ? ExclamationCircleMIcon : CheckmarkCircleMIcon} tone={forecast.gap ? 'accent' : 'positive'} size={40} />
+            Прогноз денег на 60 дней
+          </div>
           {forecast.gap ? (
             <>
               <b>−{formatRubShort(forecast.gap.amount)}</b>
@@ -74,15 +95,13 @@ export function Home() {
       <div className="grid-2">
         <section className="stack" aria-label="Персональная лента" ref={feedRef}>
           <div className="feed-signals" key={persona.id}>
-            <span className="fs-title">Лента собрана под вас</span>
-            {signals.map((x, i) => (
-              <span key={x} className="fs-chip" style={{ animationDelay: `${i * 70}ms` }}>
-                {x}
-              </span>
-            ))}
+            <h2>Для вас</h2>
+            <p>Подобрано по профилю: {signals.join(' · ')}</p>
           </div>
           {feed.map((item) => (
             <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
+              <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />
+              <div>
               <div className="feed-kind">{KIND_LABEL[item.kind]}</div>
               <h4>{item.title}</h4>
               <p>{item.body}</p>
@@ -104,6 +123,7 @@ export function Home() {
                   ))}
                 </ul>
               </details>
+              </div>
             </article>
           ))}
         </section>
@@ -130,7 +150,7 @@ export function Home() {
               </Link>
             </div>
             {mine.length === 0 ? (
-              <p className="muted small">Пока нет заявок. Подберите продукт или откройте симулятор.</p>
+              <p className="muted small">Пока нет заявок. Подберите продукт или откройте калькулятор.</p>
             ) : (
               <div className="stack" style={{ gap: 10, marginTop: 10 }}>
                 {mine.map((a) => (

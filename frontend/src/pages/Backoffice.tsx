@@ -7,6 +7,7 @@ import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
 import { TRACKER_STAGES, stageIndex } from '../domain/status';
 import { useStore } from '../state/store';
+import { CompanyIcon } from '../components/Glyph';
 
 export function Backoffice() {
   const { applications } = useStore();
@@ -79,8 +80,13 @@ export function Backoffice() {
                 <tr key={a.id} data-flip-key={a.id} className={`clickable ${now - a.updatedAt < 8000 ? 'fresh' : ''}`} onClick={() => navigate(`/backoffice/${a.id}`)}>
                   <td>{a.number}</td>
                   <td>
-                    {p.emoji} {p.company.name}
-                    <div className="small muted">ИНН {p.company.inn}</div>
+                    <span className="bo-client">
+                      <CompanyIcon personaId={p.id} />
+                      <span>
+                        {p.company.name}
+                        <span className="small muted">ИНН {p.company.inn}</span>
+                      </span>
+                    </span>
                   </td>
                   <td>{productById(a.productId).name}</td>
                   <td className="num">{formatRubShort(a.amount)}</td>

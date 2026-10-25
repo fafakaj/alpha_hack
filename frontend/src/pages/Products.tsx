@@ -1,3 +1,4 @@
+import { IconTile, PURPOSE_ICON } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { Button } from '@alfalab/core-components/button';
 import { Input } from '@alfalab/core-components/input';
@@ -12,17 +13,16 @@ import { usePersona } from '../state/usePersona';
 
 interface Goal {
   purpose: LoanPurpose;
-  emoji: string;
   title: string;
 }
 
 const GOALS: Goal[] = [
-  { purpose: 'CASH_GAP', emoji: '⏳', title: 'Не хватает на зарплату или налоги' },
-  { purpose: 'INVENTORY', emoji: '📦', title: 'Закупить товар или сырьё' },
-  { purpose: 'EQUIPMENT', emoji: '⚙️', title: 'Купить оборудование' },
-  { purpose: 'NEW_LOCATION', emoji: '🏪', title: 'Открыть новую точку' },
-  { purpose: 'VEHICLE', emoji: '🚚', title: 'Купить транспорт' },
-  { purpose: 'REAL_ESTATE', emoji: '🏭', title: 'Недвижимость или модернизация' },
+  { purpose: 'CASH_GAP', title: 'Не хватает на зарплату или налоги' },
+  { purpose: 'INVENTORY', title: 'Закупить товар или сырьё' },
+  { purpose: 'EQUIPMENT', title: 'Купить оборудование' },
+  { purpose: 'NEW_LOCATION', title: 'Открыть новую точку' },
+  { purpose: 'VEHICLE', title: 'Купить транспорт' },
+  { purpose: 'REAL_ESTATE', title: 'Недвижимость или модернизация' },
 ];
 
 const PURPOSE_TITLE: Record<LoanPurpose, string> = {
@@ -116,8 +116,8 @@ export function Products() {
                 load({ purpose: g.purpose });
               }}
             >
-              <span className="emoji">{g.emoji}</span>
-              <div style={{ marginTop: 6, fontWeight: 600 }}>{g.title}</div>
+              <IconTile icon={PURPOSE_ICON[g.purpose]} size={40} />
+              <span>{g.title}</span>
             </button>
           ))}
         </div>

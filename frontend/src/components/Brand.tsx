@@ -1,10 +1,11 @@
+import { AlfaBankLogoMIcon } from '@alfalab/icons-logotype/AlfaBankLogoMIcon';
 import { Link } from 'react-router-dom';
 
-/** Знак продукта: красная плашка с «А» — отсылка к фирменному стилю, без использования логотипа банка */
-export function Logo({ to = '/', inverted = false, subtitle = 'прототип для Альфа Хак 2026' }: { to?: string; inverted?: boolean; subtitle?: string }) {
+/** Знак Альфа-Банка из дизайн-системы (@alfalab/icons-logotype, MIT) и название продукта */
+export function Logo({ to = '/', inverted = false, subtitle = 'для бизнеса' }: { to?: string; inverted?: boolean; subtitle?: string }) {
   return (
     <Link to={to} className={`logo ${inverted ? 'inverted' : ''}`}>
-      <span className="logo-mark">А</span>
+      <AlfaBankLogoMIcon className="logo-mark" width={32} height={32} />
       <span>
         Альфа Вовремя
         <small>{subtitle}</small>

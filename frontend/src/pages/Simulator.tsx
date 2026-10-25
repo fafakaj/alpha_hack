@@ -1,19 +1,46 @@
-import { AnimatedNumber } from '../components/Motion';
 import { Button } from '@alfalab/core-components/button';
+import { Segment, SegmentedControl } from '@alfalab/core-components/segmented-control';
+import { SliderInput } from '@alfalab/core-components/slider-input';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
+import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
+import { ClockMIcon } from '@alfalab/icons-glyph/ClockMIcon';
+import { CrossCircleMIcon } from '@alfalab/icons-glyph/CrossCircleMIcon';
+import { ExclamationCircleMIcon } from '@alfalab/icons-glyph/ExclamationCircleMIcon';
 import { useEffect, useState } from 'react';
-import { api } from '../api/client';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { usePersona } from '../state/usePersona';
-import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
+import { api } from '../api/client';
+import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
+import { IconTile, type GlyphIcon } from '../components/Glyph';
+import { AnimatedNumber } from '../components/Motion';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import { PRODUCTS, productById } from '../domain/products';
-import type { Decision, ProductId } from '../domain/types';
+import type { Alternative, Decision, ProductId } from '../domain/types';
+import { usePersona } from '../state/usePersona';
 
-function clamp(v: number, lo: number, hi: number) {
-  return Math.min(hi, Math.max(lo, v));
+const SHORT_NAME: Record<ProductId, string> = {
+  overdraft: 'Овердрафт',
+  express: 'Экспресс',
+  growth: 'На развитие',
+  secured: 'Под залог',
+};
+
+const OUTCOME_VIEW: Record<Decision['outcome'], { icon: GlyphIcon; tone: 'positive' | 'attention' | 'accent' | 'neutral'; hint: string }> = {
+  APPROVED: { icon: CheckmarkCircleMIcon, tone: 'positive', hint: 'Предварительно одобряем на этих условиях' },
+  COUNTER_OFFER: { icon: ExclamationCircleMIcon, tone: 'attention', hint: 'Запрошенную сумму бизнес не потянет — предлагаем другие условия' },
+  MANUAL_REVIEW: { icon: ClockMIcon, tone: 'neutral', hint: 'Решение примет кредитный аналитик, обычно за 1 рабочий день' },
+  REJECTED: { icon: CrossCircleMIcon, tone: 'accent', hint: 'Ниже — что изменить, чтобы получить одобрение' },
+};
+
+/** Короткое название варианта: что именно меняется относительно расчёта */
+function alternativeLabel(a: Alternative, term: number): string {
+  if (a.umbrella) return 'С поручительством МСП';
+  if (a.offer.termMonths > term) return `Дольше: ${a.offer.termMonths} мес.`;
+  return 'Меньше сумма';
 }
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const ratio = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 
 export function Simulator() {
   const [params] = useSearchParams();
@@ -22,17 +49,25 @@ export function Simulator() {
   const initialProduct = (params.get('product') as ProductId) || persona.demoRequest.productId;
   const [productId, setProductId] = useState<ProductId>(initialProduct);
   const product = productById(productId);
-  const [amount, setAmount] = useState(() => clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
-  const [term, setTerm] = useState(() => clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  // Поле может временно выходить за границы, пока клиент печатает; в расчёт идут только допустимые значения
+  const [amountInput, setAmountInput] = useState<number | ''>(() => clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
+  const [termInput, setTermInput] = useState<number | ''>(() => clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const amount = clamp(Number(amountInput) || product.minAmount, product.minAmount, product.maxAmount);
+  const term = clamp(Number(termInput) || product.minTerm, product.minTerm, product.maxTerm);
   const [umbrella, setUmbrella] = useState(params.get('umbrella') === '1');
   const [collateral, setCollateral] = useState(product.collateral === 'required');
 
   const pick = (id: ProductId) => {
     const p = productById(id);
     setProductId(id);
-    setAmount((a) => clamp(a, p.minAmount, p.maxAmount));
-    setTerm((t) => clamp(t, p.minTerm, p.maxTerm));
+    setAmountInput(clamp(amount, p.minAmount, p.maxAmount));
+    setTermInput(clamp(term, p.minTerm, p.maxTerm));
     setCollateral(p.collateral === 'required');
+  };
+  const applyAlternative = (a: Alternative) => {
+    setAmountInput(a.offer.amount);
+    setTermInput(a.offer.termMonths);
+    setUmbrella(a.umbrella);
   };
 
   // Решение считает только API — тот же движок, что и конвейер заявки. Пока идёт пересчёт, показываем прошлый ответ
@@ -58,80 +93,78 @@ export function Simulator() {
   }, [key, persona.company.inn, productId, amount, term, collateral, umbrella]);
   const fresh = remote?.key === key;
   const decision = remote?.decision;
-  const step = product.maxAmount > 30_000_000 ? 1_000_000 : product.maxAmount > 5_000_000 ? 500_000 : 50_000;
+  const step = product.maxAmount > 30_000_000 ? 1_000_000 : product.maxAmount > 5_000_000 ? 100_000 : 50_000;
+  const fixedTerm = product.minTerm === product.maxTerm;
+  const revolving = productId === 'overdraft';
 
   return (
-    <main className="page">
+    <main className="page calc-page">
       <div className="page-head">
         <Typography.Title tag="h1" view="medium">
-          Симулятор «а что если»
+          Кредитный калькулятор
         </Typography.Title>
-        <p>
-          Решение считает тот же движок банка, что и настоящую заявку. Мягкая проверка — на кредитную историю не влияет.{' '}
-          <span className="small" style={{ opacity: 0.7 }}>{offline ? '(сервер недоступен — запустите docker compose up)' : fresh ? '✓ рассчитано банком' : 'считаем…'}</span>
-        </p>
+        <p>Предварительное решение считает тот же движок банка, что и настоящую заявку. Кредитная история от расчёта не меняется.</p>
       </div>
 
-      <div className="grid-2">
-        <div className="card">
-          <div className="label" style={{ marginBottom: 8 }}>
-            Продукт
-          </div>
-          <div className="chips" style={{ marginBottom: 22 }}>
+      <div className="calc">
+        <section className="card calc-form" aria-label="Параметры кредита">
+          <SegmentedControl selectedId={productId} onChange={(id) => pick(id as ProductId)} size={40} className="calc-products">
             {PRODUCTS.map((p) => (
-              <Button key={p.id} size={32} view={p.id === productId ? 'primary' : 'secondary'} onClick={() => pick(p.id)}>
-                {p.name}
-              </Button>
+              <Segment key={p.id} id={p.id} title={SHORT_NAME[p.id]} />
             ))}
-          </div>
+          </SegmentedControl>
+          <p className="calc-tagline">{product.tagline}</p>
 
-          <div className="field">
-            <div className="row">
-              <span className="label">Сумма</span>
-              <b>{formatRub(amount)}</b>
-            </div>
-            <input
-              className="range"
-              type="range"
-              min={product.minAmount}
-              max={product.maxAmount}
-              step={step}
-              value={amount}
-              onChange={(e) => setAmount(Number(e.target.value))}
-              aria-label="Сумма"
-            />
-            <div className="row small muted">
-              <span>{formatRubShort(product.minAmount)}</span>
-              <span>{formatRubShort(product.maxAmount)}</span>
-            </div>
-          </div>
+          <SliderInput
+            block
+            size={56}
+            label="Сумма"
+            value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
+            sliderValue={amount}
+            min={product.minAmount}
+            max={product.maxAmount}
+            step={step}
+            rightAddons="₽"
+            steps={[formatRubShort(product.minAmount), formatRubShort(product.maxAmount)]}
+            onChange={(_, { value }) => setAmountInput(value)}
+            onBlur={() => setAmountInput(amount)}
+          />
 
-          <div className="field">
-            <div className="row">
-              <span className="label">Срок</span>
-              <b>{term} мес.</b>
+          {fixedTerm ? (
+            <div className="calc-fixed">
+              <span>Срок лимита</span>
+              <b>{product.minTerm} мес.</b>
+              <small>Продлевается автоматически, погашение — с поступлений на счёт</small>
             </div>
-            <input
-              className="range"
-              type="range"
+          ) : (
+            <SliderInput
+              block
+              size={56}
+              label="Срок"
+              value={termInput}
+              sliderValue={term}
               min={product.minTerm}
               max={product.maxTerm}
-              step={product.minTerm === product.maxTerm ? 1 : 6}
-              value={term}
-              disabled={product.minTerm === product.maxTerm}
-              onChange={(e) => setTerm(Number(e.target.value))}
-              aria-label="Срок"
+              step={6}
+              rightAddons="мес."
+              steps={[`${product.minTerm} мес.`, `${product.maxTerm} мес.`]}
+              onChange={(_, { value }) => setTermInput(value)}
+              onBlur={() => setTermInput(term)}
             />
-          </div>
+          )}
 
-          <div className="stack" style={{ gap: 12 }}>
+          <div className="calc-options">
             <Switch
+              block
+              reversed
               checked={umbrella}
               onChange={(_, { checked }) => setUmbrella(checked)}
               label="Поручительство Корпорации МСП"
-              hint="Госпрограмма: покрывает до 50% риска банка"
+              hint="Госпрограмма покрывает до 50% риска банка — шанс одобрения и ставка лучше"
             />
             <Switch
+              block
+              reversed
               checked={collateral}
               disabled={product.collateral !== 'optional'}
               onChange={(_, { checked }) => setCollateral(checked)}
@@ -139,88 +172,130 @@ export function Simulator() {
               hint={product.collateral === 'required' ? 'Для этого продукта обязателен' : product.collateral === 'none' ? 'Для этого продукта не нужен' : 'Недвижимость, транспорт или оборудование'}
             />
           </div>
-        </div>
+        </section>
 
-        {!decision ? (
-          <div className="card muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</div>
-        ) : (
-        <div className="stack" style={{ opacity: fresh ? 1 : 0.6, transition: 'opacity .2s' }}>
-          <div className={`outcome ${decision.outcome}`} key={decision.outcome}>
-            <h3>{outcomeTitle(decision.outcome)}</h3>
-            {decision.offer ? (
-              <div className="row" style={{ gap: 28, marginTop: 10 }}>
-                <span>
-                  <span className="label">Сумма</span>
-                  <br />
-                  <b>
-                    <AnimatedNumber value={decision.offer.amount} format={formatRubShort} />
-                  </b>
-                </span>
-                <span>
-                  <span className="label">Ставка</span>
-                  <br />
-                  <b>{formatPercent(decision.offer.rate)}</b>
-                </span>
-                {productId === 'overdraft' ? (
-                  <span>
-                    <span className="label">Если весь лимит занят 10 дней</span>
-                    <br />
-                    <b>
-                      <AnimatedNumber value={(decision.offer.amount * decision.offer.rate * 10) / 365} format={formatRub} />
-                    </b>
-                  </span>
-                ) : (
-                  <span>
-                    <span className="label">Платёж в месяц</span>
-                    <br />
-                    <b>
-                      <AnimatedNumber value={decision.offer.monthlyPayment} format={formatRub} />
-                    </b>
-                  </span>
-                )}
+        <aside className={`card calc-summary ${fresh ? '' : 'stale'}`} aria-live="polite">
+          {!decision ? (
+            <p className="muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</p>
+          ) : (
+            <>
+              <div className="calc-status">
+                <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
+                <div>
+                  <b>{outcomeTitle(decision.outcome)}</b>
+                  <span>{OUTCOME_VIEW[decision.outcome].hint}</span>
+                </div>
               </div>
-            ) : (
-              <p className="small" style={{ margin: '6px 0 0' }}>
-                Посмотрите, что можно изменить — ниже конкретные шаги.
-              </p>
-            )}
-            {decision.outcome === 'COUNTER_OFFER' && decision.offer && (
-              <p className="small" style={{ margin: '10px 0 0' }}>
-                Вы просите {formatRubShort(amount)} — на этих условиях поток бизнеса не покрывает платежи с запасом. Проходит {formatRubShort(decision.offer.amount)} на {decision.offer.termMonths} мес.
-              </p>
-            )}
-            <RiskStats decision={decision} />
-          </div>
 
-          {decision.alternatives.length > 0 && (
+              {decision.offer ? (
+                <>
+                  <div className="calc-main">
+                    <span>{revolving ? 'Проценты, если весь лимит занят 10 дней' : 'Ежемесячный платёж'}</span>
+                    <b>
+                      <AnimatedNumber value={revolving ? (decision.offer.amount * decision.offer.rate * 10) / 365 : decision.offer.monthlyPayment} format={formatRub} />
+                    </b>
+                  </div>
+                  <dl className="calc-rows">
+                    <div>
+                      <dt>{revolving ? 'Лимит' : 'Сумма'}</dt>
+                      <dd>
+                        <AnimatedNumber value={decision.offer.amount} format={formatRub} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Ставка</dt>
+                      <dd>{formatPercent(decision.offer.rate)} годовых</dd>
+                    </div>
+                    <div>
+                      <dt>Срок</dt>
+                      <dd>{decision.offer.termMonths} мес.</dd>
+                    </div>
+                    {!revolving && (
+                      <div>
+                        <dt>Переплата</dt>
+                        <dd>{formatRub(decision.offer.overpayment)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </>
+              ) : (
+                <p className="calc-empty">По этим параметрам предложения нет. Посмотрите варианты ниже или измените сумму и срок.</p>
+              )}
+
+              <Button
+                view="accent"
+                size={56}
+                block
+                disabled={decision.outcome === 'REJECTED'}
+                onClick={() =>
+                  navigate(
+                    `/app/apply/${productId}?amount=${decision.offer?.amount ?? amount}&term=${decision.offer?.termMonths ?? term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}&source=simulator`,
+                  )
+                }
+              >
+                {decision.outcome === 'COUNTER_OFFER' ? 'Оформить на этих условиях' : 'Оформить заявку'}
+              </Button>
+              <p className="calc-note">
+                {offline ? 'Сервер банка недоступен. ' : fresh ? '' : 'Пересчитываем… '}Условия предварительные, итоговое решение — после проверки заявки.
+              </p>
+            </>
+          )}
+        </aside>
+      </div>
+
+      {decision && decision.alternatives.length > 0 && (
+        <section className="calc-section">
+          <h2>Что можно изменить</h2>
+          <p className="muted">Каждый вариант заново проходит модель риска и политику банка</p>
+          <div className="calc-alternatives">
+            {decision.alternatives.map((a) => (
+              <button key={a.title} className="calc-alt" onClick={() => applyAlternative(a)}>
+                <span className="calc-alt-title">{alternativeLabel(a, term)}</span>
+                <b>{formatRubShort(a.offer.amount)}</b>
+                <span>
+                  {a.offer.termMonths} мес. · {formatPercent(a.offer.rate)} · {formatRub(a.offer.monthlyPayment)} в месяц
+                </span>
+                <span className="calc-alt-go">Подставить в расчёт</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {decision && (
+        <section className="calc-section calc-why">
+          <div>
+            <h2>Почему такое решение</h2>
             <div className="card">
-              <Alternatives
-                decision={decision}
-                onPick={(a) => {
-                  setAmount(a.offer.amount);
-                  setTerm(a.offer.termMonths);
-                  setUmbrella(a.umbrella);
-                }}
-              />
+              <DecisionPassport decision={decision} compact />
+            </div>
+          </div>
+          {decision.modelVersion && (
+            <div>
+              <h2>Показатели риска</h2>
+              <dl className="card calc-metrics">
+                <div>
+                  <dt>Вероятность просрочки за год</dt>
+                  <dd>
+                    {formatPercent(decision.pd)} <span>класс {decision.riskClass}</span>
+                  </dd>
+                  <p>Оценка скоркарты: срок бизнеса, кредитная история, обороты, динамика выручки</p>
+                </div>
+                <div>
+                  <dt>Покрытие платежей потоком</dt>
+                  <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
+                  <p>Во сколько раз денежный поток покрывает все платежи по кредитам. Банку нужно от ×1,25</p>
+                </div>
+                <div>
+                  <dt>Бизнес потянет до</dt>
+                  <dd>{formatRubShort(decision.maxAmountByDscr)}</dd>
+                  <p>Максимальная сумма на этот срок при допустимом покрытии</p>
+                </div>
+              </dl>
             </div>
           )}
-
-          <div className="card">
-            <DecisionPassport decision={decision} compact />
-          </div>
-
-          <Button
-            view="accent"
-            size={56}
-            block
-            disabled={decision.outcome === 'REJECTED'}
-            onClick={() => navigate(`/app/apply/${productId}?amount=${amount}&term=${term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}&source=simulator`)}
-          >
-            Подать заявку с этими параметрами
-          </Button>
-        </div>
-        )}
-      </div>
+        </section>
+      )}
     </main>
   );
 }

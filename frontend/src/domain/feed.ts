@@ -113,7 +113,7 @@ const ARTICLES: Article[] = [
     id: 'p-umbrella',
     kind: 'program',
     title: 'Зонтичное поручительство Корпорации МСП',
-    body: 'Покрывает до 50% суммы кредита, если не хватает залога. В симуляторе видно, как это меняет решение и ставку.',
+    body: 'Покрывает до 50% суммы кредита, если не хватает залога. В калькуляторе видно, как это меняет решение и ставку.',
     source: 'Госпрограммы',
   },
   {
@@ -220,7 +220,7 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
       title: a.title,
       body: a.body,
       source: a.source,
-      action: a.productHint ? { label: 'Рассчитать условия', to: `/app/simulator?product=${a.productHint}` } : a.kind === 'program' ? { label: 'Проверить в симуляторе', to: '/app/simulator' } : undefined,
+      action: a.productHint ? { label: 'Рассчитать условия', to: `/app/simulator?product=${a.productHint}` } : a.kind === 'program' ? { label: 'Рассчитать в калькуляторе', to: '/app/simulator' } : undefined,
       why,
       weight,
     });

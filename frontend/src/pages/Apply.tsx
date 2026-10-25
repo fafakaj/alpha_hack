@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { SliderInput } from '@alfalab/core-components/slider-input';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -84,53 +85,59 @@ export function Apply() {
         </p>
       </div>
 
-      <div className="row" style={{ marginBottom: 16, gap: 8 }}>
+      <ol className="apply-steps" aria-label="Шаги заявки">
         {STEPS.map((s, i) => (
-          <span key={s} className="chip" style={i === step ? { background: 'var(--text)', color: '#fff' } : undefined}>
-            {i + 1}. {s}
-          </span>
+          <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''}>
+            <span>{i + 1}</span>
+            {s}
+          </li>
         ))}
-      </div>
+      </ol>
 
       <div className="card">
         {step === 0 && (
           <div>
-            <div className="field">
-              <div className="row">
-                <span className="label">Сумма</span>
-                <b>{formatRub(amount)}</b>
-              </div>
-              <input
-                className="range"
-                type="range"
+            <div className="apply-fields">
+              <SliderInput
+                block
+                size={56}
+                label="Сумма"
+                value={amount.toLocaleString('ru-RU')}
+                sliderValue={amount}
                 min={product.minAmount}
                 max={product.maxAmount}
                 step={product.maxAmount > 30_000_000 ? 1_000_000 : 50_000}
-                value={amount}
-                onChange={(e) => {
-                  setAmount(Number(e.target.value));
+                rightAddons="₽"
+                steps={[formatRubShort(product.minAmount), formatRubShort(product.maxAmount)]}
+                onChange={(_, { value }) => {
+                  setAmount(clamp(Number(value) || product.minAmount, product.minAmount, product.maxAmount));
                   setTyped((t) => Math.max(t, 1));
                 }}
               />
-            </div>
-            <div className="field">
-              <div className="row">
-                <span className="label">Срок</span>
-                <b>{term} мес.</b>
-              </div>
-              <input
-                className="range"
-                type="range"
-                min={product.minTerm}
-                max={product.maxTerm}
-                step={6}
-                disabled={product.minTerm === product.maxTerm}
-                value={term}
-                onChange={(e) => {
-                  setTerm(Number(e.target.value));
-                  setTyped((t) => Math.max(t, 2));
-                }}
-              />
+              {product.minTerm === product.maxTerm ? (
+                <div className="calc-fixed">
+                  <span>Срок лимита</span>
+                  <b>{term} мес.</b>
+                  <small>Продлевается автоматически</small>
+                </div>
+              ) : (
+                <SliderInput
+                  block
+                  size={56}
+                  label="Срок"
+                  value={term}
+                  sliderValue={term}
+                  min={product.minTerm}
+                  max={product.maxTerm}
+                  step={6}
+                  rightAddons="мес."
+                  steps={[`${product.minTerm} мес.`, `${product.maxTerm} мес.`]}
+                  onChange={(_, { value }) => {
+                    setTerm(clamp(Number(value) || product.minTerm, product.minTerm, product.maxTerm));
+                    setTyped((t) => Math.max(t, 2));
+                  }}
+                />
+              )}
             </div>
             <div className="label" style={{ marginBottom: 8 }}>
               Цель

@@ -133,7 +133,7 @@ export function Onboarding() {
                 <span className="small muted">Демо-компании:</span>
                 {PERSONAS.map((p) => (
                   <button key={p.id} type="button" onClick={() => void find(p.company.inn)}>
-                    {p.emoji} {p.shortName}
+                    {p.shortName}
                   </button>
                 ))}
               </div>
@@ -146,7 +146,7 @@ export function Onboarding() {
             <div className="found">
               <span className="found-badge">✓ Нашли в ЕГРЮЛ</span>
               <h2>
-                {persona.emoji} {reg?.name ?? c.name}
+                {reg?.name ?? c.name}
               </h2>
               <div className="found-grid">
                 <div>

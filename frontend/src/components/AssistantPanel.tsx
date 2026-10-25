@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { api, type AssistantAction, type AssistantReply } from '../api/client';
 import { usePersona } from '../state/usePersona';
 import { useStore } from '../state/store';
-import { ChatIcon, CloseIcon, SendIcon, SparkIcon } from './Icons';
+import { BubbleMIcon } from '@alfalab/icons-glyph/BubbleMIcon';
+import { ChatIcon, CloseIcon, SendIcon } from './Icons';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -58,7 +59,7 @@ export function AssistantPanel() {
   return (
     <>
       <button className={`assistant-fab ${open ? 'hidden' : ''}`} onClick={() => setOpen(true)} aria-label="Открыть ассистента">
-        <SparkIcon />
+        <BubbleMIcon />
         <span>Спросить ассистента</span>
       </button>
       <aside className={`assistant ${open ? 'open' : ''}`} aria-label="ИИ-ассистент" aria-hidden={!open}>

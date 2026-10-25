@@ -2,7 +2,12 @@ import { useEffect } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { Logo } from './components/Brand';
-import { BriefcaseIcon, DocIcon, HomeIcon, LogoutIcon, SearchIcon, ShieldIcon, SlidersIcon } from './components/Icons';
+import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
+import { CalculatorMIcon } from '@alfalab/icons-glyph/CalculatorMIcon';
+import { DocumentLinesMIcon } from '@alfalab/icons-glyph/DocumentLinesMIcon';
+import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
+import { MagnifierMIcon } from '@alfalab/icons-glyph/MagnifierMIcon';
+import { LogoutIcon, ShieldIcon } from './components/Icons';
 import { PERSONAS } from './domain/personas';
 import { ApplicationPage } from './pages/ApplicationPage';
 import { Applications } from './pages/Applications';
@@ -33,7 +38,7 @@ function DemoBar() {
           <select value={store.personaId} onChange={(e) => store.switchCompany(e.target.value)}>
             {PERSONAS.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.emoji} {p.shortName}
+                {p.shortName}
               </option>
             ))}
           </select>
@@ -75,10 +80,10 @@ function CabinetLayout() {
   const navigate = useNavigate();
   if (!store.session) return <Navigate to="/start" replace />;
   const links = [
-    { to: '/app', label: 'Главная', icon: <HomeIcon />, end: true },
-    { to: '/app/products', label: 'Подобрать кредит', icon: <SearchIcon /> },
-    { to: '/app/simulator', label: 'Симулятор', icon: <SlidersIcon /> },
-    { to: '/app/applications', label: 'Мои заявки', icon: <DocIcon /> },
+    { to: '/app', label: 'Главная', icon: <HouseMIcon />, end: true },
+    { to: '/app/products', label: 'Подобрать кредит', icon: <MagnifierMIcon /> },
+    { to: '/app/simulator', label: 'Калькулятор', icon: <CalculatorMIcon /> },
+    { to: '/app/applications', label: 'Мои заявки', icon: <DocumentLinesMIcon /> },
   ];
   return (
     <>
@@ -137,7 +142,7 @@ function BankLayout() {
           <Logo to="/" inverted subtitle="бэк-офис банка" />
           <nav>
             <NavLink to="/backoffice" end>
-              <BriefcaseIcon />
+              <BriefcaseMIcon />
               <span>Очередь заявок</span>
             </NavLink>
           </nav>

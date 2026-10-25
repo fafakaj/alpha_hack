@@ -21,8 +21,9 @@
   --info: var(--color-light-status-info, #2288fa);
   --line: var(--color-light-neutral-300, #e7e8eb);
   --chip: var(--color-light-neutral-translucent-100, rgba(19, 19, 73, 0.05));
-  --radius: 16px;
-  --shadow: 0 4px 24px rgba(0, 0, 0, 0.05);
+  /* Стиль Альфы: плоские белые блоки на сером фоне, без теней и градиентов; красный — только главные действия */
+  --radius: 20px;
+  --shadow: none;
   color-scheme: light;
 }
 
@@ -119,21 +120,17 @@ a {
   white-space: nowrap;
 }
 .logo-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--accent);
+  flex: none;
+  color: var(--accent);
+}
+.logo.inverted .logo-mark {
   color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 16px;
 }
 .logo small {
   display: block;
   font-weight: 400;
-  font-size: 11px;
-  color: var(--text-3);
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  color: var(--text-2);
 }
 .nav {
   display: flex;
@@ -235,37 +232,25 @@ a {
 
 /* ---------- Лента ---------- */
 .feed-card {
-  border-left: 4px solid transparent;
-}
-.feed-card.radar {
-  border-left-color: var(--accent);
-  background: linear-gradient(90deg, rgba(239, 49, 36, 0.06), var(--surface) 55%);
-}
-.feed-card.status {
-  border-left-color: var(--info);
-}
-.feed-card.offer {
-  border-left-color: var(--positive);
-}
-.feed-card.program {
-  border-left-color: var(--attention);
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 16px;
 }
 .feed-kind {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--text-2);
+  margin-bottom: 4px;
 }
 .feed-card h4 {
   margin: 0 0 6px;
-  font-size: 17px;
+  font-size: 18px;
+  line-height: 1.35;
 }
 .feed-card p {
   margin: 0;
   color: var(--text-2);
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
 }
 .why {
   margin-top: 12px;
@@ -333,22 +318,26 @@ a {
   font-size: 14px;
 }
 .goal {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid transparent;
+  background: var(--bg);
+  border-radius: 16px;
   padding: 14px 16px;
   text-align: left;
   font: inherit;
+  font-weight: 500;
+  line-height: 1.35;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
-.goal:hover,
+.goal:hover {
+  background: #eaebee;
+}
 .goal.on {
   border-color: var(--text);
-  box-shadow: var(--shadow);
-}
-.goal .emoji {
-  font-size: 22px;
+  background: var(--surface);
 }
 .need-form {
   display: grid;
@@ -677,7 +666,7 @@ a {
   accent-color: var(--accent);
 }
 .copilot {
-  background: linear-gradient(135deg, rgba(34, 136, 250, 0.08), rgba(239, 49, 36, 0.05));
+  background: var(--surface);
   border-radius: 14px;
   padding: 14px 16px;
   font-size: 14px;
@@ -725,4 +714,50 @@ textarea.uw-comment {
   .prefilled {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Кнопки-ссылки (лендинг, регистрация) ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 20px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn.big {
+  padding: 16px 28px;
+  font-size: 16px;
+}
+.btn.red {
+  background: var(--accent);
+  color: #fff;
+}
+.btn.red:hover {
+  background: #d6281c;
+}
+.btn.ghost {
+  background: var(--chip);
+  color: var(--text);
+}
+.btn.ghost:hover {
+  background: rgba(19, 19, 73, 0.09);
+}
+.btn.white {
+  background: #fff;
+  color: var(--text);
+}
+.btn.white:hover {
+  background: #eaebee;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

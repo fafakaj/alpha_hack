@@ -159,7 +159,7 @@ function Explain({ applicationId, inn }: { applicationId: string; inn: string })
         }
       }}
     >
-      ✦ {state.loading ? 'Формулируем объяснение…' : 'Объяснить простыми словами'}
+      {state.loading ? 'Формулируем объяснение…' : 'Объяснить простыми словами'}
       {state.error && <span className="small"> — {state.error}</span>}
     </button>
   );
@@ -254,7 +254,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               onPick={(a) => navigate(`/app/simulator?product=${app.productId}&amount=${a.offer.amount}&term=${a.offer.termMonths}&umbrella=${a.umbrella ? 1 : 0}`)}
             />
             <p className="small muted" style={{ margin: '8px 0 0' }}>
-              Другой вариант откроется в симуляторе — оттуда можно подать заявку на него.
+              Другой вариант откроется в калькуляторе — оттуда можно подать заявку на него.
             </p>
           </div>
         )}

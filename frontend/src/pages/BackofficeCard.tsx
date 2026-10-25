@@ -30,7 +30,7 @@ function Copilot({ applicationId, version }: { applicationId: string; version: n
   return (
     <div className="copilot">
       <div className="row between">
-        <b>✦ Сводка для аналитика</b>
+        <b>Сводка для аналитика</b>
         <span className="ai-mode llm-tag">{data ? (data.mode === 'llm' ? `ИИ · ${data.model}` : 'по правилам') : 'готовим…'}</span>
       </div>
       {error && <p className="small">{error}</p>}

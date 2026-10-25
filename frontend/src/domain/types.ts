@@ -61,7 +61,6 @@ export interface CashProfile {
 
 export interface Persona {
   id: string;
-  emoji: string;
   shortName: string;
   story: string;
   user: { name: string; role: string };
