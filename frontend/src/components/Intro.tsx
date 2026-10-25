@@ -75,12 +75,43 @@ export function Intro({ onDone }: { onDone: () => void }) {
     window.setTimeout(onDone, reduced ? 0 : 900);
   };
 
+  // Модальное окно: фокус сразу на «Пропустить», Tab не уходит на страницу под вступлением, Escape закрывает
+  const rootRef = useRef<HTMLDivElement>(null);
+  const skipRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => skipRef.current?.focus(), []);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      leave();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const buttons = [...(rootRef.current?.querySelectorAll('button') ?? [])];
+    if (buttons.length === 0) return;
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
-    <div className={`intro ${leaving ? 'leaving' : ''} ${reduced ? 'static' : ''}`} role="dialog" aria-label="Альфа Вовремя — вступление">
+    <div
+      ref={rootRef}
+      className={`intro ${leaving ? 'leaving' : ''} ${reduced ? 'static' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Альфа Вовремя — вступление"
+      onKeyDown={onKeyDown}
+    >
       <div className="intro-glow" aria-hidden="true" />
       <div className="intro-grid" aria-hidden="true" />
 
-      <button className="intro-skip" onClick={leave}>
+      <button ref={skipRef} className="intro-skip" onClick={leave}>
         Пропустить
       </button>
 

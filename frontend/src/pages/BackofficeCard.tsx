@@ -274,7 +274,10 @@ export function BackofficeCard() {
             {canDecide ? (
               <>
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
-                <textarea className="uw-comment" placeholder="Комментарий (виден в истории заявки)" value={comment} onChange={(e) => setComment(e.target.value)} />
+                <label className="uw-label" htmlFor="uw-comment">
+                  Комментарий — виден в истории заявки
+                </label>
+                <textarea id="uw-comment" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
                 <div className="stack" style={{ gap: 8, marginTop: 12 }}>
                   <Button view="accent" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
                     Одобрить запрошенную сумму

@@ -1,5 +1,5 @@
 import { Switch } from '@alfalab/core-components/switch';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -118,13 +118,24 @@ function ProductsGate({ children }: { children: ReactNode }) {
   );
 }
 
+/** Ошибка API: закрывается кнопкой или сама через 8 секунд */
 function ErrorToast() {
   const { error, clearError } = useStore();
+  // Таймер зависит только от текста ошибки: опрос заявок перерисовывает стор и не должен продлевать показ
+  const clear = useRef(clearError);
+  clear.current = clearError;
+  useEffect(() => {
+    if (!error) return;
+    const t = window.setTimeout(() => clear.current(), 8000);
+    return () => window.clearTimeout(t);
+  }, [error]);
   if (!error) return null;
   return (
-    <div className="toast" role="alert" onClick={clearError}>
+    <div className="toast" role="alert">
       {error}
-      <span>×</span>
+      <button type="button" className="toast-close" onClick={clearError} aria-label="Закрыть сообщение">
+        ×
+      </button>
     </div>
   );
 }

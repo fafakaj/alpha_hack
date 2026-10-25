@@ -84,7 +84,8 @@ export function AssistantPanel() {
             <CloseIcon size={20} />
           </button>
         </header>
-        <div className="assistant-body" ref={listRef}>
+        {/* role=log: новые сообщения скринридер читает сам, не забирая фокус из поля вопроса */}
+        <div className="assistant-body" ref={listRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Диалог с ассистентом">
           {messages.length === 0 && (
             <div className="assistant-hello">
               <ChatIcon size={28} />

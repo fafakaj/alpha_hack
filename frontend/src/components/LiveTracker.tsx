@@ -69,7 +69,7 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
           const working = isCurrent && (catchingUp || ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'MANUAL_REVIEW', 'SIGNING'].includes(app.status));
           const state = done ? 'done' : isCurrent ? 'current' : 'todo';
           return (
-            <li key={s.key} className={`lt-step ${state} ${warn ? 'warn' : ''} ${bad ? 'bad' : ''}`}>
+            <li key={s.key} className={`lt-step ${state} ${warn ? 'warn' : ''} ${bad ? 'bad' : ''}`} aria-current={isCurrent ? 'step' : undefined}>
               <span className={`lt-dot ${working ? 'working' : ''}`}>{done ? <Check /> : bad ? '×' : i + 1}</span>
               <div className="lt-body">
                 <div className="lt-title">{s.title}</div>
@@ -87,6 +87,9 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
           );
         })}
       </ol>
+      <p className="sr-only" aria-live="polite">
+        {finished && !catchingUp ? 'Деньги на счёте' : `Этап ${Math.max(0, shown) + 1} из ${TRACKER_STAGES.length}: ${TRACKER_STAGES[Math.max(0, shown)].title}`}
+      </p>
       {celebrate && <Confetti />}
     </div>
   );

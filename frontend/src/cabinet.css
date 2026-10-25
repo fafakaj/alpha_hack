@@ -639,9 +639,24 @@ body {
   border-radius: 16px;
   display: flex;
   gap: 16px;
-  cursor: pointer;
+  align-items: center;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
   max-width: min(560px, calc(100vw - 32px));
+}
+
+.toast-close {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 22px;
+  line-height: 1;
+  min-width: 32px;
+  min-height: 32px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.toast-close:focus-visible {
+  outline: 2px solid #fff;
 }
 
 /* ---------- Регистрация ---------- */

@@ -704,7 +704,8 @@ a {
 }
 .badge-auto {
   font-size: 11px;
-  color: #0a8f3a;
+  /* 6:1 на светло-зелёном фоне; #0a8f3a давал 3,8:1 */
+  color: #076b2c;
   background: var(--color-light-bg-positive-muted, #e6f9ec);
   border-radius: 6px;
   padding: 1px 6px;
