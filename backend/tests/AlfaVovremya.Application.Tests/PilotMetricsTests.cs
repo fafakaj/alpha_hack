@@ -95,6 +95,9 @@ public class PilotMetricsTests
         Assert.Equal(1, m.RejectionReasons.Sum(r => r.Count));
 
         Assert.Equal((0, 1, 0), (m.Attention.ManualReview, m.Attention.NeedInfo, m.Attention.Stuck));
+        // PSI — по баллам заявок, прошедших скоринг (радар и завод; розница ждёт выписку)
+        Assert.Equal((ScorecardModel.Embedded.Version, 2, true), (m.Model.ModelVersion, m.Model.Scored, m.Model.SmallSample));
+        Assert.NotNull(m.Model.Psi);
         Assert.Equal(retail.Id, Assert.Single(m.Attention.Items).Id);
     }
 
@@ -123,6 +126,22 @@ public class PilotMetricsTests
         Assert.Null(m.Decisions.Time.MedianSeconds);
         Assert.Null(m.Feed.ClickRate);
         Assert.Equal(3, m.Funnels.Count);
+        Assert.Equal(ModelStabilityLevel.NoData, m.Model.Level);
+    }
+
+    [Fact]
+    public async Task Model_stability_levels_follow_psi_thresholds()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);
+        await RunPipelineAsync(app.Id, TimeSpan.FromSeconds(2));
+        var now = _clock.GetUtcNow();
+        // Эталон «все баллы ≥ 0» совпадает с потоком, эталон «все баллы < 0» — нет
+        var same = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [0, 1]) };
+        var shifted = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [1, 0]) };
+
+        Assert.Equal(ModelStabilityLevel.Stable, PilotMetricsService.Stability([app], now, same).Level);
+        Assert.Equal(ModelStabilityLevel.Review, PilotMetricsService.Stability([app], now, shifted).Level);
+        Assert.Equal(ModelStabilityLevel.NoData, PilotMetricsService.Stability([app], now.AddDays(PilotMetricsService.PsiWindowDays + 1), same).Level);
     }
 
     [Theory]

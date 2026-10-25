@@ -30,6 +30,13 @@ function Timing({ title, t }: { title: string; t: DecisionTimingDto }) {
   );
 }
 
+const PSI_LEVEL: Record<PilotMetricsDto['model']['level'], { title: string; tone: string }> = {
+  NO_DATA: { title: 'Нет данных', tone: '' },
+  STABLE: { title: 'Стабильно', tone: 'ok' },
+  WATCH: { title: 'Наблюдать', tone: 'warn' },
+  REVIEW: { title: 'Пересмотреть модель', tone: 'bad' },
+};
+
 const STEPS = [
   { key: 'shown', title: 'Показ' },
   { key: 'clicked', title: 'Клик' },
@@ -204,6 +211,19 @@ export function BackofficeMetrics() {
                 </tbody>
               </table>
             </div>
+          </section>
+
+          <section className="card" aria-labelledby="psi-title">
+            <div className="row between">
+              <h3 id="psi-title">Стабильность модели (PSI)</h3>
+              <span className={`bo-psi ${PSI_LEVEL[m.model.level].tone}`}>{PSI_LEVEL[m.model.level].title}</span>
+            </div>
+            <div className="kpi">{m.model.psi === undefined ? '—' : m.model.psi.toLocaleString('ru-RU', { maximumFractionDigits: 3 })}</div>
+            <p className="small muted" style={{ margin: '4px 0 0' }}>
+              Баллы {m.model.scored} заявок со скорингом за {m.model.windowDays} дней против обучающей выборки, модель {m.model.modelVersion}. Меньше 0,1 — стабильно,
+              0,1–0,25 — наблюдать, больше 0,25 — пересмотреть модель.
+              {m.model.smallSample && m.model.scored > 0 && ' Заявок меньше 30 — значение ориентировочное.'}
+            </p>
           </section>
 
           <section className="card" aria-labelledby="reasons-title">

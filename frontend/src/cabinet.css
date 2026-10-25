@@ -1913,3 +1913,22 @@ body {
   font-size: 14px;
   line-height: 1.45;
 }
+
+/* Метрики: светофор PSI */
+.bo-psi {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--text-2);
+}
+.bo-psi.ok {
+  color: #0b7a33; /* тёмный зелёный: контраст ≥ 4,5:1 на светлом фоне */
+}
+.bo-psi.warn {
+  color: #a35c00;
+}
+.bo-psi.bad {
+  color: var(--accent);
+}

@@ -362,6 +362,7 @@ export interface PilotMetricsDto {
     stuck: number;
     items: Array<{ id: string; number: string; status: AppStatus; why: string; minutesInStatus: number }>;
   };
+  model: { modelVersion: string; windowDays: number; scored: number; psi?: number; level: 'NO_DATA' | 'STABLE' | 'WATCH' | 'REVIEW'; smallSample: boolean };
 }
 
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;

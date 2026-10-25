@@ -36,6 +36,24 @@ public sealed record AttentionItem(Guid Id, string Number, ApplicationStatus Sta
 
 public sealed record AttentionStats(int ManualReview, int NeedInfo, int Stuck, IReadOnlyList<AttentionItem> Items);
 
+public enum ModelStabilityLevel
+{
+    /// <summary>Заявок со скорингом ещё нет.</summary>
+    NoData,
+    /// <summary>PSI меньше 0,1.</summary>
+    Stable,
+    /// <summary>PSI 0,1–0,25: наблюдать.</summary>
+    Watch,
+    /// <summary>PSI больше 0,25: модель пора пересматривать.</summary>
+    Review,
+}
+
+/// <summary>
+/// Стабильность скоркарты: PSI баллов заявок за окно против распределения на обучении.
+/// SmallSample — заявок меньше <see cref="PilotMetricsService.MinPsiSample"/>, PSI ориентировочный.
+/// </summary>
+public sealed record ModelStability(string ModelVersion, int WindowDays, int Scored, double? Psi, ModelStabilityLevel Level, bool SmallSample);
+
 public sealed record PilotMetrics(
     DateTimeOffset GeneratedAt,
     int Applications,
@@ -43,7 +61,8 @@ public sealed record PilotMetrics(
     FeedStats Feed,
     DecisionStats Decisions,
     IReadOnlyList<ReasonCount> RejectionReasons,
-    AttentionStats Attention);
+    AttentionStats Attention,
+    ModelStability Model);
 
 /// <summary>
 /// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
@@ -56,6 +75,12 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
 
     /// <summary>Автоматический шаг конвейера дольше этого — заявка «застряла» (повторы источников, dead letter).</summary>
     public static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(5);
+
+    /// <summary>Окно для PSI: свежий поток заявок, а не вся история пилота.</summary>
+    public const int PsiWindowDays = 30;
+
+    /// <summary>Меньше заявок — PSI по децилям шумный, показываем как ориентир.</summary>
+    public const int MinPsiSample = 30;
 
     private static readonly ApplicationStatus[] DecisionStatuses = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.Rejected];
 
@@ -79,7 +104,8 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
             FeedStatsOf(events, cards),
             Decisions(apps),
             RejectionReasons(apps),
-            Attention(apps, now));
+            Attention(apps, now),
+            Stability(apps, now, ScorecardModel.Embedded));
     }
 
     public static IReadOnlyList<SourceFunnel> Funnels(IReadOnlyList<LoanApplication> apps, IReadOnlyList<FeedEvent> events)
@@ -182,6 +208,25 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
             items.Count(i => i.Status == ApplicationStatus.NeedInfo),
             items.Count(i => StatusTransitions.Automatic.Contains(i.Status)),
             items.OrderByDescending(i => i.MinutesInStatus).Take(20).ToList());
+    }
+
+    /// <summary>PSI баллов заявок, прошедших скоринг за последние 30 дней: меньше 0,1 — стабильно, 0,1–0,25 — наблюдать, больше — пересмотреть.</summary>
+    public static ModelStability Stability(IReadOnlyList<LoanApplication> apps, DateTimeOffset now, ScorecardModel model)
+    {
+        var scores = apps
+            .Where(a => a.CreatedAt >= now.AddDays(-PsiWindowDays) && a.Decision is not null && a.History.Any(h => h.From == ApplicationStatus.Scoring))
+            .Select(a => a.Decision!.Score)
+            .ToList();
+        if (scores.Count == 0 || model.ScoreDistribution is not { } reference)
+            return new ModelStability(model.Version, PsiWindowDays, scores.Count, null, ModelStabilityLevel.NoData, true);
+        var psi = reference.Psi(scores);
+        var level = psi switch
+        {
+            < 0.1 => ModelStabilityLevel.Stable,
+            <= 0.25 => ModelStabilityLevel.Watch,
+            _ => ModelStabilityLevel.Review,
+        };
+        return new ModelStability(model.Version, PsiWindowDays, scores.Count, psi, level, scores.Count < MinPsiSample);
     }
 
     /// <summary>Когда заявка впервые получила решение: одобрение, контроферта или отказ.</summary>
