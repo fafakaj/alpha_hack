@@ -157,6 +157,7 @@ export interface ApplicationDto {
   history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; note?: string }>;
   documents: Array<{ id: string; fileName: string; kind: string }>;
   checks?: SourceCheck[];
+  pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
 }
 
 export function toDecision(d: DecisionDto): Decision {
@@ -190,6 +191,9 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     enrichmentRetries: a.enrichmentAttempts,
     source: a.source.toLowerCase() as LoanApplication['source'],
     checks: a.checks ?? [],
+    pendingDecision: a.pendingDecision
+      ? { ...a.pendingDecision, rate: a.pendingDecision.rate ?? undefined, comment: a.pendingDecision.comment ?? undefined, at: Date.parse(a.pendingDecision.at) }
+      : undefined,
   };
 }
 
@@ -261,6 +265,15 @@ export interface AiPoints {
   points: string[];
   mode: 'llm' | 'rules';
   model?: string;
+}
+
+/** Снимок данных источников, на котором конвейер принял решение (бэк-офис) */
+export interface EnrichmentSnapshotDto {
+  registration: { inn: string; name: string; form: string; okved: string; region: string; registeredAt: string; status: 'ACTIVE' | 'LIQUIDATING' };
+  flags: { massAddress: boolean; taxDebt: boolean; bankrupt?: boolean; accountsSuspended?: boolean; enforcementDebt?: number };
+  statements: { revenueLastYear: number; revenuePrevYear: number };
+  bureau: { loans: Array<{ creditor: string; balance: number; monthlyPayment: number }>; overdueNow: boolean; overdue30Last12m: number; inquiries30d: number };
+  collectedAt: string;
 }
 
 // ---------- Лента: правила на сервере, контент — данные банка ----------
@@ -361,6 +374,11 @@ export const api = {
   bankLogin: async (login: string, password: string) => {
     const r = await request<{ accessToken: string }>('POST', '/backoffice/login', { login, password });
     setBankToken(r.accessToken);
+  },
+  /** Карточка заявки для аналитика: заявка + снимок источников */
+  backofficeApplication: async (id: string) => {
+    const r = await request<{ application: ApplicationDto; snapshot?: EnrichmentSnapshotDto }>('GET', `/backoffice/applications/${id}`);
+    return { application: toApplication(r.application), snapshot: r.snapshot ?? null };
   },
   bankMe: () => request<{ name: string; role: string; roles: string[] }>('GET', '/backoffice/me'),
   /** Заявки одной компании — кабинет клиента не видит чужие */

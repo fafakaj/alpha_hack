@@ -1326,6 +1326,17 @@ body {
 .uw-warn {
   color: var(--attention);
 }
+/* Вторая подпись: решение предложено, ждёт другого аналитика */
+.uw-pending {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border-left: 4px solid var(--attention);
+  background: var(--chip);
+  font-size: 14px;
+}
 .uw-terms > button {
   grid-column: 1 / -1;
 }

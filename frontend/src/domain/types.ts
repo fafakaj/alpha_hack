@@ -192,6 +192,19 @@ export interface LoanApplication {
   source: 'manual' | 'radar' | 'simulator';
   /** Что конвейер узнал из источников на этапе обогащения */
   checks: SourceCheck[];
+  /** Решение от 50 млн ₽ предложено одним аналитиком и ждёт второй подписи (принцип четырёх глаз) */
+  pendingDecision?: PendingDecision;
+}
+
+export interface PendingDecision {
+  verdict: 'APPROVE' | 'COUNTER_OFFER';
+  amount: number;
+  termMonths: number;
+  rate?: number;
+  comment?: string;
+  /** «Андеррайтер Е. Волкова» */
+  proposedBy: string;
+  at: number;
 }
 
 export interface SourceCheck {
