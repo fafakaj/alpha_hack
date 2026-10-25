@@ -16,6 +16,16 @@ public interface ILoanApplicationRepository
     Task SaveChangesAsync(CancellationToken ct);
 }
 
+/// <summary>
+/// Хранилище содержимого документов. Add не сохраняет сразу: файл записывается в той же транзакции,
+/// что и заявка (<see cref="ILoanApplicationRepository.SaveChangesAsync"/>), — документ без файла не появится.
+/// </summary>
+public interface IDocumentStore
+{
+    void Add(Guid applicationId, Guid documentId, byte[] content);
+    Task<byte[]?> GetAsync(Guid documentId, CancellationToken ct);
+}
+
 public sealed record CompanySummary(string Inn, string Name, string ShortName, string UserName, string UserRole);
 
 public enum BureauRequestKind

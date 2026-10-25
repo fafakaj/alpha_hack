@@ -130,9 +130,9 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
   );
 }
 
-/** Небольшой PDF-файл для демо-загрузки выписки (проходит проверку сигнатуры на бэкенде) */
-function demoStatement(): File {
-  return new File(['%PDF-1.4\n% демо-выписка за 6 месяцев\n'], 'Выписка_за_6_мес.pdf', { type: 'application/pdf' });
+/** Демо-выгрузка из банк-клиента в формате 1С за 6 месяцев: бэкенд её разбирает и считает поток по счёту */
+async function demoStatement(inn: string): Promise<File> {
+  return new File([await api.demoStatement(inn)], `kl_to_1c_${inn}.txt`, { type: 'text/plain' });
 }
 
 /** «Объясните простыми словами»: LLM пересказывает паспорт решения (или шаблон, если модель недоступна) */
@@ -183,13 +183,13 @@ function ActionPanel({ app }: { app: LoanApplication }) {
     return (
       <div className="card">
         <h3>Нужна выписка по расчётному счёту</h3>
-        <p className="muted">Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Загрузите выписку за последние 6 месяцев (PDF или 1С-формат).</p>
+        <p className="muted">Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Загрузите выписку за последние 6 месяцев — выгрузку из банк-клиента в формате 1С (.txt) или CSV. По ней мы посчитаем, сколько денег остаётся бизнесу после расходов.</p>
         <div className="row" style={{ marginTop: 12 }}>
           <label className="goal" style={{ padding: '10px 14px' }}>
             Выбрать файл
             <input
               type="file"
-              accept=".pdf,.txt,.csv"
+              accept=".txt,.csv"
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -197,7 +197,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               }}
             />
           </label>
-          <Button view="primary" size={48} onClick={() => void store.uploadStatement(app.id, demoStatement()).catch(() => undefined)}>
+          <Button view="primary" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
         </div>

@@ -66,8 +66,9 @@ public class PipelineTests
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
 
-        var pdf = "%PDF-1.7 demo"u8.ToArray();
-        await _service.UploadDocumentAsync(app.Id, new UploadedFile("Выписка за 6 мес.pdf", "application/pdf", pdf), "Клиент", CancellationToken.None);
+        var persona = SeedPersonas.Get("retail");
+        var statement = DemoStatement.Build(persona.Registration, persona.Account, DateOnly.FromDateTime(_clock.GetLocalNow().DateTime));
+        await _service.UploadDocumentAsync(app.Id, new UploadedFile("kl_to_1c.txt", "text/plain", statement), "Клиент", CancellationToken.None);
         await RunPipelineAsync(app.Id);
 
         Assert.Equal(ApplicationStatus.Approved, app.Status);

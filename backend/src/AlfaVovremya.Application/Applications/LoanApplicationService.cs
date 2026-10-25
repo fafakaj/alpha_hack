@@ -21,8 +21,11 @@ public sealed class LoanApplicationService(
     ILoanApplicationRepository repository,
     IBorrowerDataGateway gateway,
     DocumentPolicy documentPolicy,
-    TimeProvider clock)
+    TimeProvider clock,
+    IDocumentStore? documentStore = null)
 {
+    private readonly StatementParser _statementParser = new();
+
     public async Task<LoanApplication> SubmitAsync(string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
     {
         var companyInn = new Inn(inn);
@@ -86,8 +89,15 @@ public sealed class LoanApplicationService(
         var application = await LoadAsync(id, ct);
         var kind = file.DeclaredKind ?? documentPolicy.Validate(file);
         if (file.DeclaredKind is not null) documentPolicy.Validate(file);
-        var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow());
+        // Выписку разбираем сразу: битый, чужой или подправленный файл клиент видит в ответе, а не через день у аналитика
+        var statement = kind == DocumentKind.BankStatement
+            ? StatementParser.LooksLikeStatement(file.Content)
+                ? _statementParser.Parse(file.Content, application.CompanyInn)
+                : throw new DomainException("Выписку нужно загрузить выгрузкой из банк-клиента: формат 1С (.txt, 1CClientBankExchange) или CSV. PDF не разобрать автоматически")
+            : null;
+        var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);
         application.AttachDocument(document, actor, clock.GetUtcNow());
+        documentStore?.Add(application.Id, document.Id, file.Content);
         await repository.SaveChangesAsync(ct);
         return application;
     }
