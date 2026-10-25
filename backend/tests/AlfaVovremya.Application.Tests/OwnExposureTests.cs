@@ -84,6 +84,40 @@ public class OwnExposureTests
     }
 
     [Fact]
+    public async Task Application_in_progress_for_another_product_is_counted_before_its_decision()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("coffee").Inn;
+        var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
+        var alone = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        // Экспресс подан, но конвейер его ещё не прошёл: решения нет, а платёж по нему уже возможен
+        var express = await SubmitAsync("coffee", ProductCode.Express, 1_000_000, 24);
+        Assert.Equal(ApplicationStatus.Submitted, express.Status);
+        var together = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        Assert.True(together.Dscr < alone.Dscr, $"DSCR {together.Dscr} при заявке в работе, {alone.Dscr} без неё");
+        Assert.True(together.MaxAmountByDscr < alone.MaxAmountByDscr);
+    }
+
+    [Fact]
+    public async Task Two_parallel_applications_for_different_products_do_not_exceed_dscr_together()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var standalone = await insights.SimulateAsync(SeedPersonas.Get("coffee").Inn, new LoanRequest(ProductCode.Growth, 6_000_000, 36, false, false), CancellationToken.None);
+
+        // Обе заявки поданы до решения по любой из них; конвейер решает «На развитие», пока экспресс ещё в работе
+        var express = await SubmitAsync("coffee", ProductCode.Express, 4_000_000, 36);
+        var growth = await SubmitAsync("coffee", ProductCode.Growth, 6_000_000, 36);
+        await RunPipelineAsync(growth.Id);
+        Assert.Equal(ApplicationStatus.Submitted, express.Status);
+
+        Assert.True(growth.Decision!.MaxAmountByDscr < standalone.MaxAmountByDscr,
+            $"лимит по DSCR {growth.Decision.MaxAmountByDscr:N0} при заявке в работе, {standalone.MaxAmountByDscr:N0} без неё");
+        Assert.True(growth.Decision.Limit <= standalone.Limit);
+    }
+
+    [Fact]
     public async Task Radar_does_not_offer_a_second_overdraft_and_reports_the_active_one()
     {
         var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);

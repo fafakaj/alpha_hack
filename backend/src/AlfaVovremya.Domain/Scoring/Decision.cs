@@ -76,4 +76,5 @@ public sealed record Decision(
     decimal? MaxAmountByCollateral = null);
 
 /// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
-public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number);
+/// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте.</summary>
+public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number, bool InProgress = false);

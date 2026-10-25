@@ -46,7 +46,7 @@ public sealed class CompanyInsightsService(
         var account = await gateway.GetAccountProfileAsync(registration.Inn, ct);
         var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today());
         var exposures = await ExposuresAsync(registration.Inn, ct);
-        var activeOverdraft = exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft);
+        var activeOverdraft = exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft && !e.InProgress);
         // Структурный отток овердрафтом не лечится, а при действующем лимите второй не предлагаем
         if (forecast.Gap is not { DaysAhead: <= RadarHorizonDays, Structural: false } gap || activeOverdraft is not null)
             return new CashflowInsight(forecast, null, activeOverdraft);
