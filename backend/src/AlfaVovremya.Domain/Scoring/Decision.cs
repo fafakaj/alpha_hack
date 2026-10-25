@@ -52,6 +52,7 @@ public sealed record Alternative(string Title, Offer Offer, bool Umbrella, doubl
 /// <summary>
 /// Паспорт решения: исход, балл и PD скоркарты, причины, стоп-факторы, DSCR и лимит, оферта и варианты,
 /// советы, версии модели и политики (по ним решение можно воспроизвести).
+/// NeedsStatement — расчёт предварительный: банк не видит счёт клиента, заявка попросит выписку (как в конвейере).
 /// </summary>
 public sealed record Decision(
     Outcome Outcome,
@@ -68,7 +69,8 @@ public sealed record Decision(
     double Dscr = 0,
     decimal MaxAmountByDscr = 0,
     string ModelVersion = "",
-    IReadOnlyList<Alternative>? Alternatives = null);
+    IReadOnlyList<Alternative>? Alternatives = null,
+    bool NeedsStatement = false);
 
 /// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
 public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number);
