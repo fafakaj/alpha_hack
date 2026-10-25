@@ -211,4 +211,13 @@ public class ScorecardParityTests
         var shifted = parity.Select(s => s - 60).ToList();
         Assert.True(distribution.Psi(shifted) > 0.25, "сдвиг на 60 баллов вниз — сильный дрейф");
     }
+
+    [Fact]
+    public void Psi_on_six_applications_is_not_blown_up_by_empty_bins()
+    {
+        var distribution = ScorecardModel.Embedded.ScoreDistribution!;
+        var median = (int)distribution.Edges[distribution.Edges.Count / 2];
+        // 6 заявок с одним баллом: 9 корзин из 10 пусты. С эпсилон 1e-6 каждая пустая давала ~1,15 и PSI ~6
+        Assert.InRange(distribution.Psi(Enumerable.Repeat(median, 6).ToList()), 0.1, 2);
+    }
 }

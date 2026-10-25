@@ -45,6 +45,8 @@ public enum ModelStabilityLevel
 {
     /// <summary>Заявок со скорингом ещё нет.</summary>
     NoData,
+    /// <summary>Заявок меньше <see cref="PilotMetricsService.MinPsiSample"/>: PSI — только ориентир, светофора нет.</summary>
+    InsufficientData,
     /// <summary>PSI меньше 0,1.</summary>
     Stable,
     /// <summary>PSI 0,1–0,25: наблюдать.</summary>
@@ -341,6 +343,7 @@ public sealed class PilotMetricsService(
         var psi = reference.Psi(scores);
         var level = psi switch
         {
+            _ when scores.Count < MinPsiSample => ModelStabilityLevel.InsufficientData,
             < 0.1 => ModelStabilityLevel.Stable,
             <= 0.25 => ModelStabilityLevel.Watch,
             _ => ModelStabilityLevel.Review,

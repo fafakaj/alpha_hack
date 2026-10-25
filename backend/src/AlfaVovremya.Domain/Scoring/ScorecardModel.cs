@@ -59,7 +59,14 @@ public sealed record ScorecardModel(
 /// <summary>Распределение баллов на обучении (децили): эталон для PSI — сравнения потока свежих заявок с обучающей выборкой.</summary>
 public sealed record ScoreDistribution(IReadOnlyList<double> Edges, IReadOnlyList<double> Shares)
 {
-    /// <summary>PSI = Σ (факт − эталон) × ln(факт / эталон) по тем же корзинам: меньше 0,1 — стабильно, больше 0,25 — модель пора пересматривать.</summary>
+    /// <summary>Сглаживание Лапласа (Джеффриса): к каждой корзине потока добавляем ползаявки.</summary>
+    public const double Smoothing = 0.5;
+
+    /// <summary>
+    /// PSI = Σ (факт − эталон) × ln(факт / эталон) по тем же корзинам: меньше 0,1 — стабильно, больше 0,25 — модель пора пересматривать.
+    /// Доля потока в корзине сглажена: (n_i + 0,5) / (n + 0,5 × k). Без этого пустая корзина при малой выборке давала ln(0) ≈ ln(1e-6)
+    /// и PSI ~12 на шести заявках, хотя сдвига нет.
+    /// </summary>
     public double Psi(IReadOnlyCollection<int> scores)
     {
         if (scores.Count == 0) return 0;
@@ -73,8 +80,8 @@ public sealed record ScoreDistribution(IReadOnlyList<double> Edges, IReadOnlyLis
         var psi = 0.0;
         for (var i = 0; i < Shares.Count; i++)
         {
-            var actual = counts[i] / scores.Count + 1e-6;
-            var expected = Shares[i] + 1e-6;
+            var actual = (counts[i] + Smoothing) / (scores.Count + Smoothing * Shares.Count);
+            var expected = Math.Max(Shares[i], 1e-6);
             psi += (actual - expected) * Math.Log(actual / expected);
         }
         return Math.Round(psi, 4);
