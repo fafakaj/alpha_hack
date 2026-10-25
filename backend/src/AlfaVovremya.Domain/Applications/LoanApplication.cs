@@ -316,7 +316,7 @@ public sealed class LoanApplication : AggregateRoot
                     throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
                 if (Amount > auto.Limit)
                     throw new DomainException($"Сумма {Amount:N0} ₽ выше лимита по политике ({auto.Limit:N0} ₽): нужна контроферта или решение кредитного комитета");
-                return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter }, ApplicationStatus.Approved);
+                return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
             case UnderwriterVerdict.CounterOffer:
                 // По умолчанию — 70% запроса в пределах лимита модели; андеррайтер может задать свои сумму, срок и ставку
                 var amount = terms?.Amount ?? Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
@@ -330,11 +330,11 @@ public sealed class LoanApplication : AggregateRoot
                 if (amount > auto.Limit)
                     throw new DomainException($"Сумма {amount:N0} ₽ выше лимита по политике ({auto.Limit:N0} ₽): такое решение принимает кредитный комитет");
                 product.EnsureTermsAllowed(amount, term);
-                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter }, ApplicationStatus.CounterOffer);
+                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
             case UnderwriterVerdict.RequestInfo:
                 return (auto, ApplicationStatus.NeedInfo);
             case UnderwriterVerdict.Reject:
-                return (auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, DecidedBy = DecisionMaker.Underwriter }, ApplicationStatus.Rejected);
+                return (auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик отказал по этой заявке. Причина — в истории заявки."] }, ApplicationStatus.Rejected);
             default:
                 throw new DomainException($"Неизвестное решение {verdict}");
         }
