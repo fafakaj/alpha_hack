@@ -94,6 +94,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.Version).IsRowVersion(); // xmin в Postgres: оптимистичная блокировка
             b.ComplexProperty(a => a.Consents);
             JsonColumn(b.Property(a => a.Snapshot));
+            JsonColumn(b.Property(a => a.PartialSnapshot));
             JsonColumn(b.Property(a => a.Decision));
             b.HasIndex(a => a.CompanyInn);
             b.HasIndex(a => a.Status);
@@ -201,5 +202,5 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
 internal static class SnapshotTypes
 {
     // Явные ссылки, чтобы тримминг/рефлексия не потеряли типы jsonb-колонок
-    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision), typeof(StatementSummary)];
+    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(PartialSnapshot), typeof(Decision), typeof(StatementSummary)];
 }

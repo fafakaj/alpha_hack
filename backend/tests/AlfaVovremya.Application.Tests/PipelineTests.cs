@@ -1,6 +1,7 @@
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
@@ -89,6 +90,46 @@ public class PipelineTests
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.Approved, app.Status);
         Assert.Contains(app.History, h => h.Note?.Contains("после 2 повторов") == true);
+    }
+
+    [Fact]
+    public async Task Retry_after_bureau_outage_asks_only_sources_that_did_not_answer()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.BureauDown = true;
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(StepResult.RetryLater, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None));
+        Assert.Equal(2, app.EnrichmentAttempts);
+        Assert.Equal([EnrichmentSources.Bureau], app.PartialSnapshot!.Missing);
+
+        _gateway.BureauDown = false;
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Registry));
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.RiskFlags));
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Statements));
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Account));
+        Assert.Equal(3, _gateway.Calls(EnrichmentSources.Bureau));
+        Assert.Null(app.PartialSnapshot);
+        Assert.Contains(app.History, h => h.Note == "БКИ не отвечает — повторяем запрос");
+    }
+
+    [Fact]
+    public async Task Successful_bureau_answer_is_not_requested_again_when_other_source_fails()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.Down[EnrichmentSources.Statements] = true;
+        _gateway.Down[EnrichmentSources.RiskFlags] = true;
+        await RunPipelineAsync(app.Id);
+        Assert.Contains(app.History, h => h.Note == "«Прозрачный бизнес», ГИР БО не отвечают — повторяем запрос");
+
+        _gateway.Down.Clear();
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Bureau)); // полный запрос в БКИ — один, кредитная история не «засоряется»
+        Assert.Equal(2, _gateway.Calls(EnrichmentSources.Statements));
     }
 
     [Fact]

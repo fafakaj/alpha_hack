@@ -66,6 +66,9 @@ public sealed class LoanApplication : AggregateRoot
     public DateTimeOffset UpdatedAt { get; private set; }
     public int EnrichmentAttempts { get; private set; }
     public EnrichmentSnapshot? Snapshot { get; private set; }
+
+    /// <summary>Ответы источников, полученные до сбоя одного из них. После успешного обогащения — пусто, всё в <see cref="Snapshot"/>.</summary>
+    public PartialSnapshot? PartialSnapshot { get; private set; }
     public Decision? Decision { get; private set; }
     public string? IdempotencyKey { get; private set; }
     public uint Version { get; private set; }
@@ -149,20 +152,26 @@ public sealed class LoanApplication : AggregateRoot
             MoveTo(ApplicationStatus.Enrichment, PipelineActor, null, now);
     }
 
-    /// <summary>Источник недоступен: заявка остаётся на шаге и будет повторена, а не теряется.</summary>
-    public void RecordEnrichmentFailure(string source, DateTimeOffset now)
+    /// <summary>
+    /// Часть источников недоступна: заявка остаётся на шаге и будет повторена, а не теряется.
+    /// Полученные ответы сохраняются — повтор запросит только недостающие.
+    /// </summary>
+    public void RecordEnrichmentFailure(PartialSnapshot collected, IReadOnlyList<string> unavailable, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Enrichment);
+        PartialSnapshot = collected;
         EnrichmentAttempts++;
         UpdatedAt = now;
         if (EnrichmentAttempts == 1)
-            _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor, $"{source} не отвечает — повторяем запрос"));
+            _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor,
+                $"{string.Join(", ", unavailable)} {(unavailable.Count == 1 ? "не отвечает" : "не отвечают")} — повторяем запрос"));
     }
 
     public void CompleteEnrichment(EnrichmentSnapshot snapshot, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Enrichment);
         Snapshot = snapshot;
+        PartialSnapshot = null;
         var note = EnrichmentAttempts > 0
             ? $"Данные получены после {EnrichmentAttempts} повторов"
             : "ЕГРЮЛ, ГИР БО, «Прозрачный бизнес», БКИ, обороты";

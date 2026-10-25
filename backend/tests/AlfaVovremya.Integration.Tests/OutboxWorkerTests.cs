@@ -1,5 +1,6 @@
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.TestKit;
@@ -78,6 +79,33 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         var outbox = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Outbox.ToListAsync(TestContext.Current.CancellationToken);
         Assert.All(outbox, m => Assert.NotNull(m.ProcessedAt));
         Assert.All(outbox, m => Assert.Null(m.LockedUntil));
+    }
+
+    [Fact]
+    public async Task Enrichment_retry_keeps_partial_snapshot_in_database_and_asks_only_failed_source()
+    {
+        var gateway = new FakeBorrowerGateway(_clock) { BureauDown = true };
+        await using var services = postgres.CreateServices(_clock, gateway: gateway);
+        var id = await SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
+        var worker = PostgresFixture.CreateWorker(services);
+
+        // SUBMITTED → VALIDATION → ENRICHMENT, затем две неудачи БКИ: сообщение откладывается с паузой
+        for (var failures = 0; failures < 2;)
+        {
+            if (await worker.ProcessBatchAsync(TestContext.Current.CancellationToken) == 0) _clock.Now += TimeSpan.FromSeconds(31);
+            failures = (await LoadAsync(services, id)).EnrichmentAttempts;
+        }
+        var waiting = await LoadAsync(services, id);
+        Assert.Equal(ApplicationStatus.Enrichment, waiting.Status);
+        Assert.Equal([EnrichmentSources.Bureau], waiting.PartialSnapshot!.Missing);
+
+        gateway.BureauDown = false;
+        _clock.Now += TimeSpan.FromSeconds(31);
+        for (var i = 0; i < 5; i++) await worker.ProcessBatchAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(ApplicationStatus.Approved, (await LoadAsync(services, id)).Status);
+        Assert.Equal(1, gateway.Calls(EnrichmentSources.Registry));
+        Assert.Equal(3, gateway.Calls(EnrichmentSources.Bureau));
     }
 
     [Fact]

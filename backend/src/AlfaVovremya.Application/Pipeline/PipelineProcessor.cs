@@ -1,5 +1,6 @@
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.Extensions.Logging;
 
@@ -64,18 +65,16 @@ public sealed class PipelineProcessor(
                 break;
 
             case ApplicationStatus.Enrichment:
-                try
+                // Повтор после сбоя запрашивает только источники, которые ещё не ответили: успешный запрос в БКИ не повторяется
+                var collection = await gateway.CollectMissingAsync(application.CompanyInn, application.PartialSnapshot ?? PartialSnapshot.Empty, BureauRequestKind.Full, ct);
+                if (collection.Unavailable.Count > 0)
                 {
-                    var snapshot = await gateway.CollectAsync(application.CompanyInn, BureauRequestKind.Full, ct);
-                    application.CompleteEnrichment(snapshot, now);
-                }
-                catch (ExternalSourceUnavailableException ex)
-                {
-                    logger.LogWarning("Заявка {ApplicationId}: {Source} недоступен, попытка {Attempt}", application.Id, ex.SourceName, application.EnrichmentAttempts + 1);
-                    application.RecordEnrichmentFailure(ex.SourceName, now);
+                    logger.LogWarning("Заявка {ApplicationId}: недоступны {Sources}, попытка {Attempt}", application.Id, string.Join(", ", collection.Unavailable), application.EnrichmentAttempts + 1);
+                    application.RecordEnrichmentFailure(collection.Collected, collection.Unavailable, now);
                     await repository.SaveChangesAsync(ct);
                     return StepResult.RetryLater;
                 }
+                application.CompleteEnrichment(collection.Collected.ToSnapshot(now), now);
                 break;
 
             case ApplicationStatus.Scoring:

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AlfaVovremya.Application;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
@@ -20,10 +21,26 @@ public sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.CreateCustomTimeZone("MSK", TimeSpan.FromHours(3), "MSK", "MSK");
 }
 
-/// <summary>Шлюз к «внешним системам» поверх seed-персон, с выключателем недоступности БКИ.</summary>
+/// <summary>Шлюз к «внешним системам» поверх seed-персон: любой источник можно «выключить», вызовы считаются по источникам.</summary>
 public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGateway
 {
-    public bool BureauDown { get; set; }
+    private readonly ConcurrentDictionary<string, int> _calls = new();
+
+    /// <summary>Недоступные источники (имена из <see cref="EnrichmentSources"/>).</summary>
+    public ConcurrentDictionary<string, bool> Down { get; } = new();
+
+    public bool BureauDown
+    {
+        get => Down.ContainsKey(EnrichmentSources.Bureau);
+        set
+        {
+            if (value) Down[EnrichmentSources.Bureau] = true;
+            else Down.TryRemove(EnrichmentSources.Bureau, out _);
+        }
+    }
+
+    /// <summary>Сколько раз источник запрашивали при сборе снимка.</summary>
+    public int Calls(string source) => _calls.GetValueOrDefault(source);
 
     public Task<IReadOnlyList<CompanySummary>> ListDemoCompaniesAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<CompanySummary>>(SeedPersonas.All.Select(p => new CompanySummary(p.Inn, p.Registration.Name, p.Id, p.UserName, "")).ToList());
@@ -32,12 +49,34 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
         Task.FromResult(SeedPersonas.All.FirstOrDefault(p => p.Inn == inn)?.Registration);
 
     public Task<AccountProfile> GetAccountProfileAsync(string inn, CancellationToken ct) =>
-        Task.FromResult(ByInn(inn).Account);
+        Down.ContainsKey(EnrichmentSources.Account)
+            ? throw new ExternalSourceUnavailableException(EnrichmentSources.Account)
+            : Task.FromResult(ByInn(inn).Account);
 
-    public Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
+    public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
     {
-        if (BureauDown) throw new ExternalSourceUnavailableException("БКИ");
-        return Task.FromResult(ByInn(inn).Snapshot(clock.GetUtcNow()));
+        var result = await CollectMissingAsync(inn, PartialSnapshot.Empty, bureauRequest, ct);
+        return result.Unavailable.Count == 0
+            ? result.Collected.ToSnapshot(clock.GetUtcNow())
+            : throw new ExternalSourceUnavailableException(result.Unavailable[0]);
+    }
+
+    public Task<CollectionResult> CollectMissingAsync(string inn, PartialSnapshot collected, BureauRequestKind bureauRequest, CancellationToken ct)
+    {
+        var persona = ByInn(inn);
+        var result = new PartialSnapshot(
+            collected.Registration ?? Ask(EnrichmentSources.Registry, persona.Registration),
+            collected.Flags ?? Ask(EnrichmentSources.RiskFlags, persona.Flags),
+            collected.Statements ?? Ask(EnrichmentSources.Statements, persona.Statements),
+            collected.Bureau ?? Ask(EnrichmentSources.Bureau, persona.Bureau),
+            collected.Account ?? Ask(EnrichmentSources.Account, persona.Account));
+        return Task.FromResult(new CollectionResult(result, result.Missing));
+    }
+
+    private T? Ask<T>(string source, T answer) where T : class
+    {
+        _calls.AddOrUpdate(source, 1, (_, n) => n + 1);
+        return Down.ContainsKey(source) ? null : answer;
     }
 
     private static Persona ByInn(string inn) => SeedPersonas.All.Single(p => p.Inn == inn);

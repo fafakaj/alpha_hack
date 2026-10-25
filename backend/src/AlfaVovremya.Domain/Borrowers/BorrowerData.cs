@@ -72,3 +72,47 @@ public sealed record EnrichmentSnapshot(
     BureauReport Bureau,
     AccountProfile Account,
     DateTimeOffset CollectedAt);
+
+/// <summary>Имена источников обогащения — в журнале заявки, логах и сообщениях о недоступности.</summary>
+public static class EnrichmentSources
+{
+    public const string Registry = "ЕГРЮЛ/ЕГРИП";
+    public const string RiskFlags = "«Прозрачный бизнес»";
+    public const string Statements = "ГИР БО";
+    public const string Bureau = "БКИ";
+    public const string Account = "РКО";
+}
+
+/// <summary>
+/// Ответы источников, полученные к этому моменту. Повтор обогащения после сбоя запрашивает только недостающие:
+/// успешный полный запрос в БКИ не повторяется (каждый такой запрос виден в кредитной истории клиента).
+/// </summary>
+public sealed record PartialSnapshot(
+    CompanyRegistration? Registration = null,
+    RiskFlags? Flags = null,
+    FinancialStatements? Statements = null,
+    BureauReport? Bureau = null,
+    AccountProfile? Account = null)
+{
+    public static PartialSnapshot Empty { get; } = new();
+
+    public bool IsComplete => Missing.Count == 0;
+
+    /// <summary>Источники, от которых ответа ещё нет.</summary>
+    public IReadOnlyList<string> Missing => new (object? Answer, string Source)[]
+        {
+            (Registration, EnrichmentSources.Registry),
+            (Flags, EnrichmentSources.RiskFlags),
+            (Statements, EnrichmentSources.Statements),
+            (Bureau, EnrichmentSources.Bureau),
+            (Account, EnrichmentSources.Account),
+        }
+        .Where(s => s.Answer is null)
+        .Select(s => s.Source)
+        .ToList();
+
+    public EnrichmentSnapshot ToSnapshot(DateTimeOffset collectedAt) =>
+        IsComplete
+            ? new EnrichmentSnapshot(Registration!, Flags!, Statements!, Bureau!, Account!, collectedAt)
+            : throw new InvalidOperationException($"Снимок неполный: нет ответа от {string.Join(", ", Missing)}");
+}

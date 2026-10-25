@@ -62,6 +62,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasDefaultValueSql("nextval('application_number_seq')");
 
+                    b.Property<string>("PartialSnapshot")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Product")
                         .IsRequired()
                         .HasMaxLength(20)

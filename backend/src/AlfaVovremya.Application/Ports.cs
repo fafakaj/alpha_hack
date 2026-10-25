@@ -44,7 +44,16 @@ public interface IBorrowerDataGateway
 
     /// <summary>Собирает полный снимок. Если источник недоступен — бросает <see cref="ExternalSourceUnavailableException"/>.</summary>
     Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct);
+
+    /// <summary>
+    /// Запрашивает только источники, которых нет в <paramref name="collected"/>. Недоступный источник не прерывает
+    /// сбор: ответы остальных возвращаются вместе с уже собранными, а сам источник — в <see cref="CollectionResult.Unavailable"/>.
+    /// </summary>
+    Task<CollectionResult> CollectMissingAsync(string inn, PartialSnapshot collected, BureauRequestKind bureauRequest, CancellationToken ct);
 }
+
+/// <summary>Что собрано (включая полученное раньше) и какие источники не ответили.</summary>
+public sealed record CollectionResult(PartialSnapshot Collected, IReadOnlyList<string> Unavailable);
 
 public sealed class ExternalSourceUnavailableException(string source, Exception? inner = null)
     : Exception($"Источник «{source}» недоступен", inner)
