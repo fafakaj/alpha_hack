@@ -1,5 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
-import { SliderInput } from '@alfalab/core-components/slider-input';
+import { LabeledSlider } from '../components/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -9,6 +9,7 @@ import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
 import { useStore } from '../state/store';
 import { sendFeedEvents } from '../domain/feed';
+import { Consent } from '../components/Consent';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 const TOTAL_FIELDS = 38;
@@ -104,10 +105,11 @@ export function Apply() {
         {step === 0 && (
           <div>
             <div className="apply-fields">
-              <SliderInput
+              <LabeledSlider
                 block
                 size={56}
                 label="Сумма"
+                valueText={formatRub(amount)}
                 value={amount.toLocaleString('ru-RU')}
                 sliderValue={amount}
                 min={product.minAmount}
@@ -127,10 +129,11 @@ export function Apply() {
                   <small>Продлевается автоматически</small>
                 </div>
               ) : (
-                <SliderInput
+                <LabeledSlider
                   block
                   size={56}
                   label="Срок"
+                  valueText={`${term} мес.`}
                   value={term}
                   sliderValue={term}
                   min={product.minTerm}
@@ -207,18 +210,9 @@ export function Apply() {
 
         {step === 2 && (
           <div>
-            <label className="check">
-              <input type="checkbox" checked={consents.bki} onChange={(e) => setConsents({ ...consents, bki: e.target.checked })} />
-              <span>Согласие на запрос кредитной истории в бюро кредитных историй</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consents.pd} onChange={(e) => setConsents({ ...consents, pd: e.target.checked })} />
-              <span>Согласие на обработку персональных данных руководителя и поручителей (152-ФЗ)</span>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={consents.fns} onChange={(e) => setConsents({ ...consents, fns: e.target.checked })} />
-              <span>Согласие на получение сведений из ФНС и бухгалтерской отчётности</span>
-            </label>
+            <Consent id="bki" checked={consents.bki} onChange={(bki) => setConsents({ ...consents, bki })} />
+            <Consent id="pdGuarantors" checked={consents.pd} onChange={(pd) => setConsents({ ...consents, pd })} />
+            <Consent id="fns" checked={consents.fns} onChange={(fns) => setConsents({ ...consents, fns })} />
             <p className="small muted">Согласие можно отозвать в любой момент — незавершённая заявка тогда отменится. Отправка заявки не обязывает брать кредит.</p>
           </div>
         )}
@@ -228,7 +222,7 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <Button view="primary" size={48} onClick={() => setStep(step + 1)}>
+            <Button view="accent" size={48} onClick={() => setStep(step + 1)}>
               Далее
             </Button>
           ) : (

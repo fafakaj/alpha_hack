@@ -1,6 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
 import { Segment, SegmentedControl } from '@alfalab/core-components/segmented-control';
-import { SliderInput } from '@alfalab/core-components/slider-input';
+import { LabeledSlider } from '../components/LabeledSlider';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
 import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
@@ -117,10 +117,11 @@ export function Simulator() {
           </div>
           <p className="calc-tagline">{product.tagline}</p>
 
-          <SliderInput
+          <LabeledSlider
             block
             size={56}
             label="Сумма"
+            valueText={formatRub(amount)}
             value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
             sliderValue={amount}
             min={product.minAmount}
@@ -139,10 +140,11 @@ export function Simulator() {
               <small>Продлевается автоматически, погашение — с поступлений на счёт</small>
             </div>
           ) : (
-            <SliderInput
+            <LabeledSlider
               block
               size={56}
               label="Срок"
+              valueText={`${term} мес.`}
               value={termInput}
               sliderValue={term}
               min={product.minTerm}
@@ -285,17 +287,17 @@ export function Simulator() {
                 <div>
                   <dt>Надёжность бизнеса</dt>
                   <dd>{reliability(decision)}</dd>
-                  <p>По сроку бизнеса, кредитной истории, оборотам и динамике выручки</p>
+                  <dd className="calc-metric-note">По сроку бизнеса, кредитной истории, оборотам и динамике выручки</dd>
                 </div>
                 <div>
                   <dt>Запас на платежи</dt>
                   <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
-                  <p>Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</p>
+                  <dd className="calc-metric-note">Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</dd>
                 </div>
                 <div>
                   <dt>Можно взять до</dt>
                   <dd>{formatRubShort(decision.maxAmountByDscr)}</dd>
-                  <p>Наибольшая сумма на этот срок, при которой платежи не съедят запас</p>
+                  <dd className="calc-metric-note">Наибольшая сумма на этот срок, при которой платежи не съедят запас</dd>
                 </div>
               </dl>
             </div>

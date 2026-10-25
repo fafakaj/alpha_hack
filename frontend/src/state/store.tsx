@@ -63,19 +63,19 @@ function saveSession(session: Session | null) {
   }
 }
 
-/** Очередь видит только аналитик: у маркетинга 403 — это не ошибка, а пустая очередь. Повторно не спрашиваем до смены входа */
-let queueForbidden = false;
-window.addEventListener(BANK_AUTH_EVENT, () => (queueForbidden = false));
+/** Очередь видит только аналитик: маркетингу её не запрашиваем (иначе 403 в консоли). Роль узнаём один раз до смены входа */
+let queueAllowed: Promise<boolean> | null = null;
+window.addEventListener(BANK_AUTH_EVENT, () => (queueAllowed = null));
 
 async function bankQueue(): Promise<LoanApplication[]> {
-  if (queueForbidden) return [];
-  try {
-    return await api.queue();
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 403) throw e;
-    queueForbidden = true;
-    return [];
-  }
+  queueAllowed ??= api.bankMe().then(
+    (me) => (me.roles ?? [me.role]).includes('underwriter'),
+    (e: unknown) => {
+      queueAllowed = null;
+      throw e;
+    },
+  );
+  return (await queueAllowed) ? api.queue() : [];
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {

@@ -12,10 +12,18 @@
   --bg: var(--color-light-base-bg-alt-primary, #f2f3f5);
   --surface: var(--color-light-base-bg-primary, #fff);
   --text: var(--color-light-text-primary, rgba(3, 3, 6, 0.88));
-  --text-2: var(--color-light-text-secondary, rgba(4, 4, 21, 0.6));
+  /* Темнее токена Alfa: на сером фоне карточек токен даёт контраст 4,4 — ниже AA */
+  --text-2: rgba(4, 4, 21, 0.68);
   /* Третичный текст темнее токена дизайн-системы: мелкие подписи должны проходить WCAG AA (≥ 4,5:1) */
-  --text-3: rgba(4, 4, 21, 0.58);
+  --text-3: rgba(4, 4, 21, 0.64);
   --accent: var(--color-light-accent-primary, #ef3124);
+  /* Фирменный красный на белом даёт контраст 4,1 — для текста и под белой подписью берём темнее (≥ 4,5, WCAG AA) */
+  --accent-text: #c8251a;
+  --button-accent-base-bg-color: #d42a1e;
+  --button-accent-hover-bg-color: #c2241a;
+  --button-accent-active-bg-color: #b01f16;
+  /* Подписи полей Alfa на сером фоне — темнее токена по той же причине */
+  --form-control-label-color: #5c5d66;
   --positive: var(--color-light-status-positive, #0cc44d);
   --negative: var(--color-light-status-negative, #ef3124);
   --attention: var(--color-light-status-attention, #fa9313);
@@ -122,7 +130,7 @@ a {
 }
 .logo-mark {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .logo.inverted .logo-mark {
   color: #fff;
@@ -375,7 +383,7 @@ a {
 }
 .chip.best {
   background: var(--color-light-bg-negative-muted, #ffebeb);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .chip.tone-positive {

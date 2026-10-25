@@ -24,9 +24,21 @@ export function AssistantPanel() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
 
   // Новая компания — новый разговор
   useEffect(() => setMessages([]), [persona.id]);
+  // Закрытая панель не ловит Tab и не читается скринридером: inert (React 18 не знает этот атрибут — ставим вручную).
+  // Открыли — фокус в поле вопроса, закрыли — обратно на кнопку ассистента
+  useEffect(() => {
+    panelRef.current?.toggleAttribute('inert', !open);
+    if (open) inputRef.current?.focus();
+    else if (wasOpen.current) fabRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, busy]);
@@ -58,11 +70,11 @@ export function AssistantPanel() {
 
   return (
     <>
-      <button className={`assistant-fab ${open ? 'hidden' : ''}`} onClick={() => setOpen(true)} aria-label="Открыть ассистента">
-        <BubbleMIcon />
+      <button ref={fabRef} className={`assistant-fab ${open ? 'hidden' : ''}`} onClick={() => setOpen(true)} aria-label="Открыть ассистента" aria-expanded={open} tabIndex={open ? -1 : 0}>
+        <BubbleMIcon aria-hidden={true} />
         <span>Спросить ассистента</span>
       </button>
-      <aside className={`assistant ${open ? 'open' : ''}`} aria-label="ИИ-ассистент" aria-hidden={!open}>
+      <aside ref={panelRef} className={`assistant ${open ? 'open' : ''}`} aria-label="ИИ-ассистент" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
         <header>
           <div>
             <b>Ассистент</b>
@@ -126,7 +138,7 @@ export function AssistantPanel() {
             void ask(input);
           }}
         >
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Спросите о деньгах бизнеса…" maxLength={1000} />
+          <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Спросите о деньгах бизнеса…" aria-label="Вопрос ассистенту" maxLength={1000} />
           <button type="submit" disabled={busy || !input.trim()} aria-label="Отправить">
             <SendIcon size={18} />
           </button>

@@ -27,7 +27,7 @@ export function IconTile({ icon: Icon, size = 48, tone = 'neutral' }: { icon: Gl
   return (
     <span className="icon-tile" style={{ color: colors[1] }}>
       <SuperEllipse size={size} backgroundColor={colors[0]}>
-        <Icon />
+        <Icon aria-hidden={true} />
       </SuperEllipse>
     </span>
   );

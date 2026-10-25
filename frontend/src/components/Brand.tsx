@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 export function Logo({ to = '/', inverted = false, subtitle = 'для бизнеса' }: { to?: string; inverted?: boolean; subtitle?: string }) {
   return (
     <Link to={to} className={`logo ${inverted ? 'inverted' : ''}`}>
-      <AlfaBankLogoMIcon className="logo-mark" width={32} height={32} />
+      <AlfaBankLogoMIcon className="logo-mark" width={32} height={32} aria-hidden={true} />
       <span>
         Альфа Вовремя
         <small>{subtitle}</small>
