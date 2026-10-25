@@ -157,3 +157,53 @@ public class StopRuleTests
         Assert.Equal(Outcome.Approved, decision.Outcome);
     }
 }
+
+/// <summary>
+/// Совпадение Python ↔ .NET: ml/train.py выгружает 300 заявок «вне времени» с баллом и PD, посчитанными при обучении.
+/// Движок на тех же значениях признаков обязан дать ровно те же балл и PD — иначе модель в проде не та, что проверяли.
+/// </summary>
+public class ScorecardParityTests
+{
+    private sealed record ParityCase(Dictionary<string, double?> Features, int Score, double Pd);
+
+    private sealed record ParityFile(string Version, List<ParityCase> Cases);
+
+    private static ParityFile Load()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "scorecard_parity.json");
+        return System.Text.Json.JsonSerializer.Deserialize<ParityFile>(File.ReadAllText(path), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+    }
+
+    [Fact]
+    public void Engine_reproduces_python_score_and_pd_for_every_control_case()
+    {
+        var model = ScorecardModel.Embedded;
+        var parity = Load();
+        Assert.Equal(model.Version, parity.Version);
+        Assert.True(parity.Cases.Count >= 300);
+        foreach (var c in parity.Cases)
+        {
+            var score = model.Scale.BasePoints + model.Features.Sum(f => f.PointsFor(c.Features[f.Name]).Points);
+            Assert.Equal(c.Score, score);
+            Assert.Equal(c.Pd, model.PdFromScore(score), 6);
+        }
+    }
+
+    [Fact]
+    public void No_credit_history_does_not_earn_points_for_discipline()
+    {
+        var overdue = ScorecardModel.Embedded.Feature("overdue_30_12m");
+        Assert.True(overdue.PointsFor(null).Points <= overdue.PointsFor(0).Points);
+        Assert.True(overdue.PointsFor(2).Points < overdue.PointsFor(1).Points, "два и больше просрочек — отдельный, худший бин");
+    }
+
+    [Fact]
+    public void Psi_is_near_zero_on_the_training_distribution_and_grows_on_a_shifted_one()
+    {
+        var distribution = ScorecardModel.Embedded.ScoreDistribution!;
+        var parity = Load().Cases.Select(c => c.Score).ToList();
+        Assert.True(distribution.Psi(parity) < 0.1, "контрольные заявки из того же распределения");
+        var shifted = parity.Select(s => s - 60).ToList();
+        Assert.True(distribution.Psi(shifted) > 0.25, "сдвиг на 60 баллов вниз — сильный дрейф");
+    }
+}

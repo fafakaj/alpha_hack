@@ -47,6 +47,9 @@ public sealed record BureauReport(IReadOnlyList<BureauLoan> Loans, bool OverdueN
 {
     public decimal MonthlyPayments => Loans.Sum(l => l.MonthlyPayment);
     public decimal TotalDebt => Loans.Sum(l => l.Balance);
+
+    /// <summary>Есть ли кредитная история. Мок БКИ отдаёт только действующие кредиты, поэтому история — это они или просрочки.</summary>
+    public bool HasHistory => Loans.Count > 0 || Overdue30Last12m > 0;
 }
 
 public sealed record RecurringPayment(string Name, decimal Amount, int DayOfMonth, IReadOnlyList<int>? Months = null)

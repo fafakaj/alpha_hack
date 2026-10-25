@@ -225,7 +225,8 @@ public sealed class LoanApplication : AggregateRoot
         EnsureStatus(ApplicationStatus.ManualReview);
         // Сначала проверяем условия: на вторую подпись не должно уйти решение, которое политика не пропустит
         var (decision, next) = PlanManual(verdict, terms);
-        if (decision.Offer?.Amount >= FourEyesThreshold && !SecondSignature(verdict, terms, underwriter, comment, now))
+        if (decision.Offer is { Amount: >= FourEyesThreshold } offer
+            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, comment, now))
             return;
         PendingDecision = null;
         Decision = decision;
@@ -275,6 +276,7 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>
     /// Первая подпись крупного решения — запоминаем и ждём второго сотрудника. Вторая — только другой сотрудник
     /// и ровно на тех же условиях; другие условия — новое предложение, и снова нужна вторая подпись.
+    /// Сравниваем итоговые условия оферты, а не ввод: «одобрить» без полей и с теми же полями явно — одно решение.
     /// </summary>
     private bool SecondSignature(UnderwriterVerdict verdict, UnderwriterTerms? terms, string underwriter, string? comment, DateTimeOffset now)
     {
