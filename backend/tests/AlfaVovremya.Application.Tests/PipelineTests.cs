@@ -215,7 +215,7 @@ public class PipelineTests
         var factory = SeedPersonas.Get("factory");
         var app = await _service.SubmitAsync(
             factory.Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
@@ -223,17 +223,17 @@ public class PipelineTests
         await _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", "Снижаем до 70%", CancellationToken.None);
         Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
         Assert.Equal(DecisionMaker.Underwriter, app.Decision!.DecidedBy);
-        Assert.Equal(42_000_000, app.Decision.Offer!.Amount);
+        Assert.Equal(38_500_000, app.Decision.Offer!.Amount);
         // Совет автооценки «заявку смотрит аналитик» после решения аналитика устарел
         Assert.DoesNotContain(app.Decision.Advice, a => a.Contains("смотрит кредитный аналитик"));
-        Assert.Contains(app.Decision.Advice, a => a.Contains("42 млн"));
+        Assert.Contains(app.Decision.Advice, a => a.Contains("38,5 млн"));
     }
 
     private async Task<LoanApplication> FactoryInManualReviewAsync()
     {
         var app = await _service.SubmitAsync(
             SeedPersonas.Get("factory").Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.ManualReview, app.Status);
@@ -298,7 +298,7 @@ public class PipelineTests
         var factory = SeedPersonas.Get("factory");
         var app = await _service.SubmitAsync(
             factory.Inn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
             "Клиент", null, CancellationToken.None);
         await RunPipelineAsync(app.Id);
 

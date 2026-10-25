@@ -118,18 +118,46 @@ public static class CreditPolicy
 
     /// <summary>
     /// Платёж для DSCR. Кредит — аннуитет по стрессовой ставке. Овердрафт гасится с поступлений, а не графиком:
-    /// в поток закладываем проценты за месяц при полностью выбранном лимите.
+    /// в поток закладываем проценты за месяц при полностью выбранном лимите и комиссию за лимит / 12.
     /// </summary>
     public static decimal DebtService(CreditProduct product, LoanRequest request, decimal amount, int termMonths) =>
         product.IsRevolving
-            ? Math.Round(amount * StressRate(product, request) / 12, 2)
+            ? Math.Round(amount * (StressRate(product, request) + product.LimitFeeRate) / 12, 2)
             : Finance.AnnuityPayment(amount, StressRate(product, request), termMonths);
 
     /// <summary>Обратная к <see cref="DebtService"/>: какую сумму обслужит заданный платёж.</summary>
     public static decimal AmountForPayment(CreditProduct product, LoanRequest request, decimal payment, int termMonths) =>
         product.IsRevolving
-            ? Math.Round(payment * 12 / StressRate(product, request), 2)
+            ? Math.Round(payment * 12 / (StressRate(product, request) + product.LimitFeeRate), 2)
             : Finance.PrincipalForPayment(payment, StressRate(product, request), termMonths);
+
+    // ---------- Безубыточная ставка: та же формула и константы, что в business/model.py ----------
+
+    /// <summary>Стоимость фондирования (FTP): ключевая 14% + 1 п. п. ликвидность.</summary>
+    public const decimal FundingRate = 0.15m;
+
+    /// <summary>Капитал под кредитный риск МСБ и требуемая доходность капитала.</summary>
+    public const decimal CapitalRatio = 0.12m, CostOfEquity = 0.20m;
+
+    public const decimal ProfitTax = 0.25m;
+
+    /// <summary>Средняя загрузка лимита овердрафта: комиссия берётся с лимита, проценты — с задолженности.</summary>
+    public const decimal RevolvingUtilization = 0.35m;
+
+    /// <summary>
+    /// Ставка, при которой экономическая прибыль продукта неотрицательна: (ставка − FTP − EL) × (1 − налог) ≥ капитал × доходность.
+    /// EL — на пороге автоодобрения (PD = MaxPdAuto) с LGD продукта: залог обязателен — LGD под залог, иначе без обеспечения.
+    /// Комиссия за лимит овердрафта добавляет к доходу на задолженность комиссия / загрузка. Операционные затраты
+    /// (400 ₽ на заявку) на сумму от 100 тыс. — сотые доли процента, в формулу не входят.
+    /// </summary>
+    public static decimal BreakevenRate(CreditProduct product)
+    {
+        var lgd = product.Collateral == CollateralPolicy.Required ? LgdSecured : LgdUnsecured;
+        var expectedLoss = (decimal)(product.MaxPdAuto * lgd);
+        var capitalCharge = CapitalRatio * CostOfEquity / (1 - ProfitTax);
+        var feeIncome = product.IsRevolving ? product.LimitFeeRate / RevolvingUtilization : 0;
+        return FundingRate + expectedLoss + capitalCharge - feeIncome;
+    }
 
     /// <summary>Совокупный долг клиента — не больше 4 годовых потоков на обслуживание долга (аналог «Долг / EBITDA ≤ 4»).</summary>
     public const decimal MaxDebtToAnnualCfads = 4m;

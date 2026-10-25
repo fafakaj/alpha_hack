@@ -42,7 +42,8 @@ public sealed record Reason(string Code, string Text, int Points)
     };
 }
 
-public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment);
+/// <summary>Оферта. LimitFeePerYear / LimitFeePerMonth — комиссия за лимит (у овердрафта), она входит в платёж и переплату.</summary>
+public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment, decimal LimitFeePerYear = 0, decimal LimitFeePerMonth = 0);
 
 /// <summary>Pledge — вид и оценочная стоимость залога; без неё залог не оценён и лимит по LTV не считается (расчёт предварительный).</summary>
 public sealed record LoanRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella, Pledge? Pledge = null);

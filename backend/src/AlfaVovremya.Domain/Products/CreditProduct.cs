@@ -37,8 +37,11 @@ public sealed record CreditProduct(
     double MaxPdAuto,
     double MaxPdManual,
     string DecisionTime,
-    IReadOnlyList<string> Purposes)
+    IReadOnlyList<string> Purposes,
+    decimal LimitFeeRate = 0)
 {
+    // LimitFeeRate — комиссия за лимит, доля от лимита в год (овердрафт: 1%, как в business/model.py)
+
     /// <summary>Возобновляемый лимит: гасится с поступлений, а не аннуитетом.</summary>
     public bool IsRevolving => Code == ProductCode.Overdraft;
 
@@ -57,19 +60,19 @@ public static class ProductCatalog
     [
         new(ProductCode.Overdraft, "Овердрафт",
             "Закрыть кассовый разрыв: деньги списываются, когда на счёте ноль, и гасятся с поступлений",
-            100_000m, 20_000_000m, 12, 12, 0.19m, CollateralPolicy.None, 6, 5_000_000m, 0.3m, 0.06, 0.12, "за 2 минуты",
-            ["Кассовый разрыв", "Зарплата и налоги", "Оплата поставщику"]),
+            100_000m, 20_000_000m, 12, 12, 0.20m, CollateralPolicy.None, 6, 5_000_000m, 0.3m, 0.06, 0.12, "за 2 минуты",
+            ["Кассовый разрыв", "Зарплата и налоги", "Оплата поставщику"], LimitFeeRate: 0.01m),
         new(ProductCode.Express, "Экспресс-кредит",
             "На любые цели бизнеса без залога и визита в офис",
             300_000m, 5_000_000m, 6, 36, 0.225m, CollateralPolicy.None, 9, 5_000_000m, 1.5m, 0.05, 0.10, "за 5 минут",
             ["Оборудование", "Закупка товара", "Ремонт", "Маркетинг"]),
         new(ProductCode.Growth, "Кредит на развитие",
             "Крупная сумма на рост: новая точка, транспорт, расширение",
-            1_000_000m, 30_000_000m, 12, 60, 0.18m, CollateralPolicy.Optional, 12, 10_000_000m, 3m, 0.04, 0.10, "до 1 дня",
+            1_000_000m, 30_000_000m, 12, 60, 0.20m, CollateralPolicy.Optional, 12, 10_000_000m, 3m, 0.04, 0.10, "до 1 дня",
             ["Открытие новой точки", "Покупка транспорта", "Расширение производства"]),
         new(ProductCode.Secured, "Инвестиционный под залог",
             "До 150 млн под залог недвижимости или оборудования",
-            5_000_000m, 150_000_000m, 24, 120, 0.165m, CollateralPolicy.Required, 24, 0m, 8m, 0.04, 0.12, "3–5 дней",
+            5_000_000m, 150_000_000m, 24, 120, 0.20m, CollateralPolicy.Required, 24, 0m, 8m, 0.04, 0.12, "3–5 дней",
             ["Покупка недвижимости", "Модернизация производства", "Крупный проект"]),
     ];
 

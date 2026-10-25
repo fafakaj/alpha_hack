@@ -32,7 +32,7 @@ public class PilotMetricsTests
     private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, ApplicationSource source) =>
         _service.SubmitAsync(Inn(persona),
             new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), source,
-                // Залог под 60 млн: недвижимость за 95 млн (LTV 70% — до 66,5 млн), как у завода в демо-данных
+                // Залог под 55 млн: недвижимость за 95 млн (LTV 70% — до 66,5 млн), как у завода в демо-данных
                 product == ProductCode.Secured ? new Pledge(CollateralType.RealEstate, 95_000_000m) : null),
             "Клиент", null, CancellationToken.None);
 
@@ -71,7 +71,7 @@ public class PilotMetricsTests
         Assert.Equal(ApplicationStatus.NeedInfo, retail.Status);
 
         // Залоговый кредит — всегда к аналитику; аналитик отказывает через час
-        var factory = await SubmitAsync("factory", ProductCode.Secured, 60_000_000, 120, ApplicationSource.Manual);
+        var factory = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120, ApplicationSource.Manual);
         await RunPipelineAsync(factory.Id, TimeSpan.FromSeconds(2));
         Assert.Equal(ApplicationStatus.ManualReview, factory.Status);
         _clock.Now += TimeSpan.FromHours(1);

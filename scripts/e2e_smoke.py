@@ -178,10 +178,10 @@ def construction():
 @scenario("Залог: лимит не больше LTV × стоимость (недвижимость 70%, оборудование 50%), без оценки заявку не подать")
 def collateral_ltv():
     simulate = f"/companies/{INN['factory']}/simulations"
-    request = {"product": "SECURED", "amount": 60_000_000, "termMonths": 120, "collateral": True, "umbrella": False}
+    request = {"product": "SECURED", "amount": 55_000_000, "termMonths": 120, "collateral": True, "umbrella": False}
     status, d = call("POST", simulate, {**request, **FACTORY_PLEDGE})
     assert status == 200 and d["maxAmountByCollateral"] == 66_500_000 and d["outcome"] == "MANUAL_REVIEW", (status, d)
-    # Оборудование за 80 млн — до 40 млн: поток завода тянет 60 млн, ограничивает залог
+    # Оборудование за 80 млн — до 40 млн: поток завода тянет 55 млн, ограничивает залог
     status, d = call("POST", simulate, {**request, "collateralType": "EQUIPMENT", "collateralValue": 80_000_000})
     assert status == 200 and d["outcome"] == "COUNTER_OFFER" and d["offer"]["amount"] <= 40_000_000, (status, d)
     assert any(a.startswith("Сумму ограничивает залог") for a in d["advice"]), d["advice"]
@@ -212,7 +212,7 @@ def backoffice():
     _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW", headers=BANK)
     factory = next((a for a in queue if a["companyInn"] == INN["factory"]), None)
     if factory is None:
-        factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True, pledge=FACTORY_PLEDGE), {"MANUAL_REVIEW"})
+        factory = wait_for(submit("factory", "SECURED", 55_000_000, 120, "Модернизация", collateral=True, pledge=FACTORY_PLEDGE), {"MANUAL_REVIEW"})
     status, card = call("GET", f"/backoffice/applications/{factory['id']}", headers=BANK)
     assert status == 200 and card["snapshot"]["bureau"] is not None
     # Ставка вне коридора продукта — 422 (бизнес-правило), заявка остаётся у аналитика
@@ -222,7 +222,7 @@ def backoffice():
     status, _ = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "APPROVE", "amount": 10_000_000, "termMonths": 24}, headers=BANK)
     assert status == 422, status
     status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision",
-                       {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45_000_000, "termMonths": 96, "rate": 0.175}, headers=BANK)
+                       {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45_000_000, "termMonths": 96, "rate": 0.21}, headers=BANK)
     assert status == 200 and app["status"] == "COUNTER_OFFER" and app["decision"]["decidedBy"] == "UNDERWRITER", app
     offer = app["decision"]["offer"]
     assert offer["amount"] == 45_000_000 and offer["termMonths"] == 96, offer
@@ -238,7 +238,7 @@ def four_eyes():
     for a in apps:
         if a["status"] not in ("CANCELLED", "REJECTED", "DISBURSED"):
             call("POST", f"/companies/{INN['factory']}/applications/{a['id']}/cancel")
-    factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True, pledge=FACTORY_PLEDGE), {"MANUAL_REVIEW"})
+    factory = wait_for(submit("factory", "SECURED", 55_000_000, 120, "Модернизация", collateral=True, pledge=FACTORY_PLEDGE), {"MANUAL_REVIEW"})
     decision = f"/backoffice/applications/{factory['id']}/decision"
     status, app = call("POST", decision, {"verdict": "APPROVE", "comment": "Залог покрывает"}, headers=BANK)
     assert status == 200 and app["status"] == "MANUAL_REVIEW" and app["pendingDecision"]["verdict"] == "APPROVE", (status, app)

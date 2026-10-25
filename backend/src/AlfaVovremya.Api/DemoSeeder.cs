@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AlfaVovremya.Api;
 
 /// <summary>
-/// При старте кладёт в очередь бэк-офиса демо-заявку завода (60 млн под залог),
+/// При старте кладёт в очередь бэк-офиса демо-заявку завода (55 млн под залог),
 /// чтобы у андеррайтера сразу было что разбирать. Идемпотентно: повторный старт дубль не создаёт.
 /// </summary>
 /// Миграции к этому моменту применены: <see cref="DatabaseMigrator"/> регистрируется в AddInfrastructure раньше.
@@ -42,13 +42,13 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
         }
     }
 
-    /// <summary>Залог завода — цех с землёй, оценка 95 млн ₽: под него до 70%, то есть 66,5 млн, запрос 60 млн проходит по LTV.</summary>
+    /// <summary>Залог завода — цех с землёй, оценка 95 млн ₽: под него до 70%, то есть 66,5 млн, запрос 55 млн проходит по LTV.</summary>
     public static readonly Pledge FactoryPledge = new(CollateralType.RealEstate, 95_000_000m);
 
     public static Task SeedFactoryAsync(LoanApplicationService service, CancellationToken ct) =>
         service.SubmitAsync(
             FactoryInn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual,
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual,
                 FactoryPledge),
             "Марина Ларина",
             "demo-seed-factory",

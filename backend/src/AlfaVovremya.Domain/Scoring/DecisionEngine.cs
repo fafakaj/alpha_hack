@@ -190,14 +190,18 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
     /// <summary>
     /// Оферта. У кредита — аннуитетный платёж и переплата за срок. У овердрафта графика нет: проценты только за дни
-    /// в минусе, поэтому платёж — проценты за месяц при полностью выбранном лимите, переплата — за год при том же условии.
+    /// в минусе, поэтому платёж — проценты за месяц при полностью выбранном лимите плюс комиссия за лимит,
+    /// переплата — за срок при том же условии.
     /// </summary>
     public static Offer MakeOffer(CreditProduct product, decimal amount, int termMonths, decimal rate)
     {
         if (product.IsRevolving)
         {
             var interest = Math.Round(amount * rate / 12, 2);
-            return new Offer(amount, termMonths, rate, interest, Math.Round(amount * rate * termMonths / 12, 2));
+            var feePerYear = Math.Round(amount * product.LimitFeeRate, 2);
+            var feePerMonth = Math.Round(feePerYear / 12, 2);
+            return new Offer(amount, termMonths, rate, interest + feePerMonth,
+                Math.Round((amount * rate + feePerYear) * termMonths / 12, 2), feePerYear, feePerMonth);
         }
         var payment = Finance.AnnuityPayment(amount, rate, termMonths);
         return new Offer(amount, termMonths, rate, payment, Math.Round(payment * termMonths - amount, 2));

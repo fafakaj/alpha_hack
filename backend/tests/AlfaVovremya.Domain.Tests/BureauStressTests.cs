@@ -22,7 +22,7 @@ public class BureauStressTests
     [Fact]
     public void Floating_rate_lowers_dscr_and_limit_compared_to_fixed()
     {
-        var request = new LoanRequest(ProductCode.Secured, 60_000_000, 120, true, false, SeedPersonas.FactoryPledge);
+        var request = new LoanRequest(ProductCode.Secured, 55_000_000, 120, true, false, SeedPersonas.FactoryPledge);
         Decision DecideWith(bool floating)
         {
             var factory = SeedPersonas.Get("factory").Snapshot(FixedTimeProvider.Default);

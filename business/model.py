@@ -34,7 +34,7 @@ class Assumptions:
     radar_takeup: float = 0.08              # [гипотеза] конверсия карточки радара в лимит = цель пилота (≥ 8%)
     overdraft_limit: float = 0.60           # млн ₽ [гипотеза] средний лимит; у кофейни в демо — 0,45
     overdraft_utilization: float = 0.35     # [гипотеза] средняя загрузка лимита
-    overdraft_rate: float = 0.20            # [кейс/прототип] ставка: база 19% + надбавка за риск
+    overdraft_rate: float = 0.20            # [прототип] базовая ставка овердрафта в движке (класс A), рынок 20–25%
     overdraft_limit_fee: float = 0.01       # [гипотеза] комиссия за установление лимита, % от лимита в год
     overdraft_cor: float = 0.025            # [гипотеза] стоимость риска по овердрафту, % от средней задолженности
     radar_cor_uplift: float = 1.4           # [гипотеза] отрицательный отбор: радар приходит к клиентам в кассовом стрессе — риск ×1,4 к среднему по овердрафтам
@@ -243,6 +243,35 @@ def fmt(v: float, digits: int = 1) -> str:
     return f"{v:,.{digits}f}".replace(",", " ").replace(".", ",")
 
 
+# Продукты движка (backend/.../Products/CreditProduct.cs): базовая ставка, PD порога автоодобрения, LGD,
+# комиссия за лимит. Безубыточная ставка — та же формула, что CreditPolicy.BreakevenRate, и тест в .NET это проверяет
+PRODUCTS = [
+    # название, базовая ставка, MaxPdAuto, LGD, комиссия за лимит в год
+    ("Овердрафт", 0.20, 0.06, 0.45, 0.01),
+    ("Экспресс-кредит", 0.225, 0.05, 0.45, 0.0),
+    ("Кредит на развитие", 0.20, 0.04, 0.45, 0.0),
+    ("Инвестиционный под залог", 0.20, 0.04, 0.35, 0.0),
+]
+
+
+def breakeven_rate(a: Assumptions, pd: float, lgd: float, limit_fee: float = 0.0) -> float:
+    """Ставка на задолженность, при которой экономическая прибыль Unit.margin = 0 (без опер. затрат — сотые доли п. п.):
+    (ставка + комиссия / загрузка − FTP − EL) × (1 − налог) = капитал × доходность капитала, EL = PD × LGD"""
+    fee_income = limit_fee / a.overdraft_utilization if limit_fee else 0.0
+    return a.ftp_rate + pd * lgd + a.capital_ratio * a.cost_of_equity / (1 - a.profit_tax) - fee_income
+
+
+def breakeven_table(a: Assumptions) -> str:
+    rows = [
+        "| Продукт | Ставка продукта | EL при PD порога авторешения | Безубыточная ставка | Запас, п. п. |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, rate, pd, lgd, fee in PRODUCTS:
+        be = breakeven_rate(a, pd, lgd, fee)
+        rows.append(f"| {name} | {fmt(rate * 100, 1)}% | {fmt(pd * lgd * 100, 2)}% | {fmt(be * 100, 2)}% | {fmt((rate - be) * 100, 2)} |")
+    return "\n".join(rows)
+
+
 def unit_table(a: Assumptions) -> str:
     rows = [
         "| Показатель, тыс. ₽ в год | Доход | Фондирование | Риск | Опер. | До налога | После налога 25% | Плата за капитал | **Экон. прибыль** |",
@@ -323,6 +352,12 @@ def main() -> None:
     base = SCENARIOS["Базовый"]
     print("## Юнит-экономика (базовый сценарий)\n")
     print(unit_table(base), "\n")
+    print(
+        f"Стоимость риска экспресса {fmt(base.express_cor * 100)}% выше аппетита авторешения (EL ≤ 2,25%): это потери через цикл, "
+        "они включают одобрения аналитика до порога рассмотрения (PD ≤ 10%) и стрессовый год.\n"
+    )
+    print("## Безубыточные ставки продуктов (формула юнит-экономики, PD на пороге автоодобрения)\n")
+    print(breakeven_table(base), "\n")
 
     summaries = []
     print("## Эффект по годам\n")
