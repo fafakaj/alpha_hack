@@ -36,11 +36,12 @@ public static class DebtCapacity
 /// Кредитная политика — отдельно от модели риска (research/02 §A.0): модель даёт PD, решение принимает политика.
 /// Аппетит к риску — по ожидаемым потерям EL = PD × LGD: обеспечение и поручительство уменьшают потери (LGD),
 /// но не вероятность дефолта и не поток бизнеса, поэтому порог PD и порог DSCR от них не зависят.
+/// Залог ограничивает сумму: не больше LTV × оценочная стоимость (2026.10.4).
 /// Версия политики попадает в паспорт решения.
 /// </summary>
 public static class CreditPolicy
 {
-    public const string Version = "policy-2026.10.3";
+    public const string Version = "policy-2026.10.4";
 
     /// <summary>Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.</summary>
     public const decimal MinDscr = 1.25m;
@@ -135,6 +136,10 @@ public static class CreditPolicy
     /// <summary>Лимит по обороту: овердрафт — до 30% месячного оборота, кредиты — кратно обороту. Обеспечение лимит не расширяет.</summary>
     public static decimal TurnoverCap(CreditProduct product, decimal monthlyTurnover, bool umbrella) =>
         monthlyTurnover * product.TurnoverMultiplier;
+
+    /// <summary>Лимит по залогу: не больше LTV × оценочная стоимость. Без залога или без его оценки — не ограничивает.</summary>
+    public static decimal CollateralCap(LoanRequest request) =>
+        request is { Collateral: true, Pledge: { } pledge } ? RoundDown(pledge.MaxLoan) : decimal.MaxValue;
 
     /// <summary>
     /// «Зонтичное» поручительство Корпорации МСП не выдаётся при основном ОКВЭД 47 (розничная торговля)

@@ -3,6 +3,7 @@ using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -18,13 +19,27 @@ public sealed record SubmitApplicationRequest(
     bool Collateral,
     bool Umbrella,
     ConsentsDto Consents,
-    ApplicationSource Source = ApplicationSource.Manual);
+    ApplicationSource Source = ApplicationSource.Manual,
+    CollateralType? CollateralType = null,
+    decimal? CollateralValue = null);
 
 public sealed record ConsentsDto(bool CreditBureau, bool PersonalData, bool TaxData);
 
 public sealed record RecommendationRequest(string? Text, LoanPurpose? Purpose, decimal? Amount, int? TermMonths, bool? Collateral);
 
-public sealed record SimulationRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella);
+/// <summary>CollateralType и CollateralValue — вид и оценочная стоимость залога: лимит под залог не больше LTV × стоимость.</summary>
+public sealed record SimulationRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella, CollateralType? CollateralType = null, decimal? CollateralValue = null);
+
+public static class PledgeInput
+{
+    /// <summary>Вид и стоимость залога приходят парой: одно без другого — ошибка запроса.</summary>
+    public static Pledge? From(CollateralType? type, decimal? value) => (type, value) switch
+    {
+        (null, null) => null,
+        ({ } t, { } v) => Pledge.Create(t, v),
+        _ => throw new DomainException("Укажите и вид залога (collateralType), и его оценочную стоимость (collateralValue)"),
+    };
+}
 
 /// <summary>Amount, TermMonths, Rate — условия контроферты или ставка одобрения; не заданы — из автоматической оценки.</summary>
 public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null)
@@ -51,6 +66,8 @@ public sealed record ApplicationDto(
     string Purpose,
     bool Collateral,
     bool Umbrella,
+    CollateralType? CollateralType,
+    decimal? CollateralValue,
     ApplicationSource Source,
     ApplicationStatus Status,
     DateTimeOffset CreatedAt,
@@ -74,6 +91,8 @@ public sealed record ApplicationDto(
         a.Purpose,
         a.Collateral,
         a.Umbrella,
+        a.CollateralType,
+        a.CollateralValue,
         a.Source,
         a.Status,
         a.CreatedAt,

@@ -1866,6 +1866,8 @@
           "purpose",
           "collateral",
           "umbrella",
+          "collateralType",
+          "collateralValue",
           "source",
           "status",
           "createdAt",
@@ -1919,6 +1921,25 @@
           },
           "umbrella": {
             "type": "boolean"
+          },
+          "collateralType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollateralType"
+              }
+            ]
+          },
+          "collateralValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           },
           "source": {
             "$ref": "#/components/schemas/ApplicationSource"
@@ -2282,6 +2303,9 @@
               "string"
             ],
             "format": "double"
+          },
+          "hasHistory": {
+            "type": "boolean"
           }
         }
       },
@@ -2450,6 +2474,13 @@
           "NONE",
           "OPTIONAL",
           "REQUIRED"
+        ]
+      },
+      "CollateralType": {
+        "enum": [
+          "REAL_ESTATE",
+          "EQUIPMENT",
+          null
         ]
       },
       "CompanyProfileDto": {
@@ -2825,6 +2856,19 @@
             "items": {
               "$ref": "#/components/schemas/Alternative"
             }
+          },
+          "needsStatement": {
+            "type": "boolean",
+            "default": false
+          },
+          "maxAmountByCollateral": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -3152,6 +3196,12 @@
           },
           "source": {
             "type": "string"
+          },
+          "amountSource": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3677,6 +3727,25 @@
           },
           "umbrella": {
             "type": "boolean"
+          },
+          "collateralType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollateralType"
+              }
+            ]
+          },
+          "collateralValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -3925,6 +3994,25 @@
           },
           "source": {
             "$ref": "#/components/schemas/ApplicationSource"
+          },
+          "collateralType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollateralType"
+              }
+            ]
+          },
+          "collateralValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

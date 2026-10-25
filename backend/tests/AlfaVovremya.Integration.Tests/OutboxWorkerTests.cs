@@ -203,7 +203,8 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         var service = scope.ServiceProvider.GetRequiredService<LoanApplicationService>();
         var application = await service.SubmitAsync(
             SeedPersonas.Get(persona).Inn,
-            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual,
+                product == ProductCode.Secured ? SeedPersonas.FactoryPledge : null),
             "Клиент", key, CancellationToken.None);
         return application.Id;
     }

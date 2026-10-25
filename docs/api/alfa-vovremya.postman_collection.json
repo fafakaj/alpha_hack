@@ -1057,6 +1057,38 @@
           ]
         },
         {
+          "name": "Залог: оборудование за 80 млн → не больше 50% (LTV)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innFactory}}/simulations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"SECURED\",\n  \"amount\": 60000000,\n  \"termMonths\": 120,\n  \"collateral\": true,\n  \"umbrella\": false,\n  \"collateralType\": \"EQUIPMENT\",\n  \"collateralValue\": 80000000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Лимит по залогу 40 млн', () => pm.expect(d.maxAmountByCollateral).to.eql(40000000));",
+                  "pm.test('Контроферта в пределах залога', () => pm.expect(d.offer.amount).to.be.at.most(40000000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Чужая заявка → 404",
           "request": {
             "method": "GET",

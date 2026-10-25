@@ -39,6 +39,14 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Collateral")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("CollateralType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("CollateralValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("CompanyInn")
                         .IsRequired()
                         .HasMaxLength(12)

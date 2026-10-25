@@ -47,13 +47,17 @@ def call(method, path, body=None, headers=None, raw=None, content_type="applicat
         return e.code, (json.loads(text) if text else None)
 
 
-def submit(persona, product, amount, term, purpose, collateral=False, umbrella=False, key=None, source="MANUAL"):
+# Залог завода, как в демо-сидере: цех с землёй за 95 млн ₽ — под недвижимость банк даёт до 70%
+FACTORY_PLEDGE = {"collateralType": "REAL_ESTATE", "collateralValue": 95_000_000}
+
+
+def submit(persona, product, amount, term, purpose, collateral=False, umbrella=False, key=None, source="MANUAL", pledge=None):
     headers = {"X-Demo-User": urllib.parse.quote(f"Демо {persona}")}
     if key:
         headers["Idempotency-Key"] = key
     status, app = call("POST", f"/companies/{INN[persona]}/applications", {
         "product": product, "amount": amount, "termMonths": term, "purpose": purpose,
-        "collateral": collateral, "umbrella": umbrella, "consents": CONSENTS, "source": source,
+        "collateral": collateral, "umbrella": umbrella, "consents": CONSENTS, "source": source, **(pledge or {}),
     }, headers)
     assert status == 201, (status, app)
     return app
@@ -171,6 +175,31 @@ def construction():
     assert app["decision"]["stopFactors"] and app["decision"]["advice"]
 
 
+@scenario("Залог: лимит не больше LTV × стоимость (недвижимость 70%, оборудование 50%), без оценки заявку не подать")
+def collateral_ltv():
+    simulate = f"/companies/{INN['factory']}/simulations"
+    request = {"product": "SECURED", "amount": 60_000_000, "termMonths": 120, "collateral": True, "umbrella": False}
+    status, d = call("POST", simulate, {**request, **FACTORY_PLEDGE})
+    assert status == 200 and d["maxAmountByCollateral"] == 66_500_000 and d["outcome"] == "MANUAL_REVIEW", (status, d)
+    # Оборудование за 80 млн — до 40 млн: поток завода тянет 60 млн, ограничивает залог
+    status, d = call("POST", simulate, {**request, "collateralType": "EQUIPMENT", "collateralValue": 80_000_000})
+    assert status == 200 and d["outcome"] == "COUNTER_OFFER" and d["offer"]["amount"] <= 40_000_000, (status, d)
+    assert any(a.startswith("Сумму ограничивает залог") for a in d["advice"]), d["advice"]
+    equipment_offer = d["offer"]["amount"]
+    # Оборудование за 8 млн — до 4 млн, меньше минимума продукта: отказ по стоп-фактору
+    status, d = call("POST", simulate, {**request, "amount": 10_000_000, "collateralType": "EQUIPMENT", "collateralValue": 8_000_000})
+    assert status == 200 and d["outcome"] == "REJECTED" and d["stopFactors"][0].startswith("Залога не хватает"), (status, d)
+    # Вид без стоимости и заявка с залогом без оценки — 422
+    status, _ = call("POST", simulate, {**request, "collateralType": "EQUIPMENT"})
+    assert status == 422, status
+    # У завода уже есть открытая заявка, поэтому подача без оценки — от стройки: рост с залогом по желанию
+    status, problem = call("POST", f"/companies/{INN['construction']}/applications", {
+        "product": "GROWTH", "amount": 5_000_000, "termMonths": 36, "purpose": "Техника",
+        "collateral": True, "umbrella": False, "consents": CONSENTS, "source": "MANUAL"})
+    assert status == 422 and "оценочную стоимость залога" in problem["detail"], (status, problem)
+    print(f"    оборудование за 80 млн → контроферта {equipment_offer:,.0f} ₽ (LTV 50%); без оценки залога — 422")
+
+
 @scenario("Бэк-офис: демо-заявка завода у аналитика → контроферта андеррайтера")
 def backoffice():
     status, _ = call("GET", "/backoffice/applications")
@@ -183,7 +212,7 @@ def backoffice():
     _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW", headers=BANK)
     factory = next((a for a in queue if a["companyInn"] == INN["factory"]), None)
     if factory is None:
-        factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
+        factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True, pledge=FACTORY_PLEDGE), {"MANUAL_REVIEW"})
     status, card = call("GET", f"/backoffice/applications/{factory['id']}", headers=BANK)
     assert status == 200 and card["snapshot"]["bureau"] is not None
     # Ставка вне коридора продукта — 422 (бизнес-правило), заявка остаётся у аналитика
@@ -209,7 +238,7 @@ def four_eyes():
     for a in apps:
         if a["status"] not in ("CANCELLED", "REJECTED", "DISBURSED"):
             call("POST", f"/companies/{INN['factory']}/applications/{a['id']}/cancel")
-    factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
+    factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True, pledge=FACTORY_PLEDGE), {"MANUAL_REVIEW"})
     decision = f"/backoffice/applications/{factory['id']}/decision"
     status, app = call("POST", decision, {"verdict": "APPROVE", "comment": "Залог покрывает"}, headers=BANK)
     assert status == 200 and app["status"] == "MANUAL_REVIEW" and app["pendingDecision"]["verdict"] == "APPROVE", (status, app)
@@ -267,6 +296,6 @@ if __name__ == "__main__":
     reset, _ = call("POST", "/demo/reset")
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, logistics_with_outage, construction, backoffice, four_eyes, recommendations, negatives):
+    for run in (coffee, retail, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, recommendations, negatives):
         run()
     print("Все сценарии пройдены")

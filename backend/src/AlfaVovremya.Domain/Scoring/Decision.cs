@@ -44,7 +44,8 @@ public sealed record Reason(string Code, string Text, int Points)
 
 public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment);
 
-public sealed record LoanRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella);
+/// <summary>Pledge — вид и оценочная стоимость залога; без неё залог не оценён и лимит по LTV не считается (расчёт предварительный).</summary>
+public sealed record LoanRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella, Pledge? Pledge = null);
 
 /// <summary>Вариант контрпредложения из перебора сетки «сумма × срок × обеспечение».</summary>
 public sealed record Alternative(string Title, Offer Offer, bool Umbrella, double Pd, double Dscr);
@@ -70,7 +71,8 @@ public sealed record Decision(
     decimal MaxAmountByDscr = 0,
     string ModelVersion = "",
     IReadOnlyList<Alternative>? Alternatives = null,
-    bool NeedsStatement = false);
+    bool NeedsStatement = false,
+    decimal? MaxAmountByCollateral = null);
 
 /// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
 public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number);

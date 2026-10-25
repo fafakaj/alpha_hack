@@ -49,7 +49,7 @@ public static class Endpoints
             .Problems(NotFound, Unprocessable, Unavailable)
             .WithSummary("Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара");
         companies.MapPost("/{inn}/simulations", (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
-                s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella), ct))
+                s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella, r.Collateral ? PledgeInput.From(r.CollateralType, r.CollateralValue) : null), ct))
             .RequireRateLimiting("simulations")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithSummary("Симулятор «а что если»: тот же движок решений, ничего не сохраняется");
@@ -72,7 +72,8 @@ public static class Endpoints
                 CancellationToken ct) =>
             {
                 var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose, r.Collateral, r.Umbrella,
-                    new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source);
+                    new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source,
+                    PledgeInput.From(r.CollateralType, r.CollateralValue));
                 var application = await s.SubmitAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
                 return Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.From(application));
             })
