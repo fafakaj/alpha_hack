@@ -1990,6 +1990,23 @@ body {
 .content .page {
   padding-bottom: 112px;
 }
+/* На десктопе кнопка ассистента стоит в боковом меню над профилем и не ложится на правую колонку при прокрутке.
+   На низком окне места в меню нет — кнопка остаётся плавающей справа */
+@media (min-width: 901px) and (min-height: 540px) {
+  .assistant-fab {
+    left: 18px;
+    right: auto;
+    bottom: 120px;
+    width: 224px;
+    justify-content: center;
+    padding: 14px 12px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .content .page {
+    padding-bottom: 48px;
+  }
+}
 @media (max-width: 900px) {
   /* На телефоне меню — строка иконок с короткими подписями. minmax(0, …): колонка не растёт по содержимому шире экрана */
   .shell {
