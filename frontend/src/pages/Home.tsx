@@ -13,7 +13,7 @@ import { CashflowChart } from '../components/CashflowChart';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
-import { buildFeed, type FeedItem } from '../domain/feed';
+import { useFeed, type FeedItem } from '../domain/feed';
 import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import { INDUSTRY_LABEL } from '../domain/types';
@@ -39,11 +39,13 @@ const KIND_LABEL: Record<FeedItem['kind'], string> = {
 
 export function Home() {
   const { persona, businessAgeMonths } = usePersona();
-  const { forecast, radar, activeOverdraft } = useBankCashflow();
+  const { forecast, activeOverdraft } = useBankCashflow();
   const { applications } = useStore();
   const navigate = useNavigate();
-  const feed = buildFeed({ persona, forecast, applications, businessAgeMonths, radar });
   const mine = applications.filter((a) => a.personaId === persona.id);
+  // Лента собирается на сервере; перечитываем её, когда меняются заявки (статус, новая заявка)
+  const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join());
+  const items = feed.items ?? [];
   const greeting = persona.user.name.split(' ')[0];
   // Одна правда для шапки, ленты и ассистента: выданный лимит закрывает разрыв, структурный отток кредитом не лечится
   const radarState = !forecast.gap
@@ -53,14 +55,7 @@ export function Home() {
       : forecast.gap.structural
         ? 'structural'
         : 'alert';
-  const feedRef = useFlip<HTMLElement>([persona.id, feed.map((f) => f.id).join()]);
-  const signals = [
-    INDUSTRY_LABEL[persona.company.industry].toLowerCase(),
-    persona.company.region,
-    `${businessAgeMonths} мес. бизнесу`,
-    forecast.gap ? `разрыв ${formatDate(forecast.gap.date.getTime())}` : 'без разрывов',
-    mine.length ? `заявок: ${mine.length}` : 'заявок нет',
-  ];
+  const feedRef = useFlip<HTMLElement>([persona.id, items.map((f) => f.id).join()]);
 
   return (
     <main className="page">
@@ -123,9 +118,15 @@ export function Home() {
         <section className="stack" aria-label="Персональная лента" ref={feedRef}>
           <div className="feed-signals" key={persona.id}>
             <h2>Для вас</h2>
-            <p>Подобрано по профилю: {signals.join(' · ')}</p>
+            {feed.signals.length > 0 && <p>Подобрано по профилю: {feed.signals.join(' · ')}</p>}
           </div>
-          {feed.map((item) => (
+          {feed.items === null && (
+            <div className="card feed-empty" role="status">
+              {feed.error ? 'Ленту сейчас не загрузить — проверьте связь с сервером. Прогноз и заявки работают.' : 'Собираем ленту под вашу компанию…'}
+            </div>
+          )}
+          {feed.items?.length === 0 && <div className="card feed-empty">Вы скрыли все материалы. Новые появятся, когда изменятся ваши заявки или прогноз.</div>}
+          {items.map((item) => (
             <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
               <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />
               <div>
@@ -136,20 +137,32 @@ export function Home() {
                 <div className="row between" style={{ marginTop: 14 }}>
                   {item.source ? <span className="small muted">{item.source}</span> : <span />}
                   {item.action && (
-                    <Button view={item.kind === 'radar' ? 'accent' : 'secondary'} size={40} onClick={() => navigate(item.action!.to)}>
+                    <Button
+                      view={item.kind === 'radar' ? 'accent' : 'secondary'}
+                      size={40}
+                      onClick={() => {
+                        feed.click(item);
+                        navigate(item.action!.to);
+                      }}
+                    >
                       {item.action.label}
                     </Button>
                   )}
                 </div>
               )}
-              <details className="why">
-                <summary>Почему я это вижу ▾</summary>
-                <ul>
-                  {item.why.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              </details>
+              <div className="feed-foot">
+                <details className="why">
+                  <summary>Почему я это вижу ▾</summary>
+                  <ul>
+                    {item.why.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </details>
+                <button type="button" className="link-btn feed-hide" onClick={() => feed.dismiss(item)} aria-label={`Скрыть: ${item.title}`}>
+                  Скрыть
+                </button>
+              </div>
               </div>
             </article>
           ))}

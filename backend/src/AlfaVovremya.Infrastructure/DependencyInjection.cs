@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
         services.AddScoped<IDocumentStore, EfDocumentStore>();
+        services.AddScoped<AlfaVovremya.Application.Feed.IFeedRepository, EfFeedRepository>();
 
         var externalBaseUrl = configuration["External:BaseUrl"] ?? "http://localhost:5080/";
         services.AddHttpClient<IBorrowerDataGateway, MockExternalGateway>(c =>

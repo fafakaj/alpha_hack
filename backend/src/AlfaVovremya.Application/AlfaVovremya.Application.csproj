@@ -5,4 +5,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Материалы ленты: данные, а не код (Feed/FeedSeed.cs) -->
+    <EmbeddedResource Include="..\..\..\seed\feed.json" LogicalName="AlfaVovremya.Feed.feed.json" />
+  </ItemGroup>
 </Project>

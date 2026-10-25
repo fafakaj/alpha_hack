@@ -12,19 +12,29 @@ namespace AlfaVovremya.Api;
 public static class BackofficeAuth
 {
     public const string Policy = "Underwriter";
+    /// <summary>Контент ленты: включать, выключать, менять приоритет. Решения по заявкам эта роль не принимает.</summary>
+    public const string FeedEditorPolicy = "FeedEditor";
+    /// <summary>Смотреть ленту и метрики пилота: аналитик и маркетинг.</summary>
+    public const string StaffPolicy = "BankStaff";
     public const string UnderwriterRole = "underwriter";
+    public const string MarketingRole = "marketing";
 
     public sealed record LoginRequest(string? Login, string? Password);
 
-    public sealed record MeDto(string Name, string Role);
+    /// <summary>Role — основная роль (для совместимости), Roles — все роли сотрудника.</summary>
+    public sealed record MeDto(string Name, string Role, IReadOnlyList<string> Roles);
 
-    private sealed record UserConfig(string Login, string Password, string Name);
+    /// <summary>Roles не задан — аналитик (underwriter), как было до появления ролей.</summary>
+    private sealed record UserConfig(string Login, string Password, string Name, string[]? Roles = null);
 
     public static void AddBackofficeAuth(this IServiceCollection services)
     {
         services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme)
             .AddBearerToken(o => o.BearerTokenExpiration = TimeSpan.FromHours(8));
-        services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireRole(UnderwriterRole));
+        services.AddAuthorizationBuilder()
+            .AddPolicy(Policy, p => p.RequireRole(UnderwriterRole))
+            .AddPolicy(FeedEditorPolicy, p => p.RequireRole(MarketingRole))
+            .AddPolicy(StaffPolicy, p => p.RequireRole(UnderwriterRole, MarketingRole));
     }
 
     public static void MapBackofficeAuth(this RouteGroupBuilder api)
@@ -35,21 +45,29 @@ public static class BackofficeAuth
                 var users = config.GetSection("Backoffice:Users").Get<UserConfig[]>() ?? [];
                 var user = users.FirstOrDefault(u => SameText(u.Login, r.Login) && SameText(u.Password, r.Password));
                 if (user is null) return Results.Problem("Неверный логин или пароль", statusCode: StatusCodes.Status401Unauthorized);
+                var roles = user.Roles is { Length: > 0 } ? user.Roles : [UnderwriterRole];
                 var identity = new ClaimsIdentity(
-                    [new Claim(ClaimTypes.Name, user.Name), new Claim(ClaimTypes.NameIdentifier, user.Login), new Claim(ClaimTypes.Role, UnderwriterRole)],
+                    [new Claim(ClaimTypes.Name, user.Name), new Claim(ClaimTypes.NameIdentifier, user.Login), .. roles.Select(r => new Claim(ClaimTypes.Role, r))],
                     BearerTokenDefaults.AuthenticationScheme);
                 return Results.SignIn(new ClaimsPrincipal(identity), authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
             })
             .RequireRateLimiting("login")
             .AllowAnonymous()
             .WithSummary("Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README)");
-        auth.MapGet("/me", (ClaimsPrincipal user) => new MeDto(user.Identity?.Name ?? "", UnderwriterRole))
-            .RequireAuthorization(Policy)
+        auth.MapGet("/me", (ClaimsPrincipal user) =>
+            {
+                var roles = user.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+                return new MeDto(user.Identity?.Name ?? "", roles.FirstOrDefault() ?? "", roles);
+            })
+            .RequireAuthorization(StaffPolicy)
             .WithSummary("Кто вошёл в бэк-офис");
     }
 
     /// <summary>Имя аналитика для журнала решений — только из токена, не из заголовков запроса.</summary>
     public static string Actor(ClaimsPrincipal user) => $"Андеррайтер {user.Identity?.Name}";
+
+    /// <summary>Кто менял контент ленты — для аудита карточки.</summary>
+    public static string Editor(ClaimsPrincipal user) => $"{user.Identity?.Name} ({string.Join(", ", user.FindAll(ClaimTypes.Role).Select(c => c.Value))})";
 
     /// <summary>Сравнение за постоянное время: по времени ответа нельзя подобрать пароль посимвольно.</summary>
     private static bool SameText(string? expected, string? actual) =>

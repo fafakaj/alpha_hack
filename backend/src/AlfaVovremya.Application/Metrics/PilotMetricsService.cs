@@ -1,0 +1,226 @@
+using AlfaVovremya.Application.Feed;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Scoring;
+
+namespace AlfaVovremya.Application.Metrics;
+
+/// <summary>
+/// Воронка канала: показ → клик → заявка → решение → одобрено → выдано.
+/// Shown и Clicked есть только у канала с карточкой в ленте (радар); у остальных каналов — null.
+/// </summary>
+public sealed record SourceFunnel(ApplicationSource Source, string Title, int? Shown, int? Clicked, int Applications, int Decided, int Approved, int Disbursed);
+
+/// <summary>Время от подачи до решения (одобрение, контроферта или отказ), в секундах.</summary>
+public sealed record DecisionTiming(int Count, double? MedianSeconds, double? P90Seconds);
+
+public sealed record DecisionStats(
+    int Decided,
+    int Auto,
+    double? AutoShare,
+    int Approved,
+    int CounterOffers,
+    int Rejected,
+    double? ApprovalRate,
+    DecisionTiming Time,
+    DecisionTiming AutoTime,
+    DecisionTiming ManualTime);
+
+public sealed record ReasonCount(string Reason, int Count);
+
+public sealed record CardStats(string CardId, string Title, int Shown, int Clicked, int Dismissed, int Applications);
+
+public sealed record FeedStats(int Shown, int Clicked, int Dismissed, int Applications, double? ClickRate, IReadOnlyList<CardStats> Cards);
+
+/// <summary>Заявка, которая требует внимания: ждёт аналитика или клиента, или застряла в конвейере.</summary>
+public sealed record AttentionItem(Guid Id, string Number, ApplicationStatus Status, string Why, double MinutesInStatus);
+
+public sealed record AttentionStats(int ManualReview, int NeedInfo, int Stuck, IReadOnlyList<AttentionItem> Items);
+
+public sealed record PilotMetrics(
+    DateTimeOffset GeneratedAt,
+    int Applications,
+    IReadOnlyList<SourceFunnel> Funnels,
+    FeedStats Feed,
+    DecisionStats Decisions,
+    IReadOnlyList<ReasonCount> RejectionReasons,
+    AttentionStats Attention);
+
+/// <summary>
+/// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
+/// Показы и клики считаем уникальными за день по компании и карточке: повторная отрисовка ленты — не новый показ.
+/// </summary>
+public sealed class PilotMetricsService(ILoanApplicationRepository applications, IFeedRepository feed, TimeProvider clock)
+{
+    /// <summary>Сколько заявок берём в расчёт. Для пилота достаточно; на проде — витрина в DWH.</summary>
+    public const int MaxApplications = 10_000;
+
+    /// <summary>Автоматический шаг конвейера дольше этого — заявка «застряла» (повторы источников, dead letter).</summary>
+    public static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(5);
+
+    private static readonly ApplicationStatus[] DecisionStatuses = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.Rejected];
+
+    private static readonly IReadOnlyDictionary<ApplicationSource, string> SourceTitle = new Dictionary<ApplicationSource, string>
+    {
+        [ApplicationSource.Radar] = "Радар в ленте",
+        [ApplicationSource.Manual] = "Каталог и подбор",
+        [ApplicationSource.Simulator] = "Калькулятор",
+    };
+
+    public async Task<PilotMetrics> CollectAsync(CancellationToken ct)
+    {
+        var apps = await applications.ListAsync(null, MaxApplications, ct);
+        var events = await feed.ListEventsAsync(ct);
+        var cards = (await feed.ListCardsAsync(ct)).ToDictionary(c => c.Id, c => c.Title);
+        var now = clock.GetUtcNow();
+        return new PilotMetrics(
+            now,
+            apps.Count,
+            Funnels(apps, events),
+            FeedStatsOf(events, cards),
+            Decisions(apps),
+            RejectionReasons(apps),
+            Attention(apps, now));
+    }
+
+    public static IReadOnlyList<SourceFunnel> Funnels(IReadOnlyList<LoanApplication> apps, IReadOnlyList<FeedEvent> events)
+    {
+        var radarShown = UniqueDaily(events, FeedEventKind.Impression, FeedService.RadarCardId);
+        var radarClicked = UniqueDaily(events, FeedEventKind.Click, FeedService.RadarCardId);
+        return [.. new[] { ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator }.Select(source =>
+        {
+            var mine = apps.Where(a => a.Source == source).ToList();
+            var radar = source == ApplicationSource.Radar;
+            return new SourceFunnel(
+                source,
+                SourceTitle[source],
+                radar ? radarShown : null,
+                radar ? radarClicked : null,
+                mine.Count,
+                mine.Count(a => DecidedAt(a) is not null),
+                mine.Count(a => a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer)),
+                mine.Count(a => a.Status == ApplicationStatus.Disbursed));
+        })];
+    }
+
+    public static FeedStats FeedStatsOf(IReadOnlyList<FeedEvent> events, IReadOnlyDictionary<string, string> titles)
+    {
+        var shown = UniqueDaily(events, FeedEventKind.Impression, null);
+        var clicked = UniqueDaily(events, FeedEventKind.Click, null);
+        var cards = events
+            .GroupBy(e => CardGroup(e.CardId))
+            .Select(g => new CardStats(
+                g.Key,
+                CardTitle(g.Key, titles),
+                UniqueDaily(g.ToList(), FeedEventKind.Impression, null),
+                UniqueDaily(g.ToList(), FeedEventKind.Click, null),
+                g.Count(e => e.Kind == FeedEventKind.Dismiss),
+                g.Where(e => e.Kind == FeedEventKind.Apply).Select(e => e.ApplicationId).Distinct().Count()))
+            .OrderByDescending(c => c.Shown)
+            .ThenBy(c => c.CardId, StringComparer.Ordinal)
+            .ToList();
+        return new FeedStats(
+            shown,
+            clicked,
+            events.Count(e => e.Kind == FeedEventKind.Dismiss),
+            events.Where(e => e.Kind == FeedEventKind.Apply).Select(e => e.ApplicationId).Distinct().Count(),
+            shown == 0 ? null : (double)clicked / shown,
+            cards);
+    }
+
+    public static DecisionStats Decisions(IReadOnlyList<LoanApplication> apps)
+    {
+        var decided = apps.Select(a => (App: a, At: DecidedAt(a))).Where(x => x.At is not null).ToList();
+        var auto = decided.Where(x => x.App.Decision?.DecidedBy == DecisionMaker.Auto).ToList();
+        var manual = decided.Where(x => x.App.Decision?.DecidedBy == DecisionMaker.Underwriter).ToList();
+        var outcome = decided.Select(x => x.App.History.First(h => DecisionStatuses.Contains(h.To)).To).ToList();
+        var approved = outcome.Count(s => s == ApplicationStatus.Approved);
+        var counter = outcome.Count(s => s == ApplicationStatus.CounterOffer);
+        return new DecisionStats(
+            decided.Count,
+            auto.Count,
+            Share(auto.Count, decided.Count),
+            approved,
+            counter,
+            outcome.Count(s => s == ApplicationStatus.Rejected),
+            Share(approved + counter, decided.Count),
+            Timing(decided),
+            Timing(auto),
+            Timing(manual));
+    }
+
+    /// <summary>Отказы по причинам: стоп-фактор, а если его нет — самая весомая отрицательная причина скоркарты.</summary>
+    public static IReadOnlyList<ReasonCount> RejectionReasons(IReadOnlyList<LoanApplication> apps) =>
+        apps
+            .Where(a => a.Status == ApplicationStatus.Rejected && a.Decision is not null)
+            .Select(a => a.Decision!.StopFactors.FirstOrDefault()
+                ?? a.Decision.Reasons.Where(r => r.Points < 0).OrderBy(r => r.Points).Select(r => r.Text).FirstOrDefault()
+                ?? "Решение андеррайтера")
+            .GroupBy(r => r)
+            .Select(g => new ReasonCount(g.Key, g.Count()))
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.Reason, StringComparer.Ordinal)
+            .ToList();
+
+    public static AttentionStats Attention(IReadOnlyList<LoanApplication> apps, DateTimeOffset now)
+    {
+        var items = new List<AttentionItem>();
+        foreach (var a in apps)
+        {
+            var minutes = (now - a.UpdatedAt).TotalMinutes;
+            var why = a.Status switch
+            {
+                ApplicationStatus.ManualReview => "Ждёт решения аналитика",
+                ApplicationStatus.NeedInfo => "Ждёт документы клиента",
+                _ when StatusTransitions.Automatic.Contains(a.Status) && now - a.UpdatedAt > StuckAfter =>
+                    a.EnrichmentAttempts > 0 ? $"Конвейер повторяет запросы к источникам ({a.EnrichmentAttempts})" : "Конвейер не двигает заявку",
+                _ => null,
+            };
+            if (why is not null) items.Add(new AttentionItem(a.Id, $"A-{a.Number}", a.Status, why, Math.Round(minutes, 1)));
+        }
+        return new AttentionStats(
+            items.Count(i => i.Status == ApplicationStatus.ManualReview),
+            items.Count(i => i.Status == ApplicationStatus.NeedInfo),
+            items.Count(i => StatusTransitions.Automatic.Contains(i.Status)),
+            items.OrderByDescending(i => i.MinutesInStatus).Take(20).ToList());
+    }
+
+    /// <summary>Когда заявка впервые получила решение: одобрение, контроферта или отказ.</summary>
+    public static DateTimeOffset? DecidedAt(LoanApplication a) =>
+        a.History.Where(h => DecisionStatuses.Contains(h.To)).OrderBy(h => h.At).Select(h => (DateTimeOffset?)h.At).FirstOrDefault();
+
+    private static DecisionTiming Timing(IReadOnlyList<(LoanApplication App, DateTimeOffset? At)> decided)
+    {
+        var seconds = decided.Select(x => (x.At!.Value - x.App.CreatedAt).TotalSeconds).Order().ToList();
+        return new DecisionTiming(seconds.Count, Percentile(seconds, 0.5), Percentile(seconds, 0.9));
+    }
+
+    /// <summary>Перцентиль с линейной интерполяцией (как PERCENTILE_CONT в Postgres).</summary>
+    public static double? Percentile(IReadOnlyList<double> sorted, double p)
+    {
+        if (sorted.Count == 0) return null;
+        var rank = p * (sorted.Count - 1);
+        var lo = (int)Math.Floor(rank);
+        var hi = (int)Math.Ceiling(rank);
+        return Math.Round(sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo), 1);
+    }
+
+    private static double? Share(int part, int total) => total == 0 ? null : Math.Round((double)part / total, 4);
+
+    private static int UniqueDaily(IReadOnlyList<FeedEvent> events, FeedEventKind kind, string? cardId) =>
+        events
+            .Where(e => e.Kind == kind && (cardId is null || e.CardId == cardId))
+            .Select(e => (e.CompanyInn, e.CardId, Day: DateOnly.FromDateTime(e.At.UtcDateTime)))
+            .Distinct()
+            .Count();
+
+    /// <summary>Карточки статусов уникальны для каждой заявки — в метриках они одна строка.</summary>
+    private static string CardGroup(string cardId) => cardId.StartsWith("status-", StringComparison.Ordinal) ? "status" : cardId;
+
+    private static string CardTitle(string id, IReadOnlyDictionary<string, string> titles) => id switch
+    {
+        FeedService.RadarCardId => "Радар: овердрафт под кассовый разрыв",
+        FeedService.StructuralCardId => "Радар: структурный отток (совет)",
+        "status" => "Статусы заявок",
+        _ => titles.GetValueOrDefault(id, id),
+    };
+}

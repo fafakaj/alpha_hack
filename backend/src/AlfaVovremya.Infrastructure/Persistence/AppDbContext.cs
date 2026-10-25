@@ -120,6 +120,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(m => m.Type).HasMaxLength(50);
             b.HasIndex(m => new { m.ProcessedAt, m.AvailableAt });
         });
+
+        FeedModelConfiguration.Apply(modelBuilder);
     }
 
     /// <summary>

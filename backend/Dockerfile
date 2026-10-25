@@ -3,6 +3,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0.401 AS build
 WORKDIR /src
 COPY backend/global.json backend/Directory.Build.props backend/Directory.Packages.props ./
 COPY backend/src ./src
+# Материалы ленты вшиваются в сборку Application (путь ../../../seed от проекта)
+COPY seed/feed.json /seed/feed.json
 RUN dotnet restore src/AlfaVovremya.Api/AlfaVovremya.Api.csproj --locked-mode \
  && dotnet restore src/AlfaVovremya.MockExternal/AlfaVovremya.MockExternal.csproj --locked-mode
 RUN dotnet publish src/AlfaVovremya.Api/AlfaVovremya.Api.csproj -c Release -o /out/api --no-restore \

@@ -46,6 +46,11 @@ services:
       Backoffice__Users__0__Login: ${UNDERWRITER_LOGIN:-analyst}
       Backoffice__Users__0__Password: ${UNDERWRITER_PASSWORD:-alfa-demo}
       Backoffice__Users__0__Name: Е. Волкова
+      # Маркетинг: управляет контентом ленты и смотрит метрики пилота, решений по заявкам не принимает
+      Backoffice__Users__1__Login: ${MARKETING_LOGIN:-marketing}
+      Backoffice__Users__1__Password: ${MARKETING_PASSWORD:-alfa-demo}
+      Backoffice__Users__1__Name: А. Королёва
+      Backoffice__Users__1__Roles__0: marketing
     ports:
       # Только localhost: снаружи API доступен через nginx веб-контейнера
       - "127.0.0.1:${API_PORT:-8088}:8080"

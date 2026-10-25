@@ -9,6 +9,7 @@ import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
 import { useStore } from '../state/store';
+import { sendFeedEvents } from '../domain/feed';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 const TOTAL_FIELDS = 38;
@@ -21,6 +22,8 @@ export function Apply() {
   const { persona, forecast, businessAgeMonths } = usePersona();
   const product = productById(productId as ProductId);
   const source = (params.get('source') as LoanApplication['source']) || 'manual';
+  // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота
+  const card = params.get('card');
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const [step, setStep] = useState(0);
@@ -67,6 +70,7 @@ export function Apply() {
         source,
         consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
       });
+      if (card) sendFeedEvents(persona.company.inn, [{ cardId: card, kind: 'APPLY', applicationId: id }]);
       navigate(`/app/applications/${id}`);
     } catch {
       setSending(false); // текст ошибки покажет общий тост

@@ -102,6 +102,8 @@ public static class Endpoints
             .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
 
         api.MapBackofficeAuth();
+        api.MapFeedApi();
+        api.MapMetricsApi();
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequireAuthorization(BackofficeAuth.Policy);
         backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListForBackofficeAsync(ParseEnum<ApplicationStatus>(status), ct)).Select(ApplicationDto.From))
@@ -147,6 +149,7 @@ public static class Endpoints
                 await db.Outbox.ExecuteDeleteAsync(ct);
                 await db.DocumentContents.ExecuteDeleteAsync(ct);
                 await db.Applications.ExecuteDeleteAsync(ct);
+                await FeedSeeder.ResetAsync(db, ct);
                 await DemoSeeder.SeedFactoryAsync(s, ct);
                 return Results.NoContent();
             })
