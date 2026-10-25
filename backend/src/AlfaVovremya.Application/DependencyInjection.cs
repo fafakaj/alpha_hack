@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddSingleton<DecisionEngine>();
         services.AddSingleton<DocumentPolicy>();
         services.AddScoped<LoanApplicationService>();
+        services.AddSingleton<SoftCheckCache>();
         services.AddScoped<CompanyInsightsService>();
         services.AddScoped<NeedParser>();
         services.AddScoped<ProductRecommender>();

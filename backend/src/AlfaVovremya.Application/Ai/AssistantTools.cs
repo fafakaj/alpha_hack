@@ -100,6 +100,7 @@ public sealed class CashflowTool(CompanyInsightsService insights) : IAssistantTo
                 payments = gap.Causes.Select(c => c.Name).Distinct(),
             },
             bankOffer = insight.Offer is null ? null : new { product = "OVERDRAFT", amount = insight.Offer.Amount, coversGap = insight.Offer.CoversGap },
+            offerNotice = insight.RadarNotice,
         });
         var action = insight.Offer is null
             ? null

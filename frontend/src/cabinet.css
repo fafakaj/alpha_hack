@@ -1200,6 +1200,12 @@ body {
 .feed-signals {
   animation: fadeUp 0.4s ease both;
 }
+/* Пометка вместо карточки радара: источник для оценки не ответил */
+.feed-notice {
+  font-size: 14px;
+  color: var(--text-2);
+  border-left: 4px solid var(--color-light-status-attention, #f59e0b);
+}
 .feed-signals h2 {
   margin: 0;
   font-size: 22px;

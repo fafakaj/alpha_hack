@@ -20,12 +20,14 @@ public class FeedTests
     private readonly InMemoryFeedRepository _feed = new();
     private readonly LoanApplicationService _service;
     private readonly PipelineProcessor _pipeline;
+    private readonly FakeBorrowerGateway _gateway;
+    private readonly CompanyInsightsService _insights;
     private readonly FeedService _sut;
 
     public FeedTests()
     {
-        var gateway = new FakeBorrowerGateway(_clock);
-        var insights = new CompanyInsightsService(gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _applications);
+        var gateway = _gateway = new FakeBorrowerGateway(_clock);
+        var insights = _insights = new CompanyInsightsService(gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _applications, new SoftCheckCache(_clock));
         _service = new LoanApplicationService(_applications, gateway, new DocumentPolicy(), _clock);
         _pipeline = new PipelineProcessor(_applications, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
         _sut = new FeedService(insights, _applications, _feed, _clock);
@@ -41,6 +43,41 @@ public class FeedTests
         {
         }
         return app;
+    }
+
+    [Fact]
+    public async Task Feed_survives_bureau_outage_without_radar_card()
+    {
+        _gateway.BureauDown = true;
+
+        var view = await _sut.BuildAsync(Inn("coffee"), CancellationToken.None);
+
+        // Радар пропадает с пометкой, материалы и прогноз остаются
+        Assert.DoesNotContain(view.Items, i => i.Id == FeedService.RadarCardId);
+        Assert.NotEmpty(view.Items);
+        Assert.Contains("бюро", view.Notice);
+        var cashflow = await _insights.GetCashflowAsync(Inn("coffee"), CancellationToken.None);
+        Assert.NotNull(cashflow.Forecast.Gap);
+        Assert.Null(cashflow.Offer);
+        Assert.Equal(CompanyInsightsService.RadarUnavailableNotice, cashflow.RadarNotice);
+    }
+
+    [Fact]
+    public async Task Soft_check_for_radar_is_cached_for_five_minutes()
+    {
+        await _insights.GetCashflowAsync(Inn("coffee"), CancellationToken.None);
+        await _insights.GetCashflowAsync(Inn("coffee"), CancellationToken.None);
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Bureau));
+
+        // Внутри 5 минут сбой бюро не мешает радару: оценка из кэша
+        _gateway.BureauDown = true;
+        _clock.Now = _clock.Now.AddMinutes(4);
+        Assert.NotNull((await _insights.GetCashflowAsync(Inn("coffee"), CancellationToken.None)).Offer);
+
+        _gateway.BureauDown = false;
+        _clock.Now = _clock.Now.AddMinutes(2);
+        Assert.NotNull((await _insights.GetCashflowAsync(Inn("coffee"), CancellationToken.None)).Offer);
+        Assert.Equal(2, _gateway.Calls(EnrichmentSources.Bureau));
     }
 
     [Fact]

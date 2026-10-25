@@ -13,6 +13,8 @@ export interface Feed {
   /** null — лента ещё не пришла или сервер недоступен */
   items: FeedItem[] | null;
   signals: string[];
+  /** Почему нет карточки радара (например, кредитное бюро не отвечает) */
+  notice: string | null;
   error: boolean;
   click(item: FeedItem): void;
   dismiss(item: FeedItem): void;
@@ -44,7 +46,7 @@ export function sendFeedEvents(inn: string, events: FeedEventDto[]) {
 
 /** Лента компании. version — что изменилось в заявках: лента перечитывается, когда меняется процесс */
 export function useFeed(inn: string, version: string): Feed {
-  const [state, setState] = useState<{ inn: string; items: FeedItem[]; signals: string[] } | null>(null);
+  const [state, setState] = useState<{ inn: string; items: FeedItem[]; signals: string[]; notice: string | null } | null>(null);
   const [error, setError] = useState(false);
   const shown = useRef(loadShown());
 
@@ -55,7 +57,7 @@ export function useFeed(inn: string, version: string): Feed {
       .then((view) => {
         if (!alive) return;
         setError(false);
-        setState({ inn, signals: view.signals, items: view.items.map((i) => ({ ...i, kind: i.kind.toLowerCase() as FeedKind })) });
+        setState({ inn, signals: view.signals, notice: view.notice ?? null, items: view.items.map((i) => ({ ...i, kind: i.kind.toLowerCase() as FeedKind })) });
         const fresh = view.items.filter((i) => !shown.current.has(`${inn}:${i.id}`));
         fresh.forEach((i) => shown.current.add(`${inn}:${i.id}`));
         saveShown(shown.current);
@@ -80,5 +82,5 @@ export function useFeed(inn: string, version: string): Feed {
   );
 
   const fresh = state?.inn === inn;
-  return { items: fresh ? state.items : null, signals: fresh ? state.signals : [], error, click, dismiss };
+  return { items: fresh ? state.items : null, signals: fresh ? state.signals : [], notice: fresh ? state.notice : null, error, click, dismiss };
 }

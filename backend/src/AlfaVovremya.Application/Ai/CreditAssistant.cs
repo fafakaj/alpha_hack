@@ -236,6 +236,8 @@ public sealed partial class CreditAssistant(
                            $"в это время по графику {string.Join(", ", gap.GetProperty("payments").EnumerateArray().Select(p => p.GetString()!.ToLowerInvariant()))}.";
                 if (run.Result.GetProperty("bankOffer") is { ValueKind: JsonValueKind.Object } offer)
                     text += $" Банк уже рассчитал овердрафт на {Rub(offer.GetProperty("amount").GetDecimal())} — проценты только за дни в минусе.";
+                else if (run.Result.TryGetProperty("offerNotice", out var notice) && notice.ValueKind == JsonValueKind.String)
+                    text += " " + notice.GetString();
                 return text;
             }
             default:

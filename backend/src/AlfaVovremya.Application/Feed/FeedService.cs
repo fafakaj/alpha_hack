@@ -12,8 +12,8 @@ namespace AlfaVovremya.Application.Feed;
 /// <summary>Карточка ленты для клиента. Why — «почему я это вижу», Weight — итоговый вес ранжирования.</summary>
 public sealed record FeedItem(string Id, FeedKind Kind, string Title, string Body, string? Source, FeedAction? Action, IReadOnlyList<string> Why, int Weight);
 
-/// <summary>Лента: сигналы профиля («собрана под вас») и карточки по убыванию веса.</summary>
-public sealed record FeedView(IReadOnlyList<string> Signals, IReadOnlyList<FeedItem> Items);
+/// <summary>Лента: сигналы профиля («собрана под вас») и карточки по убыванию веса. Notice — пометка, почему нет карточки радара.</summary>
+public sealed record FeedView(IReadOnlyList<string> Signals, IReadOnlyList<FeedItem> Items, string? Notice = null);
 
 public sealed record FeedEventInput(string CardId, FeedEventKind Kind, Guid? ApplicationId);
 
@@ -127,7 +127,7 @@ public sealed partial class FeedService(
             .OrderByDescending(i => i.Weight)
             .ThenBy(i => i.Id, StringComparer.Ordinal)
             .ToList();
-        return new FeedView(signals, visible);
+        return new FeedView(signals, visible, openOverdraft ? null : cashflow.RadarNotice);
     }
 
     /// <summary>Подходит ли материал клиенту, с каким весом и почему. null — не показывать.</summary>

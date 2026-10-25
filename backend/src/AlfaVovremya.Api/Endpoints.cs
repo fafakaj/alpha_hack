@@ -184,10 +184,11 @@ public static class Endpoints
             .Problems(NotFound)
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
 
-        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, CancellationToken ct) =>
+        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, SoftCheckCache softChecks, CancellationToken ct) =>
             {
                 // Только для демо-стенда: на проде выключается Demo:AllowReset=false
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
+                softChecks.Clear();
                 await db.Outbox.ExecuteDeleteAsync(ct);
                 await db.DocumentContents.ExecuteDeleteAsync(ct);
                 await db.Applications.ExecuteDeleteAsync(ct);
@@ -211,12 +212,14 @@ public static class Endpoints
             .Problems(NotFound, Unprocessable, Unavailable)
             .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
-        api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
+        api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, SoftCheckCache softChecks, CancellationToken ct) =>
             {
                 // Прокси к mock-external: переключатель «БКИ недоступно» из демо-панели. Только на демо-стенде, как и сброс
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 if (!DemoFaultSources.Contains(r.Source) || !DemoFaultModes.Contains(r.Mode))
                     return Results.Problem("Источник: bki|egrul|pb|girbo|rko, режим: ok|down|slow", statusCode: StatusCodes.Status400BadRequest);
+                // Переключатель сбоя на стенде виден сразу: кэш мягкой оценки сбрасываем
+                softChecks.Clear();
                 var client = http.CreateClient();
                 var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
                 using var response = await client.PostAsJsonAsync($"{baseUrl}/admin/faults", r, ct);

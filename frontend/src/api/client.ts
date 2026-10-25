@@ -248,6 +248,8 @@ export interface CashflowDto {
   } | null;
   radarOffer: { product: string; amount: number; coversGap: boolean } | null;
   activeOverdraft: { product: string; amount: number; monthlyPayment: number; number: string } | null;
+  /** Разрыв есть, а предложения нет: источник для оценки не ответил. Прогноз при этом актуален */
+  radarNotice?: string;
   points: Array<{ date: string; balance: number; isForecast: boolean; payments: string[] }>;
 }
 
@@ -311,6 +313,8 @@ export interface FeedItemDto {
 export interface FeedViewDto {
   signals: string[];
   items: FeedItemDto[];
+  /** Пометка, почему нет карточки радара (источник для оценки не ответил) */
+  notice?: string;
 }
 
 export type FeedEventKind = 'IMPRESSION' | 'CLICK' | 'DISMISS' | 'APPLY';

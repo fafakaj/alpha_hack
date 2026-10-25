@@ -176,10 +176,13 @@ public sealed record CompanyProfileDto(CompanyRegistration Registration, int Bus
 
 public sealed record CashflowPointDto(DateOnly Date, decimal Balance, bool IsForecast, IReadOnlyList<string> Payments);
 
-/// <summary>ActiveOverdraft — уже одобренный или выданный лимит: кабинет показывает, что разрыв закрыт им, и радар второй не предлагает.</summary>
-public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOffer? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points)
+/// <summary>
+/// ActiveOverdraft — уже одобренный или выданный лимит: кабинет показывает, что разрыв закрыт им, и радар второй не предлагает.
+/// RadarNotice — почему нет предложения при разрыве (например, кредитное бюро не отвечает); прогноз при этом есть.
+/// </summary>
+public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOffer? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null)
 {
-    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft);
+    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft) with { RadarNotice = insight.RadarNotice };
 
     private static CashflowDto From(CashflowForecast f, RadarOffer? offer, BankExposure? activeOverdraft) => new(
         Math.Round(f.AverageMonthlyTurnover),
