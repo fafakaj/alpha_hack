@@ -1,0 +1,74 @@
+using AlfaVovremya.Application;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Infrastructure.Persistence;
+using AlfaVovremya.TestKit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace AlfaVovremya.Integration.Tests;
+
+/// <summary>Хранилище заявок на настоящем PostgreSQL: xmin-блокировка, outbox в той же транзакции, идемпотентность.</summary>
+[Collection(PostgresCollection.Name)]
+public sealed class RepositoryTests(PostgresFixture postgres) : IAsyncLifetime
+{
+    private readonly FixedTimeProvider _clock = new();
+
+    public async ValueTask InitializeAsync() => await postgres.ResetAsync();
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task Submit_writes_application_history_and_outbox_message_together()
+    {
+        await using var services = postgres.CreateServices(_clock);
+        var id = await OutboxWorkerTests.SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
+
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var application = await db.Applications.SingleAsync(a => a.Id == id, TestContext.Current.CancellationToken);
+        Assert.Equal(ApplicationStatus.Submitted, application.Status);
+        Assert.True(application.Number >= 1001);
+        Assert.Single(application.History);
+        var message = Assert.Single(await db.Outbox.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(id, message.ApplicationId);
+        Assert.Equal(nameof(ApplicationStatus.Submitted), message.Step);
+    }
+
+    [Fact]
+    public async Task Concurrent_change_of_same_application_fails_with_version_conflict()
+    {
+        await using var services = postgres.CreateServices(_clock);
+        var id = await OutboxWorkerTests.SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
+
+        await using var client = services.CreateAsyncScope();
+        await using var pipeline = services.CreateAsyncScope();
+        var clientRepository = client.ServiceProvider.GetRequiredService<ILoanApplicationRepository>();
+        var pipelineRepository = pipeline.ServiceProvider.GetRequiredService<ILoanApplicationRepository>();
+        var byClient = (await clientRepository.FindAsync(id, CancellationToken.None))!;
+        var byPipeline = (await pipelineRepository.FindAsync(id, CancellationToken.None))!;
+
+        byClient.Cancel("Клиент", _clock.GetUtcNow());
+        await clientRepository.SaveChangesAsync(CancellationToken.None);
+
+        // Конвейер прочитал заявку до отмены: его запись по старой версии (xmin) отклоняется
+        byPipeline.StartValidation(_clock.GetUtcNow());
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => pipelineRepository.SaveChangesAsync(CancellationToken.None));
+        Assert.Equal(ApplicationStatus.Cancelled, (await OutboxWorkerTests.LoadAsync(services, id)).Status);
+    }
+
+    [Fact]
+    public async Task Parallel_submissions_with_same_idempotency_key_create_one_application()
+    {
+        await using var services = postgres.CreateServices(_clock);
+
+        var ids = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ =>
+            OutboxWorkerTests.SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12, key: "double-click")));
+
+        Assert.Single(ids.Distinct());
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(1, await db.Applications.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, await db.Outbox.CountAsync(TestContext.Current.CancellationToken));
+    }
+}

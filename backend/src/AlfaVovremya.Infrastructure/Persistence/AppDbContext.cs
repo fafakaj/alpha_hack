@@ -18,7 +18,21 @@ public sealed class PipelineOptions
 
     public bool RunWorker { get; set; } = true;
     public int PollIntervalMs { get; set; } = 500;
+
+    /// <summary>После стольких попыток шага сообщение уходит в dead letter, а заявка — в список «требуют внимания».</summary>
     public int MaxAttempts { get; set; } = 8;
+
+    /// <summary>Сколько сообщений worker берёт в аренду за один заход.</summary>
+    public int BatchSize { get; set; } = 20;
+
+    /// <summary>Сколько сообщений пачки обрабатываются одновременно (внешние вызовы идут параллельно).</summary>
+    public int Concurrency { get; set; } = 4;
+
+    /// <summary>
+    /// Срок аренды сообщения. Если экземпляр упал посреди шага, после этого срока сообщение
+    /// подхватит другой экземпляр. Должен быть заметно больше самого долгого шага (обогащение — до 8 с).
+    /// </summary>
+    public int LeaseSeconds { get; set; } = 60;
 }
 
 /// <summary>Сообщение transactional outbox: «выполни следующий шаг конвейера для заявки».</summary>
@@ -34,6 +48,14 @@ public sealed class OutboxMessage
     public int Attempts { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>Статус заявки, для которого записан шаг. Если заявка уже ушла дальше, сообщение пропускается.</summary>
+    public string? Step { get; set; }
+
+    /// <summary>Аренда: до этого момента сообщение обрабатывает экземпляр <see cref="LockedBy"/>, другие его не берут.</summary>
+    public DateTimeOffset? LockedUntil { get; set; }
+
+    public string? LockedBy { get; set; }
 }
 
 /// <summary>Содержимое загруженного документа (выписки). Отдельно от заявки: агрегат не тянет байты при каждом чтении.</summary>
@@ -69,13 +91,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.Amount).HasPrecision(18, 2);
             b.Property(a => a.Purpose).HasMaxLength(200);
             b.Property(a => a.IdempotencyKey).HasMaxLength(100);
+            b.Property(a => a.StallReason).HasMaxLength(200);
+            b.Ignore(a => a.IsStalled);
+            b.Ignore(a => a.StallMessage);
             b.Property(a => a.Version).IsRowVersion(); // xmin в Postgres: оптимистичная блокировка
             b.ComplexProperty(a => a.Consents);
             JsonColumn(b.Property(a => a.Snapshot));
+            JsonColumn(b.Property(a => a.PartialSnapshot));
             JsonColumn(b.Property(a => a.Decision));
             JsonColumn(b.Property(a => a.PendingDecision));
             b.HasIndex(a => a.CompanyInn);
             b.HasIndex(a => a.Status);
+            b.HasIndex(a => a.StalledAt).HasFilter("\"StalledAt\" IS NOT NULL"); // список «требуют внимания»
             b.HasIndex(a => new { a.CompanyInn, a.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
 
             b.OwnsMany(a => a.History, h =>
@@ -119,6 +146,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.ToTable("outbox_messages");
             b.HasKey(m => m.Id);
             b.Property(m => m.Type).HasMaxLength(50);
+            b.Property(m => m.Step).HasMaxLength(20);
+            b.Property(m => m.LockedBy).HasMaxLength(100);
             b.HasIndex(m => new { m.ProcessedAt, m.AvailableAt });
         });
     }
@@ -133,12 +162,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
-            foreach (var changed in application.DomainEvents.OfType<ApplicationStatusChanged>())
+            foreach (var step in application.DomainEvents.Select(PipelineStep))
             {
-                if (!StatusTransitions.Automatic.Contains(changed.To)) continue;
+                if (step is not { } status || !StatusTransitions.Automatic.Contains(status)) continue;
                 Outbox.Add(new OutboxMessage
                 {
                     ApplicationId = application.Id,
+                    Step = status.ToString(),
                     CreatedAt = now,
                     AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs),
                 });
@@ -147,6 +177,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         return await base.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>Для какого статуса событие требует шага конвейера: переход в статус или перезапуск аналитиком.</summary>
+    private static ApplicationStatus? PipelineStep(AlfaVovremya.Domain.Common.IDomainEvent domainEvent) => domainEvent switch
+    {
+        ApplicationStatusChanged changed => changed.To,
+        PipelineResumed resumed => resumed.Status,
+        _ => null,
+    };
 
     private static void JsonColumn<T>(PropertyBuilder<T?> property) where T : class
     {
@@ -177,5 +215,5 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
 internal static class SnapshotTypes
 {
     // Явные ссылки, чтобы тримминг/рефлексия не потеряли типы jsonb-колонок
-    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision), typeof(StatementSummary), typeof(PendingDecision)];
+    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(PartialSnapshot), typeof(Decision), typeof(StatementSummary), typeof(PendingDecision)];
 }

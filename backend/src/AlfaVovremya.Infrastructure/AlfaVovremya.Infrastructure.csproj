@@ -8,4 +8,8 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Интеграционные тесты вызывают шаги worker-а (аренда, обработка пачки) напрямую -->
+    <InternalsVisibleTo Include="AlfaVovremya.Integration.Tests" />
+  </ItemGroup>
 </Project>

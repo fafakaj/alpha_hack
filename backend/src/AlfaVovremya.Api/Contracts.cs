@@ -56,6 +56,7 @@ public sealed record ApplicationDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     int EnrichmentAttempts,
+    PipelineDelayDto? Delay,
     Decision? Decision,
     IReadOnlyList<ApplicationEvent> History,
     IReadOnlyList<DocumentDto> Documents,
@@ -78,12 +79,19 @@ public sealed record ApplicationDto(
         a.CreatedAt,
         a.UpdatedAt,
         a.EnrichmentAttempts,
+        a.IsStalled ? new PipelineDelayDto(a.StalledAt!.Value, a.StallReason!, a.StallMessage!) : null,
         a.Decision,
         a.History.OrderBy(h => h.At).ToList(),
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
         a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null);
 }
+
+/// <summary>
+/// Конвейер исчерпал повторы шага: заявка ждёт аналитика. Message — готовый текст для клиента,
+/// Reason — коротко для бэк-офиса («БКИ не отвечает»). Пока заявка движется, поле пустое.
+/// </summary>
+public sealed record PipelineDelayDto(DateTimeOffset Since, string Reason, string Message);
 
 /// <summary>
 /// Что конвейер узнал из каждого источника — коротко и по-человечески, для трекера клиента.

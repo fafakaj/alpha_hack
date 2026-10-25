@@ -1,6 +1,7 @@
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
@@ -89,6 +90,104 @@ public class PipelineTests
         await RunPipelineAsync(app.Id);
         Assert.Equal(ApplicationStatus.Approved, app.Status);
         Assert.Contains(app.History, h => h.Note?.Contains("после 2 повторов") == true);
+    }
+
+    [Fact]
+    public async Task Retry_after_bureau_outage_asks_only_sources_that_did_not_answer()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.BureauDown = true;
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(StepResult.RetryLater, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None));
+        Assert.Equal(2, app.EnrichmentAttempts);
+        Assert.Equal([EnrichmentSources.Bureau], app.PartialSnapshot!.Missing);
+
+        _gateway.BureauDown = false;
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Registry));
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.RiskFlags));
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Statements));
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Account));
+        Assert.Equal(3, _gateway.Calls(EnrichmentSources.Bureau));
+        Assert.Null(app.PartialSnapshot);
+        Assert.Contains(app.History, h => h.Note == "БКИ не отвечает — повторяем запрос");
+    }
+
+    [Fact]
+    public async Task Successful_bureau_answer_is_not_requested_again_when_other_source_fails()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.Down[EnrichmentSources.Statements] = true;
+        _gateway.Down[EnrichmentSources.RiskFlags] = true;
+        await RunPipelineAsync(app.Id);
+        Assert.Contains(app.History, h => h.Note == "«Прозрачный бизнес», ГИР БО не отвечают — повторяем запрос");
+
+        _gateway.Down.Clear();
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(1, _gateway.Calls(EnrichmentSources.Bureau)); // полный запрос в БКИ — один, кредитная история не «засоряется»
+        Assert.Equal(2, _gateway.Calls(EnrichmentSources.Statements));
+    }
+
+    [Fact]
+    public async Task Exhausted_retries_make_application_visible_and_analyst_can_resume_it()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        _gateway.BureauDown = true;
+        await RunPipelineAsync(app.Id);
+
+        await _pipeline.MarkStalledAsync(app.Id, sourceUnavailable: true, CancellationToken.None);
+
+        Assert.True(app.IsStalled);
+        Assert.Equal("БКИ не отвечает", app.StallReason);
+        Assert.Equal(app.StallMessage, app.History[^1].Note);
+        Assert.StartsWith("Проверка задерживается: БКИ не отвечает. Специалист банка", app.StallMessage);
+        Assert.Same(app, Assert.Single(await _service.ListStalledAsync(CancellationToken.None)));
+
+        _gateway.BureauDown = false;
+        await _service.RetryPipelineAsync(app.Id, "Андеррайтер Иванова", CancellationToken.None);
+        Assert.False(app.IsStalled);
+        Assert.Contains(app.History, h => h.Actor == "Андеррайтер Иванова" && h.Note == "Проверка перезапущена");
+        Assert.Empty(await _service.ListStalledAsync(CancellationToken.None));
+
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
+    public async Task Moving_application_cannot_be_restarted_by_analyst()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await Assert.ThrowsAsync<DomainException>(() => _service.RetryPipelineAsync(app.Id, "Андеррайтер", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Stalled_application_cancelled_by_client_leaves_attention_list()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await _pipeline.MarkStalledAsync(app.Id, sourceUnavailable: false, CancellationToken.None);
+        Assert.Equal("техническая ошибка при обработке", app.StallReason);
+
+        await _service.CancelAsync(app.Id, "Клиент", CancellationToken.None);
+
+        Assert.False(app.IsStalled);
+        Assert.Null(app.StalledAt);
+        Assert.Empty(await _service.ListStalledAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Step_message_for_status_already_passed_is_skipped()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        Assert.Equal(StepResult.Advanced, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None, ApplicationStatus.Submitted));
+
+        // Повтор сообщения SUBMITTED после истёкшей аренды: заявка уже в VALIDATION, шаг не выполняется второй раз
+        Assert.Equal(StepResult.Skipped, await _pipeline.AdvanceAsync(app.Id, CancellationToken.None, ApplicationStatus.Submitted));
+        Assert.Equal(ApplicationStatus.Validation, app.Status);
+        Assert.Equal(2, app.History.Count);
     }
 
     [Fact]

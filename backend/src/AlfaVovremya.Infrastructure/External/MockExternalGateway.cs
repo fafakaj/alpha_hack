@@ -35,12 +35,20 @@ public sealed class MockExternalGateway(HttpClient http, ILogger<MockExternalGat
 
     public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
     {
-        // Источники независимы — запрашиваем параллельно
-        var registration = CallAsync("ЕГРЮЛ/ЕГРИП", () => http.GetFromJsonAsync<CompanyRegistration>($"egrul/{inn}", Json.Options, ct));
-        var flags = CallAsync("«Прозрачный бизнес»", () => http.GetFromJsonAsync<RiskFlags>($"pb/{inn}", Json.Options, ct));
-        var statements = CallAsync("ГИР БО", () => http.GetFromJsonAsync<FinancialStatements>($"girbo/{inn}", Json.Options, ct));
-        var account = CallAsync("РКО", () => http.GetFromJsonAsync<AccountProfile>($"rko/{inn}/profile", Json.Options, ct));
-        var bureau = CallAsync("БКИ", async () =>
+        var result = await CollectMissingAsync(inn, PartialSnapshot.Empty, bureauRequest, ct);
+        return result.Unavailable.Count == 0
+            ? result.Collected.ToSnapshot(DateTimeOffset.UtcNow)
+            : throw new ExternalSourceUnavailableException(result.Unavailable[0]);
+    }
+
+    public async Task<CollectionResult> CollectMissingAsync(string inn, PartialSnapshot collected, BureauRequestKind bureauRequest, CancellationToken ct)
+    {
+        // Источники независимы — запрашиваем параллельно, и только те, что ещё не ответили
+        var registration = TryCollectAsync(collected.Registration, EnrichmentSources.Registry, () => http.GetFromJsonAsync<CompanyRegistration>($"egrul/{inn}", Json.Options, ct));
+        var flags = TryCollectAsync(collected.Flags, EnrichmentSources.RiskFlags, () => http.GetFromJsonAsync<RiskFlags>($"pb/{inn}", Json.Options, ct));
+        var statements = TryCollectAsync(collected.Statements, EnrichmentSources.Statements, () => http.GetFromJsonAsync<FinancialStatements>($"girbo/{inn}", Json.Options, ct));
+        var account = TryCollectAsync(collected.Account, EnrichmentSources.Account, () => http.GetFromJsonAsync<AccountProfile>($"rko/{inn}/profile", Json.Options, ct));
+        var bureau = TryCollectAsync(collected.Bureau, EnrichmentSources.Bureau, async () =>
         {
             using var response = await http.PostAsJsonAsync("bki/reports", new { inn, kind = bureauRequest }, Json.Options, ct);
             response.EnsureSuccessStatusCode();
@@ -48,13 +56,22 @@ public sealed class MockExternalGateway(HttpClient http, ILogger<MockExternalGat
         });
         await Task.WhenAll(registration, flags, statements, account, bureau);
 
-        return new EnrichmentSnapshot(
-            await registration ?? throw new ExternalSourceUnavailableException("ЕГРЮЛ/ЕГРИП"),
-            await flags ?? throw new ExternalSourceUnavailableException("«Прозрачный бизнес»"),
-            await statements ?? throw new ExternalSourceUnavailableException("ГИР БО"),
-            await bureau ?? throw new ExternalSourceUnavailableException("БКИ"),
-            await account ?? throw new ExternalSourceUnavailableException("РКО"),
-            DateTimeOffset.UtcNow);
+        var result = new PartialSnapshot(await registration, await flags, await statements, await bureau, await account);
+        return new CollectionResult(result, result.Missing);
+    }
+
+    /// <summary>Уже полученный ответ не запрашиваем повторно; недоступный источник — null, а не исключение.</summary>
+    private async Task<T?> TryCollectAsync<T>(T? known, string source, Func<Task<T?>> call) where T : class
+    {
+        if (known is not null) return known;
+        try
+        {
+            return await CallAsync(source, call);
+        }
+        catch (ExternalSourceUnavailableException)
+        {
+            return null;
+        }
     }
 
     private async Task<T?> CallAsync<T>(string source, Func<Task<T?>> call)
