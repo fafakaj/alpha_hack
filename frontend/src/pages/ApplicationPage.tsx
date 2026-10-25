@@ -1,15 +1,15 @@
 import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { LiveTracker } from '../components/LiveTracker';
+import { LiveTracker, shownStatus, useReplayedStage } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
-import { STATUS_LABEL } from '../domain/status';
+import { STATUS_LABEL, stageIndex } from '../domain/status';
 import type { LoanApplication, Offer } from '../domain/types';
 import { useStore } from '../state/store';
 
@@ -26,7 +26,16 @@ export function ApplicationPage() {
       </main>
     );
   }
-  const product = productById(app.productId);
+  return <ApplicationView app={app} />;
+}
+
+function ApplicationView({ app: actualApp }: { app: LoanApplication }) {
+  const store = useStore();
+  const product = productById(actualApp.productId);
+  // Свежая заявка: бейдж и панель действий показывают тот же этап, что проигрывает трекер, — решение появляется вместе с ним
+  const shown = useReplayedStage(stageIndex(actualApp.status), actualApp.createdAt);
+  const status = shownStatus(actualApp, shown);
+  const app = status === actualApp.status ? actualApp : { ...actualApp, status };
 
   return (
     <main className="page">
@@ -45,7 +54,7 @@ export function ApplicationPage() {
       <div className="app-layout">
         <div className="card">
           <h3 style={{ marginBottom: 16 }}>Где сейчас заявка</h3>
-          <LiveTracker app={app} bkiDown={store.bkiDown} />
+          <LiveTracker app={actualApp} shown={shown} bkiDown={store.bkiDown} />
         </div>
         <div className="stack">
           <ActionPanel app={app} />
@@ -177,6 +186,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const navigate = useNavigate();
   const d = app.decision;
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
@@ -193,18 +203,21 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         <h3>Нужна выписка по расчётному счёту</h3>
         <p className="muted">Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Загрузите выписку за последние 6 месяцев — выгрузку из банк-клиента в формате 1С (.txt) или CSV. По ней мы посчитаем, сколько денег остаётся бизнесу после расходов.</p>
         <div className="row" style={{ marginTop: 12 }}>
-          <label className="goal" style={{ padding: '10px 14px' }}>
+          {/* Кнопка открывает выбор файла: доступно с клавиатуры, в отличие от label со скрытым input */}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".txt,.csv"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
+              e.target.value = '';
+            }}
+          />
+          <Button view="secondary" size={48} onClick={() => fileRef.current?.click()}>
             Выбрать файл
-            <input
-              type="file"
-              accept=".txt,.csv"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
-              }}
-            />
-          </label>
+          </Button>
           <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
@@ -219,8 +232,14 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'MANUAL_REVIEW') {
     return (
       <div className="card">
-        <h3>Заявку смотрит кредитный аналитик</h3>
-        <p className="muted">Сумма выше лимита автоматического решения, поэтому подключился специалист. Если понадобятся документы — попросим здесь же.</p>
+        <h3>Решение примет кредитный аналитик</h3>
+        {/* Почему заявка у аналитика и сколько ждать — из совета движка: сумма, поручительство, политика */}
+        {(app.decision?.advice ?? []).map((a) => (
+          <p key={a} className="muted">
+            {a}
+          </p>
+        ))}
+        <p className="muted">Если понадобятся документы — попросим здесь же.</p>
       </div>
     );
   }

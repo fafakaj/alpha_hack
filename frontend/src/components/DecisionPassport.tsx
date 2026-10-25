@@ -152,7 +152,10 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
           )}
           {decision.modelVersion && <span className="chip">{decision.modelVersion}</span>}
           <span className="chip">{decision.policyVersion}</span>
-          <span className="chip">Решение: {decision.decidedBy === 'auto' ? 'автоматически' : 'андеррайтер'}</span>
+          {/* Заявка у аналитика: конвейер только оценил её, решения ещё нет */}
+          <span className="chip">
+            {decision.decidedBy === 'underwriter' ? 'Решение: аналитик' : decision.outcome === 'MANUAL_REVIEW' ? 'Автоматическая оценка' : 'Решение: автоматически'}
+          </span>
         </div>
       )}
       {showTech && decision.alternatives.length > 0 && (
