@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Brand';
 import { ArrowIcon, BriefcaseIcon, ChatIcon, DocIcon, PulseIcon, ShieldIcon, SlidersIcon } from '../components/Icons';
@@ -7,6 +7,7 @@ import { PERSONAS } from '../domain/personas';
 import { useStore } from '../state/store';
 import '../landing.css';
 import { CompanyIcon } from '../components/Glyph';
+import { Intro } from '../components/Intro';
 
 /** Анимированный график: остаток проваливается ниже нуля, овердрафт «подхватывает» его */
 function HeroChart() {
@@ -126,7 +127,31 @@ function Pipeline() {
   );
 }
 
+const INTRO_KEY = 'alfa-vovremya-intro-seen';
+
+/** Вступление показываем один раз за сессию браузера; /?intro — показать снова (например, перед демо) */
+function useIntro(): [boolean, () => void] {
+  const [show, setShow] = useState(() => {
+    if (new URLSearchParams(window.location.search).has('intro')) return true;
+    try {
+      return !sessionStorage.getItem(INTRO_KEY);
+    } catch {
+      return true;
+    }
+  });
+  const done = () => {
+    try {
+      sessionStorage.setItem(INTRO_KEY, '1');
+    } catch {
+      // приватный режим — просто не запоминаем
+    }
+    setShow(false);
+  };
+  return [show, done];
+}
+
 export function Landing() {
+  const [intro, closeIntro] = useIntro();
   const navigate = useNavigate();
   const { login } = useStore();
   const enterAs = (id: string) => {
@@ -137,6 +162,7 @@ export function Landing() {
 
   return (
     <div className="landing">
+      {intro && <Intro onDone={closeIntro} />}
       <ScrollProgress />
       <header className="l-nav">
         <Logo />
