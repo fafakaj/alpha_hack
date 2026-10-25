@@ -1,3 +1,4 @@
+using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Products;
 
@@ -33,51 +34,107 @@ public static class DebtCapacity
 
 /// <summary>
 /// Кредитная политика — отдельно от модели риска (research/02 §A.0): модель даёт PD, решение принимает политика.
-/// Пороги PD задаются на продукте, пороги DSCR и надбавки — здесь. Версия политики попадает в паспорт решения.
+/// Аппетит к риску — по ожидаемым потерям EL = PD × LGD: обеспечение и поручительство уменьшают потери (LGD),
+/// но не вероятность дефолта и не поток бизнеса, поэтому порог PD и порог DSCR от них не зависят.
+/// Версия политики попадает в паспорт решения.
 /// </summary>
 public static class CreditPolicy
 {
-    public const string Version = "policy-2026.10.2";
+    public const string Version = "policy-2026.10.3";
 
-    /// <summary>Минимальный DSCR: без обеспечения 1,25; с залогом 1,15; с поручительством Корпорации МСП 1,1.</summary>
+    /// <summary>Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.</summary>
     public const decimal MinDscr = 1.25m;
-    public const decimal MinDscrCollateral = 1.15m;
-    public const decimal MinDscrUmbrella = 1.10m;
 
-    /// <summary>Поручительство покрывает 50% потерь, поэтому автоматически одобряем при PD на 2 п. п. выше.</summary>
-    public const double UmbrellaPdRelief = 0.02;
+    /// <summary>LGD без обеспечения — 45%, под залог недвижимости или оборудования — 35% (базовый IRB-подход, Basel II).</summary>
+    public const double LgdUnsecured = 0.45;
+    public const double LgdSecured = 0.35;
 
-    public static decimal MinDscrFor(LoanRequest request) =>
-        request.Umbrella ? MinDscrUmbrella : request.Collateral ? MinDscrCollateral : MinDscr;
+    /// <summary>Зонтичное поручительство Корпорации МСП покрывает до 50% суммы кредита.</summary>
+    public const double UmbrellaCoverage = 0.5;
 
-    public static double MaxPdAuto(CreditProduct product, LoanRequest request) =>
-        product.MaxPdAuto + (request.Umbrella ? UmbrellaPdRelief : 0);
+    /// <summary>Ожидаемые потери, уже заложенные в базовую ставку продукта: заёмщик грейда A (PD 2%) без обеспечения.</summary>
+    public const double ElInBaseRate = 0.02 * LgdUnsecured;
 
-    public static double MaxPdManual(CreditProduct product, LoanRequest request) =>
-        product.MaxPdManual + (request.Umbrella ? UmbrellaPdRelief : 0);
+    /// <summary>Надбавка за риск = (EL − EL в базовой ставке) × 1,5: покрытие потерь и плата за капитал под непредвиденные потери.</summary>
+    public const double CapitalLoad = 1.5;
 
-    /// <summary>DSCR и лимит считаем по стрессовой ставке (база + надбавка грейда C): запас на случай роста ставки и надбавки за риск.</summary>
-    public static decimal StressRate(CreditProduct product) => product.BaseRate + 0.035m;
+    public static decimal MinDscrFor(LoanRequest request) => MinDscr;
 
-    /// <summary>Ставка = базовая ставка продукта + надбавка за грейд − скидка за обеспечение.</summary>
-    public static decimal RateFor(CreditProduct product, RiskClass grade, LoanRequest request)
+    /// <summary>LGD заявки с учётом обеспечения: поручительство закрывает свою долю потерь.</summary>
+    public static double Lgd(LoanRequest request) =>
+        (request.Collateral ? LgdSecured : LgdUnsecured) * (request.Umbrella ? 1 - UmbrellaCoverage : 1);
+
+    public static double ExpectedLoss(double pd, LoanRequest request) => pd * Lgd(request);
+
+    /// <summary>Решение без человека — если ожидаемые потери в аппетите продукта (EL при PD = MaxPdAuto без обеспечения).</summary>
+    public static double MaxElAuto(CreditProduct product) => product.MaxPdAuto * LgdUnsecured;
+
+    /// <summary>Автоматически: PD в пределах рассмотрения и EL в аппетите продукта.</summary>
+    public static bool AutoAllowed(CreditProduct product, LoanRequest request, double pd) =>
+        pd <= product.MaxPdManual && ExpectedLoss(pd, request) <= MaxElAuto(product) + 1e-9;
+
+    /// <summary>
+    /// Без поручительства EL выше аппетита, с ним — в аппетите: поручительство ещё не подтверждено Корпорацией МСП,
+    /// поэтому такое решение принимает аналитик, а не движок.
+    /// </summary>
+    public static bool NeedsGuaranteeCheck(CreditProduct product, LoanRequest request, double pd) =>
+        request.Umbrella && AutoAllowed(product, request, pd) && !AutoAllowed(product, request with { Umbrella = false }, pd);
+
+    /// <summary>Рассматриваем вообще: PD не выше порога продукта — поручительство и залог его не сдвигают.</summary>
+    public static double MaxPdManual(CreditProduct product, LoanRequest request) => product.MaxPdManual;
+
+    /// <summary>Надбавка за риск по ожидаемым потерям, вверх до 0,25 п. п.</summary>
+    public static decimal RiskPremium(double pd, LoanRequest request)
     {
-        var premium = grade switch
-        {
-            RiskClass.A => 0m,
-            RiskClass.B => 0.015m,
-            RiskClass.C => 0.035m,
-            _ => 0.06m,
-        };
-        var support = request.Umbrella ? -0.02m
-            : request.Collateral && product.Collateral != CollateralPolicy.Required ? -0.01m
-            : 0m;
-        return product.BaseRate + premium + support;
+        var premium = Math.Max(0, (ExpectedLoss(pd, request) - ElInBaseRate) * CapitalLoad);
+        return Math.Ceiling((decimal)premium * 400m) / 400m;
     }
 
-    /// <summary>Лимит по обороту: овердрафт — до 30% месячного оборота, кредиты — кратно обороту.</summary>
+    /// <summary>Ставка = базовая ставка продукта + надбавка за ожидаемые потери заёмщика.</summary>
+    public static decimal RateFor(CreditProduct product, double pd, LoanRequest request) => product.BaseRate + RiskPremium(pd, request);
+
+    /// <summary>
+    /// Стрессовая ставка для DSCR и лимита — самая высокая, которую может получить одобренный клиент продукта
+    /// (PD на пороге рассмотрения при том же обеспечении), плюс 1 п. п. на рост ставок.
+    /// </summary>
+    public static decimal StressRate(CreditProduct product, LoanRequest request) =>
+        RateFor(product, product.MaxPdManual, request) + 0.01m;
+
+    /// <summary>
+    /// Платёж для DSCR. Кредит — аннуитет по стрессовой ставке. Овердрафт гасится с поступлений, а не графиком:
+    /// в поток закладываем проценты за месяц при полностью выбранном лимите.
+    /// </summary>
+    public static decimal DebtService(CreditProduct product, LoanRequest request, decimal amount, int termMonths) =>
+        product.IsRevolving
+            ? Math.Round(amount * StressRate(product, request) / 12, 2)
+            : Finance.AnnuityPayment(amount, StressRate(product, request), termMonths);
+
+    /// <summary>Обратная к <see cref="DebtService"/>: какую сумму обслужит заданный платёж.</summary>
+    public static decimal AmountForPayment(CreditProduct product, LoanRequest request, decimal payment, int termMonths) =>
+        product.IsRevolving
+            ? Math.Round(payment * 12 / StressRate(product, request), 2)
+            : Finance.PrincipalForPayment(payment, StressRate(product, request), termMonths);
+
+    /// <summary>Совокупный долг клиента — не больше 4 годовых потоков на обслуживание долга (аналог «Долг / EBITDA ≤ 4»).</summary>
+    public const decimal MaxDebtToAnnualCfads = 4m;
+
+    /// <summary>Концентрация: всё, что клиент должен нашему банку, — не больше 150 млн ₽ (верхняя граница сегмента МСБ в продуктах).</summary>
+    public const decimal MaxClientExposure = 150_000_000m;
+
+    /// <summary>
+    /// Совокупный лимит на клиента: сколько ещё можно дать сверх уже имеющегося долга — в БКИ и в нашем банке
+    /// (одобренные, принятые и выданные продукты). Не даёт набрать кредитов, которые по отдельности проходят DSCR.
+    /// </summary>
+    public static decimal ClientLimitLeft(decimal monthlyCfads, decimal bureauDebt, IReadOnlyList<BankExposure> exposures)
+    {
+        var own = exposures.Sum(e => e.Amount);
+        var byDebtLoad = MaxDebtToAnnualCfads * 12 * monthlyCfads - bureauDebt - own;
+        return Math.Max(0, Math.Min(byDebtLoad, MaxClientExposure - own));
+    }
+
+    /// <summary>Лимит по обороту: овердрафт — до 30% месячного оборота, кредиты — кратно обороту. Обеспечение лимит не расширяет.</summary>
     public static decimal TurnoverCap(CreditProduct product, decimal monthlyTurnover, bool umbrella) =>
-        monthlyTurnover * product.TurnoverMultiplier * (umbrella ? 1.3m : 1m);
+        monthlyTurnover * product.TurnoverMultiplier;
 
     /// <summary>
     /// «Зонтичное» поручительство Корпорации МСП не выдаётся при основном ОКВЭД 47 (розничная торговля)

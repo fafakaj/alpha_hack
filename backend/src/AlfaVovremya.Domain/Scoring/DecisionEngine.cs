@@ -141,10 +141,12 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
         else if (effective.Amount <= cap && asked.Score.Pd <= CreditPolicy.MaxPdManual(product, effective))
         {
-            outcome = effective.Amount > product.AutoDecisionLimit || asked.Score.Pd > CreditPolicy.MaxPdAuto(product, effective)
+            outcome = effective.Amount > product.AutoDecisionLimit
+                      || !CreditPolicy.AutoAllowed(product, effective, asked.Score.Pd)
+                      || CreditPolicy.NeedsGuaranteeCheck(product, effective, asked.Score.Pd)
                 ? Outcome.ManualReview
                 : Outcome.Approved;
-            offer = MakeOffer(effective.Amount, effective.TermMonths, CreditPolicy.RateFor(product, asked.Score.Grade, effective));
+            offer = MakeOffer(product, effective.Amount, effective.TermMonths, CreditPolicy.RateFor(product, asked.Score.Pd, effective));
         }
         else
         {
@@ -164,7 +166,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, asked, stopFactors, request, umbrellaAvailable, offer),
+            AdviceFor(outcome, asked, stopFactors, request, umbrellaAvailable, offer, CreditPolicy.NeedsGuaranteeCheck(product, effective, asked.Score.Pd)),
             PolicyVersion,
             DecisionMaker.Auto,
             Math.Round(asked.Score.Pd, 4),
@@ -174,8 +176,17 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             alternatives);
     }
 
-    public static Offer MakeOffer(decimal amount, int termMonths, decimal rate)
+    /// <summary>
+    /// Оферта. У кредита — аннуитетный платёж и переплата за срок. У овердрафта графика нет: проценты только за дни
+    /// в минусе, поэтому платёж — проценты за месяц при полностью выбранном лимите, переплата — за год при том же условии.
+    /// </summary>
+    public static Offer MakeOffer(CreditProduct product, decimal amount, int termMonths, decimal rate)
     {
+        if (product.IsRevolving)
+        {
+            var interest = Math.Round(amount * rate / 12, 2);
+            return new Offer(amount, termMonths, rate, interest, Math.Round(amount * rate * termMonths / 12, 2));
+        }
         var payment = Finance.AnnuityPayment(amount, rate, termMonths);
         return new Offer(amount, termMonths, rate, payment, Math.Round(payment * termMonths - amount, 2));
     }
@@ -198,7 +209,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
         public Evaluation Evaluate(LoanRequest request)
         {
-            var payment = Finance.AnnuityPayment(request.Amount, CreditPolicy.StressRate(product), request.TermMonths);
+            var payment = CreditPolicy.DebtService(product, request, request.Amount, request.TermMonths);
             var ctx = new ScoringContext(borrower, product, request, businessAgeMonths, cashflow, payment, cfads, exposures);
             return new Evaluation(ctx, scorecard.Evaluate(ctx));
         }
@@ -206,13 +217,17 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         public decimal MaxAmountByDscr(LoanRequest request)
         {
             var payment = DebtCapacity.MaxNewPayment(cfads, _existingPayments, CreditPolicy.MinDscrFor(request));
-            return CreditPolicy.RoundDown(Finance.PrincipalForPayment(payment, CreditPolicy.StressRate(product), request.TermMonths));
+            return CreditPolicy.RoundDown(CreditPolicy.AmountForPayment(product, request, payment, request.TermMonths));
         }
 
-        /// <summary>Потолок суммы: максимум продукта, кратность обороту и DSCR не ниже порога политики.</summary>
-        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(Math.Min(
+        /// <summary>Потолок суммы: максимум продукта, кратность обороту, DSCR не ниже порога и совокупный лимит на клиента.</summary>
+        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(new[]
+        {
             product.MaxAmount,
-            Math.Min(CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella), MaxAmountByDscr(request))));
+            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella),
+            MaxAmountByDscr(request),
+            CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures),
+        }.Min());
 
         /// <summary>Наибольшая сумма не больше запрошенной, которая проходит и по потолку, и по PD.</summary>
         public Evaluation? Feasible(LoanRequest request)
@@ -236,8 +251,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             {
                 if (Feasible(variant) is not { } e) return;
                 var r = e.Context.Request;
-                var rate = CreditPolicy.RateFor(product, e.Score.Grade, r);
-                found.Add(new Alternative(title(r.Amount), MakeOffer(r.Amount, r.TermMonths, rate), r.Umbrella, Math.Round(e.Score.Pd, 4), Math.Round(e.Context.Dscr, 2)));
+                var rate = CreditPolicy.RateFor(product, e.Score.Pd, r);
+                found.Add(new Alternative(title(r.Amount), MakeOffer(product, r.Amount, r.TermMonths, rate), r.Umbrella, Math.Round(e.Score.Pd, 4), Math.Round(e.Context.Dscr, 2)));
             }
 
             Try(request, a => $"{Text.RubShort(a)} на {request.TermMonths} мес.");
@@ -257,7 +272,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
     }
 
-    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer)
+    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, bool guaranteeCheck)
     {
         var ctx = asked.Context;
         var advice = new List<string>();
@@ -277,11 +292,13 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))
             advice.Add("Подтвердите фактический адрес: договор аренды снимет флаг ФНС.");
         if (outcome == Outcome.ManualReview)
-            advice.Add("Заявку смотрит кредитный аналитик. Обычно это занимает до 1 рабочего дня.");
+            advice.Add(guaranteeCheck
+                ? "Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно до 1 рабочего дня."
+                : "Заявку смотрит кредитный аналитик. Обычно это занимает до 1 рабочего дня.");
         if (request.Umbrella && !umbrellaAvailable)
             advice.Add("Поручительство Корпорации МСП недоступно для этого продукта или при основном ОКВЭД 47 — посчитали без него.");
         else if (!request.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)
-            advice.Add("Проверьте госпрограммы: зонтичное поручительство повышает шанс одобрения и снижает ставку.");
+            advice.Add("Проверьте госпрограммы: зонтичное поручительство закрывает половину риска банка и снижает ставку.");
         return advice;
     }
 }

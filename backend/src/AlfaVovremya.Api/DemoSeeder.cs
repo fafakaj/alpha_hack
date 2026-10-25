@@ -50,7 +50,7 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
     public static Task SeedFactoryAsync(LoanApplicationService service, CancellationToken ct) =>
         service.SubmitAsync(
             FactoryInn,
-            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 84, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
             "Марина Ларина",
             "demo-seed-factory",
             ct);

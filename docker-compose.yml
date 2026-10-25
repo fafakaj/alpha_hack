@@ -46,6 +46,10 @@ services:
       Backoffice__Users__0__Login: ${UNDERWRITER_LOGIN:-analyst}
       Backoffice__Users__0__Password: ${UNDERWRITER_PASSWORD:-alfa-demo}
       Backoffice__Users__0__Name: Е. Волкова
+      # Второй аналитик: решения от 50 млн ₽ подтверждают двое (принцип четырёх глаз)
+      Backoffice__Users__1__Login: ${UNDERWRITER2_LOGIN:-analyst2}
+      Backoffice__Users__1__Password: ${UNDERWRITER2_PASSWORD:-alfa-demo}
+      Backoffice__Users__1__Name: И. Петров
       # Маркетинг: управляет контентом ленты и смотрит метрики пилота, решений по заявкам не принимает
       Backoffice__Users__2__Login: ${MARKETING_LOGIN:-marketing}
       Backoffice__Users__2__Password: ${MARKETING_PASSWORD:-alfa-demo}

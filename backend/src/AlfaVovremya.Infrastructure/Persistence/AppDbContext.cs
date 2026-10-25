@@ -73,6 +73,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.ComplexProperty(a => a.Consents);
             JsonColumn(b.Property(a => a.Snapshot));
             JsonColumn(b.Property(a => a.Decision));
+            JsonColumn(b.Property(a => a.PendingDecision));
             b.HasIndex(a => a.CompanyInn);
             b.HasIndex(a => a.Status);
             b.HasIndex(a => new { a.CompanyInn, a.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
@@ -178,5 +179,5 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
 internal static class SnapshotTypes
 {
     // Явные ссылки, чтобы тримминг/рефлексия не потеряли типы jsonb-колонок
-    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision), typeof(StatementSummary)];
+    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision), typeof(StatementSummary), typeof(PendingDecision)];
 }

@@ -77,3 +77,22 @@ public class CashflowPolicyTests
         Assert.Contains(decision.StopFactors, s => s.Contains("A-1001"));
     }
 }
+
+public class ClientLimitTests
+{
+    [Fact]
+    public void Client_limit_counts_bureau_debt_and_our_own_products()
+    {
+        var exposures = new List<BankExposure> { new(ProductCode.Overdraft, 500_000, 7_900, "A-1001") };
+        // 4 годовых потока по 100 тыс. ₽ в месяц = 4,8 млн; минус 1 млн в БКИ и 0,5 млн овердрафта нашего банка
+        Assert.Equal(3_300_000m, CreditPolicy.ClientLimitLeft(100_000, 1_000_000, exposures));
+        Assert.Equal(0m, CreditPolicy.ClientLimitLeft(10_000, 1_000_000, exposures));
+    }
+
+    [Fact]
+    public void Client_limit_never_exceeds_concentration_cap()
+    {
+        var exposures = new List<BankExposure> { new(ProductCode.Secured, 140_000_000, 2_000_000, "A-1002") };
+        Assert.Equal(10_000_000m, CreditPolicy.ClientLimitLeft(50_000_000, 0, exposures));
+    }
+}

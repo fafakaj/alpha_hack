@@ -69,7 +69,7 @@ public class PilotMetricsTests
         Assert.Equal(ApplicationStatus.NeedInfo, retail.Status);
 
         // Залоговый кредит — всегда к аналитику; аналитик отказывает через час
-        var factory = await SubmitAsync("factory", ProductCode.Secured, 60_000_000, 84, ApplicationSource.Manual);
+        var factory = await SubmitAsync("factory", ProductCode.Secured, 60_000_000, 120, ApplicationSource.Manual);
         await RunPipelineAsync(factory.Id, TimeSpan.FromSeconds(2));
         Assert.Equal(ApplicationStatus.ManualReview, factory.Status);
         _clock.Now += TimeSpan.FromHours(1);
