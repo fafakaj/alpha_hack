@@ -20,7 +20,9 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("Не задана строка подключения ConnectionStrings:Postgres");
 
         services.Configure<PipelineOptions>(configuration.GetSection(PipelineOptions.Section));
-        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
+        // Заявка читается одним запросом вместе с историей и документами: согласованный снимок агрегата,
+        // а коллекции маленькие (десяток событий), так что декартово произведение не страшно
+        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
         services.AddScoped<IDocumentStore, EfDocumentStore>();
         services.AddScoped<AlfaVovremya.Application.Feed.IFeedRepository, EfFeedRepository>();
@@ -57,6 +59,9 @@ public static class DependencyInjection
             services.Replace(ServiceDescriptor.Singleton<ILlmClient>(sp => sp.GetRequiredService<OllamaLlmClient>()));
         }
 
+        // Порядок важен: сначала миграции, затем worker (и сидеры Api, которые регистрируются позже)
+        if (configuration.GetValue("Database:MigrateOnStartup", true))
+            services.AddHostedService<DatabaseMigrator>();
         if (configuration.GetValue("Pipeline:RunWorker", true))
             services.AddHostedService<OutboxWorker>();
 
