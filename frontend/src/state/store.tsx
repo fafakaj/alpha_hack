@@ -40,6 +40,7 @@ interface Store {
   sign(id: string): Promise<void>;
   cancel(id: string): Promise<void>;
   underwriterDecide(id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms): Promise<void>;
+  retryPipeline(id: string): Promise<void>;
   reset(): Promise<void>;
 }
 
@@ -188,6 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sign: (id) => run(() => api.sign(inn, id)),
       cancel: (id) => run(() => api.cancel(inn, id)),
       underwriterDecide: (id, outcome, comment, terms) => run(() => api.decide(id, outcome, comment, terms)),
+      retryPipeline: (id) => run(() => api.retryPipeline(id)),
       reset: () => run(() => api.reset()),
     };
   }, [session, applications, online, error, refresh, bkiDown, aiModel, run]);

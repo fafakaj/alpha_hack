@@ -112,7 +112,7 @@ export const PERSONAS: Persona[] = [
       employees: 120,
     },
     hasStatements: true,
-    demoRequest: { productId: 'secured', amount: 60_000_000, termMonths: 120, purpose: 'Модернизация производства', collateral: true },
+    demoRequest: { productId: 'secured', amount: 60_000_000, termMonths: 120, purpose: 'Модернизация производства', collateral: true, pledge: { type: 'REAL_ESTATE', value: 95_000_000 } },
   },
 ];
 

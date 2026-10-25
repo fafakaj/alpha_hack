@@ -1952,6 +1952,9 @@ body {
 }
 /* Согласие: галочка Alfa и кнопка с текстом согласия под подписью */
 .consent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   margin: 12px 0;
 }
 .consent-read {
@@ -2025,4 +2028,31 @@ body {
   .demo-bar select {
     max-width: 150px;
   }
+}
+.collateral-fields {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.bo-delay {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin: 0 0 20px;
+}
+@media (max-width: 640px) {
+  .bo-delay {
+    grid-template-columns: 1fr;
+  }
+}
+.bo-stalled {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #a35c00;
+}
+.passport-alts {
+  overflow-x: auto;
+  margin-top: 6px;
 }

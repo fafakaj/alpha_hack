@@ -40,7 +40,7 @@ export interface Persona {
   /** Есть ли у банка выписка по счёту (клиент РКО) */
   hasStatements: boolean;
   /** Что персонаж обычно просит — для демо-кнопки */
-  demoRequest: { productId: ProductId; amount: number; termMonths: number; purpose: string; collateral?: boolean };
+  demoRequest: { productId: ProductId; amount: number; termMonths: number; purpose: string; collateral?: boolean; pledge?: Pledge };
 }
 
 export type ProductId = 'overdraft' | 'express' | 'growth' | 'secured';
@@ -122,6 +122,8 @@ export interface Decision {
   /** Во сколько раз поток бизнеса покрывает платежи по кредитам */
   dscr: number;
   maxAmountByDscr: number;
+  /** Сколько банк даёт под указанный залог (оценка × LTV); нет залога — нет поля */
+  maxAmountByCollateral?: number;
   reasons: Reason[];
   stopFactors: string[];
   limit: number;
@@ -165,9 +167,26 @@ export interface LoanApplication {
   source: 'manual' | 'radar' | 'simulator';
   /** Что конвейер узнал из источников на этапе обогащения */
   checks: SourceCheck[];
+  /** Вид и оценка залога, если заявка с залогом */
+  pledge?: Pledge;
+  /** Конвейер исчерпал повторы шага: заявка ждёт, message — текст для клиента */
+  delay?: { since: number; reason: string; message: string };
   /** Решение от 50 млн ₽ предложено одним аналитиком и ждёт второй подписи (принцип четырёх глаз) */
   pendingDecision?: PendingDecision;
 }
+
+export type CollateralType = 'REAL_ESTATE' | 'EQUIPMENT';
+
+/** Залог: вид и оценочная стоимость. Лимит под залог считает сервер: недвижимость — до 70% оценки, оборудование — до 50% */
+export interface Pledge {
+  type: CollateralType;
+  value: number;
+}
+
+export const COLLATERAL_LABEL: Record<CollateralType, string> = {
+  REAL_ESTATE: 'Недвижимость',
+  EQUIPMENT: 'Оборудование',
+};
 
 export interface PendingDecision {
   verdict: 'APPROVE' | 'COUNTER_OFFER';
