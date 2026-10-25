@@ -9,7 +9,8 @@ namespace AlfaVovremya.Application.Applications;
 /// <summary>
 /// Разбор выписки по расчётному счёту. Форматы: 1CClientBankExchange (выгрузка любого банк-клиента для 1С,
 /// версия 1.02/1.03, кодировка Windows-1251 или UTF-8) и CSV «Дата;Приход;Расход;Контрагент;ИНН;Назначение».
-/// Проверки: выписка этой компании, период не меньше 3 месяцев, итоги выписки сходятся с операциями.
+/// У CSV перед таблицей — шапка банка, как в 1С: «ИНН;…», «Счёт;…», «Входящий остаток;…», «Исходящий остаток;…».
+/// Проверки: выписка этой компании, период не меньше 3 месяцев, итоги и остатки выписки сходятся с операциями.
 /// </summary>
 public sealed class StatementParser
 {
@@ -27,7 +28,7 @@ public sealed class StatementParser
     public static bool LooksLikeStatement(byte[] content)
     {
         var head = Decode(content.Length > 4096 ? content[..4096] : content);
-        return head.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal) || CsvHeader(head) is not null;
+        return head.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal) || CsvTable(head) is not null;
     }
 
     public StatementSummary Parse(byte[] content, string companyInn)
@@ -136,29 +137,59 @@ public sealed class StatementParser
 
     private static readonly string[] CsvColumns = ["дата", "приход", "расход"];
 
-    private static (char Separator, string[] Columns)? CsvHeader(string text)
+    /// <summary>Сколько строк шапки банка может стоять перед таблицей операций.</summary>
+    private const int MaxCsvPreamble = 20;
+
+    private const string CsvBankHeaderHint =
+        "перед таблицей операций нужны строки шапки банка: «ИНН;…», «Счёт;…», «Входящий остаток;…», «Исходящий остаток;…» — или загрузите выгрузку 1С из банк-клиента";
+
+    /// <summary>Строка с колонками таблицы: номер строки, разделитель, колонки.</summary>
+    private static (int Line, char Separator, string[] Columns)? CsvTable(string text)
     {
-        var first = text.TrimStart('﻿').Split('\n', 2)[0].TrimEnd('\r');
-        foreach (var separator in new[] { ';', ',' })
-        {
-            var columns = first.Split(separator).Select(c => c.Trim().Trim('"').ToLowerInvariant()).ToArray();
-            if (CsvColumns.All(c => columns.Contains(c))) return (separator, columns);
-        }
+        var lines = text.TrimStart('﻿').Split('\n');
+        for (var i = 0; i < Math.Min(lines.Length, MaxCsvPreamble + 1); i++)
+            foreach (var separator in new[] { ';', ',' })
+            {
+                var columns = lines[i].TrimEnd('\r').Split(separator).Select(c => c.Trim().Trim('"').ToLowerInvariant()).ToArray();
+                if (CsvColumns.All(c => columns.Contains(c))) return (i, separator, columns);
+            }
         return null;
     }
 
+    /// <summary>Ключ шапки CSV без регистра, пробелов и «ё»: «Входящий остаток» → «входящийостаток».</summary>
+    private static string CsvKey(string key) => key.Trim().Trim('"').ToLowerInvariant().Replace("ё", "е").Replace(" ", "");
+
     private static (StatementFormat, string, List<StatementOperation>, Totals) ParseCsv(string text, string companyInn)
     {
-        var header = CsvHeader(text)
+        var table = CsvTable(text)
             ?? throw new DomainException("Не удалось разобрать выписку: нужна выгрузка 1С (1CClientBankExchange) или CSV с колонками «Дата;Приход;Расход»");
-        int Col(string name) => Array.IndexOf(header.Columns, name);
+        var lines = text.TrimStart('﻿').Split('\n');
+
+        // Шапка банка: без владельца счёта и остатков самодельный CSV ничем не отличить от выписки
+        var head = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in lines.Take(table.Line))
+            if (line.TrimEnd('\r').Split(table.Separator) is [var key, var value, ..] && key.Trim().Length > 0)
+                head[CsvKey(key)] = value.Trim().Trim('"');
+        string? Head(params string[] keys) => keys.Select(k => head.GetValueOrDefault(k)).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+        var ownerInn = Head("инн", "иннвладельца", "иннклиента");
+        var account = Head("счет", "расчсчет", "расчетныйсчет", "номерсчета");
+        var opening = Amount(Head("входящийостаток", "начальныйостаток"));
+        var closing = Amount(Head("исходящийостаток", "конечныйостаток"));
+        if (ownerInn is null || account is null || opening is null || closing is null)
+            throw new DomainException($"В CSV-выписке нет шапки банка: {CsvBankHeaderHint}");
+        if (ownerInn != companyInn)
+            throw new DomainException($"Это выписка по счёту другой компании — нужна выписка ИНН {companyInn}");
+        if (account.Length != 20 || !account.All(char.IsAsciiDigit))
+            throw new DomainException($"Номер счёта в шапке выписки — 20 цифр, а указано «{account}»");
+
+        int Col(string name) => Array.IndexOf(table.Columns, name);
         var (date, credit, debit, counterparty, inn, purpose) = (Col("дата"), Col("приход"), Col("расход"), Col("контрагент"), Col("инн"), Col("назначение"));
 
         var operations = new List<StatementOperation>();
-        foreach (var (line, index) in text.TrimStart('﻿').Split('\n').Skip(1).Select((l, i) => (l.TrimEnd('\r'), i + 2)))
+        foreach (var (line, index) in lines.Skip(table.Line + 1).Select((l, i) => (l.TrimEnd('\r'), table.Line + i + 2)))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            var cells = line.Split(header.Separator).Select(c => c.Trim().Trim('"')).ToArray();
+            var cells = line.Split(table.Separator).Select(c => c.Trim().Trim('"')).ToArray();
             string Cell(int i) => i >= 0 && i < cells.Length ? cells[i] : "";
             var day = Date(Cell(date)) ?? throw new DomainException($"Строка {index}: не удалось прочитать дату «{Cell(date)}»");
             var inAmount = Amount(Cell(credit)) ?? 0;
@@ -166,7 +197,8 @@ public sealed class StatementParser
             if (inAmount <= 0 && outAmount <= 0) throw new DomainException($"Строка {index}: нет суммы прихода или расхода");
             operations.Add(new StatementOperation(day, inAmount > 0 ? inAmount : outAmount, inAmount > 0, Cell(inn), Cell(counterparty), Cell(purpose)));
         }
-        return (StatementFormat.Csv, "", operations, new Totals(null, null, null, null, null, null));
+        var totals = new Totals(Date(Head("периодс", "датаначала")), Date(Head("периодпо", "датаконца")), opening, closing, null, null);
+        return (StatementFormat.Csv, account, operations, totals);
     }
 
     /// <summary>Поступления по календарным месяцам периода; неполный месяц приводится к полному по числу дней.</summary>
