@@ -211,13 +211,29 @@ public class PilotMetricsTests
         var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);
         await RunPipelineAsync(app.Id, TimeSpan.FromSeconds(2));
         var now = _clock.GetUtcNow();
-        // Эталон «все баллы ≥ 0» совпадает с потоком, эталон «все баллы < 0» — нет
-        var same = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [0, 1]) };
-        var shifted = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [1, 0]) };
+        // Эталон «почти все баллы ≥ 0» совпадает с потоком, эталон «почти все баллы < 0» — нет
+        var same = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [0.02, 0.98]) };
+        var shifted = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [0.98, 0.02]) };
+        IReadOnlyList<LoanApplication> enough = [.. Enumerable.Repeat(app, PilotMetricsService.MinPsiSample)];
 
-        Assert.Equal(ModelStabilityLevel.Stable, PilotMetricsService.Stability([app], now, same).Level);
-        Assert.Equal(ModelStabilityLevel.Review, PilotMetricsService.Stability([app], now, shifted).Level);
-        Assert.Equal(ModelStabilityLevel.NoData, PilotMetricsService.Stability([app], now.AddDays(PilotMetricsService.PsiWindowDays + 1), same).Level);
+        Assert.Equal(ModelStabilityLevel.Stable, PilotMetricsService.Stability(enough, now, same).Level);
+        Assert.Equal(ModelStabilityLevel.Review, PilotMetricsService.Stability(enough, now, shifted).Level);
+        Assert.Equal(ModelStabilityLevel.NoData, PilotMetricsService.Stability(enough, now.AddDays(PilotMetricsService.PsiWindowDays + 1), same).Level);
+    }
+
+    [Fact]
+    public async Task Small_sample_has_no_traffic_light_even_with_shifted_scores()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);
+        await RunPipelineAsync(app.Id, TimeSpan.FromSeconds(2));
+        var shifted = ScorecardModel.Embedded with { ScoreDistribution = new ScoreDistribution([0], [0.98, 0.02]) };
+        IReadOnlyList<LoanApplication> few = [.. Enumerable.Repeat(app, PilotMetricsService.MinPsiSample - 1)];
+
+        // Меньше 30 заявок — «мало данных» вместо красного «пересмотреть модель»; число остаётся ориентиром
+        var stability = PilotMetricsService.Stability(few, _clock.GetUtcNow(), shifted);
+        Assert.Equal(ModelStabilityLevel.InsufficientData, stability.Level);
+        Assert.True(stability.SmallSample);
+        Assert.NotNull(stability.Psi);
     }
 
     [Theory]

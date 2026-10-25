@@ -384,7 +384,7 @@ export interface PilotMetricsDto {
     stuck: number;
     items: Array<{ id: string; number: string; status: AppStatus; why: string; minutesInStatus: number }>;
   };
-  model: { modelVersion: string; windowDays: number; scored: number; psi?: number; level: 'NO_DATA' | 'STABLE' | 'WATCH' | 'REVIEW'; smallSample: boolean };
+  model: { modelVersion: string; windowDays: number; scored: number; psi?: number; level: 'NO_DATA' | 'INSUFFICIENT_DATA' | 'STABLE' | 'WATCH' | 'REVIEW'; smallSample: boolean };
   money: {
     approvedVolume: number;
     disbursedVolume: number;
