@@ -7,25 +7,20 @@ using Microsoft.EntityFrameworkCore;
 namespace AlfaVovremya.Api;
 
 /// <summary>
-/// При старте применяет миграции и кладёт в очередь бэк-офиса демо-заявку завода (60 млн под залог),
+/// При старте кладёт в очередь бэк-офиса демо-заявку завода (60 млн под залог),
 /// чтобы у андеррайтера сразу было что разбирать. Идемпотентно: повторный старт дубль не создаёт.
 /// </summary>
+/// Миграции к этому моменту применены: <see cref="DatabaseMigrator"/> регистрируется в AddInfrastructure раньше.
 public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration config, ILogger<DemoSeeder> logger) : IHostedService
 {
     private const string FactoryInn = "5260913900";
 
-    public async Task StartAsync(CancellationToken ct)
+    public Task StartAsync(CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        if (config.GetValue("Database:MigrateOnStartup", true))
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await db.Database.MigrateAsync(ct);
-        }
-        if (!config.GetValue("Demo:Seed", true)) return;
-
         // Моки могут подниматься дольше API — сеем в фоне с повторами, не блокируя старт
-        _ = Task.Run(() => SeedWithRetriesAsync(CancellationToken.None), CancellationToken.None);
+        if (config.GetValue("Demo:Seed", true))
+            _ = Task.Run(() => SeedWithRetriesAsync(CancellationToken.None), CancellationToken.None);
+        return Task.CompletedTask;
     }
 
     private async Task SeedWithRetriesAsync(CancellationToken ct)

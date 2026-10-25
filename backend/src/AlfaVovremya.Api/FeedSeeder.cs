@@ -6,7 +6,7 @@ namespace AlfaVovremya.Api;
 
 /// <summary>
 /// При старте добавляет в ленту материалы из seed/feed.json, которых ещё нет в базе. Настройки банка
-/// (включено, приоритет) у существующих карточек не трогает. Регистрируется после <see cref="DemoSeeder"/> — он применяет миграции.
+/// (включено, приоритет) у существующих карточек не трогает. Миграции к этому моменту применены: <see cref="DatabaseMigrator"/> регистрируется в AddInfrastructure раньше.
 /// </summary>
 public sealed class FeedSeeder(IServiceScopeFactory scopes, ILogger<FeedSeeder> logger) : IHostedService
 {

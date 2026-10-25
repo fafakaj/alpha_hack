@@ -35,7 +35,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// DI как у Api (AddApplicationLayer + AddInfrastructure), но со своими часами, фейковыми внешними
     /// системами и без фонового worker-а: тесты вызывают шаги worker-а сами.
     /// </summary>
-    public ServiceProvider CreateServices(FixedTimeProvider clock, Action<PipelineOptions>? pipeline = null, FakeBorrowerGateway? gateway = null, string? database = null)
+    public ServiceProvider CreateServices(FixedTimeProvider clock, Action<PipelineOptions>? pipeline = null, FakeBorrowerGateway? gateway = null, string? database = null,
+        IDictionary<string, string?>? settings = null, Action<IServiceCollection>? configure = null)
     {
         var connectionString = database is null
             ? ConnectionString
@@ -47,6 +48,7 @@ public sealed class PostgresFixture : IAsyncLifetime
                 ["Pipeline:RunWorker"] = "false",
                 ["Pipeline:StepDelayMs"] = "0",
             })
+            .AddInMemoryCollection(settings ?? new Dictionary<string, string?>())
             .Build();
         var services = new ServiceCollection();
         services.AddLogging();
@@ -55,6 +57,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
         services.Replace(ServiceDescriptor.Singleton<IBorrowerDataGateway>(gateway ?? new FakeBorrowerGateway(clock)));
         if (pipeline is not null) services.PostConfigure(pipeline);
+        configure?.Invoke(services);
         return services.BuildServiceProvider();
     }
 
