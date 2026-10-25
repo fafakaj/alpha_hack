@@ -145,6 +145,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         Offer? offer = null;
         IReadOnlyList<Alternative> alternatives = [];
         var limit = cap;
+        ManualReason? manualReason = null;
         if (stopFactors.Count > 0)
         {
             outcome = Outcome.Rejected;
@@ -152,21 +153,23 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
         else if (effective.Amount <= cap && asked.Score.Pd <= CreditPolicy.MaxPdManual(product, effective))
         {
-            outcome = effective.Amount > product.AutoDecisionLimit
-                      || !CreditPolicy.AutoAllowed(product, effective, asked.Score.Pd)
-                      || CreditPolicy.NeedsGuaranteeCheck(product, effective, asked.Score.Pd)
-                ? Outcome.ManualReview
-                : Outcome.Approved;
+            manualReason = ManualReasonFor(product, effective, asked.Score.Pd);
+            outcome = manualReason is null ? Outcome.Approved : Outcome.ManualReview;
             offer = MakeOffer(product, effective.Amount, effective.TermMonths, CreditPolicy.RateFor(product, asked.Score.Pd, effective));
         }
         else
         {
-            alternatives = assessment.CounterOffers(effective, umbrellaAvailable);
-            var main = alternatives.FirstOrDefault();
-            outcome = main is null ? Outcome.Rejected : Outcome.CounterOffer;
-            offer = main?.Offer;
+            var variants = assessment.CounterOffers(effective, umbrellaAvailable);
+            var main = variants.FirstOrDefault();
             // Лимит — сколько проходит на запрошенных сроке и обеспечении (радар берёт именно его)
-            limit = alternatives.FirstOrDefault(a => a.Offer.TermMonths == effective.TermMonths && a.Umbrella == effective.Umbrella)?.Offer.Amount ?? 0;
+            limit = variants.FirstOrDefault(v => v.Alternative.Offer.TermMonths == effective.TermMonths && v.Alternative.Umbrella == effective.Umbrella)?.Alternative.Offer.Amount ?? 0;
+            offer = main?.Alternative.Offer;
+            // Принятая контроферта ведёт к выдаче без человека — она проходит те же проверки, что одобрение.
+            // Основной вариант не прошёл бы авторешение — заявку смотрит аналитик, варианты — подсказка ему.
+            // Прошёл — клиенту показываем только варианты, которые тоже проходят авторешение
+            manualReason = main?.Reason is { } reason ? reason with { CounterOffer = true } : null;
+            outcome = main is null ? Outcome.Rejected : manualReason is null ? Outcome.CounterOffer : Outcome.ManualReview;
+            alternatives = (manualReason is null ? variants.Where(v => v.Reason is null) : variants).Select(v => v.Alternative).ToList();
         }
 
         return new Decision(
@@ -177,7 +180,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, CreditPolicy.NeedsGuaranteeCheck(product, effective, asked.Score.Pd), request.Umbrella),
+            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella),
             PolicyVersion,
             DecisionMaker.Auto,
             Math.Round(asked.Score.Pd, 4),
@@ -208,6 +211,25 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     }
 
     private sealed record Evaluation(ScoringContext Context, ScoreResult Score);
+
+    /// <summary>Почему решение не может принять движок. CounterOffer — причина относится к контрпредложению, а не к запросу.</summary>
+    private sealed record ManualReason(string Text, bool Guarantee = false, bool CounterOffer = false);
+
+    private sealed record Variant(Alternative Alternative, ManualReason? Reason);
+
+    /// <summary>Решение без человека невозможно: сумма выше лимита авторешения, EL выше аппетита или нужно подтвердить поручительство.</summary>
+    private static ManualReason? ManualReasonFor(CreditProduct product, LoanRequest request, double pd)
+    {
+        if (request.Amount > product.AutoDecisionLimit)
+            return new(product.AutoDecisionLimit == 0
+                ? $"по продукту «{product.Name}» каждую сделку смотрит аналитик"
+                : $"сумма {Text.RubShort(request.Amount)} выше лимита автоматического решения по продукту — {Text.RubShort(product.AutoDecisionLimit)}");
+        if (CreditPolicy.NeedsGuaranteeCheck(product, request, pd))
+            return new("решение зависит от поручительства Корпорации МСП", Guarantee: true);
+        if (!CreditPolicy.AutoAllowed(product, request, pd))
+            return new("ожидаемые потери по заявке выше границы автоматического решения");
+        return null;
+    }
 
     /// <summary>Оценка одного заёмщика при разных параметрах кредита: всё, что не зависит от суммы и срока, считается один раз.</summary>
     private sealed class Assessment(
@@ -261,16 +283,18 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             return null;
         }
 
-        public IReadOnlyList<Alternative> CounterOffers(LoanRequest request, bool umbrellaAvailable)
+        public IReadOnlyList<Variant> CounterOffers(LoanRequest request, bool umbrellaAvailable)
         {
-            var found = new List<Alternative>();
+            var found = new List<Variant>();
 
             void Try(LoanRequest variant, Func<decimal, string> title)
             {
                 if (Feasible(variant) is not { } e) return;
                 var r = e.Context.Request;
                 var rate = CreditPolicy.RateFor(product, e.Score.Pd, r);
-                found.Add(new Alternative(title(r.Amount), MakeOffer(product, r.Amount, r.TermMonths, rate), r.Umbrella, Math.Round(e.Score.Pd, 4), Math.Round(e.Context.Dscr, 2)));
+                found.Add(new Variant(
+                    new Alternative(title(r.Amount), MakeOffer(product, r.Amount, r.TermMonths, rate), r.Umbrella, Math.Round(e.Score.Pd, 4), Math.Round(e.Context.Dscr, 2)),
+                    ManualReasonFor(product, r, e.Score.Pd)));
             }
 
             Try(request, a => $"{Text.RubShort(a)} на {request.TermMonths} мес.");
@@ -280,11 +304,11 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
                 Try(request with { Umbrella = true }, a => $"{Text.RubShort(a)} с поручительством Корпорации МСП");
 
             // Вариант имеет смысл, только если даёт больше денег, чем основной (на запрошенных условиях)
-            var main = found.FirstOrDefault(a => a.Offer.TermMonths == request.TermMonths && a.Umbrella == request.Umbrella);
+            var main = found.FirstOrDefault(v => v.Alternative.Offer.TermMonths == request.TermMonths && v.Alternative.Umbrella == request.Umbrella);
             return found
-                .Where(a => a == main || main is null || a.Offer.Amount > main.Offer.Amount)
-                .OrderByDescending(a => a == main)
-                .ThenByDescending(a => a.Offer.Amount)
+                .Where(v => v == main || main is null || v.Alternative.Offer.Amount > main.Alternative.Offer.Amount)
+                .OrderByDescending(v => v == main)
+                .ThenByDescending(v => v.Alternative.Offer.Amount)
                 .Take(MaxAlternatives)
                 .ToList();
         }
@@ -292,7 +316,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
     /// <param name="request">Заявка с учётом доступности поручительства.</param>
     /// <param name="umbrellaAsked">Клиент просил поручительство (даже если для продукта его нет).</param>
-    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, bool guaranteeCheck, bool umbrellaAsked)
+    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, ManualReason? manual, bool umbrellaAsked)
     {
         var ctx = asked.Context;
         var advice = new List<string>();
@@ -315,10 +339,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             advice.Add($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}. Пока расчёт без учёта залога предварительный.");
         if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))
             advice.Add("Подтвердите фактический адрес: договор аренды снимет флаг ФНС.");
-        if (outcome == Outcome.ManualReview)
-            advice.Add(guaranteeCheck
-                ? "Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно до 1 рабочего дня."
-                : "Заявку смотрит кредитный аналитик. Обычно это занимает до 1 рабочего дня.");
+        if (outcome == Outcome.ManualReview && manual is not null)
+            advice.Add(manual switch
+            {
+                { Guarantee: true } => "Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно до 1 рабочего дня.",
+                { CounterOffer: true } when offer is not null =>
+                    $"На запрошенных условиях не проходит. Можно {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес., но такое решение принимает кредитный аналитик: {manual.Text}. Обычно это занимает до 1 рабочего дня.",
+                _ => $"Заявку смотрит кредитный аналитик: {manual.Text}. Обычно это занимает до 1 рабочего дня.",
+            });
         if (umbrellaAsked && !umbrellaAvailable)
             advice.Add("Поручительство Корпорации МСП недоступно для этого продукта или при основном ОКВЭД 47 — посчитали без него.");
         else if (!request.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)

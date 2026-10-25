@@ -30,16 +30,17 @@ public class CollateralTests
 
         Assert.Equal(Outcome.ManualReview, decision.Outcome);
         Assert.Equal(66_500_000m, decision.MaxAmountByCollateral);
-        Assert.DoesNotContain(decision.Advice, a => a.Contains("залог", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(decision.Advice, a => a.StartsWith("Сумму ограничивает залог", StringComparison.Ordinal) || a.StartsWith("Укажите вид", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Amount_above_ltv_gets_counter_offer_within_pledge()
     {
-        // Оборудование за 80 млн: до 50% — 40 млн. Поток завода тянет и 55 млн, ограничивает именно залог
+        // Оборудование за 80 млн: до 50% — 40 млн. Поток завода тянет и 55 млн, ограничивает именно залог.
+        // Залоговые сделки авторешением не проходят — вариант в пределах залога проверяет аналитик
         var decision = DecideFactory(55_000_000, new Pledge(CollateralType.Equipment, 80_000_000));
 
-        Assert.Equal(Outcome.CounterOffer, decision.Outcome);
+        Assert.Equal(Outcome.ManualReview, decision.Outcome);
         Assert.Equal(40_000_000m, decision.MaxAmountByCollateral);
         Assert.Equal(40_000_000m, decision.Offer!.Amount);
         Assert.Equal(40_000_000m, decision.Limit);
