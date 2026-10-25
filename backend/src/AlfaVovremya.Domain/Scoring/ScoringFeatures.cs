@@ -23,8 +23,11 @@ public sealed record ScoringContext(
 
     public IReadOnlyList<BankExposure> Exposures => OwnExposures ?? [];
 
-    /// <summary>Платежи по всем долгам: из бюро плюс уже одобренные и выданные продукты нашего банка (в БКИ их ещё нет).</summary>
-    public decimal ExistingPayments => Borrower.Bureau.MonthlyPayments + Exposures.Sum(e => e.MonthlyPayment);
+    /// <summary>
+    /// Платежи по всем долгам: из бюро (плавающие ставки — со стрессом, как новый кредит) плюс уже одобренные
+    /// и выданные продукты нашего банка (в БКИ их ещё нет).
+    /// </summary>
+    public decimal ExistingPayments => CreditPolicy.StressedPayments(Borrower.Bureau) + Exposures.Sum(e => e.MonthlyPayment);
 
     /// <summary>DSCR: во сколько раз поток на обслуживание долга покрывает все платежи по кредитам, включая новый.</summary>
     public double Dscr => DebtCapacity.Dscr(Cfads, ExistingPayments + NewPayment);
