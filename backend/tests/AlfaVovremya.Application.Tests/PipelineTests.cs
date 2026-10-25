@@ -224,6 +224,9 @@ public class PipelineTests
         Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
         Assert.Equal(DecisionMaker.Underwriter, app.Decision!.DecidedBy);
         Assert.Equal(42_000_000, app.Decision.Offer!.Amount);
+        // Совет автооценки «заявку смотрит аналитик» после решения аналитика устарел
+        Assert.DoesNotContain(app.Decision.Advice, a => a.Contains("смотрит кредитный аналитик"));
+        Assert.Contains(app.Decision.Advice, a => a.Contains("42 млн"));
     }
 
     private async Task<LoanApplication> FactoryInManualReviewAsync()
