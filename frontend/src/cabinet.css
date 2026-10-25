@@ -2052,3 +2052,7 @@ body {
   font-size: 12px;
   color: #a35c00;
 }
+.passport-alts {
+  overflow-x: auto;
+  margin-top: 6px;
+}

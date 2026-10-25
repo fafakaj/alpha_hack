@@ -266,14 +266,14 @@ export function Simulator() {
       {decision && decision.alternatives.length > 0 && (
         <section className="calc-section">
           <h2>Что можно изменить</h2>
-          <p className="muted">Каждый вариант заново проходит модель риска и политику банка</p>
+          <p className="muted">Каждый вариант заново проходит модель риска и политику банка: у него свой запас на платежи, а не тот, что у запрошенной суммы</p>
           <div className="calc-alternatives">
             {decision.alternatives.map((a, i) => (
               <button key={a.title} className="calc-alt" style={{ animationDelay: `${i * 80}ms` }} onClick={() => applyAlternative(a)}>
                 <span className="calc-alt-title">{alternativeLabel(a, term)}</span>
                 <b>{formatRubShort(a.offer.amount)}</b>
                 <span>
-                  {a.offer.termMonths} мес. · {formatPercent(a.offer.rate)} · {formatRub(a.offer.monthlyPayment)} в месяц
+                  {a.offer.termMonths} мес. · {formatPercent(a.offer.rate)} · {formatRub(a.offer.monthlyPayment)} в месяц · запас ×{ratio(a.dscr)}
                 </span>
                 <span className="calc-alt-go">Подставить в расчёт</span>
               </button>
@@ -301,7 +301,7 @@ export function Simulator() {
                   <dd className="calc-metric-note">По сроку бизнеса, кредитной истории, оборотам и динамике выручки</dd>
                 </div>
                 <div>
-                  <dt>Запас на платежи</dt>
+                  <dt>{decision.outcome === 'COUNTER_OFFER' ? 'Запас на платежи при запрошенной сумме' : 'Запас на платежи'}</dt>
                   <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
                   <dd className="calc-metric-note">Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</dd>
                 </div>

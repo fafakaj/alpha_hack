@@ -59,6 +59,9 @@ export function Alternatives({ decision, onPick }: { decision: Decision; onPick?
   return (
     <div>
       <div className="label">Варианты, которые проходят по политике банка</div>
+      <p className="small muted" style={{ margin: '4px 0 0' }}>
+        Оценка выше — для запрошенной суммы. Каждый вариант банк оценил заново, у него свой запас на платежи.
+      </p>
       <ul className="alternatives">
         {decision.alternatives.map((a) => (
           <li key={a.title}>
@@ -80,9 +83,21 @@ export function Alternatives({ decision, onPick }: { decision: Decision; onPick?
   );
 }
 
-/** Паспорт решения: главные факторы, стоп-факторы и план — человеческим языком */
+/**
+ * Паспорт решения: главные факторы, стоп-факторы и план — человеческим языком.
+ * У контроферты причины, PD и DSCR считаны для запрошенной суммы, а у каждого варианта — свои PD и DSCR.
+ * После решения аналитика advice — его решение, а причины остаются от автоматической оценки.
+ */
 export function DecisionPassport({ decision, compact = false, showTech = false }: { decision: Decision; compact?: boolean; showTech?: boolean }) {
   const reasons = compact ? decision.reasons.filter((r) => r.points !== 0).slice(0, 5) : decision.reasons;
+  const counter = decision.outcome === 'COUNTER_OFFER';
+  const byUnderwriter = decision.decidedBy === 'underwriter';
+  const reasonsTitle = byUnderwriter
+    ? 'Что повлияло на автоматическую оценку'
+    : counter
+      ? 'Что повлияло на оценку запрошенной суммы'
+      : 'Что повлияло на решение';
+  const asked = counter ? ' по запросу' : '';
   return (
     <div className="stack" style={{ gap: 14 }}>
       {decision.stopFactors.length > 0 && (
@@ -100,7 +115,7 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
         </div>
       )}
       <div>
-        <div className="label">Что повлияло на решение</div>
+        <div className="label">{reasonsTitle}</div>
         <ul className="reasons" style={{ marginTop: 6 }}>
           {reasons.map((r) => (
             <li key={r.code}>
@@ -113,7 +128,7 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
       </div>
       {decision.advice.length > 0 && (
         <div>
-          <div className="label">Что можно сделать</div>
+          <div className="label">{byUnderwriter ? 'Решение аналитика' : 'Что можно сделать'}</div>
           <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.5 }}>
             {decision.advice.map((a) => (
               <li key={a}>{a}</li>
@@ -124,12 +139,50 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
       {showTech && (
         <div className="chips">
           <span className="chip">Балл {decision.score}</span>
-          {decision.modelVersion && <span className="chip">PD {formatPercent(decision.pd)}</span>}
+          {decision.modelVersion && (
+            <span className="chip">
+              PD{asked} {formatPercent(decision.pd)}
+            </span>
+          )}
           <span className="chip">Грейд {decision.riskClass}</span>
-          {decision.modelVersion && <span className="chip">DSCR {ratio(decision.dscr)}</span>}
+          {decision.modelVersion && (
+            <span className="chip">
+              DSCR{asked} {ratio(decision.dscr)}
+            </span>
+          )}
           {decision.modelVersion && <span className="chip">{decision.modelVersion}</span>}
           <span className="chip">{decision.policyVersion}</span>
           <span className="chip">Решение: {decision.decidedBy === 'auto' ? 'автоматически' : 'андеррайтер'}</span>
+        </div>
+      )}
+      {showTech && decision.alternatives.length > 0 && (
+        <div>
+          <div className="label">Варианты: собственные PD и DSCR каждого</div>
+          {/* Без .table-scroll: там на телефоне таблица прячется ради карточек */}
+          <div className="passport-alts">
+            <table className="table small">
+              <thead>
+                <tr>
+                  <th>Вариант</th>
+                  <th className="num">Сумма</th>
+                  <th className="num">Срок</th>
+                  <th className="num">PD</th>
+                  <th className="num">DSCR</th>
+                </tr>
+              </thead>
+              <tbody>
+                {decision.alternatives.map((a) => (
+                  <tr key={a.title}>
+                    <th scope="row">{a.title}</th>
+                    <td className="num">{formatRubShort(a.offer.amount)}</td>
+                    <td className="num">{a.offer.termMonths} мес.</td>
+                    <td className="num">{formatPercent(a.pd)}</td>
+                    <td className="num">{ratio(a.dscr)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
