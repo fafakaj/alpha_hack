@@ -200,9 +200,11 @@ public static class Endpoints
             .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
 
-        api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, TimeProvider clock, CancellationToken ct) =>
+        api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
-                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать
+                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать.
+                // Как и остальные демо-методы — только на демо-стенде
+                if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 var company = await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
                 var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
                 var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));

@@ -1,0 +1,47 @@
+using AlfaVovremya.Application;
+using AlfaVovremya.TestKit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+
+namespace AlfaVovremya.Integration.Tests;
+
+/// <summary>
+/// Api целиком (Program.cs: middleware, авторизация, rate limit, problem+json) поверх своей базы в контейнере PostgreSQL.
+/// Внешние системы — фейк, фоновый worker выключен, демо-сид не создаётся. Две фабрики на одну базу — два экземпляра API.
+/// </summary>
+public sealed class ApiFactory(string connectionString, IDictionary<string, string?>? settings = null) : WebApplicationFactory<Program>
+{
+    public FixedTimeProvider Clock { get; } = new();
+
+    /// <summary>Новая пустая база в контейнере фикстуры: миграции применит сам API при старте.</summary>
+    public static async Task<string> CreateDatabaseAsync(PostgresFixture postgres)
+    {
+        var name = "api_" + Guid.NewGuid().ToString("N")[..12];
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection);
+        await command.ExecuteNonQueryAsync();
+        return new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = name }.ConnectionString;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:Postgres", connectionString);
+        builder.UseSetting("Pipeline:RunWorker", "false");
+        builder.UseSetting("Demo:Seed", "false");
+        builder.UseSetting("Backoffice:Users:0:Login", "analyst");
+        builder.UseSetting("Backoffice:Users:0:Password", "test-pass");
+        builder.UseSetting("Backoffice:Users:0:Name", "Е. Волкова");
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+            builder.UseSetting(key, value);
+        builder.ConfigureServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
+            services.Replace(ServiceDescriptor.Singleton<IBorrowerDataGateway>(new FakeBorrowerGateway(Clock)));
+        });
+    }
+}
