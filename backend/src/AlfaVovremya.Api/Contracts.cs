@@ -102,7 +102,7 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
             new("ФССП",
                 f.EnforcementDebt > 0 ? $"Исполнительные производства на {f.EnforcementDebt:N0} ₽" : "Исполнительных производств нет",
                 f.EnforcementDebt == 0),
-            new("ГИР БО",
+            new(r.Form == "ИП" ? "ФНС: декларация ИП" : "ГИР БО",
                 s.Statements.RevenueLastYear > 0 ? $"Выручка за год {s.Statements.RevenueLastYear / 1_000_000m:0.#} млн ₽" : "Отчётности ещё нет — бизнес молодой",
                 s.Statements.RevenueLastYear > 0),
             new("Бюро кредитных историй",
@@ -131,14 +131,16 @@ public sealed record CompanyProfileDto(CompanyRegistration Registration, int Bus
 
 public sealed record CashflowPointDto(DateOnly Date, decimal Balance, bool IsForecast, IReadOnlyList<string> Payments);
 
-public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOffer? RadarOffer, IReadOnlyList<CashflowPointDto> Points)
+/// <summary>ActiveOverdraft — уже одобренный или выданный лимит: кабинет показывает, что разрыв закрыт им, и радар второй не предлагает.</summary>
+public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOffer? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points)
 {
-    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer);
+    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft);
 
-    private static CashflowDto From(CashflowForecast f, RadarOffer? offer) => new(
+    private static CashflowDto From(CashflowForecast f, RadarOffer? offer, BankExposure? activeOverdraft) => new(
         Math.Round(f.AverageMonthlyTurnover),
         f.Gap,
         offer,
+        activeOverdraft,
         f.History.Concat(f.Forecast)
             .Select(p => new CashflowPointDto(p.Date, Math.Round(p.Balance), p.IsForecast, p.Outflows.Select(o => $"{o.Name}: −{o.Amount:N0} ₽").ToList()))
             .ToList());

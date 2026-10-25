@@ -212,6 +212,11 @@ public sealed class LoanApplication : AggregateRoot
         switch (verdict)
         {
             case UnderwriterVerdict.Approve:
+                // Одобрение — ровно на запрошенных сумме и сроке; другие условия оформляются контрофертой, чтобы клиент их увидел и принял
+                if ((terms?.Amount is { } approveAmount && approveAmount != Amount) || (terms?.TermMonths is { } approveTerm && approveTerm != TermMonths))
+                    throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
+                if (Amount > auto.Limit)
+                    throw new DomainException($"Сумма {Amount:N0} ₽ выше лимита по политике ({auto.Limit:N0} ₽): нужна контроферта или решение кредитного комитета");
                 Decision = auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter };
                 MoveTo(ApplicationStatus.Approved, underwriter, comment, now);
                 break;

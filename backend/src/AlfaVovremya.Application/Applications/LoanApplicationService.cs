@@ -30,11 +30,21 @@ public sealed class LoanApplicationService(
         {
             // Повторная отправка с тем же ключом (двойной клик, ретрай сети) не создаёт дубль
             var existing = await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct);
-            if (existing is not null) return existing;
+            if (existing is not null)
+            {
+                if (existing.Product != command.Product || existing.Amount != command.Amount || existing.TermMonths != command.TermMonths)
+                    throw new DomainException("Этот Idempotency-Key уже использован для заявки с другими параметрами — для новой заявки нужен новый ключ");
+                return existing;
+            }
         }
 
         _ = await gateway.FindRegistrationAsync(companyInn.Value, ct)
             ?? throw new NotFoundException($"Компания с ИНН {companyInn} не найдена в реестре");
+
+        if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } duplicate)
+            throw new DomainException(duplicate.Status == ApplicationStatus.Disbursed
+                ? $"У компании уже есть действующий овердрафт A-{duplicate.Number} — второй лимит не выдаём"
+                : $"По этому продукту уже есть заявка A-{duplicate.Number} — продолжите её, чтобы не получить два кредита");
 
         var application = LoanApplication.Submit(
             companyInn,

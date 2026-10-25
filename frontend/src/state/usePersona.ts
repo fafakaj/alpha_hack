@@ -23,19 +23,33 @@ export function usePersona() {
  */
 export function useBankCashflow() {
   const { persona, forecast: local } = usePersona();
-  const [state, setState] = useState<{ inn: string; forecast: CashflowForecast; radar: { amount: number } | null } | null>(null);
+  const [state, setState] = useState<{
+    inn: string;
+    forecast: CashflowForecast;
+    radar: { amount: number } | null;
+    activeOverdraft: { amount: number; number: string } | null;
+  } | null>(null);
   useEffect(() => {
     let alive = true;
     api
       .cashflow(persona.company.inn)
-      .then((dto) => alive && setState({ inn: persona.company.inn, forecast: fromDto(dto), radar: dto.radarOffer ? { amount: dto.radarOffer.amount } : null }))
+      .then(
+        (dto) =>
+          alive &&
+          setState({
+            inn: persona.company.inn,
+            forecast: fromDto(dto),
+            radar: dto.radarOffer ? { amount: dto.radarOffer.amount } : null,
+            activeOverdraft: dto.activeOverdraft ? { amount: dto.activeOverdraft.amount, number: dto.activeOverdraft.number } : null,
+          }),
+      )
       .catch(() => alive && setState(null));
     return () => {
       alive = false;
     };
   }, [persona.company.inn]);
   const fresh = state?.inn === persona.company.inn;
-  return { forecast: fresh ? state.forecast : local, radar: fresh ? state.radar : undefined, fromBank: fresh };
+  return { forecast: fresh ? state.forecast : local, radar: fresh ? state.radar : undefined, activeOverdraft: fresh ? state.activeOverdraft : null, fromBank: fresh };
 }
 
 function fromDto(dto: CashflowDto): CashflowForecast {
@@ -56,6 +70,8 @@ function fromDto(dto: CashflowDto): CashflowForecast {
           amount: dto.gap.amount,
           causes: dto.gap.causes.map((c) => ({ name: c.name, amount: c.amount, dayOfMonth: 0 })),
           suggestedLimit: dto.gap.suggestedLimit,
+          structural: dto.gap.structural,
+          recoveryDate: dto.gap.recoveryDate ? new Date(`${dto.gap.recoveryDate}T00:00:00`) : null,
         }
       : null,
     monthlyTurnover: [],

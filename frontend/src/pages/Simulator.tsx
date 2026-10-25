@@ -10,7 +10,7 @@ import { ExclamationCircleMIcon } from '@alfalab/icons-glyph/ExclamationCircleMI
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { DecisionPassport, outcomeTitle } from '../components/DecisionPassport';
+import { DecisionPassport, outcomeTitle, paymentCushion, reliability } from '../components/DecisionPassport';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { AnimatedNumber } from '../components/Motion';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
@@ -108,11 +108,13 @@ export function Simulator() {
 
       <div className="calc">
         <section className="card calc-form" aria-label="Параметры кредита">
-          <SegmentedControl selectedId={productId} onChange={(id) => pick(id as ProductId)} size={40} className="calc-products">
-            {PRODUCTS.map((p) => (
-              <Segment key={p.id} id={p.id} title={SHORT_NAME[p.id]} />
-            ))}
-          </SegmentedControl>
+          <div className="calc-products-wrap">
+            <SegmentedControl selectedId={productId} onChange={(id) => pick(id as ProductId)} size={40} className="calc-products">
+              {PRODUCTS.map((p) => (
+                <Segment key={p.id} id={p.id} title={SHORT_NAME[p.id]} />
+              ))}
+            </SegmentedControl>
+          </div>
           <p className="calc-tagline">{product.tagline}</p>
 
           <SliderInput
@@ -272,24 +274,22 @@ export function Simulator() {
           </div>
           {decision.modelVersion && (
             <div>
-              <h2>Показатели риска</h2>
+              <h2>Как банк оценил бизнес</h2>
               <dl className="card calc-metrics">
                 <div>
-                  <dt>Вероятность просрочки за год</dt>
-                  <dd>
-                    {formatPercent(decision.pd)} <span>класс {decision.riskClass}</span>
-                  </dd>
-                  <p>Оценка скоркарты: срок бизнеса, кредитная история, обороты, динамика выручки</p>
+                  <dt>Надёжность бизнеса</dt>
+                  <dd>{reliability(decision)}</dd>
+                  <p>По сроку бизнеса, кредитной истории, оборотам и динамике выручки</p>
                 </div>
                 <div>
-                  <dt>Покрытие платежей потоком</dt>
+                  <dt>Запас на платежи</dt>
                   <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
-                  <p>Во сколько раз денежный поток покрывает все платежи по кредитам. Банку нужно от ×1,25</p>
+                  <p>Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</p>
                 </div>
                 <div>
-                  <dt>Бизнес потянет до</dt>
+                  <dt>Можно взять до</dt>
                   <dd>{formatRubShort(decision.maxAmountByDscr)}</dd>
-                  <p>Максимальная сумма на этот срок при допустимом покрытии</p>
+                  <p>Наибольшая сумма на этот срок, при которой платежи не съедят запас</p>
                 </div>
               </dl>
             </div>

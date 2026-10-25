@@ -35,6 +35,9 @@ public static class DependencyInjection
                 o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(2);
                 o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(8);
                 o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(10);
+                // По умолчанию нужно 100 вызовов за окно — последовательный конвейер столько не делает, и CB не размыкался бы
+                o.CircuitBreaker.MinimumThroughput = 5;
+                o.CircuitBreaker.FailureRatio = 0.5;
                 o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(5);
             });
 

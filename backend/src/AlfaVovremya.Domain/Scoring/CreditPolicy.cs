@@ -6,8 +6,22 @@ namespace AlfaVovremya.Domain.Scoring;
 /// <summary>Финансовая ёмкость: сколько долга бизнес может обслуживать из своего потока.</summary>
 public static class DebtCapacity
 {
-    /// <summary>Поток на обслуживание долга в месяц (CFADS) = оборот × отраслевая маржа.</summary>
+    /// <summary>Поток на обслуживание долга в месяц (CFADS) по отрасли = оборот × рентабельность отрасли ФНС.</summary>
     public static decimal MonthlyCfads(decimal monthlyTurnover, decimal margin) => Math.Round(monthlyTurnover * margin, 2);
+
+    /// <summary>
+    /// CFADS по счёту: средние поступления минус все регулярные расходы, кроме платежей по кредитам из бюро
+    /// (их учитывает знаменатель DSCR). Вывод собственнику у ИП — тоже расход.
+    /// </summary>
+    public static decimal MonthlyCfadsByAccount(Borrowers.AccountProfile account, decimal bureauPayments)
+    {
+        var income = account.AvgDailyIncome * 30.4m * account.Seasonality.Average();
+        var outflows = account.Recurring.Sum(p => p.Amount * (p.Months?.Count ?? 12) / 12m);
+        return Math.Round(income - outflows + bureauPayments, 2);
+    }
+
+    /// <summary>Консервативно: берём меньшую из оценок — по отрасли и по фактическому потоку счёта.</summary>
+    public static decimal ConservativeCfads(decimal byIndustry, decimal byAccount) => Math.Max(0, Math.Min(byIndustry, byAccount));
 
     public static double Dscr(decimal cfads, decimal debtService) =>
         debtService <= 0 ? ScoringContext.MaxDscr : Math.Min(ScoringContext.MaxDscr, (double)(cfads / debtService));

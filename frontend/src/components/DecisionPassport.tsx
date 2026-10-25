@@ -14,25 +14,41 @@ export function outcomeTitle(outcome: Decision['outcome']): string {
 
 const ratio = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 
-/** Риск простыми словами: вероятность дефолта по скоркарте и запас потока на платежи */
+const RELIABILITY: Record<Decision['riskClass'], string> = { A: 'высокая', B: 'хорошая', C: 'средняя', D: 'низкая' };
+
+/** Класс риска простыми словами — клиенту не показываем PD и грейд модели, они остаются в бэк-офисе */
+export function reliability(decision: Decision): string {
+  return RELIABILITY[decision.riskClass];
+}
+
+/** Запас потока на платежи простыми словами */
+export function paymentCushion(decision: Decision): string {
+  if (decision.dscr >= 2) return `денег хватает с большим запасом (×${ratio(decision.dscr)})`;
+  if (decision.dscr >= 1.25) return `денег хватает с запасом (×${ratio(decision.dscr)})`;
+  if (decision.dscr >= 1) return 'денег хватает впритык';
+  return 'денег на все платежи не хватает';
+}
+
+/** Как банк оценил бизнес — для клиента: надёжность, запас на платежи и сколько можно взять */
 export function RiskStats({ decision }: { decision: Decision }) {
   if (!decision.modelVersion) return null;
+  const more = decision.offer && decision.maxAmountByDscr > decision.offer.amount;
   return (
     <div className="risk-stats">
-      <span title="Вероятность, что за 12 месяцев возникнет просрочка 90+ дней — по обученной скоркарте">
-        <span className="label">{decision.outcome === 'COUNTER_OFFER' ? 'Риск по запросу (PD)' : 'Риск (PD)'}</span>
-        <b>
-          {formatPercent(decision.pd)} · {decision.riskClass}
-        </b>
+      <span title="Оценка по сроку бизнеса, кредитной истории, оборотам и динамике выручки">
+        <span className="label">Надёжность бизнеса</span>
+        <b>{reliability(decision)}</b>
       </span>
       <span title="Во сколько раз денежный поток бизнеса покрывает все платежи по кредитам, включая новый. Банку нужно от 1,25">
-        <span className="label">{decision.outcome === 'COUNTER_OFFER' ? 'Покрытие по запросу' : 'Покрытие платежей'}</span>
+        <span className="label">{decision.outcome === 'COUNTER_OFFER' ? 'Запас на платежи по запросу' : 'Запас на платежи'}</span>
         <b className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</b>
       </span>
-      <span title="Сколько бизнес может обслуживать на этот срок при покрытии не ниже порога">
-        <span className="label">Потянет до</span>
-        <b>{formatRubShort(decision.maxAmountByDscr)}</b>
-      </span>
+      {more && (
+        <span title="Сколько бизнес может обслуживать на этот срок с запасом">
+          <span className="label">Можно взять до</span>
+          <b>{formatRubShort(decision.maxAmountByDscr)}</b>
+        </span>
+      )}
     </div>
   );
 }

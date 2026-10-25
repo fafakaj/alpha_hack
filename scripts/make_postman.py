@@ -14,6 +14,8 @@ CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 
 
 def req(name, method, path, body=None, tests=None, headers=None, description="", form=None):
+    if path.startswith("/backoffice/") and not path.startswith("/backoffice/login") and "401" not in name:
+        headers = {"Authorization": "Bearer {{bankToken}}", **(headers or {})}
     item = {
         "name": name,
         "request": {
@@ -60,6 +62,7 @@ folders = [
         "name": "0. Справочники и здоровье",
         "item": [
             req("Health ready", "GET", "/../../health/ready".replace("/api/v1", ""), tests=status_is(200)),
+            req("Сброс демо-данных (повторный прогон)", "POST", "/demo/reset", tests=status_is(204)),
             req("Продукты", "GET", "/products", tests=status_is(200)),
             req("Демо-компании", "GET", "/companies", tests=status_is(200)),
             req("Профиль компании (ЕГРЮЛ + обороты)", "GET", f"/companies/{coffee}", tests=status_is(200)),
@@ -120,6 +123,10 @@ folders = [
     {
         "name": "3. Бэк-офис: завод у аналитика",
         "item": [
+            req("Без входа бэк-офис закрыт → 401", "GET", "/backoffice/applications", tests=status_is(401)),
+            req("Вход аналитика (демо-учётка)", "POST", "/backoffice/login", {"login": "analyst", "password": "alfa-demo"}, tests=status_is(200, [
+                "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);",
+            ])),
             req("Очередь MANUAL_REVIEW", "GET", "/backoffice/applications?status=MANUAL_REVIEW", tests=status_is(200, [
                 f"const f = pm.response.json().find(a => a.companyInn === pm.collectionVariables.get('innFactory'));",
                 "pm.test('Заявка завода в очереди', () => pm.expect(f).to.exist);",
@@ -179,7 +186,7 @@ collection = {
     "info": {
         "_postman_id": str(uuid.uuid5(uuid.NAMESPACE_URL, "alfa-vovremya")),
         "name": "Альфа Вовремя — сквозной сценарий",
-        "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Вход в прототипе отключён.",
+        "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — без входа, бэк-офис — вход аналитика (analyst / alfa-demo).",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
     "variable": [
@@ -189,6 +196,7 @@ collection = {
         {"key": "innRetail", "value": "667013186014"},
         {"key": "innFactory", "value": "5260913900"},
         {"key": "tries", "value": "0"},
+        {"key": "bankToken", "value": ""},
     ],
     "item": folders,
 }

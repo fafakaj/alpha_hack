@@ -62,7 +62,7 @@ const ARTICLES: Article[] = [
     id: 'n-logistics-fuel',
     kind: 'news',
     title: 'Дизель подорожал на 4% за месяц: как пересчитать тарифы',
-    body: 'Перевозчики закладывают топливную надбавку в договоры. Шаблон допсоглашения — в разделе «Документы».',
+    body: 'Перевозчики закладывают топливную надбавку в договоры. Пересчитайте тарифы до продления контрактов на следующий квартал.',
     source: 'Отраслевой дайджест (синтетика)',
     industries: ['logistics'],
   },
@@ -175,10 +175,33 @@ export function buildFeed({ persona, forecast, applications, businessAgeMonths, 
     });
   }
 
+  // 1б. Структурный отток: овердрафт не поможет, поэтому вместо кредита — совет
+  if (forecast.gap?.structural) {
+    items.push({
+      id: 'structural-outflow',
+      kind: 'insight',
+      title: `Расходы стабильно выше поступлений: к ${formatDate(forecast.gap.date.getTime())} минус до ${formatRubShort(forecast.gap.amount)}`,
+      body: 'Это не временный разрыв, а постоянный отток — овердрафт его не закроет, а только увеличит долг. Посмотрите крупные регулярные платежи и выручку; если нужны деньги на рост выручки, подберите кредит под цель.',
+      action: { label: 'Подобрать решение', to: '/app/products' },
+      why: ['Прогноз остатка на 60 дней', 'Больше 40% дней в минусе или минус к концу горизонта'],
+      weight: 99,
+    });
+  }
+
   // 2. Карточки по статусам заявок — лента реагирует на процесс
-  for (const app of active) {
-    const card = statusCard(app);
-    if (card) items.push(card);
+  const statusCards = active.map(statusCard).filter((c): c is FeedItem => c !== null);
+  if (statusCards.length > 2) {
+    items.push({
+      id: 'status-summary',
+      kind: 'status',
+      title: `${statusCards.length} заявки ждут вашего внимания`,
+      body: statusCards.map((c) => c.title).join(' · '),
+      action: { label: 'Мои заявки', to: '/app/applications' },
+      why: ['Ваши активные заявки'],
+      weight: Math.max(...statusCards.map((c) => c.weight)),
+    });
+  } else {
+    items.push(...statusCards);
   }
 
   // 3. Материалы, отобранные по профилю

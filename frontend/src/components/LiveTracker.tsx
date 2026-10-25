@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { outcomeTitle } from './DecisionPassport';
-import { formatPercent } from '../domain/money';
+import { outcomeTitle, paymentCushion, reliability } from './DecisionPassport';
 import { TRACKER_STAGES, stageIndex } from '../domain/status';
 import type { LoanApplication } from '../domain/types';
 import { Confetti } from './Confetti';
@@ -71,9 +70,8 @@ export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: b
                 {s.key === 'enrich' && (done || isCurrent) && app.checks.length > 0 && <SourceChecks app={app} />}
                 {s.key === 'score' && done && app.decision && (
                   <div className="lt-chips">
-                    <span>Риск {formatPercent(app.decision.pd)}</span>
-                    <span>Класс {app.decision.riskClass}</span>
-                    <span>Покрытие платежей ×{app.decision.dscr.toFixed(2).replace('.', ',')}</span>
+                    <span>Надёжность: {reliability(app.decision)}</span>
+                    <span>{paymentCushion(app.decision)}</span>
                     <span>{app.decision.decidedBy === 'auto' ? 'Без участия человека' : 'Проверил аналитик'}</span>
                   </div>
                 )}

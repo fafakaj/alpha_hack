@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Threading.RateLimiting;
 using AlfaVovremya.Api;
 using AlfaVovremya.Application;
@@ -45,7 +46,7 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
     doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
     doc.Info.Version = "v1";
-    doc.Info.Description = "Прототип для Альфа Хак 2026. Вход отключён; внешние системы — mock-external.";
+    doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
     return Task.CompletedTask;
 }));
 
@@ -53,7 +54,9 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST")
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User")));
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization")));
+
+builder.Services.AddBackofficeAuth();
 
 // Защита от перебора и автоматизации: отправка заявок и симулятор
 builder.Services.AddRateLimiter(o =>
@@ -68,14 +71,23 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+    // Перебор паролей аналитика
+    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
 
-// За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом)
+// За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом).
+// Заголовку верим только от прокси во внутренней сети compose; берём одно (последнее) значение — его дописал nginx.
+// Порт API наружу опубликован только на 127.0.0.1, поэтому подставить заголовок извне нельзя.
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
+    foreach (var network in new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" })
+        o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
 });
 
 var app = builder.Build();
@@ -93,6 +105,8 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi("/openapi/{documentName}.json");

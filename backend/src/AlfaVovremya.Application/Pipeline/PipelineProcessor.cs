@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.Extensions.Logging;
@@ -43,8 +44,17 @@ public sealed class PipelineProcessor(
                 break;
 
             case ApplicationStatus.Validation:
-                var account = await gateway.GetAccountProfileAsync(application.CompanyInn, ct);
-                application.CompleteValidation(account.HasStatements, now);
+                try
+                {
+                    var account = await gateway.GetAccountProfileAsync(application.CompanyInn, ct);
+                    application.CompleteValidation(account.HasStatements, now);
+                }
+                catch (ExternalSourceUnavailableException ex)
+                {
+                    // Как и на обогащении: заявка не зависает в dead letter, а ждёт и повторяет запрос с backoff
+                    logger.LogWarning("Заявка {ApplicationId}: {Source} недоступен на проверке данных", application.Id, ex.SourceName);
+                    return StepResult.RetryLater;
+                }
                 break;
 
             case ApplicationStatus.Enrichment:
@@ -63,7 +73,8 @@ public sealed class PipelineProcessor(
                 break;
 
             case ApplicationStatus.Scoring:
-                var decision = engine.Decide(application.Snapshot!, application.Request, Today());
+                var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
+                var decision = engine.Decide(application.Snapshot!, application.Request, Today(), exposures);
                 application.ApplyAutomaticDecision(decision, now);
                 break;
 

@@ -19,7 +19,8 @@ import { Landing } from './pages/Landing';
 import { Onboarding } from './pages/Onboarding';
 import { Products } from './pages/Products';
 import { Simulator } from './pages/Simulator';
-import { useStore } from './state/store';
+import { useBankUser, useStore } from './state/store';
+import { BankLogin } from './components/BankLogin';
 import { usePersona } from './state/usePersona';
 
 export { usePersona };
@@ -129,11 +130,13 @@ function CabinetLayout() {
 }
 
 function BankLayout() {
-  const { setBankView } = useStore();
+  const { setBankView, refresh } = useStore();
+  const bank = useBankUser();
   useEffect(() => {
     setBankView(true);
     return () => setBankView(false);
   }, [setBankView]);
+  const signedIn = bank.name !== null;
   return (
     <>
       <DemoBar />
@@ -146,21 +149,32 @@ function BankLayout() {
               <span>Очередь заявок</span>
             </NavLink>
           </nav>
-          <div className="sidebar-foot">
-            <div className="who">
-              <span className="avatar dark">Е</span>
-              <span>
-                <b>Елена Волкова</b>
-                <small>Кредитный аналитик МСБ</small>
-              </span>
+          {signedIn && (
+            <div className="sidebar-foot">
+              <div className="who">
+                <span className="avatar dark">{bank.name!.replace(/^[^А-ЯA-Z]*/, '').slice(0, 1) || 'А'}</span>
+                <span>
+                  <b>{bank.name}</b>
+                  <small>Кредитный аналитик МСБ</small>
+                </span>
+              </div>
+              <button className="link-btn" style={{ color: 'rgba(255,255,255,.6)' }} onClick={bank.logout}>
+                <ShieldIcon size={16} /> Выйти из бэк-офиса
+              </button>
             </div>
-            <span className="small" style={{ opacity: 0.6, display: 'flex', gap: 6, alignItems: 'center' }}>
-              <ShieldIcon size={16} /> Роли и вход — в целевой версии
-            </span>
-          </div>
+          )}
         </aside>
         <div className="content">
-          <Outlet />
+          {!bank.checked ? null : signedIn ? (
+            <Outlet />
+          ) : (
+            <BankLogin
+              onLogin={async (login, password) => {
+                await bank.login(login, password);
+                await refresh();
+              }}
+            />
+          )}
         </div>
       </div>
       <ErrorToast />

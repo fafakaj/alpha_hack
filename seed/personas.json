@@ -58,37 +58,37 @@
       "recurring": [
         {
           "name": "Аренда",
-          "amount": 280000,
+          "amount": 250000,
           "dayOfMonth": 1
         },
         {
           "name": "Зарплата (аванс)",
-          "amount": 360000,
+          "amount": 150000,
           "dayOfMonth": 20
         },
         {
           "name": "Зарплата",
-          "amount": 520000,
+          "amount": 420000,
           "dayOfMonth": 5
         },
         {
           "name": "Поставщик кофе и молока",
-          "amount": 290000,
-          "dayOfMonth": 10
+          "amount": 300000,
+          "dayOfMonth": 3
         },
         {
           "name": "Вывод собственнику",
-          "amount": 200000,
+          "amount": 170000,
           "dayOfMonth": 25
         },
         {
           "name": "Страховые взносы",
-          "amount": 120000,
+          "amount": 100000,
           "dayOfMonth": 28
         },
         {
           "name": "УСН за квартал",
-          "amount": 600000,
+          "amount": 360000,
           "dayOfMonth": 28,
           "months": [
             0,
@@ -182,7 +182,7 @@
         },
         {
           "name": "Топливо",
-          "amount": 1900000,
+          "amount": 1500000,
           "dayOfMonth": 3
         },
         {
@@ -197,7 +197,7 @@
         },
         {
           "name": "Налоги",
-          "amount": 900000,
+          "amount": 850000,
           "dayOfMonth": 28
         }
       ],
@@ -434,7 +434,7 @@
       "recurring": [
         {
           "name": "Металл (поставщик)",
-          "amount": 6500000,
+          "amount": 5600000,
           "dayOfMonth": 8
         },
         {
@@ -449,7 +449,7 @@
         },
         {
           "name": "Налоги",
-          "amount": 1900000,
+          "amount": 1500000,
           "dayOfMonth": 28
         }
       ],

@@ -70,7 +70,7 @@ function HeroChart() {
         <PulseIcon size={18} />
         <div>
           <b>Радар</b>
-          <span>Через 16 дней может не хватить 373 тыс. ₽ на зарплату</span>
+          <span>Через 9 дней может не хватить 353 тыс. ₽ на зарплату</span>
         </div>
       </div>
       <div className="note n2">

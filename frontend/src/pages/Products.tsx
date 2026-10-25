@@ -232,7 +232,7 @@ function NeedSummary({ need }: { need: ParsedNeed }) {
       ) : null}
       {need.termMonths ? ' ' : '. '}
       <span style={{ opacity: 0.75 }}>
-        {need.source === 'llm' ? 'Разобрала локальная модель с открытыми весами по JSON-схеме; числа сверены с текстом.' : 'Разобрано правилами (локальная модель выключена).'}
+        {need.source === 'llm' ? 'Запрос разобрал ассистент банка; суммы сверены с вашим текстом.' : 'Запрос разобран автоматически.'}
         {need.missing.length > 0 && ` Не хватает: ${need.missing.join(', ')}.`}
       </span>
     </p>

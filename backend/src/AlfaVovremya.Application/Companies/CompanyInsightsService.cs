@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
@@ -9,12 +10,18 @@ namespace AlfaVovremya.Application.Companies;
 /// <summary>Предложение радара: овердрафт на сумму разрыва с запасом, но не больше одобряемого лимита.</summary>
 public sealed record RadarOffer(ProductCode Product, decimal Amount, bool CoversGap, Decision Decision);
 
-public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer);
+/// <summary>ActiveOverdraft — уже одобренный или выданный овердрафт: радар учитывает его лимит и не предлагает второй.</summary>
+public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null);
 
 public sealed record CompanyProfile(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover);
 
 /// <summary>Данные для кабинета: профиль компании (автозаполнение), прогноз денежного потока (радар) и симулятор.</summary>
-public sealed class CompanyInsightsService(IBorrowerDataGateway gateway, CashflowForecaster forecaster, DecisionEngine engine, TimeProvider clock)
+public sealed class CompanyInsightsService(
+    IBorrowerDataGateway gateway,
+    CashflowForecaster forecaster,
+    DecisionEngine engine,
+    TimeProvider clock,
+    ILoanApplicationRepository? applications = null)
 {
     public Task<IReadOnlyList<CompanySummary>> ListDemoCompaniesAsync(CancellationToken ct) => gateway.ListDemoCompaniesAsync(ct);
 
@@ -31,16 +38,20 @@ public sealed class CompanyInsightsService(IBorrowerDataGateway gateway, Cashflo
         var registration = await FindAsync(inn, ct);
         var account = await gateway.GetAccountProfileAsync(registration.Inn, ct);
         var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today());
-        if (forecast.Gap is not { DaysAhead: <= RadarHorizonDays } gap) return new CashflowInsight(forecast, null);
+        var exposures = await ExposuresAsync(registration.Inn, ct);
+        var activeOverdraft = exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft);
+        // Структурный отток овердрафтом не лечится, а при действующем лимите второй не предлагаем
+        if (forecast.Gap is not { DaysAhead: <= RadarHorizonDays, Structural: false } gap || activeOverdraft is not null)
+            return new CashflowInsight(forecast, null, activeOverdraft);
 
         var overdraft = ProductCatalog.Get(ProductCode.Overdraft);
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var wanted = Math.Clamp(gap.SuggestedLimit, overdraft.MinAmount, overdraft.MaxAmount);
-        var decision = engine.Decide(snapshot, new LoanRequest(ProductCode.Overdraft, wanted, overdraft.MaxTerm, false, false), Today());
+        var decision = engine.Decide(snapshot, new LoanRequest(ProductCode.Overdraft, wanted, overdraft.MaxTerm, false, false), Today(), exposures);
         if (decision.Outcome == Outcome.CounterOffer)
         {
             wanted = decision.Limit;
-            decision = engine.Decide(snapshot, new LoanRequest(ProductCode.Overdraft, wanted, overdraft.MaxTerm, false, false), Today());
+            decision = engine.Decide(snapshot, new LoanRequest(ProductCode.Overdraft, wanted, overdraft.MaxTerm, false, false), Today(), exposures);
         }
         return decision.Outcome == Outcome.Rejected
             ? new CashflowInsight(forecast, null)
@@ -55,8 +66,11 @@ public sealed class CompanyInsightsService(IBorrowerDataGateway gateway, Cashflo
     {
         var registration = await FindAsync(inn, ct);
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
-        return engine.Decide(snapshot, request, Today());
+        return engine.Decide(snapshot, request, Today(), await ExposuresAsync(registration.Inn, ct));
     }
+
+    private async Task<IReadOnlyList<BankExposure>> ExposuresAsync(string inn, CancellationToken ct) =>
+        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, ct);
 
     private async Task<CompanyRegistration> FindAsync(string inn, CancellationToken ct) =>
         await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");

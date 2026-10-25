@@ -1,0 +1,120 @@
+using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
+using AlfaVovremya.TestKit;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace AlfaVovremya.Application.Tests;
+
+/// <summary>Банк учитывает собственные обязательства клиента: лимиты не складываются, дубли заявок не создаются.</summary>
+public class OwnExposureTests
+{
+    private readonly FixedTimeProvider _clock = new();
+    private readonly InMemoryApplicationRepository _repository = new();
+    private readonly FakeBorrowerGateway _gateway;
+    private readonly LoanApplicationService _service;
+    private readonly PipelineProcessor _pipeline;
+
+    public OwnExposureTests()
+    {
+        _gateway = new FakeBorrowerGateway(_clock);
+        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
+        _pipeline = new PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
+    }
+
+    private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, string? key = null) =>
+        _service.SubmitAsync(
+            SeedPersonas.Get(persona).Inn,
+            new SubmitApplicationCommand(product, amount, term, "Тест", product == ProductCode.Secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Клиент", key, CancellationToken.None);
+
+    private async Task RunPipelineAsync(Guid id)
+    {
+        for (var i = 0; i < 10; i++)
+            if (await _pipeline.AdvanceAsync(id, CancellationToken.None) is not StepResult.Advanced) return;
+    }
+
+    private async Task<LoanApplication> DisburseAsync(string persona, ProductCode product, decimal amount, int term)
+    {
+        var app = await SubmitAsync(persona, product, amount, term);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+        await _service.SignAsync(app.Id, "Клиент", CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Disbursed, app.Status);
+        return app;
+    }
+
+    [Fact]
+    public async Task Second_application_for_the_same_product_is_refused_while_first_is_open()
+    {
+        var first = await SubmitAsync("coffee", ProductCode.Express, 800_000, 24);
+        var error = await Assert.ThrowsAsync<DomainException>(() => SubmitAsync("coffee", ProductCode.Express, 500_000, 12));
+        Assert.Contains($"A-{first.Number}", error.Message);
+    }
+
+    [Fact]
+    public async Task Second_overdraft_is_refused_after_the_first_is_disbursed()
+    {
+        await DisburseAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        var error = await Assert.ThrowsAsync<DomainException>(() => SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12));
+        Assert.Contains("овердрафт", error.Message);
+    }
+
+    [Fact]
+    public async Task Disbursed_loan_is_counted_in_debt_service_of_the_next_decision()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("coffee").Inn;
+        var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
+        var before = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        await DisburseAsync("coffee", ProductCode.Express, 800_000, 24);
+        var after = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        Assert.True(after.Dscr < before.Dscr, $"DSCR должен упасть после выдачи: было {before.Dscr}, стало {after.Dscr}");
+        Assert.True(after.MaxAmountByDscr < before.MaxAmountByDscr);
+    }
+
+    [Fact]
+    public async Task Radar_does_not_offer_a_second_overdraft_and_reports_the_active_one()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("coffee").Inn;
+        Assert.NotNull((await insights.GetCashflowAsync(inn, CancellationToken.None)).Offer);
+
+        var overdraft = await DisburseAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        var insight = await insights.GetCashflowAsync(inn, CancellationToken.None);
+
+        Assert.Null(insight.Offer);
+        Assert.Equal($"A-{overdraft.Number}", insight.ActiveOverdraft?.Number);
+    }
+
+    [Fact]
+    public async Task Same_idempotency_key_with_different_body_is_an_error()
+    {
+        await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, key: "k-2");
+        await Assert.ThrowsAsync<DomainException>(() => SubmitAsync("coffee", ProductCode.Express, 4_000_000, 36, key: "k-2"));
+    }
+
+    [Fact]
+    public async Task Underwriter_cannot_approve_on_terms_other_than_requested()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 60_000_000, 84);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер", null, CancellationToken.None, new UnderwriterTerms(10_000_000, 24, null)));
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер", null, CancellationToken.None);
+        Assert.Equal(60_000_000, app.Decision!.Offer!.Amount);
+    }
+}

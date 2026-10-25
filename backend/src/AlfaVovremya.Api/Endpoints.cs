@@ -6,6 +6,7 @@ using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Infrastructure.Persistence;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,6 @@ public static class Endpoints
     // Вход в прототипе отключён (см. docs/architecture.md §3): «кто действует» берём из демо-заголовка.
     private const string DemoUserHeader = "X-Demo-User";
     private const string IdempotencyHeader = "Idempotency-Key";
-    private const string Underwriter = "Андеррайтер Е. Волкова";
 
     public static void MapApi(this WebApplication app)
     {
@@ -57,7 +57,7 @@ public static class Endpoints
                 var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose, r.Collateral, r.Umbrella,
                     new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source);
                 var application = await s.SubmitAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
-                return Results.Created($"/api/v1/applications/{application.Id}", ApplicationDto.From(application));
+                return Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.From(application));
             })
             .RequireRateLimiting("submissions")
             .WithTags("Заявки").WithSummary("Отправить заявку (поддерживает заголовок Idempotency-Key)");
@@ -99,7 +99,8 @@ public static class Endpoints
             .WithTags("ИИ")
             .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
 
-        var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис");
+        api.MapBackofficeAuth();
+        var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequireAuthorization(BackofficeAuth.Policy);
         backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListForBackofficeAsync(ParseEnum<ApplicationStatus>(status), ct)).Select(ApplicationDto.From))
             .WithSummary("Очередь заявок: сначала ожидающие аналитика");
@@ -109,8 +110,8 @@ public static class Endpoints
                 return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot);
             })
             .WithSummary("Карточка заявки со снимком данных источников");
-        backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, Underwriter, Limit(r.Comment, 500), ct, r.Terms)))
+        backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms)))
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
 
         var ai = api.MapGroup("").WithTags("ИИ");
@@ -126,6 +127,7 @@ public static class Endpoints
             .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
+            .RequireAuthorization(BackofficeAuth.Policy)
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
 
         api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, CancellationToken ct) =>
@@ -141,7 +143,10 @@ public static class Endpoints
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
             {
-                // Прокси к mock-external: переключатель «БКИ недоступно» из демо-панели
+                // Прокси к mock-external: переключатель «БКИ недоступно» из демо-панели. Только на демо-стенде, как и сброс
+                if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
+                if (!DemoFaultSources.Contains(r.Source) || !DemoFaultModes.Contains(r.Mode))
+                    return Results.Problem("Источник: bki|egrul|pb|girbo|rko, режим: ok|down|slow", statusCode: StatusCodes.Status400BadRequest);
                 var client = http.CreateClient();
                 var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
                 using var response = await client.PostAsJsonAsync($"{baseUrl}/admin/faults", r, ct);
@@ -149,6 +154,9 @@ public static class Endpoints
             })
             .WithTags("Демо").WithSummary("Имитация сбоя внешнего источника (source: bki|egrul|pb|girbo|rko; mode: ok|down|slow)");
     }
+
+    private static readonly HashSet<string> DemoFaultSources = new(StringComparer.OrdinalIgnoreCase) { "bki", "egrul", "pb", "girbo", "rko" };
+    private static readonly HashSet<string> DemoFaultModes = new(StringComparer.OrdinalIgnoreCase) { "ok", "down", "slow" };
 
     /// <summary>Enum из query/формы: принимаем и "MANUAL_REVIEW" (как в JSON), и "ManualReview".</summary>
     private static T? ParseEnum<T>(string? value) where T : struct, Enum =>

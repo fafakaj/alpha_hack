@@ -69,3 +69,6 @@ public sealed record Decision(
     decimal MaxAmountByDscr = 0,
     string ModelVersion = "",
     IReadOnlyList<Alternative>? Alternatives = null);
+
+/// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
+public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number);

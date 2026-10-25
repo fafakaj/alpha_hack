@@ -13,7 +13,8 @@
   --surface: var(--color-light-base-bg-primary, #fff);
   --text: var(--color-light-text-primary, rgba(3, 3, 6, 0.88));
   --text-2: var(--color-light-text-secondary, rgba(4, 4, 21, 0.6));
-  --text-3: var(--color-light-text-tertiary, rgba(4, 4, 21, 0.45));
+  /* Третичный текст темнее токена дизайн-системы: мелкие подписи должны проходить WCAG AA (≥ 4,5:1) */
+  --text-3: rgba(4, 4, 21, 0.58);
   --accent: var(--color-light-accent-primary, #ef3124);
   --positive: var(--color-light-status-positive, #0cc44d);
   --negative: var(--color-light-status-negative, #ef3124);

@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Applications;
 using System.Globalization;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
@@ -35,7 +36,12 @@ public sealed record RecommendationResult(
 /// шанс одобрения → ранжирование по P(одобрения) × U(клиент) с весами, которые видно в ответе → честное
 /// «ничего не подходит». Коллаборативная фильтрация не нужна: истории «клиент — продукт» нет (холодный старт).
 /// </summary>
-public sealed class ProductRecommender(NeedParser parser, IBorrowerDataGateway gateway, DecisionEngine engine, TimeProvider clock)
+public sealed class ProductRecommender(
+    NeedParser parser,
+    IBorrowerDataGateway gateway,
+    DecisionEngine engine,
+    TimeProvider clock,
+    ILoanApplicationRepository? applications = null)
 {
     public static RecommendationWeights Weights { get; } = new(Fit: 0.4, Cost: 0.3, Speed: 0.2, NoCollateral: 0.1);
 
@@ -87,7 +93,8 @@ public sealed class ProductRecommender(NeedParser parser, IBorrowerDataGateway g
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
-        var items = ProductCatalog.All.Select(p => Evaluate(p, need, snapshot, today)).ToList();
+        var exposures = applications is null ? [] : await OwnExposures.LoadAsync(applications, registration.Inn, null, ct);
+        var items = ProductCatalog.All.Select(p => Evaluate(p, need, snapshot, today, exposures)).ToList();
         var ranked = items
             .OrderByDescending(i => i.Score)
             .ThenByDescending(i => i.Eligible)
@@ -95,7 +102,7 @@ public sealed class ProductRecommender(NeedParser parser, IBorrowerDataGateway g
         return new RecommendationResult(need, ranked, NothingFits(need, ranked), Weights);
     }
 
-    private ProductRecommendation Evaluate(CreditProduct product, ParsedNeed need, Domain.Borrowers.EnrichmentSnapshot snapshot, DateOnly today)
+    private ProductRecommendation Evaluate(CreditProduct product, ParsedNeed need, Domain.Borrowers.EnrichmentSnapshot snapshot, DateOnly today, IReadOnlyList<BankExposure> exposures)
     {
         var whyNot = new List<string>();
         var fit = Fit(product.Code, need.Purpose);
@@ -111,7 +118,7 @@ public sealed class ProductRecommender(NeedParser parser, IBorrowerDataGateway g
 
         var term = Math.Clamp(need.TermMonths ?? DefaultTerm[product.Code], product.MinTerm, product.MaxTerm);
         var amount = need.Amount ?? product.MinAmount;
-        var decision = engine.Decide(snapshot, new LoanRequest(product.Code, amount, term, need.Collateral == true, false), today);
+        var decision = engine.Decide(snapshot, new LoanRequest(product.Code, amount, term, need.Collateral == true, false), today, exposures);
 
         var chance = decision.Outcome switch
         {

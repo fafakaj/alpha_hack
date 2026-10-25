@@ -39,12 +39,20 @@ const KIND_LABEL: Record<FeedItem['kind'], string> = {
 
 export function Home() {
   const { persona, businessAgeMonths } = usePersona();
-  const { forecast, radar } = useBankCashflow();
+  const { forecast, radar, activeOverdraft } = useBankCashflow();
   const { applications } = useStore();
   const navigate = useNavigate();
   const feed = buildFeed({ persona, forecast, applications, businessAgeMonths, radar });
   const mine = applications.filter((a) => a.personaId === persona.id);
   const greeting = persona.user.name.split(' ')[0];
+  // Одна правда для шапки, ленты и ассистента: выданный лимит закрывает разрыв, структурный отток кредитом не лечится
+  const radarState = !forecast.gap
+    ? 'calm'
+    : activeOverdraft && activeOverdraft.amount >= forecast.gap.amount
+      ? 'covered'
+      : forecast.gap.structural
+        ? 'structural'
+        : 'alert';
   const feedRef = useFlip<HTMLElement>([persona.id, feed.map((f) => f.id).join()]);
   const signals = [
     INDUSTRY_LABEL[persona.company.industry].toLowerCase(),
@@ -70,15 +78,34 @@ export function Home() {
             </b>
           </div>
         </div>
-        <div className={`hh-radar ${forecast.gap ? 'alert' : 'calm'}`}>
+        <div className={`hh-radar ${radarState}`}>
           <div className="hh-radar-head">
-            <IconTile icon={forecast.gap ? ExclamationCircleMIcon : CheckmarkCircleMIcon} tone={forecast.gap ? 'accent' : 'positive'} size={40} />
+            <IconTile
+              icon={radarState === 'alert' || radarState === 'structural' ? ExclamationCircleMIcon : CheckmarkCircleMIcon}
+              tone={radarState === 'alert' ? 'accent' : radarState === 'structural' ? 'attention' : 'positive'}
+              size={40}
+            />
             Прогноз денег на 60 дней
           </div>
-          {forecast.gap ? (
+          {radarState === 'covered' && forecast.gap && activeOverdraft ? (
+            <>
+              <b>Разрыв закрыт</b>
+              <span>
+                Минимум −{formatRubShort(forecast.gap.amount)} покрывает овердрафт {activeOverdraft.number} на {formatRubShort(activeOverdraft.amount)}
+              </span>
+            </>
+          ) : radarState === 'structural' && forecast.gap ? (
             <>
               <b>−{formatRubShort(forecast.gap.amount)}</b>
-              <span>возможный разрыв {formatDate(forecast.gap.date.getTime())}</span>
+              <span>расходы стабильно выше поступлений — кредит этот минус не закроет</span>
+            </>
+          ) : forecast.gap ? (
+            <>
+              <b>−{formatRubShort(forecast.gap.amount)}</b>
+              <span>
+                минимум остатка {formatDate(forecast.gap.date.getTime())}
+                {forecast.gap.recoveryDate ? `, к ${formatDate(forecast.gap.recoveryDate.getTime())} вернётся в плюс` : ''}
+              </span>
             </>
           ) : (
             <>

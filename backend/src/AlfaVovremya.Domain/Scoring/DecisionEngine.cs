@@ -63,6 +63,15 @@ public sealed class MinBusinessAgeRule : IStopRule
         : null;
 }
 
+/// <summary>Один действующий овердрафт на клиента: второй лимит не закрывает разрыв, а наращивает долг.</summary>
+public sealed class ExistingOverdraftRule : IStopRule
+{
+    public string? Check(ScoringContext ctx) =>
+        ctx.Product.Code == ProductCode.Overdraft && ctx.Exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft) is { } existing
+            ? $"У компании уже есть овердрафт в банке ({existing.Number}) — второй лимит не выдаём"
+            : null;
+}
+
 public sealed class CollateralRequiredRule : IStopRule
 {
     public string? Check(ScoringContext ctx) =>
@@ -88,6 +97,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         new EnforcementDebtRule(),
         new MinBusinessAgeRule(),
         new CollateralRequiredRule(),
+        new ExistingOverdraftRule(),
     ];
 
     public DecisionEngine() : this(Scorecard.Default, DefaultStopRules, new CashflowForecaster())
@@ -96,8 +106,10 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
     public ScorecardModel Model => scorecard.Model;
 
-    public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today)
+    /// <param name="ownExposures">Уже одобренные и выданные продукты нашего банка: их платежи входят в долговую нагрузку.</param>
+    public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures = null)
     {
+        var exposures = ownExposures ?? [];
         var product = ProductCatalog.Get(request.Product);
         var cashflow = forecaster.Build(borrower.Registration.Inn, borrower.Registration.Industry, borrower.Account, today);
         var umbrellaAvailable = CreditPolicy.UmbrellaAvailable(borrower.Registration, product);
@@ -107,7 +119,10 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             product,
             Finance.MonthsBetween(borrower.Registration.RegisteredAt, today),
             cashflow,
-            DebtCapacity.MonthlyCfads(cashflow.AverageMonthlyTurnover, scorecard.Model.MarginFor(borrower.Registration.Industry)));
+            DebtCapacity.ConservativeCfads(
+                DebtCapacity.MonthlyCfads(cashflow.AverageMonthlyTurnover, scorecard.Model.MarginFor(borrower.Registration.Industry)),
+                DebtCapacity.MonthlyCfadsByAccount(borrower.Account, borrower.Bureau.MonthlyPayments)),
+            exposures);
 
         var effective = request with { Umbrella = request.Umbrella && umbrellaAvailable };
         var asked = assessment.Evaluate(effective);
@@ -174,20 +189,23 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         CreditProduct product,
         int businessAgeMonths,
         CashflowForecast cashflow,
-        decimal cfads)
+        decimal cfads,
+        IReadOnlyList<BankExposure> exposures)
     {
+        private readonly decimal _existingPayments = borrower.Bureau.MonthlyPayments + exposures.Sum(e => e.MonthlyPayment);
+
         private const int MaxAlternatives = 3;
 
         public Evaluation Evaluate(LoanRequest request)
         {
             var payment = Finance.AnnuityPayment(request.Amount, CreditPolicy.StressRate(product), request.TermMonths);
-            var ctx = new ScoringContext(borrower, product, request, businessAgeMonths, cashflow, payment, cfads);
+            var ctx = new ScoringContext(borrower, product, request, businessAgeMonths, cashflow, payment, cfads, exposures);
             return new Evaluation(ctx, scorecard.Evaluate(ctx));
         }
 
         public decimal MaxAmountByDscr(LoanRequest request)
         {
-            var payment = DebtCapacity.MaxNewPayment(cfads, borrower.Bureau.MonthlyPayments, CreditPolicy.MinDscrFor(request));
+            var payment = DebtCapacity.MaxNewPayment(cfads, _existingPayments, CreditPolicy.MinDscrFor(request));
             return CreditPolicy.RoundDown(Finance.PrincipalForPayment(payment, CreditPolicy.StressRate(product), request.TermMonths));
         }
 

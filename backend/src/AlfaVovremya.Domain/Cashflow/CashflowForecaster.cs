@@ -4,7 +4,12 @@ namespace AlfaVovremya.Domain.Cashflow;
 
 public sealed record DayPoint(DateOnly Date, decimal Balance, decimal Income, IReadOnlyList<RecurringPayment> Outflows, bool IsForecast);
 
-public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit);
+/// <summary>
+/// Кассовый разрыв: Date — первый день в минусе, Amount — худшая точка на всём горизонте прогноза.
+/// Structural — отток постоянный (к концу горизонта остаток в минусе или в минусе больше 40% дней):
+/// овердрафт такой разрыв не закрывает и стал бы постоянным финансированием, поэтому радар его не предлагает.
+/// </summary>
+public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit, bool Structural = false, DateOnly? RecoveryDate = null);
 
 public sealed record CashflowForecast(
     IReadOnlyList<DayPoint> History,
@@ -35,7 +40,8 @@ public sealed class CashflowForecaster
 {
     public const int HistoryDays = 60;
     public const int ForecastDays = 60;
-    private const int GapWindowDays = 10;
+    /// <summary>Доля дней в минусе, начиная с которой отток считается структурным, а не временным разрывом.</summary>
+    private const double StructuralNegativeShare = 0.4;
 
     public CashflowForecast Build(string seedKey, Industry industry, AccountProfile account, DateOnly today)
     {
@@ -80,16 +86,19 @@ public sealed class CashflowForecaster
     {
         var firstNegative = forecast.FirstOrDefault(p => p.Balance < 0);
         if (firstNegative is null) return null;
-        var trough = forecast
-            .Where(p => p.Date >= firstNegative.Date && p.Date <= firstNegative.Date.AddDays(GapWindowDays))
-            .Min(p => p.Balance);
+        // Худшая точка на всём горизонте, а не только у первой просадки: лимит должен закрыть самый глубокий минус
+        var trough = forecast.Min(p => p.Balance);
+        var troughDate = forecast.First(p => p.Balance == trough).Date;
         var causes = forecast
-            .Where(p => p.Date > firstNegative.Date.AddDays(-6) && p.Date <= firstNegative.Date)
+            .Where(p => p.Date > troughDate.AddDays(-10) && p.Date <= troughDate)
             .SelectMany(p => p.Outflows)
             .ToList();
+        var negativeShare = forecast.Count(p => p.Balance < 0) / (double)forecast.Count;
+        var structural = forecast[^1].Balance < 0 || negativeShare > StructuralNegativeShare;
+        var recovery = forecast.FirstOrDefault(p => p.Date > troughDate && p.Balance >= 0)?.Date;
         var amount = -trough;
         var suggested = Math.Ceiling(amount * 1.2m / 50_000m) * 50_000m;
-        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested);
+        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested, structural, recovery);
     }
 
     private static decimal ExpectedIncome(Industry industry, AccountProfile account, DateOnly date) =>

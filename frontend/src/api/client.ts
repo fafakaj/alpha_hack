@@ -20,8 +20,38 @@ export function setActor(name: string) {
   actorName = name;
 }
 
+// ---------- Вход аналитика в бэк-офис: bearer-токен на сессию вкладки ----------
+const BANK_TOKEN_KEY = 'alfa-vovremya-bank-token';
+let bankToken: string | null = (() => {
+  try {
+    return sessionStorage.getItem(BANK_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+})();
+
+export function hasBankToken(): boolean {
+  return bankToken !== null;
+}
+
+/** Событие для стора: токен аналитика выдан или больше не действует */
+export const BANK_AUTH_EVENT = 'alfa-bank-auth';
+
+export function setBankToken(token: string | null) {
+  bankToken = token;
+  try {
+    if (token) sessionStorage.setItem(BANK_TOKEN_KEY, token);
+    else sessionStorage.removeItem(BANK_TOKEN_KEY);
+  } catch {
+    // приватный режим — токен живёт до перезагрузки
+  }
+  window.dispatchEvent(new Event(BANK_AUTH_EVENT));
+}
+
 async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = { 'X-Demo-User': encodeURIComponent(actorName), ...extraHeaders };
+  const bankCall = path.startsWith('/backoffice');
+  if (bankCall && bankToken) headers.Authorization = `Bearer ${bankToken}`;
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
@@ -42,6 +72,7 @@ async function request<T>(method: string, path: string, body?: unknown, extraHea
   } catch {
     data = undefined;
   }
+  if (response.status === 401 && bankCall && bankToken) setBankToken(null);
   if (!response.ok) {
     const problem = data as { detail?: string; title?: string } | undefined;
     throw new ApiError(problem?.detail ?? problem?.title ?? `Ошибка ${response.status}`, response.status);
@@ -185,8 +216,17 @@ export interface SimulationInput {
 
 export interface CashflowDto {
   averageMonthlyTurnover: number;
-  gap: { date: string; daysAhead: number; amount: number; causes: Array<{ name: string; amount: number }>; suggestedLimit: number } | null;
+  gap: {
+    date: string;
+    daysAhead: number;
+    amount: number;
+    causes: Array<{ name: string; amount: number }>;
+    suggestedLimit: number;
+    structural: boolean;
+    recoveryDate: string | null;
+  } | null;
   radarOffer: { product: string; amount: number; coversGap: boolean } | null;
+  activeOverdraft: { product: string; amount: number; monthlyPayment: number; number: string } | null;
   points: Array<{ date: string; balance: number; isForecast: boolean; payments: string[] }>;
 }
 
@@ -232,6 +272,11 @@ export const api = {
 
   /** Очередь бэк-офиса: все заявки (только для экранов банка) */
   queue: async () => (await request<ApplicationDto[]>('GET', '/backoffice/applications')).map(toApplication),
+  bankLogin: async (login: string, password: string) => {
+    const r = await request<{ accessToken: string }>('POST', '/backoffice/login', { login, password });
+    setBankToken(r.accessToken);
+  },
+  bankMe: () => request<{ name: string; role: string }>('GET', '/backoffice/me'),
   /** Заявки одной компании — кабинет клиента не видит чужие */
   companyApplications: async (inn: string) => (await request<ApplicationDto[]>('GET', `/companies/${inn}/applications`)).map(toApplication),
 

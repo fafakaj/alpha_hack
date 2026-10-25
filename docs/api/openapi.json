@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Альфа Вовремя — API кредитного конвейера МСБ",
-    "description": "Прототип для Альфа Хак 2026. Вход отключён; внешние системы — mock-external.",
+    "description": "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.",
     "version": "v1"
   },
   "servers": [
@@ -587,6 +587,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiText"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/backoffice/login": {
+      "post": {
+        "tags": [
+          "Бэк-офис"
+        ],
+        "summary": "Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/backoffice/me": {
+      "get": {
+        "tags": [
+          "Бэк-офис"
+        ],
+        "summary": "Кто вошёл в бэк-офис",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeDto"
                 }
               }
             }
@@ -1251,6 +1294,39 @@
           }
         }
       },
+      "BankExposure": {
+        "required": [
+          "product",
+          "amount",
+          "monthlyPayment",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/ProductCode"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "monthlyPayment": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "number": {
+            "type": "string"
+          }
+        }
+      },
       "BureauLoan": {
         "required": [
           "creditor",
@@ -1337,6 +1413,7 @@
           "averageMonthlyTurnover",
           "gap",
           "radarOffer",
+          "activeOverdraft",
           "points"
         ],
         "type": "object",
@@ -1366,6 +1443,16 @@
               },
               {
                 "$ref": "#/components/schemas/RadarOffer"
+              }
+            ]
+          },
+          "activeOverdraft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BankExposure"
               }
             ]
           },
@@ -1452,6 +1539,17 @@
               "string"
             ],
             "format": "double"
+          },
+          "structural": {
+            "type": "boolean",
+            "default": false
+          },
+          "recoveryDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -1997,6 +2095,42 @@
           "OTHER",
           null
         ]
+      },
+      "LoginRequest": {
+        "required": [
+          "login",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "MeDto": {
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
       },
       "Offer": {
         "required": [

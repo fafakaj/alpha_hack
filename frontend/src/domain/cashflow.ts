@@ -9,6 +9,10 @@ export interface DayPoint {
 }
 
 export interface CashGap {
+  /** Расходы стабильно выше поступлений: овердрафт такой минус не закроет */
+  structural?: boolean;
+  /** Когда остаток вернётся в плюс после худшей точки */
+  recoveryDate?: Date | null;
   date: Date;
   daysAhead: number;
   amount: number; // сколько не хватит, > 0

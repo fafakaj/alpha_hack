@@ -27,7 +27,7 @@ export const PRODUCTS: CreditProduct[] = [
     maxAmount: 5_000_000,
     minTerm: 6,
     maxTerm: 36,
-    baseRate: 0.21,
+    baseRate: 0.225,
     collateral: 'none',
     minBusinessAgeMonths: 9,
     autoDecisionLimit: 5_000_000,

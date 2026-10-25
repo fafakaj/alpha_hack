@@ -1,7 +1,7 @@
 // Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера.
 // Локально храним только «сессию» (какая компания зашла) — вход в прототипе без паролей.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, setActor, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
+import { api, ApiError, BANK_AUTH_EVENT, hasBankToken, setActor, setBankToken, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
 import { PERSONAS, personaById } from '../domain/personas';
 import type { LoanApplication } from '../domain/types';
 
@@ -81,7 +81,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const scope = scopeRef.current;
-      if (scope.bankView) setApplications(await api.queue());
+      if (scope.bankView) setApplications(hasBankToken() ? await api.queue() : []);
       else if (scope.hasSession) setApplications(await api.companyApplications(scope.inn));
       else setApplications([]);
       setOnline(true);
@@ -185,3 +185,33 @@ export function useStore(): Store {
   if (!store) throw new Error('useStore outside StoreProvider');
   return store;
 }
+
+/** Аналитик бэк-офиса: имя из токена (GET /backoffice/me), вход и выход */
+export function useBankUser() {
+  const [name, setName] = useState<string | null>(null);
+  const [checked, setChecked] = useState(!hasBankToken());
+  useEffect(() => {
+    const load = () => {
+      if (!hasBankToken()) {
+        setName(null);
+        setChecked(true);
+        return;
+      }
+      api
+        .bankMe()
+        .then((me) => setName(me.name))
+        .catch(() => setName(null))
+        .finally(() => setChecked(true));
+    };
+    load();
+    window.addEventListener(BANK_AUTH_EVENT, load);
+    return () => window.removeEventListener(BANK_AUTH_EVENT, load);
+  }, []);
+  return {
+    name,
+    checked,
+    login: (login: string, password: string) => api.bankLogin(login, password),
+    logout: () => setBankToken(null),
+  };
+}
+

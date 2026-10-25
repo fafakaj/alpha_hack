@@ -1,5 +1,5 @@
 import { Typography } from '@alfalab/core-components/typography';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { usePersona } from '../state/usePersona';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatRubShort } from '../domain/money';
@@ -36,7 +36,11 @@ export function Applications() {
             <tbody>
               {mine.map((a) => (
                 <tr key={a.id} className="clickable" onClick={() => navigate(`/app/applications/${a.id}`)}>
-                  <td>{a.number}</td>
+                  <td>
+                    <Link to={`/app/applications/${a.id}`} onClick={(e) => e.stopPropagation()}>
+                      {a.number}
+                    </Link>
+                  </td>
                   <td>{productById(a.productId).name}</td>
                   <td className="num">{formatRubShort(a.amount)}</td>
                   <td>{a.purpose}</td>
@@ -47,6 +51,23 @@ export function Applications() {
               ))}
             </tbody>
           </table>
+        )}
+        {mine.length > 0 && (
+          <ul className="app-cards">
+            {mine.map((a) => (
+              <li key={a.id}>
+                <Link to={`/app/applications/${a.id}`}>
+                  <span>
+                    <b>{productById(a.productId).name}</b>
+                    <span className="small muted">
+                      {a.number} · {formatRubShort(a.amount)} · {a.purpose}
+                    </span>
+                  </span>
+                  <StatusBadge status={a.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </main>

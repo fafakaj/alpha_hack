@@ -41,7 +41,7 @@ export function ApplicationPage() {
         <StatusBadge status={app.status} />
       </div>
 
-      <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.5fr)' }}>
+      <div className="app-layout">
         <div className="card">
           <h3 style={{ marginBottom: 16 }}>Где сейчас заявка</h3>
           <LiveTracker app={app} bkiDown={store.bkiDown} />

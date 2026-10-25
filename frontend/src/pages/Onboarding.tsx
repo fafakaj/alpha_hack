@@ -144,7 +144,7 @@ export function Onboarding() {
         {step === 1 && persona && c && (
           <section className="ob-card">
             <div className="found">
-              <span className="found-badge">✓ Нашли в ЕГРЮЛ</span>
+              <span className="found-badge">✓ Нашли в {c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
               <h2>
                 {reg?.name ?? c.name}
               </h2>

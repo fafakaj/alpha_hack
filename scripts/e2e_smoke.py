@@ -2,9 +2,12 @@
 
 Запуск:  python scripts/e2e_smoke.py [http://localhost:8088]
 Каждый сценарий соответствует персоне из seed/personas.json и разделу «Сценарий проверки» в README.
+Перед прогоном данные демо-стенда сбрасываются (POST /demo/reset), поэтому скрипт можно запускать повторно.
+Учётка аналитика бэк-офиса — из переменных UNDERWRITER_LOGIN / UNDERWRITER_PASSWORD (по умолчанию как в docker-compose.yml).
 """
 
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -14,6 +17,9 @@ import uuid
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8088").rstrip("/") + "/api/v1"
 CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
+BANK_LOGIN = os.environ.get("UNDERWRITER_LOGIN", "analyst")
+BANK_PASSWORD = os.environ.get("UNDERWRITER_PASSWORD", "alfa-demo")
+BANK = {}  # заголовок Authorization аналитика, заполняется в сценарии бэк-офиса
 INN = {
     "coffee": "165552601875",
     "logistics": "6316159084",
@@ -92,6 +98,7 @@ def coffee():
     _, cash = call("GET", f"/companies/{INN['coffee']}/cashflow")
     offer = cash["radarOffer"]
     assert offer, cash["gap"]
+    assert not cash["gap"]["structural"], "радар предлагает овердрафт только на временный разрыв"
     key = f"radar-{uuid.uuid4()}"
     first = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
     again = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
@@ -102,6 +109,13 @@ def coffee():
     call("POST", path(app) + "/sign")
     app = wait_for(app, {"DISBURSED"})
     print(f"    {app['number']}: {[h['to'] for h in app['history']]}")
+    # Одна правда после выдачи: радар не предлагает второй лимит, второй овердрафт не принимается
+    _, cash = call("GET", f"/companies/{INN['coffee']}/cashflow")
+    assert cash.get("radarOffer") is None and cash["activeOverdraft"]["number"] == app["number"], cash.get("activeOverdraft")
+    status, problem = call("POST", f"/companies/{INN['coffee']}/applications", {
+        "product": "OVERDRAFT", "amount": offer["amount"], "termMonths": 12, "purpose": "Ещё лимит",
+        "collateral": False, "umbrella": False, "consents": CONSENTS, "source": "MANUAL"})
+    assert status == 422 and "овердрафт" in problem["detail"], (status, problem)
 
 
 @scenario("Розница: клиент другого банка → NEED_INFO → загрузка выписки → одобрение")
@@ -145,31 +159,46 @@ def construction():
 
 @scenario("Бэк-офис: демо-заявка завода у аналитика → контроферта андеррайтера")
 def backoffice():
-    _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW")
+    status, _ = call("GET", "/backoffice/applications")
+    assert status == 401, f"бэк-офис без входа отдал {status}"
+    status, _ = call("POST", "/backoffice/login", {"login": BANK_LOGIN, "password": "wrong"})
+    assert status == 401, status
+    status, token = call("POST", "/backoffice/login", {"login": BANK_LOGIN, "password": BANK_PASSWORD})
+    assert status == 200 and token["accessToken"], (status, token)
+    BANK["Authorization"] = f"Bearer {token['accessToken']}"
+    _, queue = call("GET", "/backoffice/applications?status=MANUAL_REVIEW", headers=BANK)
     factory = next((a for a in queue if a["companyInn"] == INN["factory"]), None)
     if factory is None:
         factory = wait_for(submit("factory", "SECURED", 60_000_000, 84, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
-    status, card = call("GET", f"/backoffice/applications/{factory['id']}")
+    status, card = call("GET", f"/backoffice/applications/{factory['id']}", headers=BANK)
     assert status == 200 and card["snapshot"]["bureau"] is not None
     # Ставка вне коридора продукта — 422 (бизнес-правило), заявка остаётся у аналитика
-    status, _ = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "amount": 45_000_000, "rate": 0.9})
+    status, _ = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "COUNTER_OFFER", "amount": 45_000_000, "rate": 0.9}, headers=BANK)
+    assert status == 422, status
+    # Одобрение — только на запрошенных условиях: другие сумма и срок оформляются контрофертой
+    status, _ = call("POST", f"/backoffice/applications/{factory['id']}/decision", {"verdict": "APPROVE", "amount": 10_000_000, "termMonths": 24}, headers=BANK)
     assert status == 422, status
     status, app = call("POST", f"/backoffice/applications/{factory['id']}/decision",
-                       {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45_000_000, "termMonths": 96, "rate": 0.175})
+                       {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45_000_000, "termMonths": 96, "rate": 0.175}, headers=BANK)
     assert status == 200 and app["status"] == "COUNTER_OFFER" and app["decision"]["decidedBy"] == "UNDERWRITER", app
     offer = app["decision"]["offer"]
     assert offer["amount"] == 45_000_000 and offer["termMonths"] == 96, offer
     assert len(app["checks"]) == 7, app["checks"]
+    assert app["history"][-1]["actor"].startswith("Андеррайтер"), app["history"][-1]
     print(f"    контроферта андеррайтера: {offer['amount']:,} ₽ на {offer['termMonths']} мес. под {offer['rate']:.1%}")
 
 
 @scenario("Подбор: текст → цель и сумма → ранжирование P(одобрения) × ценность; тендер → гарантия")
 def recommendations():
-    status, r = call("POST", f"/companies/{INN['coffee']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
+    status, r = call("POST", f"/companies/{INN['logistics']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
     assert status == 200, (status, r)
     assert r["need"]["purpose"] == "CASH_GAP" and r["need"]["amount"] == 400_000, r["need"]
     top = r["products"][0]
     assert top["product"] == "OVERDRAFT" and top["outcome"] == "APPROVED", top
+    # У кофейни овердрафт уже выдан в первом сценарии: подбор объясняет, почему второй не предлагает
+    _, r2 = call("POST", f"/companies/{INN['coffee']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
+    overdraft = next(p for p in r2["products"] if p["product"] == "OVERDRAFT")
+    assert not overdraft["eligible"] and any("уже есть овердрафт" in w for w in overdraft["whyNot"]), overdraft
     scores = [p["score"] for p in r["products"]]
     assert scores == sorted(scores, reverse=True), scores
     status, r = call("POST", f"/companies/{INN['construction']}/recommendations", {"text": "нужно обеспечение контракта по 44-ФЗ"})
@@ -181,7 +210,7 @@ def recommendations():
 def negatives():
     status, problem = call("GET", "/companies/1234567890")
     assert status == 422 and problem["title"], (status, problem)
-    app = submit("retail", "EXPRESS", 1_000_000, 12, "Ремонт")
+    app = submit("retail", "GROWTH", 1_000_000, 12, "Ремонт")
     wait_for(app, {"NEED_INFO"})
     body, ctype = multipart("statement.pdf", "application/pdf", b"MZ\x00\x01 not a pdf")
     status, problem = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
@@ -198,6 +227,8 @@ def negatives():
 
 
 if __name__ == "__main__":
+    reset, _ = call("POST", "/demo/reset")
+    print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
     for run in (coffee, retail, logistics_with_outage, construction, backoffice, recommendations, negatives):
         run()

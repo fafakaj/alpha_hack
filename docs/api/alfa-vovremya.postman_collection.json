@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "fdb423ea-42da-5245-a0f1-d97a8c6595b8",
     "name": "Альфа Вовремя — сквозной сценарий",
-    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Вход в прототипе отключён.",
+    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — без входа, бэк-офис — вход аналитика (analyst / alfa-demo).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -29,6 +29,10 @@
     {
       "key": "tries",
       "value": "0"
+    },
+    {
+      "key": "bankToken",
+      "value": ""
     }
   ],
   "item": [
@@ -50,6 +54,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сброс демо-данных (повторный прогон)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/demo/reset",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }
@@ -517,10 +541,65 @@
       "name": "3. Бэк-офис: завод у аналитика",
       "item": [
         {
-          "name": "Очередь MANUAL_REVIEW",
+          "name": "Без входа бэк-офис закрыт → 401",
           "request": {
             "method": "GET",
             "header": [],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход аналитика (демо-учётка)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"analyst\",\n  \"password\": \"alfa-demo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Очередь MANUAL_REVIEW",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/backoffice/applications?status=MANUAL_REVIEW",
             "description": ""
           },
@@ -543,7 +622,12 @@
           "name": "Карточка со снимком источников",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}",
             "description": ""
           },
@@ -563,7 +647,12 @@
           "name": "Сводка для аналитика (ИИ или правила)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}/copilot",
             "description": ""
           },
@@ -584,6 +673,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -613,6 +706,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
