@@ -68,7 +68,7 @@ export function Alternatives({ decision, onPick }: { decision: Decision; onPick?
             <div>
               <b>{a.title}</b>
               <div className="small muted">
-                {formatPercent(a.offer.rate)} · платёж {formatRub(a.offer.monthlyPayment)}/мес. · покрытие ×{ratio(a.dscr)}
+                {formatPercent(a.offer.rate)} · платёж {formatRub(a.offer.monthlyPayment)}/мес. · запас на платежи ×{ratio(a.dscr)}
               </div>
             </div>
             {onPick && (

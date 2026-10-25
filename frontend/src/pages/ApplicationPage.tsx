@@ -60,7 +60,7 @@ export function ApplicationPage() {
                       <b>{STATUS_LABEL[e.to]}</b>
                       {e.note && <div className="muted">{e.note}</div>}
                     </td>
-                    <td className="muted">{e.actor}</td>
+                    <td className="muted">{clientActor(e.actor)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -70,6 +70,12 @@ export function ApplicationPage() {
       </div>
     </main>
   );
+}
+
+/** Клиенту — кто действовал простыми словами: он сам или банк (конвейер, движок и аналитик — внутренняя кухня банка) */
+const BANK_ACTOR = /^(Конвейер|Движок|Андеррайтер|Банк|Система)/;
+function clientActor(actor: string): string {
+  return BANK_ACTOR.test(actor) ? 'Банк' : 'Вы';
 }
 
 function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boolean }) {
@@ -265,11 +271,11 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'OFFER_ACCEPTED' && d?.offer) {
     return (
       <div className="card">
-        <h3>Подпишите оферту</h3>
+        <h3>Подпишите договор</h3>
         <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
         <p className="small muted">
-          Нажимая «Подписать», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение кодом отключено; в целевом решении
-          — повторное подтверждение (step-up) внутри кабинета, без SMS.
+          Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
+          версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
         </p>
         <Button view="accent" size={48} onClick={() => void store.sign(app.id).catch(() => undefined)}>
           Подписать договор
