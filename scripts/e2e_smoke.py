@@ -292,10 +292,37 @@ def negatives():
     assert status == 422, "подписать заявку без одобрения нельзя"
 
 
+@scenario("Контракт: живой OpenAPI совпадает с docs/api/openapi.json, Postman покрывает каждый метод")
+def contract():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with urllib.request.urlopen(BASE.removesuffix("/api/v1") + "/openapi/v1.json") as r:
+        live = json.load(r)
+    with open(os.path.join(root, "docs", "api", "openapi.json"), encoding="utf-8") as f:
+        saved = json.load(f)
+    methods = lambda doc: {(m.upper(), p) for p, ops in doc["paths"].items() for m in ops if m in ("get", "post", "put", "patch", "delete")}
+    missing, extra = methods(live) - methods(saved), methods(saved) - methods(live)
+    assert not missing and not extra, f"перевыгрузите docs/api/openapi.json: нет в файле {sorted(missing)}, лишние {sorted(extra)}"
+    with open(os.path.join(root, "docs", "api", "alfa-vovremya.postman_collection.json"), encoding="utf-8") as f:
+        collection = json.load(f)
+    def requests(items):
+        for item in items:
+            yield from requests(item["item"]) if "item" in item else [item["request"]]
+    covered = set()
+    for request in requests(collection["item"]):
+        url = "/" + "/".join(request["url"]["path"]) if isinstance(request["url"], dict) else request["url"].split("}}", 1)[-1]
+        covered.add((request["method"], url.split("?")[0]))
+    def matches(path, url):
+        a, b = path.split("/"), url.split("/")
+        return len(a) == len(b) and all(x == y or x.startswith("{") for x, y in zip(a, b))
+    uncovered = sorted(f"{m} {p}" for m, p in methods(live) if not any(m == cm and matches(p, cu) for cm, cu in covered))
+    print(f"    методов API: {len(methods(live))}, запросов Postman: {sum(1 for _ in requests(collection['item']))}")
+    assert not uncovered, f"нет запроса в Postman: {uncovered}"
+
+
 if __name__ == "__main__":
     reset, _ = call("POST", "/demo/reset")
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, recommendations, negatives):
+    for run in (coffee, retail, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, recommendations, negatives, contract):
         run()
     print("Все сценарии пройдены")

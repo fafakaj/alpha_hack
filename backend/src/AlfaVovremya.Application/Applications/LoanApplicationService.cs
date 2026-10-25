@@ -44,9 +44,7 @@ public sealed class LoanApplicationService(
         {
             // Параллельный запрос с тем же ключом успел сохраниться между двумя проверками: это та же заявка, а не дубль
             if (idempotencyKey is not null && duplicate.IdempotencyKey == idempotencyKey) return SameRequest(duplicate, command);
-            throw new DomainException(duplicate.Status == ApplicationStatus.Disbursed
-                ? $"У компании уже есть действующий овердрафт A-{duplicate.Number} — второй лимит не выдаём"
-                : $"По этому продукту уже есть заявка A-{duplicate.Number} — продолжите её, чтобы не получить два кредита");
+            throw DuplicateError(duplicate);
         }
 
         var application = LoanApplication.Submit(
@@ -68,14 +66,23 @@ public sealed class LoanApplicationService(
         {
             await repository.SaveChangesAsync(ct);
         }
-        catch (DuplicateRequestException) when (idempotencyKey is not null)
+        catch (Exception ex) when (ex is DuplicateRequestException or OpenApplicationExistsException)
         {
-            // Двойной клик: два одинаковых запроса пришли одновременно — отдаём ту заявку, что сохранилась первой
-            return await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct)
-                ?? throw new DomainException("Повторите запрос");
+            // Двойной клик: два запроса пришли одновременно, и БД пропустила только первый.
+            // Тот же ключ — отдаём ту же заявку, без ключа — объясняем, какая заявка уже открыта
+            if (idempotencyKey is not null && await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct) is { } same)
+                return SameRequest(same, command);
+            if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } saved)
+                throw DuplicateError(saved);
+            throw new DomainException("Повторите запрос");
         }
         return application;
     }
+
+    private static DomainException DuplicateError(LoanApplication duplicate) =>
+        new(duplicate.Status == ApplicationStatus.Disbursed
+            ? $"У компании уже есть действующий овердрафт A-{duplicate.Number} — второй лимит не выдаём"
+            : $"По этому продукту уже есть заявка A-{duplicate.Number} — продолжите её, чтобы не получить два кредита");
 
     /// <summary>Повтор с тем же Idempotency-Key отдаёт ту же заявку, но только для того же запроса.</summary>
     private static LoanApplication SameRequest(LoanApplication existing, SubmitApplicationCommand command)

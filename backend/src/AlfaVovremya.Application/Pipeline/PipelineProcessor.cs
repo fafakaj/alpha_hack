@@ -54,7 +54,7 @@ public sealed class PipelineProcessor(
                 try
                 {
                     var account = await gateway.GetAccountProfileAsync(application.CompanyInn, ct);
-                    application.CompleteValidation(account.HasStatements, now);
+                    application.CompleteValidation(account, now);
                 }
                 catch (ExternalSourceUnavailableException ex)
                 {

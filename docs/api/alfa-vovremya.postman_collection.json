@@ -1147,6 +1147,36 @@
               }
             }
           ]
+        },
+        {
+          "name": "Вторая открытая заявка на тот же продукт → 422 с номером первой",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 1000000,\n  \"termMonths\": 24,\n  \"purpose\": \"Закупка товара\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"MANUAL\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Названа открытая заявка', () => pm.expect(pm.response.json().detail).to.match(/A-\\d+/));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

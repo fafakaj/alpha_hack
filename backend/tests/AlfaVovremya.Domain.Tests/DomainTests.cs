@@ -87,12 +87,12 @@ public class LoanApplicationTests
     {
         var app = Submit();
         app.StartValidation(Now);
-        app.CompleteValidation(bankSeesTurnover: false, Now);
+        app.CompleteValidation(SeedPersonas.Get("retail").Account, Now); // клиент другого банка: оборотов по РКО нет
         Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
 
         app.AttachDocument(new ApplicationDocument(Guid.NewGuid(), "выписка.pdf", "application/pdf", 10, DocumentKind.BankStatement, Now), "Клиент", Now);
         Assert.Equal(ApplicationStatus.Validation, app.Status);
-        app.CompleteValidation(bankSeesTurnover: false, Now);
+        app.CompleteValidation(SeedPersonas.Get("retail").Account, Now); // клиент другого банка: оборотов по РКО нет
         Assert.Equal(ApplicationStatus.Enrichment, app.Status);
     }
 }

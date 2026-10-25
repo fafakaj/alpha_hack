@@ -49,9 +49,9 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
         Task.FromResult(SeedPersonas.All.FirstOrDefault(p => p.Inn == inn)?.Registration);
 
     public Task<AccountProfile> GetAccountProfileAsync(string inn, CancellationToken ct) =>
-        Down.ContainsKey(EnrichmentSources.Account)
-            ? throw new ExternalSourceUnavailableException(EnrichmentSources.Account)
-            : Task.FromResult(ByInn(inn).Account);
+        Ask(EnrichmentSources.Account, ByInn(inn).Account) is { } account
+            ? Task.FromResult(account)
+            : throw new ExternalSourceUnavailableException(EnrichmentSources.Account);
 
     public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
     {

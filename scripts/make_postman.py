@@ -190,6 +190,10 @@ folders = [
             req("Чужая заявка → 404", "GET", f"/companies/{coffee}/applications/{{{{retailApp}}}}", tests=status_is(404)),
             req("Невалидный ИНН → 422", "GET", "/companies/1234567890", tests=status_is(422)),
             req("Подпись без одобрения → 422", "POST", f"/companies/{retail}/applications/{{{{retailApp}}}}/sign", tests=status_is(422)),
+            req("Вторая открытая заявка на тот же продукт → 422 с номером первой", "POST", f"/companies/{retail}/applications",
+                {"product": "EXPRESS", "amount": 1000000, "termMonths": 24, "purpose": "Закупка товара",
+                 "collateral": False, "umbrella": False, "source": "MANUAL", "consents": CONSENTS},
+                tests=status_is(422, ["pm.test('Названа открытая заявка', () => pm.expect(pm.response.json().detail).to.match(/A-\\d+/));"])),
         ],
     },
 ]

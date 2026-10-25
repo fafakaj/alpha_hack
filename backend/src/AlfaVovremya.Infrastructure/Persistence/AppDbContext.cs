@@ -68,8 +68,20 @@ public sealed class StoredDocument
     public DateTimeOffset StoredAt { get; set; }
 }
 
+/// <summary>Статусы завершённых заявок: по продукту можно подать новую.</summary>
+file static class ClosedStatuses
+{
+    public static readonly string SqlList = string.Join(", ", new[] { ApplicationStatus.Rejected, ApplicationStatus.Cancelled, ApplicationStatus.Disbursed }.Select(s => $"'{s}'"));
+}
+
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline, TimeProvider clock) : DbContext(options)
 {
+    /// <summary>
+    /// Одна открытая заявка компании на продукт — атомарно, на уровне БД: проверка в сервисе не спасает от двух
+    /// одновременных подач без Idempotency-Key. Список открытых статусов — как в <c>OwnExposures.IsOpen</c>.
+    /// </summary>
+    public const string OpenApplicationIndex = "ux_loan_applications_open_product";
+
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
@@ -107,6 +119,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(a => a.Status);
             b.HasIndex(a => a.StalledAt).HasFilter("\"StalledAt\" IS NOT NULL"); // список «требуют внимания»
             b.HasIndex(a => new { a.CompanyInn, a.IdempotencyKey }).IsUnique().HasFilter("\"IdempotencyKey\" IS NOT NULL");
+            b.HasIndex(a => new { a.CompanyInn, a.Product }, OpenApplicationIndex).IsUnique().HasFilter($"\"Status\" NOT IN ({ClosedStatuses.SqlList})");
 
             b.OwnsMany(a => a.History, h =>
             {
