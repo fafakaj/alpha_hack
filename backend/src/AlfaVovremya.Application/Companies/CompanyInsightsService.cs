@@ -66,8 +66,15 @@ public sealed class CompanyInsightsService(
     {
         var registration = await FindAsync(inn, ct);
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
-        return engine.Decide(snapshot, request, Today(), await ExposuresAsync(registration.Inn, ct));
+        var decision = engine.Decide(snapshot, request, Today(), await ExposuresAsync(registration.Inn, ct));
+        // Тот же шаг проверки, что в конвейере: без оборотов по счёту решение только предварительное
+        return snapshot.Account.HasStatements || decision.Outcome == Outcome.Rejected
+            ? decision
+            : decision with { NeedsStatement = true, Advice = [StatementAdvice, .. decision.Advice] };
     }
+
+    public const string StatementAdvice =
+        "Расчёт предварительный: счёт компании в другом банке. В заявке попросим выписку за 6 месяцев — решение примем по фактическим оборотам.";
 
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync(string inn, CancellationToken ct) =>
         applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, ct);

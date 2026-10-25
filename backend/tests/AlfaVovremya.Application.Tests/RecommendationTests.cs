@@ -116,6 +116,34 @@ public class RecommenderTests
     }
 
     [Fact]
+    public async Task Cash_gap_without_amount_takes_the_radar_amount_not_the_product_minimum()
+    {
+        var result = await _recommender.RecommendAsync(Inn("coffee"), new NeedRequest("не хватает денег на зарплату", null, null, null, null), CancellationToken.None);
+
+        Assert.Equal("radar", result.Need.AmountSource);
+        Assert.True(result.Need.Amount > ProductCatalog.Get(ProductCode.Overdraft).MinAmount);
+        Assert.Equal(result.Need.Amount, result.Products[0].Offer!.Amount);
+    }
+
+    [Fact]
+    public void Approval_chance_depends_on_the_decision_not_on_a_fixed_table()
+    {
+        var express = ProductCatalog.Get(ProductCode.Express);
+        Decision With(Outcome outcome, double pd, decimal offered) =>
+            new(outcome, 600, RiskClass.A, [], [], offered, DecisionEngine.MakeOffer(express, offered, 24, 0.225m), [], CreditPolicy.Version, DecisionMaker.Auto, pd);
+
+        var safe = ProductRecommender.ApprovalChance(express, With(Outcome.Approved, 0.01, 1_000_000), 1_000_000);
+        var edge = ProductRecommender.ApprovalChance(express, With(Outcome.Approved, 0.09, 1_000_000), 1_000_000);
+        var half = ProductRecommender.ApprovalChance(express, With(Outcome.CounterOffer, 0.01, 500_000), 1_000_000);
+        var manual = ProductRecommender.ApprovalChance(express, With(Outcome.ManualReview, 0.01, 1_000_000), 1_000_000);
+
+        Assert.True(safe > edge, "ближе к порогу PD — ниже шанс");
+        Assert.Equal(safe / 2, half, 2);
+        Assert.True(manual < safe);
+        Assert.InRange(safe, 0.9, 1.0);
+    }
+
+    [Fact]
     public async Task Ineligible_products_explain_why_not()
     {
         var result = await _recommender.RecommendAsync(Inn("factory"), new NeedRequest(null, LoanPurpose.RealEstate, 60_000_000, 84, null), CancellationToken.None);
