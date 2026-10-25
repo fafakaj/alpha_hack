@@ -60,7 +60,7 @@ public static class Endpoints
             .WithSummary("Подбор продуктов: текст разбирает локальная LLM по JSON-схеме (или правила), ранжирование P(одобрения) × ценность для клиента");
 
         companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
-                (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.From))
+                (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.ForClient))
             .Problems(Unprocessable)
             .WithTags("Заявки").WithSummary("Заявки компании");
         companies.MapPost("/{inn}/applications", async (
@@ -75,7 +75,7 @@ public static class Endpoints
                     new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source,
                     PledgeInput.From(r.CollateralType, r.CollateralValue));
                 var application = await s.SubmitAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
-                return Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.From(application));
+                return Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.ForClient(application));
             })
             .RequireRateLimiting("submissions")
             .Produces<ApplicationDto>(StatusCodes.Status201Created)
@@ -86,7 +86,7 @@ public static class Endpoints
         // В прототипе компания берётся из пути; в целевой версии — из токена OIDC, и путь сверяется с ним.
         var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки");
         owned.MapGet("", async (string inn, Guid id, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.GetOwnedAsync(inn, id, ct)))
+                ApplicationDto.ForClient(await s.GetOwnedAsync(inn, id, ct)))
             .Problems(NotFound, Unprocessable)
             .WithSummary("Заявка компании: статус, журнал, паспорт решения, проверки источников");
         owned.MapPost("/documents", async (string inn, Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
@@ -96,7 +96,7 @@ public static class Endpoints
                 using var buffer = new MemoryStream();
                 await file.CopyToAsync(buffer, ct);
                 var application = await s.UploadDocumentAsync(id, new UploadedFile(file.FileName, file.ContentType, buffer.ToArray(), ParseEnum<DocumentKind>(kind)), Actor(user), ct);
-                return Results.Ok(ApplicationDto.From(application));
+                return Results.Ok(ApplicationDto.ForClient(application));
             })
             .DisableAntiforgery()
             .Accepts<IFormFile>("multipart/form-data")
@@ -106,21 +106,21 @@ public static class Endpoints
         owned.MapPost("/offer/accept", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 await s.GetOwnedAsync(inn, id, ct);
-                return ApplicationDto.From(await s.AcceptOfferAsync(id, Actor(user), ct));
+                return ApplicationDto.ForClient(await s.AcceptOfferAsync(id, Actor(user), ct));
             })
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Принять оферту (одобрение или контрпредложение)");
         owned.MapPost("/sign", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 await s.GetOwnedAsync(inn, id, ct);
-                return ApplicationDto.From(await s.SignAsync(id, Actor(user), ct));
+                return ApplicationDto.ForClient(await s.SignAsync(id, Actor(user), ct));
             })
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Подписать оферту (в прототипе без step-up подтверждения)");
         owned.MapPost("/cancel", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 await s.GetOwnedAsync(inn, id, ct);
-                return ApplicationDto.From(await s.CancelAsync(id, Actor(user), ct));
+                return ApplicationDto.ForClient(await s.CancelAsync(id, Actor(user), ct));
             })
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Отменить заявку");

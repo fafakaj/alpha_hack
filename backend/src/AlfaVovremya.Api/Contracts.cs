@@ -104,6 +104,9 @@ public sealed record ApplicationDto(
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
         a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null);
+
+    /// <summary>Заявка в кабинете клиента: в журнале вместо балла, PD и грейда — человеческий текст (<see cref="ClientHistory"/>).</summary>
+    public static ApplicationDto ForClient(LoanApplication a) => From(a) with { History = ClientHistory.Of(a) };
 }
 
 /// <summary>
