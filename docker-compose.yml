@@ -46,6 +46,10 @@ services:
       Backoffice__Users__0__Login: ${UNDERWRITER_LOGIN:-analyst}
       Backoffice__Users__0__Password: ${UNDERWRITER_PASSWORD:-alfa-demo}
       Backoffice__Users__0__Name: Е. Волкова
+      # Второй аналитик: решения от 50 млн ₽ подтверждают двое (принцип четырёх глаз)
+      Backoffice__Users__1__Login: ${UNDERWRITER2_LOGIN:-analyst2}
+      Backoffice__Users__1__Password: ${UNDERWRITER2_PASSWORD:-alfa-demo}
+      Backoffice__Users__1__Name: И. Петров
     ports:
       # Только localhost: снаружи API доступен через nginx веб-контейнера
       - "127.0.0.1:${API_PORT:-8088}:8080"

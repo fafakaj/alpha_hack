@@ -116,6 +116,58 @@ public class PipelineTests
         Assert.Equal(42_000_000, app.Decision.Offer!.Amount);
     }
 
+    private async Task<LoanApplication> FactoryInManualReviewAsync()
+    {
+        var app = await _service.SubmitAsync(
+            SeedPersonas.Get("factory").Inn,
+            new SubmitApplicationCommand(ProductCode.Secured, 60_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Клиент", null, CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        return app;
+    }
+
+    [Fact]
+    public async Task Decision_from_50_million_needs_a_second_underwriter()
+    {
+        var app = await FactoryInManualReviewAsync();
+
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", "Залог покрывает", CancellationToken.None);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        Assert.Equal("Андеррайтер Е. Волкова", app.PendingDecision!.ProposedBy);
+
+        // Сам себе вторую подпись не ставит
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", null, CancellationToken.None));
+
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер И. Петров", null, CancellationToken.None);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Null(app.PendingDecision);
+        Assert.Contains(app.History, h => h.Actor == "Андеррайтер И. Петров" && h.Note!.Contains("Вторая подпись"));
+    }
+
+    [Fact]
+    public async Task Other_terms_from_the_second_underwriter_are_a_new_proposal()
+    {
+        var app = await FactoryInManualReviewAsync();
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", null, CancellationToken.None);
+        var rate = ProductCatalog.Get(ProductCode.Secured).BaseRate + 0.02m;
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер И. Петров", null, CancellationToken.None, new UnderwriterTerms(55_000_000, 120, rate));
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        Assert.Equal("Андеррайтер И. Петров", app.PendingDecision!.ProposedBy);
+    }
+
+    [Fact]
+    public async Task Small_manual_decision_needs_one_signature_and_cannot_exceed_model_limit()
+    {
+        var app = await FactoryInManualReviewAsync();
+        var limit = app.Decision!.Limit;
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null, CancellationToken.None, new UnderwriterTerms(limit + 100_000, 60, null)));
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null, CancellationToken.None, new UnderwriterTerms(30_000_000, 120, null));
+        Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
+    }
+
     [Fact]
     public async Task Underwriter_sets_own_counter_offer_terms_within_product_policy()
     {

@@ -19,6 +19,8 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8088").rstrip("/
 CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 BANK_LOGIN = os.environ.get("UNDERWRITER_LOGIN", "analyst")
 BANK_PASSWORD = os.environ.get("UNDERWRITER_PASSWORD", "alfa-demo")
+BANK_LOGIN2 = os.environ.get("UNDERWRITER2_LOGIN", "analyst2")
+BANK_PASSWORD2 = os.environ.get("UNDERWRITER2_PASSWORD", "alfa-demo")
 BANK = {}  # заголовок Authorization аналитика, заполняется в сценарии бэк-офиса
 INN = {
     "coffee": "165552601875",
@@ -200,6 +202,29 @@ def backoffice():
     print(f"    контроферта андеррайтера: {offer['amount']:,} ₽ на {offer['termMonths']} мес. под {offer['rate']:.1%}")
 
 
+@scenario("Четыре глаза: решение от 50 млн подтверждает второй аналитик")
+def four_eyes():
+    # Контроферту завода из прошлого сценария клиент отклоняет и подаёт заявку заново
+    _, apps = call("GET", f"/companies/{INN['factory']}/applications")
+    for a in apps:
+        if a["status"] not in ("CANCELLED", "REJECTED", "DISBURSED"):
+            call("POST", f"/companies/{INN['factory']}/applications/{a['id']}/cancel")
+    factory = wait_for(submit("factory", "SECURED", 60_000_000, 120, "Модернизация", collateral=True), {"MANUAL_REVIEW"})
+    decision = f"/backoffice/applications/{factory['id']}/decision"
+    status, app = call("POST", decision, {"verdict": "APPROVE", "comment": "Залог покрывает"}, headers=BANK)
+    assert status == 200 and app["status"] == "MANUAL_REVIEW" and app["pendingDecision"]["verdict"] == "APPROVE", (status, app)
+    status, problem = call("POST", decision, {"verdict": "APPROVE"}, headers=BANK)
+    assert status == 422 and "другой сотрудник" in problem["detail"], (status, problem)
+    status, token = call("POST", "/backoffice/login", {"login": BANK_LOGIN2, "password": BANK_PASSWORD2})
+    assert status == 200, (status, token)
+    second = {"Authorization": f"Bearer {token['accessToken']}"}
+    status, app = call("POST", decision, {"verdict": "APPROVE"}, headers=second)
+    assert status == 200 and app["status"] == "APPROVED" and app.get("pendingDecision") is None, (status, app)
+    signers = [h["actor"] for h in app["history"] if h["actor"].startswith("Андеррайтер")]
+    assert len(set(signers)) == 2, signers
+    print(f"    подписи: {', '.join(dict.fromkeys(signers))}")
+
+
 @scenario("Подбор: текст → цель и сумма → ранжирование P(одобрения) × ценность; тендер → гарантия")
 def recommendations():
     status, r = call("POST", f"/companies/{INN['logistics']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
@@ -242,6 +267,6 @@ if __name__ == "__main__":
     reset, _ = call("POST", "/demo/reset")
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, logistics_with_outage, construction, backoffice, recommendations, negatives):
+    for run in (coffee, retail, logistics_with_outage, construction, backoffice, four_eyes, recommendations, negatives):
         run()
     print("Все сценарии пройдены")
