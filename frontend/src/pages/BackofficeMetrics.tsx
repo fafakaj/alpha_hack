@@ -120,7 +120,7 @@ export function BackofficeMetrics() {
         <p className="small muted" style={{ margin: '4px 0 12px' }}>
           Показ и клик есть у радара — карточки в ленте. Заявки из каталога и калькулятора начинаются с заявки.
         </p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Воронка по каналам">
           <table className="table">
             <thead>
               <tr>
@@ -164,7 +164,7 @@ export function BackofficeMetrics() {
           {m.feed.cards.length === 0 ? (
             <p className="small muted">Событий ленты пока нет — откройте кабинет клиента.</p>
           ) : (
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="События ленты по карточкам">
               <table className="table">
                 <thead>
                   <tr>
@@ -194,7 +194,7 @@ export function BackofficeMetrics() {
         <div className="stack">
           <section className="card" aria-labelledby="time-title">
             <h3 id="time-title">Время до решения</h3>
-            <div className="table-scroll">
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Время до решения">
               <table className="table">
                 <thead>
                   <tr>
@@ -255,7 +255,7 @@ export function BackofficeMetrics() {
         {m.attention.items.length === 0 ? (
           <p className="small muted">Все заявки движутся.</p>
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Заявки, требующие внимания">
             <table className="table">
               <thead>
                 <tr>

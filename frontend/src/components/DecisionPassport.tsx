@@ -158,7 +158,6 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
       {showTech && decision.alternatives.length > 0 && (
         <div>
           <div className="label">Варианты: собственные PD и DSCR каждого</div>
-          {/* Без .table-scroll: там на телефоне таблица прячется ради карточек */}
           <div className="passport-alts">
             <table className="table small">
               <thead>

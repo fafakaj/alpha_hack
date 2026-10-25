@@ -375,8 +375,11 @@ a {
   gap: 10px;
   align-items: stretch;
 }
+/* Не подходит — приглушаем фоном и рамкой, а не прозрачностью: текст должен оставаться читаемым (контраст ≥ 4,5) */
 .product.ineligible {
-  opacity: 0.6;
+  background: var(--bg);
+  box-shadow: none;
+  border: 1px dashed var(--line);
 }
 .product h3 {
   margin: 0;
@@ -671,6 +674,11 @@ a {
 .table-scroll {
   overflow-x: auto;
 }
+/* Прокручиваемая таблица получает фокус (Tab) — тогда её листают стрелками; рамка фокуса видна */
+.table-scroll:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
 
 /* ---------- Мастер заявки ---------- */
 .prefilled {
@@ -733,7 +741,7 @@ textarea.uw-comment {
 @media (max-width: 900px) {
   .grid-2,
   .grid-3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .header-inner {
     gap: 12px;
@@ -751,4 +759,15 @@ textarea.uw-comment {
   .prefilled {
     grid-template-columns: 1fr;
   }
+}
+
+/* Текст бейджей статуса Alfa (Status view="soft") на своём фоне даёт контраст 2,2–3,5 — темнее до ≥ 4,5 (WCAG AA).
+   html:root — специфичнее :root из стилей компонента, порядок подключения CSS не важен */
+html:root {
+  --color-light-decorative-text-green: #0a782c;
+  --color-light-decorative-text-blue: #2363c8;
+  --color-light-decorative-text-orange: #9a560c;
+  --color-light-decorative-text-red: #c1241a;
+  --color-light-decorative-text-teal: #047378;
+  --color-light-decorative-text-indigo: #6653ca;
 }

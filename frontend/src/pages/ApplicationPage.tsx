@@ -330,7 +330,7 @@ function Schedule({ offer }: { offer: Offer }) {
   }
   const shown = rows.slice(0, 6);
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="График платежей">
       <table className="table">
         <thead>
           <tr>

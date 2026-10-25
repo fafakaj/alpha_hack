@@ -109,7 +109,7 @@ export function BackofficeFeed() {
         <p className="small muted" style={{ margin: '4px 0 12px' }}>
           Строятся по прогнозу и статусам заявок — правило на сервере, выключить нельзя.
         </p>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Системные карточки">
           <table className="table">
             <thead>
               <tr>

@@ -951,7 +951,7 @@ body {
     padding: 20px 16px 96px;
   }
   .home-hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .ob-card {
     padding: 24px;
@@ -1772,7 +1772,8 @@ body {
   }
 }
 @media (max-width: 640px) {
-  .table-scroll .table {
+  /* Таблица, у которой есть карточки для телефона (.app-cards), уступает им место; остальные таблицы прокручиваются */
+  .table.with-cards {
     display: none;
   }
   .app-cards {
@@ -1975,15 +1976,22 @@ body {
   padding-bottom: 112px;
 }
 @media (max-width: 900px) {
-  /* На телефоне меню — строка иконок с короткими подписями */
+  /* На телефоне меню — строка иконок с короткими подписями. minmax(0, …): колонка не растёт по содержимому шире экрана */
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    min-width: 0;
+  }
   .sidebar nav {
     width: 100%;
+    min-width: 0;
     justify-content: space-between;
   }
   .sidebar nav a {
     flex-direction: column;
     gap: 2px;
-    padding: 6px 8px;
+    padding: 6px 4px;
     font-size: 11px;
     flex: 1;
     min-width: 0;
@@ -1992,13 +2000,7 @@ body {
     display: block;
   }
   .sidebar nav a span.nav-full {
-    display: block;
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+    display: none;
   }
   /* Кнопка ассистента — круглая иконка */
   .assistant-fab {
@@ -2013,20 +2015,43 @@ body {
     padding-bottom: 96px;
   }
 }
+/* Группа настроек демо-панели: на широком экране — часть строки панели */
+.demo-controls {
+  display: contents;
+}
+.demo-toggle {
+  display: none;
+}
 @media (max-width: 640px) {
-  /* Демо-панель в одну строку, лишнее прокручивается внутри неё, а не страница */
+  /* Демо-панель на телефоне свёрнута в строку высотой до 48px: «Демо-настройки ▾» и статус API */
   .demo-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 12px;
-    white-space: nowrap;
+    gap: 8px 12px;
+    min-height: 0;
   }
   .demo-bar > b,
-  .demo-bar .spacer {
+  .demo-bar .demo-reset {
     display: none;
   }
+  .demo-bar .demo-toggle {
+    display: inline-block;
+  }
+  .demo-controls {
+    display: none;
+  }
+  .demo-bar.open .demo-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    flex-basis: 100%;
+    order: 3;
+  }
+  .demo-bar.open .demo-reset {
+    display: inline-block;
+    order: 4;
+  }
   .demo-bar select {
-    max-width: 150px;
+    max-width: 200px;
   }
 }
 .collateral-fields {
