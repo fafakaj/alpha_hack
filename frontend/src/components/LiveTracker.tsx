@@ -55,7 +55,7 @@ export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: b
           const warn = real && (app.status === 'NEED_INFO' || app.status === 'COUNTER_OFFER' || (app.status === 'ENRICHMENT' && bkiDown) || app.delay !== undefined);
           const bad = real && app.status === 'REJECTED';
           let hint = s.hint;
-          if (real && app.status === 'NEED_INFO') hint = 'Нужна выписка по счёту — загрузите справа';
+          if (real && app.status === 'NEED_INFO') hint = 'Нужна выписка по счёту — загрузите её в блоке «Нужна выписка по расчётному счёту»';
           if (real && app.status === 'ENRICHMENT' && bkiDown) hint = `Кредитное бюро не отвечает, повторяем запрос (попытка ${app.enrichmentRetries + 1}). Заявка не потеряется.`;
           // Конвейер исчерпал повторы: текст для клиента — с сервера, банк уже видит заявку в «Требуют внимания»
           if (real && app.delay) hint = app.delay.message;

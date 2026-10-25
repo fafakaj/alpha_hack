@@ -1,6 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
@@ -177,6 +177,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const navigate = useNavigate();
   const d = app.decision;
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
@@ -193,18 +194,21 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         <h3>Нужна выписка по расчётному счёту</h3>
         <p className="muted">Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Загрузите выписку за последние 6 месяцев — выгрузку из банк-клиента в формате 1С (.txt) или CSV. По ней мы посчитаем, сколько денег остаётся бизнесу после расходов.</p>
         <div className="row" style={{ marginTop: 12 }}>
-          <label className="goal" style={{ padding: '10px 14px' }}>
+          {/* Кнопка открывает выбор файла: доступно с клавиатуры, в отличие от label со скрытым input */}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".txt,.csv"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
+              e.target.value = '';
+            }}
+          />
+          <Button view="secondary" size={48} onClick={() => fileRef.current?.click()}>
             Выбрать файл
-            <input
-              type="file"
-              accept=".txt,.csv"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
-              }}
-            />
-          </label>
+          </Button>
           <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
           </Button>
