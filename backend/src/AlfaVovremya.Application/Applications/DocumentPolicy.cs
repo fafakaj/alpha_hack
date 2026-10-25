@@ -34,6 +34,8 @@ public sealed class DocumentPolicy
         if (!extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && file.Content.Take(4096).Any(b => b == 0))
             throw new DomainException("Текстовый файл содержит двоичные данные");
 
+        if (!extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && StatementParser.LooksLikeStatement(file.Content))
+            return DocumentKind.BankStatement;
         var name = SafeName(file.FileName).ToLowerInvariant();
         return name.Contains("выписк") || name.Contains("statement") || name.Contains("1c") || name.Contains("1с")
             ? DocumentKind.BankStatement

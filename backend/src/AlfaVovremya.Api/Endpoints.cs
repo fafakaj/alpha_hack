@@ -1,8 +1,10 @@
+using AlfaVovremya.Application;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Infrastructure.Persistence;
@@ -110,6 +112,14 @@ public static class Endpoints
                 return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot);
             })
             .WithSummary("Карточка заявки со снимком данных источников");
+        backoffice.MapGet("/applications/{id:guid}/documents/{documentId:guid}", async (Guid id, Guid documentId, LoanApplicationService s, IDocumentStore store, CancellationToken ct) =>
+            {
+                var document = (await s.GetAsync(id, ct)).Documents.FirstOrDefault(d => d.Id == documentId)
+                    ?? throw new NotFoundException($"Документ {documentId} не найден в заявке");
+                var content = await store.GetAsync(documentId, ct) ?? throw new NotFoundException("Файл документа не сохранён");
+                return Results.File(content, document.ContentType, document.FileName);
+            })
+            .WithSummary("Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора");
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
                 ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms)))
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
@@ -135,11 +145,22 @@ public static class Endpoints
                 // Только для демо-стенда: на проде выключается Demo:AllowReset=false
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 await db.Outbox.ExecuteDeleteAsync(ct);
+                await db.DocumentContents.ExecuteDeleteAsync(ct);
                 await db.Applications.ExecuteDeleteAsync(ct);
                 await DemoSeeder.SeedFactoryAsync(s, ct);
                 return Results.NoContent();
             })
             .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
+
+        api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, TimeProvider clock, CancellationToken ct) =>
+            {
+                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать
+                var company = await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
+                var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
+                var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+                return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
+            })
+            .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
             {

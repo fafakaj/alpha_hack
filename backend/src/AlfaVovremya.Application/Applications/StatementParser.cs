@@ -1,0 +1,234 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using AlfaVovremya.Domain.Borrowers;
+using AlfaVovremya.Domain.Common;
+
+namespace AlfaVovremya.Application.Applications;
+
+/// <summary>
+/// Разбор выписки по расчётному счёту. Форматы: 1CClientBankExchange (выгрузка любого банк-клиента для 1С,
+/// версия 1.02/1.03, кодировка Windows-1251 или UTF-8) и CSV «Дата;Приход;Расход;Контрагент;ИНН;Назначение».
+/// Проверки: выписка этой компании, период не меньше 3 месяцев, итоги выписки сходятся с операциями.
+/// </summary>
+public sealed class StatementParser
+{
+    public const string ClientBankHeader = "1CClientBankExchange";
+
+    private static readonly Encoding Windows1251;
+
+    static StatementParser()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        Windows1251 = Encoding.GetEncoding(1251);
+    }
+
+    /// <summary>Похоже ли содержимое на выписку — по содержимому, а не по имени файла.</summary>
+    public static bool LooksLikeStatement(byte[] content)
+    {
+        var head = Decode(content.Length > 4096 ? content[..4096] : content);
+        return head.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal) || CsvHeader(head) is not null;
+    }
+
+    public StatementSummary Parse(byte[] content, string companyInn)
+    {
+        var text = Decode(content);
+        var (format, account, operations, totals) = text.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal)
+            ? ParseClientBank(text, companyInn)
+            : ParseCsv(text, companyInn);
+
+        if (operations.Count == 0) throw new DomainException("В выписке нет операций");
+        var from = totals.From ?? operations.Min(o => o.Date);
+        var to = totals.To ?? operations.Max(o => o.Date);
+        if (to.DayNumber - from.DayNumber + 1 < StatementSummary.MinDays)
+            throw new DomainException("Нужна выписка минимум за 3 месяца — по короткому периоду не видно, как бизнес проходит сезон");
+
+        var inflow = operations.Where(o => o.Inflow).Sum(o => o.Amount);
+        var outflow = operations.Where(o => !o.Inflow).Sum(o => o.Amount);
+        // Итоги, которые банк-клиент пишет в шапку, должны совпасть с суммой операций: иначе файл правили руками
+        if (totals.Inflow is { } declaredIn && Math.Abs(declaredIn - inflow) > 1m
+            || totals.Outflow is { } declaredOut && Math.Abs(declaredOut - outflow) > 1m)
+            throw new DomainException("Итоги выписки не сходятся с операциями — загрузите исходную выгрузку из банк-клиента");
+        var opening = totals.Opening ?? 0m;
+        var closing = totals.Closing ?? opening + inflow - outflow;
+        if (totals.Opening is not null && totals.Closing is not null && Math.Abs(opening + inflow - outflow - closing) > 1m)
+            throw new DomainException("Остатки выписки не сходятся с оборотами — загрузите исходную выгрузку из банк-клиента");
+
+        return new StatementSummary(
+            format,
+            account,
+            companyInn,
+            from,
+            to,
+            operations.Count,
+            opening,
+            closing,
+            inflow,
+            outflow,
+            operations.Where(o => o.IsDebtService).Sum(o => o.Amount),
+            MonthlyInflow(operations, from, to),
+            RecurringOutflows(operations, from, to),
+            Convert.ToHexStringLower(SHA256.HashData(content)));
+    }
+
+    private sealed record Totals(DateOnly? From, DateOnly? To, decimal? Opening, decimal? Closing, decimal? Inflow, decimal? Outflow);
+
+    private static (StatementFormat, string, List<StatementOperation>, Totals) ParseClientBank(string text, string companyInn)
+    {
+        var header = new Dictionary<string, string>(StringComparer.Ordinal);
+        var documents = new List<Dictionary<string, string>>();
+        Dictionary<string, string>? current = null;
+        var section = "";
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.StartsWith("СекцияДокумент", StringComparison.Ordinal)) current = new(StringComparer.Ordinal);
+            else if (line == "КонецДокумента" && current is not null)
+            {
+                documents.Add(current);
+                current = null;
+            }
+            else if (line == "СекцияРасчСчет") section = "account";
+            else if (line == "КонецРасчСчет") section = "";
+            else if (line.IndexOf('=') is var eq and > 0)
+            {
+                var key = line[..eq];
+                var value = line[(eq + 1)..].Trim();
+                if (current is not null) current[key] = value;
+                else if (section == "account" || !header.ContainsKey(key)) header[key] = value;
+            }
+        }
+
+        var account = header.GetValueOrDefault("РасчСчет") ?? throw new DomainException("В выписке 1С нет расчётного счёта (РасчСчет)");
+        var operations = new List<StatementOperation>(documents.Count);
+        var ownSideInn = 0;
+        foreach (var d in documents)
+        {
+            var outgoing = d.GetValueOrDefault("ПлательщикСчет") == account;
+            var incoming = d.GetValueOrDefault("ПолучательСчет") == account;
+            if (!outgoing && !incoming) continue;
+            var ourInn = outgoing ? d.GetValueOrDefault("ПлательщикИНН") : d.GetValueOrDefault("ПолучательИНН");
+            if (ourInn == companyInn) ownSideInn++;
+            var date = Date(outgoing ? d.GetValueOrDefault("ДатаСписано") : d.GetValueOrDefault("ДатаПоступило"))
+                ?? Date(d.GetValueOrDefault("Дата"))
+                ?? throw new DomainException($"В документе №{d.GetValueOrDefault("Номер")} нет даты");
+            operations.Add(new StatementOperation(
+                date,
+                Amount(d.GetValueOrDefault("Сумма")) ?? throw new DomainException($"В документе №{d.GetValueOrDefault("Номер")} нет суммы"),
+                incoming && !outgoing,
+                (outgoing ? d.GetValueOrDefault("ПолучательИНН") : d.GetValueOrDefault("ПлательщикИНН")) ?? "",
+                (outgoing ? d.GetValueOrDefault("Получатель1") ?? d.GetValueOrDefault("Получатель") : d.GetValueOrDefault("Плательщик1") ?? d.GetValueOrDefault("Плательщик")) ?? "",
+                d.GetValueOrDefault("НазначениеПлатежа") ?? ""));
+        }
+        // Счёт компании в операциях должен принадлежать ей: выписку чужого счёта не принимаем
+        if (operations.Count > 0 && ownSideInn * 2 < operations.Count)
+            throw new DomainException($"Это выписка по счёту другой компании — нужна выписка ИНН {companyInn}");
+
+        var totals = new Totals(
+            Date(header.GetValueOrDefault("ДатаНачала")),
+            Date(header.GetValueOrDefault("ДатаКонца")),
+            Amount(header.GetValueOrDefault("НачальныйОстаток")),
+            Amount(header.GetValueOrDefault("КонечныйОстаток")),
+            Amount(header.GetValueOrDefault("ВсегоПоступило")),
+            Amount(header.GetValueOrDefault("ВсегоСписано")));
+        return (StatementFormat.ClientBankExchange, account, operations, totals);
+    }
+
+    private static readonly string[] CsvColumns = ["дата", "приход", "расход"];
+
+    private static (char Separator, string[] Columns)? CsvHeader(string text)
+    {
+        var first = text.TrimStart('﻿').Split('\n', 2)[0].TrimEnd('\r');
+        foreach (var separator in new[] { ';', ',' })
+        {
+            var columns = first.Split(separator).Select(c => c.Trim().Trim('"').ToLowerInvariant()).ToArray();
+            if (CsvColumns.All(c => columns.Contains(c))) return (separator, columns);
+        }
+        return null;
+    }
+
+    private static (StatementFormat, string, List<StatementOperation>, Totals) ParseCsv(string text, string companyInn)
+    {
+        var header = CsvHeader(text)
+            ?? throw new DomainException("Не удалось разобрать выписку: нужна выгрузка 1С (1CClientBankExchange) или CSV с колонками «Дата;Приход;Расход»");
+        int Col(string name) => Array.IndexOf(header.Columns, name);
+        var (date, credit, debit, counterparty, inn, purpose) = (Col("дата"), Col("приход"), Col("расход"), Col("контрагент"), Col("инн"), Col("назначение"));
+
+        var operations = new List<StatementOperation>();
+        foreach (var (line, index) in text.TrimStart('﻿').Split('\n').Skip(1).Select((l, i) => (l.TrimEnd('\r'), i + 2)))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var cells = line.Split(header.Separator).Select(c => c.Trim().Trim('"')).ToArray();
+            string Cell(int i) => i >= 0 && i < cells.Length ? cells[i] : "";
+            var day = Date(Cell(date)) ?? throw new DomainException($"Строка {index}: не удалось прочитать дату «{Cell(date)}»");
+            var inAmount = Amount(Cell(credit)) ?? 0;
+            var outAmount = Amount(Cell(debit)) ?? 0;
+            if (inAmount <= 0 && outAmount <= 0) throw new DomainException($"Строка {index}: нет суммы прихода или расхода");
+            operations.Add(new StatementOperation(day, inAmount > 0 ? inAmount : outAmount, inAmount > 0, Cell(inn), Cell(counterparty), Cell(purpose)));
+        }
+        return (StatementFormat.Csv, "", operations, new Totals(null, null, null, null, null, null));
+    }
+
+    /// <summary>Поступления по календарным месяцам периода; неполный месяц приводится к полному по числу дней.</summary>
+    private static IReadOnlyList<decimal> MonthlyInflow(List<StatementOperation> operations, DateOnly from, DateOnly to)
+    {
+        var result = new List<decimal>();
+        for (var month = new DateOnly(from.Year, from.Month, 1); month <= to; month = month.AddMonths(1))
+        {
+            var start = month < from ? from : month;
+            var end = month.AddMonths(1).AddDays(-1) > to ? to : month.AddMonths(1).AddDays(-1);
+            var covered = end.DayNumber - start.DayNumber + 1;
+            var sum = operations.Where(o => o.Inflow && o.Date >= start && o.Date <= end).Sum(o => o.Amount);
+            result.Add(Math.Round(sum * DateTime.DaysInMonth(month.Year, month.Month) / covered, 2));
+        }
+        return result;
+    }
+
+    /// <summary>Регулярный расход — тот же получатель в половине месяцев и больше; сумма — средняя за месяц периода.</summary>
+    private static IReadOnlyList<StatementOutflow> RecurringOutflows(List<StatementOperation> operations, DateOnly from, DateOnly to)
+    {
+        var months = (to.DayNumber - from.DayNumber + 1) / 30.4m;
+        return operations
+            .Where(o => !o.Inflow)
+            .GroupBy(o => string.IsNullOrEmpty(o.CounterpartyInn) ? o.Counterparty : o.CounterpartyInn)
+            .Where(g => g.Select(o => (o.Date.Year, o.Date.Month)).Distinct().Count() * 2 >= Math.Ceiling(months))
+            .Select(g =>
+            {
+                var days = g.Select(o => o.Date.Day).Order().ToList();
+                var name = g.Select(o => o.Purpose).FirstOrDefault(p => p.Length > 0) is { } p ? Short(p) : g.First().Counterparty;
+                return new StatementOutflow(name, Math.Round(g.Sum(o => o.Amount) / months, 2), days[days.Count / 2]);
+            })
+            .OrderByDescending(r => r.MonthlyAmount)
+            .ToList();
+    }
+
+    private static string Short(string purpose)
+    {
+        var cut = purpose.IndexOfAny(['.', ',', ';', '(']);
+        var text = cut > 0 ? purpose[..cut] : purpose;
+        return text.Length > 60 ? text[..60] : text;
+    }
+
+    private static string Decode(byte[] content)
+    {
+        // Банк-клиенты 1С по умолчанию пишут в Windows-1251; UTF-8 узнаём по строгому декодированию
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(content);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Windows1251.GetString(content);
+        }
+    }
+
+    private static DateOnly? Date(string? value) =>
+        DateOnly.TryParseExact(value, ["dd.MM.yyyy", "yyyy-MM-dd", "dd/MM/yyyy"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private static decimal? Amount(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Replace(" ", "").Replace(" ", "").Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) ? amount : null;
+    }
+}

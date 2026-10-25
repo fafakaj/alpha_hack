@@ -179,6 +179,33 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", (string)null);
                 });
 
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.StoredDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("StoredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.ToTable("document_contents", (string)null);
+                });
+
             modelBuilder.Entity("AlfaVovremya.Domain.Applications.LoanApplication", b =>
                 {
                     b.OwnsMany("AlfaVovremya.Domain.Applications.ApplicationDocument", "Documents", b1 =>
@@ -206,6 +233,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
                             b1.Property<long>("SizeBytes")
                                 .HasColumnType("bigint");
+
+                            b1.Property<string>("Statement")
+                                .HasColumnType("jsonb");
 
                             b1.Property<DateTimeOffset>("UploadedAt")
                                 .HasColumnType("timestamp with time zone");

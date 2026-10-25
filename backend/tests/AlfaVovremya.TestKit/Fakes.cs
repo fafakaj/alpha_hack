@@ -69,3 +69,14 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
         return Task.CompletedTask;
     }
 }
+
+public sealed class FakeDocumentStore : IDocumentStore
+{
+    private readonly Dictionary<Guid, byte[]> _files = [];
+
+    public void Add(Guid applicationId, Guid documentId, byte[] content) => _files[documentId] = content;
+
+    public Task<byte[]?> GetAsync(Guid documentId, CancellationToken ct) => Task.FromResult(_files.GetValueOrDefault(documentId));
+
+    public bool Contains(Guid documentId) => _files.ContainsKey(documentId);
+}

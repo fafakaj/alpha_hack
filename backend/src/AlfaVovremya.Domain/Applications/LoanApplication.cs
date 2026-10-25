@@ -20,7 +20,8 @@ public sealed record ConsentSet(bool CreditBureau, bool PersonalData, bool TaxDa
 
 public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note);
 
-public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt);
+/// <summary>Statement — итоги разобранной выписки (только у выписки 1С/CSV); сам файл лежит в хранилище документов.</summary>
+public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null);
 
 public enum DocumentKind
 {
@@ -74,6 +75,18 @@ public sealed class LoanApplication : AggregateRoot
 
     public bool IsInPipeline => StatusTransitions.Automatic.Contains(Status);
     public bool HasBankStatement => _documents.Any(d => d.Kind == DocumentKind.BankStatement);
+
+    /// <summary>Последняя разобранная выписка: по ней считаем поток, если банк не видит счёт клиента.</summary>
+    public StatementSummary? ParsedStatement => _documents.LastOrDefault(d => d.Statement is not null)?.Statement;
+
+    /// <summary>
+    /// Данные для скоринга: снимок источников, а у клиента другого банка счёт — из загруженной выписки.
+    /// Так DSCR и лимит считаются по фактическому потоку, а не по отраслевой оценке.
+    /// </summary>
+    public EnrichmentSnapshot? ScoringBorrower =>
+        Snapshot is { Account.HasStatements: false } snapshot && ParsedStatement is { } statement
+            ? snapshot with { Account = statement.ToAccountProfile() }
+            : Snapshot;
     public LoanRequest Request => new(Product, Amount, TermMonths, Collateral, Umbrella);
 
     public static LoanApplication Submit(

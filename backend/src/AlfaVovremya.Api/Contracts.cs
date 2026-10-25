@@ -73,8 +73,8 @@ public sealed record ApplicationDto(
         a.EnrichmentAttempts,
         a.Decision,
         a.History.OrderBy(h => h.At).ToList(),
-        a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt)).ToList(),
-        a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.Documents.Any(d => d.Kind == DocumentKind.BankStatement)));
+        a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
+        a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement));
 }
 
 /// <summary>
@@ -83,7 +83,7 @@ public sealed record ApplicationDto(
 /// </summary>
 public sealed record SourceCheckDto(string Source, string Result, bool Ok)
 {
-    public static IReadOnlyList<SourceCheckDto> From(EnrichmentSnapshot s, bool statementUploaded)
+    public static IReadOnlyList<SourceCheckDto> From(EnrichmentSnapshot s, StatementSummary? statement)
     {
         var r = s.Registration;
         var f = s.Flags;
@@ -110,11 +110,14 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
                 : (b.Loans.Count == 0 ? "Действующих кредитов нет" : $"Кредитов: {b.Loans.Count}, платежи {b.MonthlyPayments:N0} ₽/мес")
                   + (b.Overdue30Last12m > 0 ? $", просрочек 30+ за год: {b.Overdue30Last12m}" : ", просрочек нет"),
                 !b.OverdueNow && b.Overdue30Last12m == 0),
-            new("Обороты по счёту",
-                s.Account.HasStatements || statementUploaded
-                    ? $"В среднем {s.Account.AvgDailyIncome * 30 / 1000m:N0} тыс. ₽ поступлений в месяц" + (s.Account.HasStatements ? "" : " (по выписке)")
-                    : "Счёт в другом банке — нужна выписка",
-                s.Account.HasStatements || statementUploaded),
+            s.Account.HasStatements
+                ? new("Обороты по счёту", $"В среднем {s.Account.AvgDailyIncome * 30 / 1000m:N0} тыс. ₽ поступлений в месяц", true)
+                : statement is not null
+                    ? new("Выписка другого банка",
+                        $"{statement.Operations} операций за {Math.Round(statement.Months)} мес.: поступления {statement.AvgMonthlyInflow / 1000m:N0} тыс. ₽ в месяц, "
+                        + $"остаётся после расходов {statement.MonthlyCfads / 1000m:N0} тыс. ₽",
+                        statement.MonthlyCfads > 0)
+                    : new("Обороты по счёту", "Счёт в другом банке — нужна выписка", false),
         ];
     }
 }
@@ -122,7 +125,8 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
 /// <summary>Для бэк-офиса — плюс снимок данных из источников (на каких данных принято решение).</summary>
 public sealed record BackofficeApplicationDto(ApplicationDto Application, EnrichmentSnapshot? Snapshot);
 
-public sealed record DocumentDto(Guid Id, string FileName, DocumentKind Kind, long SizeBytes, DateTimeOffset UploadedAt);
+/// <summary>Statement — итоги разобранной выписки: период, обороты, регулярные расходы (у других документов пусто).</summary>
+public sealed record DocumentDto(Guid Id, string FileName, DocumentKind Kind, long SizeBytes, DateTimeOffset UploadedAt, StatementSummary? Statement);
 
 public sealed record CompanyProfileDto(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover)
 {

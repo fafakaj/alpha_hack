@@ -320,6 +320,13 @@ export const api = {
     return toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/documents`, form));
   },
 
+  /** Демо-выписка «из другого банка» (1CClientBankExchange, Windows-1251) — байты как есть */
+  demoStatement: async (inn: string): Promise<Blob> => {
+    const res = await fetch(`${BASE}/demo/statements/${inn}`);
+    if (!res.ok) throw new ApiError('Не удалось получить демо-выписку', res.status);
+    return res.blob();
+  },
+
   acceptOffer: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/offer/accept`)),
   sign: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/sign`)),
   cancel: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/cancel`)),

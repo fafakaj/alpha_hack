@@ -58,10 +58,21 @@ public sealed class OutboxMessage
     public string? LockedBy { get; set; }
 }
 
+/// <summary>Содержимое загруженного документа (выписки). Отдельно от заявки: агрегат не тянет байты при каждом чтении.</summary>
+public sealed class StoredDocument
+{
+    public Guid Id { get; set; }
+    public Guid ApplicationId { get; set; }
+    public byte[] Content { get; set; } = [];
+    public string Sha256 { get; set; } = "";
+    public DateTimeOffset StoredAt { get; set; }
+}
+
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline, TimeProvider clock) : DbContext(options)
 {
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -110,8 +121,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 d.Property(x => x.FileName).HasMaxLength(120);
                 d.Property(x => x.ContentType).HasMaxLength(100);
                 d.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+                JsonColumn(d.Property(x => x.Statement));
             });
             b.Navigation(a => a.Documents).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<StoredDocument>(b =>
+        {
+            b.ToTable("document_contents");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Sha256).HasMaxLength(64);
+            b.HasIndex(x => x.ApplicationId);
         });
 
         modelBuilder.Entity<OutboxMessage>(b =>
@@ -180,5 +201,5 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
 internal static class SnapshotTypes
 {
     // Явные ссылки, чтобы тримминг/рефлексия не потеряли типы jsonb-колонок
-    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision)];
+    public static readonly Type[] All = [typeof(EnrichmentSnapshot), typeof(Decision), typeof(StatementSummary)];
 }

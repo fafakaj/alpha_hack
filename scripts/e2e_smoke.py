@@ -122,11 +122,23 @@ def coffee():
 def retail():
     app = submit("retail", "EXPRESS", 1_000_000, 24, "Закупка товара")
     wait_for(app, {"NEED_INFO"})
+    # PDF не разобрать автоматически: клиент сразу видит, какой файл нужен
     body, ctype = multipart("Выписка за 6 мес.pdf", "application/pdf", b"%PDF-1.7 demo statement")
-    status, _ = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
-    assert status == 200, status
+    status, problem = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
+    assert status == 422 and "1С" in problem["detail"], (status, problem)
+    # Выгрузка 1С из банк-клиента другого банка: разбор, проверка ИНН и итогов, поток по счёту
+    with urllib.request.urlopen(f"{BASE}/demo/statements/{INN['retail']}", timeout=30) as resp:
+        statement = resp.read()
+    assert statement.startswith("1CClientBankExchange".encode("cp1251")), statement[:40]
+    body, ctype = multipart("kl_to_1c.txt", "text/plain", statement)
+    status, uploaded = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
+    assert status == 200, (status, uploaded)
+    parsed = uploaded["documents"][-1]["statement"]
+    assert parsed["format"] == "CLIENT_BANK_EXCHANGE" and parsed["operations"] > 100, parsed
     app = wait_for(app, {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"})
     assert app["status"] == "APPROVED", app["status"]
+    check = next(c for c in app["checks"] if c["source"] == "Выписка другого банка")
+    print(f"    {check['result']}; DSCR {app['decision']['dscr']}")
 
 
 @scenario("Логистика: БКИ недоступно → заявка ждёт и повторяет → бюро вернулось → контроферта")
