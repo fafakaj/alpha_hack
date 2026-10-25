@@ -373,6 +373,9 @@ export interface PilotMetricsDto {
     time: DecisionTimingDto;
     autoTime: DecisionTimingDto;
     manualTime: DecisionTimingDto;
+    /** Заявок, побывавших у аналитика, и их доля от поданных */
+    manualReviewed: number;
+    manualShareOfSubmitted?: number;
   };
   rejectionReasons: Array<{ reason: string; count: number }>;
   attention: {
@@ -382,6 +385,23 @@ export interface PilotMetricsDto {
     items: Array<{ id: string; number: string; status: AppStatus; why: string; minutesInStatus: number }>;
   };
   model: { modelVersion: string; windowDays: number; scored: number; psi?: number; level: 'NO_DATA' | 'STABLE' | 'WATCH' | 'REVIEW'; smallSample: boolean };
+  money: {
+    approvedVolume: number;
+    disbursedVolume: number;
+    rates: Array<{ source: 'RADAR' | 'MANUAL' | 'SIMULATOR'; title: string; approved: number; averageRate?: number }>;
+    overdraft: { limits: number; limitVolume: number; daysInMinusShare?: number; averageUsage?: number };
+  };
+  /** Дополнительность радара: «взяли овердрафт» среди видевших карточку против контрольной группы */
+  controlGroup: {
+    holdoutPercent: number;
+    shownCompanies: number;
+    shownTook: number;
+    shownRate?: number;
+    holdoutCompanies: number;
+    holdoutTook: number;
+    holdoutRate?: number;
+    uplift?: number;
+  };
 }
 
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;

@@ -1,5 +1,8 @@
 using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
 namespace AlfaVovremya.Application.Metrics;
@@ -23,7 +26,9 @@ public sealed record DecisionStats(
     double? ApprovalRate,
     DecisionTiming Time,
     DecisionTiming AutoTime,
-    DecisionTiming ManualTime);
+    DecisionTiming ManualTime,
+    int ManualReviewed = 0,
+    double? ManualShareOfSubmitted = null);
 
 public sealed record ReasonCount(string Reason, int Count);
 
@@ -54,6 +59,32 @@ public enum ModelStabilityLevel
 /// </summary>
 public sealed record ModelStability(string ModelVersion, int WindowDays, int Scored, double? Psi, ModelStabilityLevel Level, bool SmallSample);
 
+/// <summary>Средняя ставка одобренных заявок канала (взвешенная по сумме); null — одобрений нет.</summary>
+public sealed record ChannelRate(ApplicationSource Source, string Title, int Approved, decimal? AverageRate);
+
+/// <summary>
+/// Загрузка выданных лимитов овердрафта. По демо-данным — из прогноза остатка компании на 60 дней:
+/// DaysInMinusShare — доля дней в минусе (лимит в ходу), AverageUsage — средняя доля лимита, закрывающая минус.
+/// </summary>
+public sealed record OverdraftUsage(int Limits, decimal LimitVolume, double? DaysInMinusShare, double? AverageUsage);
+
+/// <summary>Деньги пилота: объём одобрений (сумма оферт) и выдач, ставка по каналам, загрузка лимитов овердрафта.</summary>
+public sealed record MoneyStats(decimal ApprovedVolume, decimal DisbursedVolume, IReadOnlyList<ChannelRate> Rates, OverdraftUsage Overdraft);
+
+/// <summary>
+/// Дополнительность радара: доля компаний, взявших овердрафт (приняли оферту) после того, как увидели карточку,
+/// против контрольной группы, которой карточку не показали. Uplift — разница долей.
+/// </summary>
+public sealed record ControlGroupStats(
+    int HoldoutPercent,
+    int ShownCompanies,
+    int ShownTook,
+    double? ShownRate,
+    int HoldoutCompanies,
+    int HoldoutTook,
+    double? HoldoutRate,
+    double? Uplift);
+
 public sealed record PilotMetrics(
     DateTimeOffset GeneratedAt,
     int Applications,
@@ -62,13 +93,21 @@ public sealed record PilotMetrics(
     DecisionStats Decisions,
     IReadOnlyList<ReasonCount> RejectionReasons,
     AttentionStats Attention,
-    ModelStability Model);
+    ModelStability Model,
+    MoneyStats Money,
+    ControlGroupStats ControlGroup);
 
 /// <summary>
 /// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
 /// Показы и клики считаем уникальными за день по компании и карточке: повторная отрисовка ленты — не новый показ.
 /// </summary>
-public sealed class PilotMetricsService(ILoanApplicationRepository applications, IFeedRepository feed, TimeProvider clock)
+public sealed class PilotMetricsService(
+    ILoanApplicationRepository applications,
+    IFeedRepository feed,
+    TimeProvider clock,
+    IBorrowerDataGateway? gateway = null,
+    CashflowForecaster? forecaster = null,
+    RadarControlGroup? control = null)
 {
     /// <summary>Сколько заявок берём в расчёт. Для пилота достаточно; на проде — витрина в DWH.</summary>
     public const int MaxApplications = 10_000;
@@ -105,7 +144,82 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
             Decisions(apps),
             RejectionReasons(apps),
             Attention(apps, now),
-            Stability(apps, now, ScorecardModel.Embedded));
+            Stability(apps, now, ScorecardModel.Embedded),
+            Money(apps, await OverdraftForecastsAsync(apps, ct)),
+            ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent));
+    }
+
+    /// <summary>Статусы после того, как клиент принял оферту: «взял» кредит.</summary>
+    private static readonly ApplicationStatus[] TakenStatuses = [ApplicationStatus.OfferAccepted, ApplicationStatus.Signing, ApplicationStatus.Disbursed];
+
+    private static bool Approved(LoanApplication a) => a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer);
+
+    public static MoneyStats Money(IReadOnlyList<LoanApplication> apps, IReadOnlyList<(decimal Limit, CashflowForecast Forecast)> overdrafts)
+    {
+        var approved = apps.Where(a => Approved(a) && a.Decision?.Offer is not null).ToList();
+        var rates = new[] { ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator }.Select(source =>
+        {
+            var offers = approved.Where(a => a.Source == source).Select(a => a.Decision!.Offer!).ToList();
+            var volume = offers.Sum(o => o.Amount);
+            return new ChannelRate(source, SourceTitle[source], offers.Count, volume == 0 ? null : Math.Round(offers.Sum(o => o.Rate * o.Amount) / volume, 4));
+        }).ToList();
+        return new MoneyStats(
+            approved.Sum(a => a.Decision!.Offer!.Amount),
+            approved.Where(a => a.Status == ApplicationStatus.Disbursed).Sum(a => a.Decision!.Offer!.Amount),
+            rates,
+            Usage(overdrafts));
+    }
+
+    public static OverdraftUsage Usage(IReadOnlyList<(decimal Limit, CashflowForecast Forecast)> overdrafts)
+    {
+        var used = overdrafts.Where(o => o.Limit > 0 && o.Forecast.Forecast.Count > 0).ToList();
+        if (used.Count == 0) return new OverdraftUsage(0, 0, null, null);
+        var daysInMinus = used.Average(o => o.Forecast.Forecast.Count(p => p.Balance < 0) / (double)o.Forecast.Forecast.Count);
+        var usage = used.Average(o => o.Forecast.Forecast.Average(p => (double)(Math.Min(o.Limit, Math.Max(0, -p.Balance)) / o.Limit)));
+        return new OverdraftUsage(used.Count, used.Sum(o => o.Limit), Math.Round(daysInMinus, 4), Math.Round(usage, 4));
+    }
+
+    public static ControlGroupStats ControlGroupOf(IReadOnlyList<LoanApplication> apps, IReadOnlyList<FeedEvent> events, int percent)
+    {
+        // Первое касание компании: показ карточки радара или отметка «показали бы» в контрольной группе
+        DateTimeOffset? FirstTouch(string inn, FeedEventKind kind) =>
+            events.Where(e => e.CompanyInn == inn && e.CardId == FeedService.RadarCardId && e.Kind == kind).Min(e => (DateTimeOffset?)e.At);
+        (int Companies, int Took) Group(FeedEventKind kind)
+        {
+            var companies = events.Where(e => e.CardId == FeedService.RadarCardId && e.Kind == kind).Select(e => e.CompanyInn).Distinct().ToList();
+            var took = companies.Count(inn => apps.Any(a =>
+                a.CompanyInn == inn && a.Product == ProductCode.Overdraft && a.CreatedAt >= FirstTouch(inn, kind)
+                && a.History.Any(h => TakenStatuses.Contains(h.To))));
+            return (companies.Count, took);
+        }
+        var shown = Group(FeedEventKind.Impression);
+        var holdout = Group(FeedEventKind.Holdout);
+        var shownRate = Share(shown.Took, shown.Companies);
+        var holdoutRate = Share(holdout.Took, holdout.Companies);
+        return new ControlGroupStats(percent, shown.Companies, shown.Took, shownRate, holdout.Companies, holdout.Took, holdoutRate,
+            shownRate is { } a && holdoutRate is { } b ? Math.Round(a - b, 4) : null);
+    }
+
+    /// <summary>Прогноз остатка для каждого выданного овердрафта: на демо-стенде загрузку лимита показывает прогноз.</summary>
+    private async Task<IReadOnlyList<(decimal Limit, CashflowForecast Forecast)>> OverdraftForecastsAsync(IReadOnlyList<LoanApplication> apps, CancellationToken ct)
+    {
+        if (gateway is null || forecaster is null) return [];
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var result = new List<(decimal, CashflowForecast)>();
+        foreach (var a in apps.Where(a => a.Product == ProductCode.Overdraft && a.Status == ApplicationStatus.Disbursed && a.Decision?.Offer is not null))
+        {
+            try
+            {
+                if (await gateway.FindRegistrationAsync(a.CompanyInn, ct) is not { } company) continue;
+                var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
+                result.Add((a.Decision!.Offer!.Amount, forecaster.Build(company.Inn, company.Industry, account, today)));
+            }
+            catch (ExternalSourceUnavailableException)
+            {
+                // РКО не ответил — эту компанию в загрузке лимитов пропускаем, остальные метрики считаются
+            }
+        }
+        return result;
     }
 
     public static IReadOnlyList<SourceFunnel> Funnels(IReadOnlyList<LoanApplication> apps, IReadOnlyList<FeedEvent> events)
@@ -161,6 +275,7 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
         var outcome = decided.Select(x => x.App.History.First(h => DecisionStatuses.Contains(h.To)).To).ToList();
         var approved = outcome.Count(s => s == ApplicationStatus.Approved);
         var counter = outcome.Count(s => s == ApplicationStatus.CounterOffer);
+        var manualReviewed = apps.Count(a => a.History.Any(h => h.To == ApplicationStatus.ManualReview));
         return new DecisionStats(
             decided.Count,
             auto.Count,
@@ -171,7 +286,10 @@ public sealed class PilotMetricsService(ILoanApplicationRepository applications,
             Share(approved + counter, decided.Count),
             Timing(decided),
             Timing(auto),
-            Timing(manual));
+            Timing(manual),
+            manualReviewed,
+            // Доля ручного разбора — от поданных заявок, как в бизнес-модели (нагрузка на аналитиков)
+            Share(manualReviewed, apps.Count));
     }
 
     /// <summary>Отказы по причинам: стоп-фактор, а если его нет — самая весомая отрицательная причина скоркарты.</summary>

@@ -25,7 +25,8 @@ public sealed partial class FeedService(
     CompanyInsightsService insights,
     ILoanApplicationRepository applications,
     IFeedRepository feed,
-    TimeProvider clock)
+    TimeProvider clock,
+    RadarControlGroup? control = null)
 {
     public const string RadarCardId = "radar";
     public const string StructuralCardId = "structural-outflow";
@@ -62,7 +63,14 @@ public sealed partial class FeedService(
 
         // 1. Радар кассового разрыва: сумму считает тот же движок, что решает заявку. Второй овердрафт не предлагаем
         var openOverdraft = mine.Any(a => a.Product == ProductCode.Overdraft && OwnExposures.IsOpen(a));
-        if (gap is not null && cashflow.Offer is { } offer && !openOverdraft)
+        // Контрольная группа: карточку не показываем, но отмечаем, что показали бы, — база для дополнительности в метриках
+        var holdout = control?.IsHoldout(company.Inn) == true;
+        if (holdout && gap is not null && cashflow.Offer is not null && !openOverdraft)
+        {
+            feed.AddEvents([new FeedEvent(company.Inn, RadarCardId, FeedEventKind.Holdout, null, clock.GetUtcNow())]);
+            await feed.SaveChangesAsync(ct);
+        }
+        else if (gap is not null && cashflow.Offer is { } offer && !openOverdraft)
         {
             var causes = string.Join(", ", gap.Causes.Select(c => c.Name.ToLower(Ru)).Distinct().Take(3));
             var cover = offer.CoversGap ? "закроет разрыв" : "закроет большую часть разрыва";
@@ -127,7 +135,7 @@ public sealed partial class FeedService(
             .OrderByDescending(i => i.Weight)
             .ThenBy(i => i.Id, StringComparer.Ordinal)
             .ToList();
-        return new FeedView(signals, visible, openOverdraft ? null : cashflow.RadarNotice);
+        return new FeedView(signals, visible, openOverdraft || holdout ? null : cashflow.RadarNotice);
     }
 
     /// <summary>Подходит ли материал клиенту, с каким весом и почему. null — не показывать.</summary>
@@ -212,6 +220,8 @@ public sealed partial class FeedService(
         {
             if (string.IsNullOrEmpty(e.CardId) || e.CardId.Length > FeedCard.MaxIdLength || !CardIdPattern().IsMatch(e.CardId))
                 throw new DomainException("Код карточки: латиница, цифры и дефис, до 80 символов");
+            if (e.Kind == FeedEventKind.Holdout)
+                throw new DomainException("Контрольную группу отмечает сервер: событие HOLDOUT от клиента не принимается");
             if (e.Kind == FeedEventKind.Apply)
             {
                 if (e.ApplicationId is not { } id) throw new DomainException("Для события APPLY нужен applicationId");

@@ -2765,6 +2765,12 @@
             "items": {
               "$ref": "#/components/schemas/CashflowPointDto"
             }
+          },
+          "radarNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2854,6 +2860,40 @@
               "string"
             ],
             "format": "date"
+          }
+        }
+      },
+      "ChannelRate": {
+        "required": [
+          "source",
+          "title",
+          "approved",
+          "averageRate"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ApplicationSource"
+          },
+          "title": {
+            "type": "string"
+          },
+          "approved": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "averageRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -3022,6 +3062,88 @@
           }
         }
       },
+      "ControlGroupStats": {
+        "required": [
+          "holdoutPercent",
+          "shownCompanies",
+          "shownTook",
+          "shownRate",
+          "holdoutCompanies",
+          "holdoutTook",
+          "holdoutRate",
+          "uplift"
+        ],
+        "type": "object",
+        "properties": {
+          "holdoutPercent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "shownCompanies": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "shownTook": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "shownRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "holdoutCompanies": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "holdoutTook": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "holdoutRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "uplift": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "CreditProduct": {
         "required": [
           "code",
@@ -3143,6 +3265,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "limitFeeRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
           },
           "isRevolving": {
             "type": "boolean"
@@ -3362,6 +3493,24 @@
           },
           "manualTime": {
             "$ref": "#/components/schemas/DecisionTiming"
+          },
+          "manualReviewed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
+          },
+          "manualShareOfSubmitted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -3746,7 +3895,8 @@
           "IMPRESSION",
           "CLICK",
           "DISMISS",
-          "APPLY"
+          "APPLY",
+          "HOLDOUT"
         ]
       },
       "FeedEventsRequest": {
@@ -3916,6 +4066,12 @@
             "items": {
               "$ref": "#/components/schemas/FeedItem"
             }
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4069,6 +4225,42 @@
           "REVIEW"
         ]
       },
+      "MoneyStats": {
+        "required": [
+          "approvedVolume",
+          "disbursedVolume",
+          "rates",
+          "overdraft"
+        ],
+        "type": "object",
+        "properties": {
+          "approvedVolume": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "disbursedVolume": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelRate"
+            }
+          },
+          "overdraft": {
+            "$ref": "#/components/schemas/OverdraftUsage"
+          }
+        }
+      },
       "Offer": {
         "required": [
           "amount",
@@ -4118,6 +4310,24 @@
               "string"
             ],
             "format": "double"
+          },
+          "limitFeePerYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
+          },
+          "limitFeePerMonth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -4128,6 +4338,51 @@
           "MANUAL_REVIEW",
           "REJECTED"
         ]
+      },
+      "OverdraftUsage": {
+        "required": [
+          "limits",
+          "limitVolume",
+          "daysInMinusShare",
+          "averageUsage"
+        ],
+        "type": "object",
+        "properties": {
+          "limits": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "limitVolume": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "daysInMinusShare": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "averageUsage": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
       },
       "ParsedNeed": {
         "required": [
@@ -4274,7 +4529,9 @@
           "decisions",
           "rejectionReasons",
           "attention",
-          "model"
+          "model",
+          "money",
+          "controlGroup"
         ],
         "type": "object",
         "properties": {
@@ -4313,6 +4570,12 @@
           },
           "model": {
             "$ref": "#/components/schemas/ModelStability"
+          },
+          "money": {
+            "$ref": "#/components/schemas/MoneyStats"
+          },
+          "controlGroup": {
+            "$ref": "#/components/schemas/ControlGroupStats"
           }
         }
       },

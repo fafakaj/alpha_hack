@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<NeedParser>();
         services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
+        services.AddSingleton(new RadarControlGroup());
         services.AddScoped<FeedService>();
         services.AddScoped<PilotMetricsService>();
 

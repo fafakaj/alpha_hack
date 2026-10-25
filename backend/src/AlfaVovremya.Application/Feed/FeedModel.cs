@@ -107,6 +107,11 @@ public enum FeedEventKind
     Dismiss,
     /// <summary>Из карточки отправлена заявка (ApplicationId) — связь «карточка → заявка» для воронки.</summary>
     Apply,
+    /// <summary>
+    /// Карточку радара показали бы, но компания в контрольной группе (<see cref="RadarControlGroup"/>).
+    /// Пишет только сервер при сборке ленты, от клиента не принимается.
+    /// </summary>
+    Holdout,
 }
 
 /// <summary>Событие ленты для метрик пилота. CardId — код материала или системной карточки (radar, status-…).</summary>

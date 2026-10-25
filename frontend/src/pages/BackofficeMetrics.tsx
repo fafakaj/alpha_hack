@@ -4,7 +4,7 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { api, type DecisionTimingDto, type PilotMetricsDto } from '../api/client';
 import { AnimatedNumber } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
-import { formatPercent, formatTime } from '../domain/money';
+import { formatPercent, formatRubShort, formatTime } from '../domain/money';
 import type { BankOutletContext } from './bankContext';
 
 /** 8 с · 12 мин · 3 ч 20 мин */
@@ -88,11 +88,14 @@ export function BackofficeMetrics() {
   const kpis = [
     { label: 'Заявок в пилоте', value: String(m.applications), note: `решено ${d.decided}` },
     { label: 'Решено без человека', value: share(d.autoShare), note: `${d.auto} из ${d.decided}` },
+    { label: 'Ручной разбор', value: share(d.manualShareOfSubmitted), note: `${d.manualReviewed} из ${m.applications} поданных` },
     { label: 'Время до решения', value: formatDuration(d.time.medianSeconds), note: `медиана · p90 ${formatDuration(d.time.p90Seconds)}` },
     { label: 'Уровень одобрения', value: share(d.approvalRate), note: `одобрено ${d.approved}, контроферт ${d.counterOffers}` },
     { label: 'Требуют внимания', value: String(attention), note: `аналитик ${m.attention.manualReview} · клиент ${m.attention.needInfo} · конвейер ${m.attention.stuck}` },
   ];
   const maxReason = Math.max(1, ...m.rejectionReasons.map((r) => r.count));
+  const cg = m.controlGroup;
+  const od = m.money.overdraft;
 
   return (
     <main className="page">
@@ -152,6 +155,96 @@ export function BackofficeMetrics() {
           </table>
         </div>
       </section>
+
+      <div className="grid-2" style={{ marginTop: 20 }}>
+        <section className="card" aria-labelledby="money-title">
+          <h3 id="money-title">Деньги</h3>
+          <div className="bo-money">
+            <div>
+              <div className="label">Одобрено</div>
+              <div className="kpi">{formatRubShort(m.money.approvedVolume)}</div>
+              <div className="small muted">сумма оферт, включая контроферты</div>
+            </div>
+            <div>
+              <div className="label">Выдано</div>
+              <div className="kpi">{formatRubShort(m.money.disbursedVolume)}</div>
+              <div className="small muted">договор зарегистрирован, деньги на счёте</div>
+            </div>
+          </div>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Средняя ставка по каналам">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Канал</th>
+                  <th className="num">Одобрено</th>
+                  <th className="num">Средняя ставка</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.money.rates.map((r) => (
+                  <tr key={r.source}>
+                    <th scope="row">{r.title}</th>
+                    <td className="num">{r.approved}</td>
+                    <td className="num">{r.averageRate === undefined ? '—' : formatPercent(r.averageRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="small muted" style={{ margin: '10px 0 0' }}>
+            Ставка — средняя по сумме одобренных оферт. Загрузка лимитов овердрафта:{' '}
+            {od.limits === 0
+              ? 'выданных лимитов пока нет.'
+              : `выдано лимитов: ${od.limits} на ${formatRubShort(od.limitVolume)}; по прогнозу остатка в минусе ${share(od.daysInMinusShare)} дней, лимит в среднем занят на ${share(od.averageUsage)}.`}
+          </p>
+        </section>
+
+        <section className="card" aria-labelledby="control-title">
+          <div className="row between">
+            <h3 id="control-title">Контрольная группа радара</h3>
+            <span className="small muted">холдаут {cg.holdoutPercent}% по хэшу ИНН</span>
+          </div>
+          <p className="small muted" style={{ margin: '4px 0 12px' }}>
+            Компании контрольной группы не видят карточку радара. Если они берут овердрафт сами почти так же часто, радар не добавляет выдач, а лишь
+            переносит их.
+          </p>
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Контрольная группа радара">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Группа</th>
+                  <th className="num">Компаний</th>
+                  <th className="num">Взяли овердрафт</th>
+                  <th className="num">Доля</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Видели карточку</th>
+                  <td className="num">{cg.shownCompanies}</td>
+                  <td className="num">{cg.shownTook}</td>
+                  <td className="num">{share(cg.shownRate)}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Контрольная группа</th>
+                  <td className="num">{cg.holdoutCompanies}</td>
+                  <td className="num">{cg.holdoutTook}</td>
+                  <td className="num">{share(cg.holdoutRate)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="label" style={{ marginTop: 12 }}>
+            Дополнительность
+          </div>
+          <div className="kpi">{cg.uplift === undefined ? '—' : `${cg.uplift >= 0 ? '+' : '−'}${Math.abs(cg.uplift * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} п. п.`}</div>
+          <p className="small muted" style={{ margin: '4px 0 0' }}>
+            {cg.uplift === undefined
+              ? 'Появится, когда в обеих группах будут компании с разрывом.'
+              : 'Разница долей «видели карточку» и «контрольная группа». На малых группах — ориентир, а не вывод.'}
+          </p>
+        </section>
+      </div>
 
       <div className="grid-2" style={{ marginTop: 20 }}>
         <section className="card" aria-labelledby="feed-title">

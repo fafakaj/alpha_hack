@@ -81,6 +81,34 @@ public class FeedTests
     }
 
     [Fact]
+    public void Control_group_is_ten_percent_by_inn_hash_and_keeps_demo_companies()
+    {
+        var control = new RadarControlGroup();
+        Assert.All(SeedPersonas.All, p => Assert.False(control.IsHoldout(p.Inn), $"{p.Id} не должна попасть в контрольную группу"));
+        var random = new Random(7);
+        var inns = Enumerable.Range(0, 20_000).Select(_ => random.NextInt64(1_000_000_000, 9_999_999_999).ToString()).ToList();
+        var share = inns.Count(control.IsHoldout) / (double)inns.Count;
+        Assert.InRange(share, 0.09, 0.11);
+        // Детерминированно: тот же ИНН — та же группа
+        Assert.Equal(inns.Select(control.IsHoldout), inns.Select(new RadarControlGroup().IsHoldout));
+    }
+
+    [Fact]
+    public async Task Holdout_company_sees_no_radar_and_exposure_is_logged()
+    {
+        var holdout = new FeedService(_insights, _applications, _feed, _clock, new RadarControlGroup(100));
+
+        var view = await holdout.BuildAsync(Inn("coffee"), CancellationToken.None);
+
+        Assert.DoesNotContain(view.Items, i => i.Id == FeedService.RadarCardId);
+        Assert.Null(view.Notice);
+        var exposure = Assert.Single(_feed.Events);
+        Assert.Equal((Inn("coffee"), FeedService.RadarCardId, FeedEventKind.Holdout), (exposure.CompanyInn, exposure.CardId, exposure.Kind));
+        // Клиент не может записать себя в контрольную группу
+        await Assert.ThrowsAsync<DomainException>(() => _sut.RecordAsync(Inn("coffee"), [new FeedEventInput("radar", FeedEventKind.Holdout, null)], CancellationToken.None));
+    }
+
+    [Fact]
     public void Seed_cards_are_data_with_unique_ids()
     {
         var cards = FeedSeed.Load();
