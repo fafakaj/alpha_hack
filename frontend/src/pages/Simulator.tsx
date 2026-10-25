@@ -179,7 +179,7 @@ export function Simulator() {
             <p className="muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</p>
           ) : (
             <>
-              <div className="calc-status">
+              <div className="calc-status" key={decision.outcome}>
                 <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
                 <div>
                   <b>{outcomeTitle(decision.outcome)}</b>
@@ -248,8 +248,8 @@ export function Simulator() {
           <h2>Что можно изменить</h2>
           <p className="muted">Каждый вариант заново проходит модель риска и политику банка</p>
           <div className="calc-alternatives">
-            {decision.alternatives.map((a) => (
-              <button key={a.title} className="calc-alt" onClick={() => applyAlternative(a)}>
+            {decision.alternatives.map((a, i) => (
+              <button key={a.title} className="calc-alt" style={{ animationDelay: `${i * 80}ms` }} onClick={() => applyAlternative(a)}>
                 <span className="calc-alt-title">{alternativeLabel(a, term)}</span>
                 <b>{formatRubShort(a.offer.amount)}</b>
                 <span>

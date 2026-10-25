@@ -27,6 +27,43 @@ export function Reveal({ children, delay = 0, className = '', as: Tag = 'div' }:
   );
 }
 
+/** Счётчик, который «добегает» до значения, когда попадает в экран */
+export function CountUp({ to, decimals = 0, suffix = '', prefix = '' }: { to: number; decimals?: number; suffix?: string; prefix?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [value, setValue] = useState(reducedMotion() ? to : 0);
+  useEffect(() => {
+    if (reducedMotion() || !ref.current) return;
+    let frame = 0;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / 1400);
+        setValue(to * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+      // rAF замирает в фоновых вкладках — финальное значение гарантируем таймером
+      done = window.setTimeout(() => setValue(to), 1600);
+    });
+    let done = 0;
+    observer.observe(ref.current);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.clearTimeout(done);
+    };
+  }, [to]);
+  return (
+    <span ref={ref}>
+      {prefix}
+      {value.toLocaleString('ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
+      {suffix}
+    </span>
+  );
+}
+
 /**
  * FLIP-анимация списка: элементы с data-flip-key плавно переезжают на новые места,
  * новые — появляются. Нужна, чтобы было видно, как лента перестраивается под клиента.

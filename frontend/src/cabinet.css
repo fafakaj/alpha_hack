@@ -169,6 +169,38 @@ body {
 .card {
   border-radius: var(--radius);
   padding: 24px 28px;
+  transition:
+    box-shadow 0.25s,
+    transform 0.25s;
+}
+.feed-card {
+  animation: cardIn 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.feed-card:hover,
+.calc-alt:hover {
+  box-shadow: 0 12px 32px rgba(11, 11, 12, 0.08);
+  transform: translateY(-2px);
+}
+.stack > .feed-card:nth-child(3) {
+  animation-delay: 60ms;
+}
+.stack > .feed-card:nth-child(4) {
+  animation-delay: 120ms;
+}
+.stack > .feed-card:nth-child(5) {
+  animation-delay: 180ms;
+}
+.stack > .feed-card:nth-child(n + 6) {
+  animation-delay: 240ms;
+}
+@keyframes ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 49, 36, 0.5);
+  }
+  80%,
+  100% {
+    box-shadow: 0 0 0 10px rgba(239, 49, 36, 0);
+  }
 }
 @keyframes cardIn {
   from {
@@ -179,6 +211,17 @@ body {
 .feed-card.radar .feed-kind {
   color: var(--accent);
   font-weight: 500;
+}
+.feed-card.radar .feed-kind::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-right: 8px;
+  vertical-align: 1px;
+  animation: ping 1.6s infinite;
 }
 
 /* ---------- Шапка главной ---------- */
@@ -193,6 +236,14 @@ body {
   background: var(--surface);
   border-radius: var(--radius);
   padding: 28px;
+  animation: cardIn 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.hh-radar {
+  animation-delay: 0.1s;
+}
+.hh-radar.alert .icon-tile {
+  border-radius: 50%;
+  animation: ping 1.8s infinite;
 }
 .hh-hello {
   font-size: 15px;
@@ -282,6 +333,7 @@ body {
 }
 .assistant-fab:hover {
   background: #2a2a2d;
+  transform: translateY(-3px);
 }
 .assistant-fab.hidden {
   opacity: 0;
@@ -941,6 +993,17 @@ body {
   background: var(--positive);
   transition: height 0.65s cubic-bezier(0.65, 0, 0.35, 1);
 }
+.lt-packet {
+  position: absolute;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -5px 0 0 -5.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(239, 49, 36, 0.18), 0 0 18px 4px rgba(239, 49, 36, 0.45);
+  transition: top 0.65s cubic-bezier(0.65, 0, 0.35, 1);
+}
 .lt-step {
   display: grid;
   grid-template-columns: 32px 1fr;
@@ -1067,6 +1130,14 @@ body {
   background: var(--chip);
   animation: checkIn 0.4s ease both;
 }
+.confetti {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1000;
+}
 @keyframes dotPop {
   0% {
     transform: scale(0.6);
@@ -1094,6 +1165,7 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .lt-fill,
+  .lt-packet,
   .lt-dot {
     transition: none;
   }
@@ -1113,6 +1185,17 @@ body {
 .feed-signals h2 {
   margin: 0;
   font-size: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.feed-signals h2::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ping 1.8s infinite;
 }
 .feed-signals p {
   margin: 4px 0 0;
@@ -1137,6 +1220,7 @@ body {
   height: 8px;
   border-radius: 50%;
   background: var(--positive);
+  animation: livePingGreen 1.8s ease-out infinite;
 }
 .bo-funnel-grid {
   display: grid;
@@ -1590,6 +1674,41 @@ body {
 @media (max-width: 640px) {
   .apply-steps {
     flex-direction: column;
+  }
+}
+
+/* ---------- Калькулятор: движение ---------- */
+.calc-form,
+.calc-summary {
+  animation: cardIn 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.calc-summary {
+  animation-delay: 0.08s;
+}
+.calc-status {
+  animation: outcomeIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.calc-status .icon-tile {
+  animation: dotPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.calc-alt {
+  animation: cardIn 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.25s,
+    transform 0.25s;
+}
+.calc-why > div {
+  animation: cardIn 0.5s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .calc-form,
+  .calc-summary,
+  .calc-status,
+  .calc-status .icon-tile,
+  .calc-alt,
+  .calc-why > div {
+    animation: none;
   }
 }
 

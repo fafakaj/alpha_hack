@@ -3,6 +3,7 @@ import { outcomeTitle } from './DecisionPassport';
 import { formatPercent } from '../domain/money';
 import { TRACKER_STAGES, stageIndex } from '../domain/status';
 import type { LoanApplication } from '../domain/types';
+import { Confetti } from './Confetti';
 
 const STEP_MS = 700;
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -33,11 +34,19 @@ export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: b
   const target = finished && !catchingUp ? TRACKER_STAGES.length - 1 : Math.max(0, shown);
   const rail = useRail(target);
 
+  // Конфетти — только когда клиент своими глазами увидел зачисление
+  const sawProgress = useRef(!finished);
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (finished && !catchingUp && sawProgress.current) setCelebrate(true);
+    if (!finished) sawProgress.current = true;
+  }, [finished, catchingUp]);
 
   return (
     <div className="live-tracker" ref={rail.ref}>
       <div className="lt-rail" aria-hidden style={{ top: rail.top, height: rail.height }}>
         <div className="lt-fill" style={{ height: rail.fill }} />
+        {!finished && app.status !== 'REJECTED' && <div className="lt-packet" style={{ top: rail.fill }} />}
       </div>
       <ol>
         {TRACKER_STAGES.map((s, i) => {
@@ -73,6 +82,7 @@ export function LiveTracker({ app, bkiDown }: { app: LoanApplication; bkiDown: b
           );
         })}
       </ol>
+      {celebrate && <Confetti />}
     </div>
   );
 }
