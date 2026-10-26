@@ -20,11 +20,10 @@ export function isValidInn(v: string): boolean {
 }
 
 const ROLES = ['Владелец', 'Генеральный директор', 'Финансовый директор', 'Бухгалтер'];
-/** Что проверяем при поиске: у ИП (ИНН из 12 цифр) реестр — ЕГРИП, а вместо бухотчётности ГИР БО — декларация в ФНС */
-const checksFor = (inn: string) =>
-  inn.length === 12
-    ? ['ЕГРИП', 'ФНС «Прозрачный бизнес»', 'ФНС: декларация ИП', 'Обороты по счёту']
-    : ['ЕГРЮЛ', 'ФНС «Прозрачный бизнес»', 'Бухотчётность ГИР БО', 'Обороты по счёту'];
+/** Реестр по форме: у ИП (ИНН из 12 цифр) — ЕГРИП */
+const registryOf = (inn: string) => (inn.length === 12 ? 'ЕГРИП' : 'ЕГРЮЛ');
+/** Профиль компании: идёт запрос, ответ пришёл, API не ответило. Галочки ставит ответ, а не таймер */
+type Lookup = 'idle' | 'loading' | 'done' | 'failed';
 
 export function Onboarding() {
   const navigate = useNavigate();
@@ -32,8 +31,7 @@ export function Onboarding() {
   const [step, setStep] = useState(0);
   const [inn, setInn] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
-  const [checksDone, setChecksDone] = useState(0);
+  const [lookup, setLookup] = useState<Lookup>('idle');
   const [persona, setPersona] = useState<Persona | null>(null);
   const [profile, setProfile] = useState<CompanyProfileDto | null>(null);
   const [name, setName] = useState('');
@@ -45,19 +43,17 @@ export function Onboarding() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
-  // Анимация «проверяем источники» — по одной галочке
+  const searching = lookup !== 'idle';
+
+  // Ответ профиля пришёл — даём увидеть галочки и переходим к карточке компании
   useEffect(() => {
-    if (!searching) return;
-    if (checksDone >= checksFor(inn).length) {
-      const t = window.setTimeout(() => {
-        setSearching(false);
-        setStep(1);
-      }, 450);
-      return () => window.clearTimeout(t);
-    }
-    const t = window.setTimeout(() => setChecksDone((n) => n + 1), 420);
+    if (lookup !== 'done' && lookup !== 'failed') return;
+    const t = window.setTimeout(() => {
+      setLookup('idle');
+      setStep(1);
+    }, 900);
     return () => window.clearTimeout(t);
-  }, [searching, checksDone]);
+  }, [lookup]);
 
   const find = (value = inn, demo = false) => {
     const clean = value.replace(/\D/g, '');
@@ -100,12 +96,13 @@ export function Onboarding() {
     } finally {
       setAuthBusy(false);
     }
-    setChecksDone(0);
-    setSearching(true);
+    setProfile(null);
+    setLookup('loading');
     try {
       setProfile(await api.companyProfile(found.company.inn));
+      setLookup('done');
     } catch {
-      setProfile(null); // API недоступно — показываем данные из локального справочника
+      setLookup('failed'); // API недоступно — показываем данные из локального справочника
     }
   };
 
@@ -210,13 +207,23 @@ export function Onboarding() {
               </p>
             )}
             {searching ? (
-              <ul className="checks">
-                {checksFor(inn).map((s, i) => (
-                  <li key={s} className={i < checksDone ? 'ok' : i === checksDone ? 'run' : ''}>
-                    <span>{i < checksDone ? '✓' : ''}</span>
-                    {s}
-                  </li>
-                ))}
+              <ul className="checks" aria-live="polite">
+                <li className={lookup === 'loading' ? 'run' : lookup === 'done' ? 'ok' : 'fail'}>
+                  <span>{lookup === 'done' ? '✓' : lookup === 'failed' ? '!' : ''}</span>
+                  {lookup === 'failed' ? `${registryOf(inn)} не ответил — покажем данные справочника` : registryOf(inn)}
+                </li>
+                <li className={lookup === 'loading' ? 'run' : profile?.bankSeesTurnover ? 'ok' : 'skip'}>
+                  <span>{lookup === 'done' && profile?.bankSeesTurnover ? '✓' : lookup === 'loading' ? '' : '–'}</span>
+                  {lookup === 'failed'
+                    ? 'Обороты по счёту проверим при заявке'
+                    : lookup === 'loading' || profile?.bankSeesTurnover
+                      ? 'Обороты по счёту в Альфа-Банке'
+                      : 'Счёта в Альфа-Банке нет — обороты возьмём из выписки при заявке'}
+                </li>
+                <li className="later small muted">
+                  ФНС «Прозрачный бизнес», {inn.length === 12 ? 'декларацию ИП' : 'бухотчётность ГИР БО'} и кредитную историю проверим при
+                  заявке — с вашего согласия
+                </li>
               </ul>
             ) : (
               <div className="demo-inns">

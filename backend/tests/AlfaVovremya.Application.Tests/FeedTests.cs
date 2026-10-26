@@ -295,6 +295,14 @@ public class FeedTests
     }
 
     [Fact]
+    public async Task Start_event_accepts_only_application_channel()
+    {
+        await _sut.RecordAsync(Inn("coffee"), [new FeedEventInput("start-manual", FeedEventKind.Start, null)], CancellationToken.None);
+        Assert.Equal("start-manual", Assert.Single(_feed.Events, e => e.Kind == FeedEventKind.Start).CardId);
+        await Assert.ThrowsAsync<DomainException>(() => _sut.RecordAsync(Inn("coffee"), [new FeedEventInput("radar", FeedEventKind.Start, null)], CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Apply_event_links_card_to_application_of_same_company()
     {
         var app = await SubmitAndDecideAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);

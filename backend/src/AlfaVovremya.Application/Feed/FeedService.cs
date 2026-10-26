@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Metrics;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
@@ -217,7 +218,7 @@ public sealed partial class FeedService(
         };
     }
 
-    /// <summary>События ленты: показ, клик, скрытие, заявка из карточки. Заявка должна принадлежать той же компании.</summary>
+    /// <summary>События ленты: показ, клик, скрытие, заявка из карточки, начало заявки. Заявка должна принадлежать той же компании.</summary>
     public async Task RecordAsync(string inn, IReadOnlyList<FeedEventInput> events, CancellationToken ct)
     {
         var companyInn = new Inn(inn).Value;
@@ -231,6 +232,8 @@ public sealed partial class FeedService(
                 throw new DomainException("Код карточки: латиница, цифры и дефис, до 80 символов");
             if (e.Kind == FeedEventKind.Holdout)
                 throw new DomainException("Контрольную группу отмечает сервер: событие HOLDOUT от клиента не принимается");
+            if (e.Kind == FeedEventKind.Start && !PilotMetricsService.StartCardIds.Contains(e.CardId))
+                throw new DomainException("Для события START код — канал заявки: start-radar, start-manual или start-simulator");
             if (e.Kind == FeedEventKind.Apply)
             {
                 if (e.ApplicationId is not { } id) throw new DomainException("Для события APPLY нужен applicationId");

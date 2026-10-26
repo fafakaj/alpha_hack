@@ -112,6 +112,11 @@ public enum FeedEventKind
     /// Пишет только сервер при сборке ленты, от клиента не принимается.
     /// </summary>
     Holdout,
+    /// <summary>
+    /// Клиент открыл форму заявки — «начал заявку». CardId — канал: start-radar, start-manual, start-simulator
+    /// (<see cref="Metrics.PilotMetricsService.StartCardId"/>). Доходимость «начал → отправил» — в воронке пилота.
+    /// </summary>
+    Start,
 }
 
 /// <summary>Событие ленты для метрик пилота. CardId — код материала или системной карточки (radar, status-…).</summary>

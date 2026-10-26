@@ -404,11 +404,15 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
             // Вариант имеет смысл, только если даёт больше денег, чем основной (на запрошенных условиях)
             var main = found.FirstOrDefault(v => v.Alternative.Offer.TermMonths == request.TermMonths && v.Alternative.Umbrella == request.Umbrella);
+            // Отбираем самые денежные варианты, а показываем по возрастанию срока: основной (запрошенный срок) — первым
             return found
                 .Where(v => v == main || main is null || v.Alternative.Offer.Amount > main.Alternative.Offer.Amount)
                 .OrderByDescending(v => v == main)
                 .ThenByDescending(v => v.Alternative.Offer.Amount)
                 .Take(MaxAlternatives)
+                .OrderByDescending(v => v == main)
+                .ThenBy(v => v.Alternative.Offer.TermMonths)
+                .ThenBy(v => v.Alternative.Umbrella)
                 .ToList();
         }
     }

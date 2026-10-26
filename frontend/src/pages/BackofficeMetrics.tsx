@@ -41,6 +41,7 @@ const PSI_LEVEL: Record<PilotMetricsDto['model']['level'], { title: string; tone
 const STEPS = [
   { key: 'shown', title: 'Показ' },
   { key: 'clicked', title: 'Клик' },
+  { key: 'started', title: 'Начали' },
   { key: 'applications', title: 'Заявка' },
   { key: 'decided', title: 'Решение' },
   { key: 'approved', title: 'Одобрено' },
@@ -122,7 +123,8 @@ export function BackofficeMetrics() {
       <section className="card" aria-labelledby="funnel-title" style={{ marginTop: 20 }}>
         <h3 id="funnel-title">Воронка по каналам</h3>
         <p className="small muted" style={{ margin: '4px 0 12px' }}>
-          Показ и клик есть у радара — карточки в ленте. Заявки из каталога и калькулятора начинаются с заявки.
+          Показ и клик есть у радара — карточки в ленте. «Начали» — открыли форму заявки (одна компания — одно начало за день); «Начал → отправил» —
+          какая доля начавших отправила заявку в тот же день.
         </p>
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Воронка по каналам">
           <table className="table">
@@ -134,6 +136,7 @@ export function BackofficeMetrics() {
                     {s.title}
                   </th>
                 ))}
+                <th className="num">Начал → отправил</th>
                 <th className="num">Заявка → выдача</th>
               </tr>
             </thead>
@@ -149,6 +152,7 @@ export function BackofficeMetrics() {
                       </td>
                     );
                   })}
+                  <td className="num">{share(f.startToSent)}</td>
                   <td className="num">{f.applications ? formatPercent(f.disbursed / f.applications) : '—'}</td>
                 </tr>
               ))}

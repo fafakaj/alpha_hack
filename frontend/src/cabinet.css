@@ -859,6 +859,20 @@ body {
   border-color: #0cc44d;
   color: #fff;
 }
+.checks li.skip span {
+  border-color: #c5c7cc;
+  color: var(--text-3);
+}
+.checks li.fail {
+  color: var(--text);
+}
+.checks li.fail span {
+  border-color: #f0a000;
+  color: #f0a000;
+}
+.checks li.later {
+  display: block;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -1761,6 +1775,14 @@ body {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   gap: 20px;
   align-items: start;
+}
+.apps-empty {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.apps-empty p {
+  margin: 0 0 8px;
 }
 .app-cards {
   display: none;

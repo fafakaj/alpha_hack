@@ -12,12 +12,16 @@ interface Message {
   reply?: AssistantReply;
 }
 
-const SUGGESTIONS = ['Хватит ли денег на зарплату в ближайший месяц?', 'Сколько дадут на 2 млн на оборудование?', 'Где моя заявка?', 'Почему мне отказали?'];
+const SUGGESTIONS = ['Хватит ли денег на зарплату в ближайший месяц?', 'Сколько дадут на 2 млн на оборудование?', 'Где моя заявка?'];
+/** Подсказка про отказ — только тому, кому отказали */
+const WHY_REJECTED = 'Почему мне отказали?';
 
 /** Плавающий ИИ-ассистент кабинета. Предлагает действия кнопками — сам ничего не отправляет */
 export function AssistantPanel() {
   const { persona } = usePersona();
-  const { aiModel } = useStore();
+  const { aiModel, applications } = useStore();
+  const rejected = applications.some((a) => a.personaId === persona.id && a.status === 'REJECTED');
+  const suggestions = rejected ? [...SUGGESTIONS, WHY_REJECTED] : SUGGESTIONS;
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -94,7 +98,7 @@ export function AssistantPanel() {
                 вас.
               </p>
               <div className="suggestions">
-                {SUGGESTIONS.map((s) => (
+                {suggestions.map((s) => (
                   <button key={s} onClick={() => ask(s)}>
                     {s}
                   </button>
