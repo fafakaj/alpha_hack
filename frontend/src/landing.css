@@ -372,7 +372,8 @@
 .steps-line .num {
   font-size: 15px;
   font-weight: 800;
-  color: var(--red);
+  /* Мелкий текст на сером: #ef3124 даёт 3,7:1, ниже AA */
+  color: var(--cta);
 }
 .steps-line h3 {
   font-size: 22px;
@@ -418,10 +419,13 @@
   color: var(--red);
 }
 .red-tile {
-  background: var(--red);
+  /* Белый текст на красном: #ef3124 даёт 4,1:1, --cta — 5:1 (AA) */
+  background: var(--cta);
   color: #fff;
 }
-.red-tile p,
+.red-tile p {
+  color: #fff;
+}
 .red-tile svg {
   color: rgba(255, 255, 255, 0.85);
 }
@@ -489,7 +493,7 @@
 }
 .chips-demo .plus {
   background: #dff8e5;
-  color: #0a8f3a;
+  color: #05722b;
 }
 .chips-demo .minus {
   background: #ffebeb;
@@ -649,7 +653,7 @@
 }
 .persona .go {
   margin-top: auto;
-  color: var(--red);
+  color: var(--cta);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -854,7 +858,7 @@
     background: rgba(255, 255, 255, 0.08);
   }
   20% {
-    background: var(--red);
+    background: var(--cta);
   }
 }
 @keyframes packet {

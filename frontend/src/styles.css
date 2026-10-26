@@ -499,7 +499,8 @@ a {
   cursor: help;
 }
 .risk-stats b.warn {
-  color: var(--negative);
+  /* Красный темнее статусного: на оранжевом фоне контрофферты #ff4837 даёт 3:1, ниже AA */
+  color: #c2241a;
 }
 
 /* ---------- Варианты контрпредложения ---------- */
@@ -523,7 +524,8 @@ a {
 .link-button {
   border: 0;
   background: none;
-  color: var(--info);
+  /* Темнее --info: #2288fa на сером фоне даёт 3,2:1, ниже AA */
+  color: #0b5fc4;
   font: inherit;
   font-weight: 600;
   cursor: pointer;

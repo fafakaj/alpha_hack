@@ -167,7 +167,7 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
       {showTech && decision.alternatives.length > 0 && (
         <div>
           <div className="label">Варианты: собственные PD и DSCR каждого</div>
-          <div className="passport-alts">
+          <div className="passport-alts" tabIndex={0} role="region" aria-label="Варианты: PD и DSCR">
             <table className="table small">
               <thead>
                 <tr>

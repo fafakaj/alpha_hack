@@ -177,16 +177,22 @@ export function BackofficeFeed() {
                 onChange={(_, { checked }) => void save(c, checked, c.priority)}
                 label={c.enabled ? 'Показываем' : 'Выключена'}
               />
-              <Input
-                label="Приоритет, 0–100"
-                size={48}
-                inputMode="numeric"
-                disabled={!canEdit}
-                value={drafts[c.id] ?? String(c.priority)}
-                onChange={(_, { value }) => setDrafts((d) => ({ ...d, [c.id]: value.replace(/\D/g, '').slice(0, 3) }))}
-                onBlur={() => commitPriority(c)}
-                onKeyDown={(e) => e.key === 'Enter' && commitPriority(c)}
-              />
+              {/* Без прав на ленту — приоритет текстом: выключенное поле читается плохо (контраст подписи ниже AA) */}
+              {canEdit ? (
+                <Input
+                  label="Приоритет, 0–100"
+                  size={48}
+                  inputMode="numeric"
+                  value={drafts[c.id] ?? String(c.priority)}
+                  onChange={(_, { value }) => setDrafts((d) => ({ ...d, [c.id]: value.replace(/\D/g, '').slice(0, 3) }))}
+                  onBlur={() => commitPriority(c)}
+                  onKeyDown={(e) => e.key === 'Enter' && commitPriority(c)}
+                />
+              ) : (
+                <p className="small" style={{ margin: 0 }}>
+                  Приоритет: <b>{c.priority}</b> из 100
+                </p>
+              )}
             </div>
           </article>
         ))}
