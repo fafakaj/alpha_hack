@@ -1542,6 +1542,36 @@
           ]
         },
         {
+          "name": "Калькулятор: сумма ниже минимума продукта → 422, как у заявки",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/simulations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"GROWTH\",\n  \"amount\": 500000,\n  \"termMonths\": 24,\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Названы границы суммы', () => pm.expect(pm.response.json().detail).to.match(/^Сумма для продукта/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Подпись без одобрения → 422",
           "request": {
             "method": "POST",
