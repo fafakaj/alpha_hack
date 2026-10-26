@@ -733,6 +733,25 @@ a {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+/* Сводка аналитика: лимиты по политике, потоку и залогу, долг клиента */
+.uw-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--chip);
+}
+.uw-summary dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.uw-summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
 /* Запрос документов: текст аналитика клиенту — цитатой, отдельно от пояснений банка */
 .analyst-request {
   margin: 0 0 12px;

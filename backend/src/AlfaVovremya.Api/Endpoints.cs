@@ -160,7 +160,7 @@ public static class Endpoints
         backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
             {
                 var a = await s.GetAsync(id, ct);
-                return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot);
+                return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot, await s.ClientDebtAsync(a, ct));
             })
             .Problems(NotFound)
             .WithSummary("Карточка заявки со снимком данных источников");

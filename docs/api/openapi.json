@@ -3346,6 +3346,16 @@
                 "$ref": "#/components/schemas/EnrichmentSnapshot"
               }
             ]
+          },
+          "debt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClientDebt"
+              }
+            ]
           }
         }
       },
@@ -3722,6 +3732,48 @@
           },
           "content": {
             "type": "string"
+          }
+        }
+      },
+      "ClientDebt": {
+        "required": [
+          "bureau",
+          "bank",
+          "requested"
+        ],
+        "type": "object",
+        "properties": {
+          "bureau": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "bank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "requested": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
