@@ -52,7 +52,7 @@ WHERE Id IN (SELECT …           версии (xmin)
 - **Шаг.** Сообщения пачки обрабатываются параллельно, не больше `Pipeline:Concurrency` одновременно. Транзакция во время HTTP-вызовов не открыта, строки не заблокированы. Результат сохраняется короткой транзакцией с проверкой версии заявки (xmin): если заявку в это время изменил клиент или аналитик, шаг повторится на свежем состоянии. Такой конфликт — не сбой: попытка не расходуется.
 - **Сбой экземпляра.** Если процесс упал посреди шага, после истечения аренды сообщение подхватит другой экземпляр. Сообщение помнит статус, для которого записано (`Step`): если заявка уже ушла дальше, шаг не повторяется. Опоздавший владелец не может отметить чужую аренду. Если не записалась отметка одного сообщения (например, оборвалось соединение с БД), остальные сообщения пачки обрабатываются дальше, а это возьмут снова после истечения аренды.
 - **Сбой отметки.** Если отметка сообщения упала (база моргнула), остальная пачка идёт дальше, а сообщение подхватят после истечения аренды.
-- **Очистка.** `OutboxCleaner` раз в `Pipeline:OutboxCleanupIntervalMinutes` удаляет обработанные сообщения (и dead letter) старше `Pipeline:OutboxRetentionDays`. Причина задержки остаётся в заявке и её журнале.
+- **Очистка.** `OutboxCleaner` раз в `Pipeline:OutboxCleanupIntervalMinutes` удаляет успешно обработанные сообщения старше `Pipeline:OutboxRetentionDays`. Dead letter (обработано с ошибкой `LastError`) не удаляется — это след ошибки для разбора; причина задержки есть и в заявке, и в её журнале.
 - **Пропускная способность.** За один заход — `BatchSize` сообщений, параллельно — `Concurrency`. Шаг обогащения ограничен таймаутом HTTP-клиента (8 с), остальные шаги — миллисекунды. Масштабирование — больше экземпляров worker-а (`Pipeline:RunWorker` в отдельном процессе): они делят очередь через `SKIP LOCKED`.
 
 ## Локальный запуск без Docker
@@ -64,7 +64,7 @@ cd backend
 dotnet tool restore
 dotnet run --project src/AlfaVovremya.MockExternal          # :5080
 dotnet run --project src/AlfaVovremya.Api                   # :8080, Swagger — /docs
-dotnet test --solution AlfaVovremya.slnx                    # 302 теста, из них 28 интеграционных (нужен Docker: PostgreSQL и API целиком через WebApplicationFactory)
+dotnet test --solution AlfaVovremya.slnx                    # 303 теста, из них 29 интеграционных (нужен Docker: PostgreSQL и API целиком через WebApplicationFactory)
 ```
 
 Контракт API: 33 метода, [`docs/api/openapi.json`](../docs/api/openapi.json) выгружен с живого `/openapi/v1.json`. Postman-коллекция ([`docs/api/alfa-vovremya.postman_collection.json`](../docs/api/alfa-vovremya.postman_collection.json), генерирует `scripts/make_postman.py`) — 58 запросов и 84 проверки, покрывает каждый метод. Методы бэк-офиса в OpenAPI помечены `security: Bearer` (схема `components.securitySchemes.Bearer`), чужая роль — 403 problem+json. Повтор подачи с тем же `Idempotency-Key` и тем же телом — 200 и та же заявка, другое тело (в том числе цель, залог, согласия) — 422. Сквозной сценарий — `python scripts/e2e_smoke.py http://localhost:8088` (10 сценариев, последний сверяет живой OpenAPI с файлом и покрытие Postman).
@@ -86,7 +86,7 @@ dotnet test --solution AlfaVovremya.slnx                    # 302 теста, и
 | `Pipeline:BatchSize` | `20` | сколько сообщений worker берёт в аренду за один заход |
 | `Pipeline:Concurrency` | `4` | сколько сообщений пачки обрабатываются одновременно |
 | `Pipeline:LeaseSeconds` | `60` | срок аренды по часам БД (`now()`): после него сообщение упавшего экземпляра подхватит другой |
-| `Pipeline:OutboxRetentionDays` | `7` | сколько дней хранить обработанные сообщения outbox и dead letter (`OutboxCleaner`) |
+| `Pipeline:OutboxRetentionDays` | `7` | сколько дней хранить успешно обработанные сообщения outbox (`OutboxCleaner`); dead letter не удаляется |
 | `Pipeline:OutboxCleanupIntervalMinutes` | `60` | как часто запускать очистку outbox |
 | `Database:MigrateOnStartup` | `true` | применять миграции при старте (`DatabaseMigrator` — до worker-а и сидеров, поэтому на пустой базе в логе нет ошибок) |
 | `Demo:Seed` | `true` | положить в очередь бэк-офиса демо-заявку завода |

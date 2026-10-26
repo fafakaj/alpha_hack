@@ -134,12 +134,14 @@ public sealed class OutboxWorker(
 
     /// <summary>
     /// Шаг выполнен. Здесь и в остальных отметках <c>DateTimeOffset.UtcNow</c> внутри ExecuteUpdate не вычисляется
-    /// в приложении: Npgsql переводит его в <c>now()</c> PostgreSQL.
+    /// в приложении: Npgsql переводит его в <c>now()</c> PostgreSQL. Ошибка прошлых попыток стирается:
+    /// обработанное сообщение с LastError — это dead letter, и очистка его не удаляет.
     /// </summary>
     private Task CompleteAsync(OutboxMessage message, CancellationToken ct) =>
         UpdateOwnedAsync(message, s => s
             .SetProperty(m => m.ProcessedAt, m => DateTimeOffset.UtcNow)
-            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null), ct);
+            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
+            .SetProperty(m => m.LastError, (string?)null), ct);
 
     /// <summary>
     /// Конфликт версии заявки (xmin) — не сбой шага: попытка не расходуется (её засчитали при взятии — возвращаем),

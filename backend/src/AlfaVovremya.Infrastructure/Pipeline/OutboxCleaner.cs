@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace AlfaVovremya.Infrastructure.Pipeline;
 
 /// <summary>
-/// Очистка outbox: обработанные сообщения (и dead letter) старше <c>Pipeline:OutboxRetentionDays</c> удаляются
+/// Очистка outbox: успешно обработанные сообщения старше <c>Pipeline:OutboxRetentionDays</c> удаляются
 /// раз в <c>Pipeline:OutboxCleanupIntervalMinutes</c>, чтобы таблица и индекс аренды не росли бесконечно.
 /// Причина задержки заявки остаётся в самой заявке и её журнале. Возраст считается по часам PostgreSQL.
 /// </summary>
@@ -49,7 +49,8 @@ public sealed class OutboxCleaner(
         var retention = TimeSpan.FromDays(Math.Max(1, options.Value.OutboxRetentionDays));
         // DateTimeOffset.UtcNow в запросе → now() PostgreSQL
         return await db.Outbox
-            .Where(m => m.ProcessedAt != null && m.ProcessedAt < DateTimeOffset.UtcNow - retention)
+            // Dead letter (обработано, но с причиной LastError) — след ошибки для разбора, не удаляется
+            .Where(m => m.ProcessedAt != null && m.LastError == null && m.ProcessedAt < DateTimeOffset.UtcNow - retention)
             .ExecuteDeleteAsync(ct);
     }
 }

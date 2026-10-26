@@ -114,6 +114,8 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(ApplicationStatus.Approved, (await LoadAsync(services, id)).Status);
         Assert.Equal(1, gateway.Calls(EnrichmentSources.Registry));
         Assert.Equal(3, gateway.Calls(EnrichmentSources.Bureau));
+        // Шаг в итоге выполнен: ошибка прошлых попыток не остаётся — иначе сообщение выглядело бы как dead letter
+        Assert.All(await LoadOutboxAsync(services), m => Assert.Null(m.LastError));
     }
 
     [Fact]
@@ -263,19 +265,45 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
             LastError = error,
         };
         var old = Message(9, 8);
-        var oldDeadLetter = Message(10, 9, "Внешний источник недоступен");
         var recent = Message(6, 6);
         var pending = Message(30, null);
         await using (var scope = services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.Outbox.AddRange(old, oldDeadLetter, recent, pending);
+            db.Outbox.AddRange(old, recent, pending);
             await db.SaveChangesAsync(ct);
         }
 
-        Assert.Equal(2, await ActivatorUtilities.CreateInstance<OutboxCleaner>(services).CleanupAsync(ct));
+        Assert.Equal(1, await ActivatorUtilities.CreateInstance<OutboxCleaner>(services).CleanupAsync(ct));
 
         Assert.Equal([recent.Id, pending.Id], (await LoadOutboxAsync(services)).Select(m => m.Id).Order());
+    }
+
+    [Fact]
+    public async Task Dead_letter_older_than_retention_stays()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = postgres.CreateServices(_clock);
+        var now = DateTimeOffset.UtcNow;
+        // Dead letter — след ошибки для разбора: обработано (повторы исчерпаны) и с причиной
+        var deadLetter = new OutboxMessage
+        {
+            ApplicationId = Guid.NewGuid(),
+            CreatedAt = now.AddDays(-40),
+            AvailableAt = now.AddDays(-40),
+            ProcessedAt = now.AddDays(-30),
+            LastError = "Внешний источник недоступен",
+        };
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Outbox.Add(deadLetter);
+            await db.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal(0, await ActivatorUtilities.CreateInstance<OutboxCleaner>(services).CleanupAsync(ct));
+
+        Assert.Equal([deadLetter.Id], (await LoadOutboxAsync(services)).Select(m => m.Id));
     }
 
     /// <summary>
