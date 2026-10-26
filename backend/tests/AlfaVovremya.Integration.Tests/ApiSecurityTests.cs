@@ -190,6 +190,32 @@ public class ApiSecurityTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, otherPurpose.StatusCode);
     }
 
+    [Fact]
+    public async Task Request_body_over_6_mb_is_rejected_with_413_problem()
+    {
+        // Как client_max_body_size 6m в nginx: API в обход прокси тоже не принимает тело больше 6 МБ
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = await api.CreateClientForAsync(CoffeeInn);
+        var documents = $"/api/v1/companies/{CoffeeInn}/applications/{Guid.NewGuid()}/documents";
+        MultipartFormDataContent Upload(int bytes) => new() { { new ByteArrayContent(new byte[bytes]), "file", "statement.pdf" } };
+
+        var json = await client.PostAsync($"/api/v1/companies/{CoffeeInn}/applications",
+            new StringContent($"{{\"purpose\":\"{new string('x', 7 * 1024 * 1024)}\"}}", System.Text.Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
+        var file = await client.PostAsync(documents, Upload(7 * 1024 * 1024), TestContext.Current.CancellationToken);
+        // Файл от 5 до 6 МБ проходит лимит тела и получает свой отказ — про размер документа
+        var document = await client.PostAsync(documents, Upload(5 * 1024 * 1024 + 1), TestContext.Current.CancellationToken);
+
+        foreach (var response in new[] { json, file })
+        {
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            Assert.Equal("Запрос больше 6 МБ", problem.RootElement.GetProperty("detail").GetString());
+        }
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, document.StatusCode);
+        Assert.Contains("Файл больше 5 МБ", await document.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
     private async Task<ApiFactory> ApiBehindAsync(string remoteIp) =>
         new(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?>
         {

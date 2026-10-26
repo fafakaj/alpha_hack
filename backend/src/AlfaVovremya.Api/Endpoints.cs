@@ -180,7 +180,7 @@ public static class Endpoints
             .Problems(NotFound)
             .WithSummary("Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора");
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms)))
+                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms, BackofficeAuth.Login(user))))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable)
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
 
