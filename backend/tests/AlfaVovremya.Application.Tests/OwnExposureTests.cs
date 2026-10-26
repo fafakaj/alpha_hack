@@ -114,6 +114,11 @@ public class OwnExposureTests
 
         Assert.Equal(before.Dscr, after.Dscr);
         Assert.Equal(before.Outcome, after.Outcome);
+        Assert.Equal(before.MaxAmountByDscr, after.MaxAmountByDscr);
+        Assert.Equal(before.Limit, after.Limit);
+        // Сюжет завода: залоговая сделка — к аналитику, DSCR пропускает всю сумму (а не 1,3 млн, как при «самой себе» в долгах)
+        Assert.Equal(Outcome.ManualReview, after.Outcome);
+        Assert.True(after.MaxAmountByDscr >= 55_000_000, $"лимит по DSCR {after.MaxAmountByDscr:N0}");
     }
 
     [Fact]
