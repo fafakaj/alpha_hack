@@ -5,11 +5,6 @@
     "description": "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.",
     "version": "v1"
   },
-  "servers": [
-    {
-      "url": "http://127.0.0.1:8280/"
-    }
-  ],
   "paths": {
     "/api/v1/products": {
       "get": {
@@ -4503,6 +4498,7 @@
       "ModelStabilityLevel": {
         "enum": [
           "NO_DATA",
+          "INSUFFICIENT_DATA",
           "STABLE",
           "WATCH",
           "REVIEW"

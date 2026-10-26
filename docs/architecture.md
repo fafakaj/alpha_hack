@@ -1,7 +1,7 @@
 # Архитектура, ООП, безопасность, айдентика
 
 > Продолжение [research.md](research.md) и [ideas.md](ideas.md).
-> **Как читать.** Блок «Реализовано», разделы 2.4–2.7, 3 (колонка «В прототипе») и 6 описывают то, что есть в коде. Остальное — целевая архитектура: где стек в таблицах расходится с реализацией (Spring, Keycloak, MinIO, Gradle), действует решение от 20.10.2026 — .NET 10.
+> **Как читать.** Блок «Реализовано», раздел 1 (кроме таблицы «Целевая архитектура пилота»), разделы 2.4–2.7, 3 (колонка «В прототипе») и 6 описывают то, что есть в коде. Разделы 2.1–2.3, 8 и 9 — план команды от 20.10.2026, до выбора .NET; там встречаются Spring-названия.
 
 ### Реализовано в прототипе
 
@@ -16,7 +16,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | 302 теста (xUnit v3), из них 28 интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; 10 e2e-сценариев, включая сверку живого OpenAPI с файлом и с Postman | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | 304 теста (xUnit v3), из них 29 интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; 10 e2e-сценариев, включая сверку живого OpenAPI с файлом и с Postman | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (кабинет клиента без пароля по решению команды), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 и [review.md](review.md) |
 > Рабочее название продукта: **«Альфа Вовремя»** (кредит, который приходит вовремя); варианты см. в §7.
 
@@ -38,104 +38,98 @@
 
 - **Модульный монолит**: один деплой ядра. Внутри строгие модули (bounded contexts) с явными публичными API, общаются **доменными событиями через outbox**. Любой модуль потом выносится в отдельный сервис без переписывания логики.
 - **Гексагональная архитектура (ports & adapters)** в каждом модуле: домен не знает о БД, HTTP и моках. Внешний мир подключается адаптерами.
-- **Отдельные процессы только там, где это оправдано**: моки внешних систем (имитируют чужие системы), ИИ-сервис (другой рантайм и тяжёлые зависимости), Keycloak.
+- **Отдельные процессы только там, где это оправдано**: моки внешних систем (имитируют чужие системы) и локальная LLM (другой рантайм и гигабайты весов, профиль `ai`).
 
-### Контейнеры (docker compose)
+### Контейнеры (docker compose, как реализовано)
 
 ```mermaid
 flowchart LR
   subgraph Browser
     WC[Кабинет клиента<br/>React + TS + @alfalab/core-components]
-    BO[Бэк-офис: андеррайтер / риск<br/>тот же SPA, другие роли]
+    BO[Бэк-офис: андеррайтер, маркетинг<br/>тот же SPA, вход сотрудника]
   end
-  GW[Nginx / Caddy<br/>TLS, security headers, rate limit]
-  KC[Keycloak<br/>OIDC, роли, TOTP]
-  subgraph Core["core-api (Spring Boot, модульный монолит)"]
+  GW[web: nginx-unprivileged<br/>статика SPA, прокси /api, X-Request-Id,<br/>заголовки безопасности]
+  subgraph Core["api: ASP.NET Core, модульный монолит"]
     direction TB
-    M1[identity-access]
-    M2[company]
-    M3[product-catalog]
-    M4[application<br/>агрегат + state machine]
-    M5[decision-engine<br/>scorecard + policy]
-    M6[enrichment<br/>порты к БКИ/ФНС/РКО]
-    M7[cashflow<br/>прогноз, радар]
-    M8[feed<br/>персональная лента]
-    M9[documents]
-    M10[notifications<br/>in-app, SSE]
-    M11[audit]
+    EP[Api: Minimal API, роли, rate limit,<br/>problem+json, OpenAPI]
+    APP[Application: сервисы заявок, ленты,<br/>метрик, подбора, ассистента]
+    DOM[Domain: агрегат заявки + state machine,<br/>DecisionEngine, CreditPolicy, скоркарта]
+    INF[Infrastructure: EF Core, outbox,<br/>OutboxWorker, OutboxCleaner, адаптеры]
   end
-  WK[core-worker<br/>тот же код, профиль worker:<br/>outbox, ретраи, асинхронные шаги]
-  MK[mock-external<br/>ЕГРЮЛ, ГИР БО, «Прозрачный бизнес»,<br/>БКИ, РКО, подпись, АБС + fault injection]
-  AI[ai-service, опционально<br/>FastAPI + Ollama: Qwen / T-lite]
-  PG[(PostgreSQL)]
-  S3[(MinIO: документы)]
-  WC & BO --> GW --> Core
-  WC & BO -. OIDC PKCE .-> KC
-  Core --> PG
-  WK --> PG
-  Core --> S3
-  WK --> MK
-  WK -. circuit breaker + fallback .-> AI
-  Core -. JWT validation .-> KC
+  MK[mock-external<br/>ЕГРЮЛ/ЕГРИП, ГИР БО, ФНС, ЕФРСБ, ФССП,<br/>БКИ, РКО + имитация сбоев]
+  AI[ollama, профиль ai<br/>Qwen3-4B-Instruct]
+  PG[(PostgreSQL 17<br/>заявки, outbox, документы,<br/>лента, ключи Data Protection)]
+  WC & BO --> GW --> EP
+  EP --> APP --> DOM
+  APP --> INF
+  INF --> PG
+  INF -- HTTP + Polly: retry, timeout,<br/>circuit breaker --> MK
+  INF -. JSON-схема, при сбое — правила .-> AI
 ```
 
-| Контейнер | Зачем отдельно |
+| Контейнер | Что внутри и зачем отдельно |
 |---|---|
-| `web` | статика SPA за nginx |
-| `core-api` | синхронный API для UI |
-| `core-worker` | асинхронные шаги конвейера: если упадёт, API живёт, а заявки ждут, а не теряются |
-| `mock-external` | честная имитация чужих систем с задержками и ошибками (WireMock или маленький сервис) |
-| `ai-service` | `--profile ai`: базовый запуск не требует GPU и гигабайтов весов |
-| `keycloak` | стандартный IdP, realm и тестовые учётки импортируются из репо |
-| `postgres`, `minio` | данные и файлы |
-| `prometheus` + `grafana` | `--profile obs`, по желанию |
+| `web` | nginx без root (uid 101), файловая система только для чтения; отдаёт SPA и проксирует `/api` |
+| `api` | API и фоновый `OutboxWorker` в одном процессе (`Pipeline:RunWorker`). Worker можно поднять вторым экземпляром: экземпляры делят очередь через `SKIP LOCKED` |
+| `mock-external` | имитация чужих систем с задержками и переключателем сбоев (`/demo/faults`) |
+| `postgres` | все данные, включая файлы документов (`document_contents`) и ключи Data Protection |
+| `ollama` | только `--profile ai`: базовый запуск не требует гигабайтов весов, ассистент работает на правилах |
 
-### Как идёт заявка (последовательность)
+Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 1,7 ГБ).
+
+### Как идёт заявка (последовательность, как реализовано)
 
 ```mermaid
 sequenceDiagram
-  participant C as Клиент (SPA)
-  participant API as core-api
-  participant DB as Postgres (+outbox)
-  participant W as core-worker
+  participant C as Кабинет (SPA)
+  participant API as api
+  participant DB as PostgreSQL (+outbox)
+  participant W as OutboxWorker
   participant X as mock-external
-  participant AI as ai-service
-  C->>API: POST /applications/{id}/submit (Idempotency-Key)
-  API->>DB: status=SUBMITTED + событие в outbox (одна транзакция)
-  API-->>C: 202 Accepted
-  W->>DB: забирает событие
-  W->>X: ЕГРЮЛ / ГИР БО / «Прозрачный бизнес» / БКИ / обороты
-  X-->>W: данные (или timeout → retry с backoff)
-  W->>DB: ENRICHMENT done → SCORING → DECISION
-  W->>AI: объяснить reason codes (необязательно)
-  AI-->>W: текст (или fallback-шаблон)
-  W->>DB: статус + паспорт решения + событие
-  API-->>C: SSE: статус изменён
+  C->>API: POST /companies/{inn}/applications (Idempotency-Key)
+  API->>DB: заявка SUBMITTED + сообщение outbox (одна транзакция)
+  API-->>C: 201 Created (повтор ключа — 200, та же заявка)
+  W->>DB: аренда пачки: FOR UPDATE SKIP LOCKED, часы БД
+  W->>X: ЕГРЮЛ/ЕГРИП, ГИР БО, ФНС, ЕФРСБ, ФССП, БКИ, обороты
+  X-->>W: данные или сбой → повтор с паузой, потом dead letter
+  W->>DB: VALIDATION → ENRICHMENT → SCORING → решение + паспорт
+  C->>API: GET заявки раз в 1 с, пока она в конвейере
+  API-->>C: статус, журнал, паспорт решения
 ```
 
-**Ключевые enterprise-приёмы:**
-- **Transactional outbox**: изменение статуса и событие пишутся атомарно, события не теряются. Очередь живёт в самой Postgres (`SELECT … FOR UPDATE SKIP LOCKED`), без Kafka. Kafka — шаг масштабирования в roadmap.
-- **Идемпотентность**: заголовок `Idempotency-Key` на `submit`, `accept-offer`, `sign`. Повторный клик не создаёт дубль.
-- **Retry + circuit breaker + timeout** (Resilience4j) на каждом внешнем порте.
-- **Optimistic locking** (`@Version`) на агрегате заявки: два андеррайтера не перезапишут друг друга.
-- **Correlation-ID** сквозной от браузера до мока, в каждом логе.
-- **Health/readiness** (Actuator) и `depends_on: condition: service_healthy` в compose.
+**Ключевые enterprise-приёмы (все есть в коде):**
+- **Transactional outbox**: изменение статуса и сообщение пишутся атомарно. Очередь живёт в PostgreSQL (`UPDATE … WHERE Id IN (SELECT … FOR UPDATE SKIP LOCKED)`), аренда и паузы — по `now()` БД. Kafka — шаг масштабирования.
+- **Идемпотентность**: `Idempotency-Key` на подаче (повтор — 200 и та же заявка, ключ сверяет цель, залог и согласия), уникальные индексы на ключ и на одну открытую заявку на продукт.
+- **Retry + timeout + circuit breaker** (Polly, `AddStandardResilienceHandler`) на HTTP-адаптере внешних источников; частичный снимок — повторно опрашиваются только упавшие источники.
+- **Optimistic locking** (`xmin`) на агрегате заявки: два аналитика не перезапишут друг друга, конфликт не тратит попытку outbox.
+- **Correlation-ID** `X-Request-Id` от nginx до ответа, в scope логов и в `traceId` problem+json.
+- **Health/readiness** (`/health/ready`) и `depends_on: condition: service_healthy` в compose.
 
-### Стек
+### Стек (как реализовано)
 
-> **Решение (20.10.2026):** бэкенд пишем на **.NET 10 / ASP.NET Core** (EF Core, Npgsql, Polly, xUnit v3): этот вариант был заложен как равноценный, на машине команды есть .NET SDK, а C# знаком по курсу ООП. Spring-названия ниже соответствуют .NET-аналогам 1:1; Keycloak, MinIO и Ollama пока не подключены (вход отключён, файлы не хранятся, LLM нет).
+> **Решение (20.10.2026):** бэкенд — **.NET 10 / ASP.NET Core** вместо Java/Spring: на машине команды есть .NET SDK, C# знаком по курсу ООП, архитектура та же.
 
 | Слой | Выбор | Почему |
 |---|---|---|
-| Backend | **Java 21 + Spring Boot 3** (Web, Security/OAuth2 Resource Server, Data JPA, Validation, Actuator), Flyway, Resilience4j, springdoc-openapi | Банковский стандарт в РФ, строгая ООП, зрелые библиотеки безопасности. *Если команда сильнее в C#: **.NET 10 + ASP.NET Core + EF Core + Polly**, архитектура 1:1 та же.* |
-| Сборка и lock | Gradle с version catalog + `gradle.lockfile`, Gradle wrapper | Требование ТЗ о фиксации версий |
-| Frontend | **React 18 + TypeScript + Vite + `@alfalab/core-components`** (MIT), TanStack Query, react-hook-form + zod | Нативный вид продукта Альфы, см. §7 |
-| БД | PostgreSQL 16 | JSONB для снимков ответов внешних источников |
-| Файлы | MinIO (S3 API) | Как в облаке, а не файлы на диске контейнера |
-| Auth | Keycloak (OIDC) | Роли, TOTP для step-up, realm-export = тестовые учётки |
-| ИИ | Python 3.12 + FastAPI + Ollama; модели Qwen2.5-7B-Instruct / T-lite (Apache 2.0), эмбеддинги bge-m3; lock через `uv.lock` | Только open-weights (ограничение кейса) |
-| Тесты | JUnit 5, Testcontainers, ArchUnit, Playwright | См. §6 |
-| CI | GitHub Actions: build, test, Trivy, gitleaks, CycloneDX SBOM | Supply chain |
+| Backend | **.NET 10, ASP.NET Core Minimal API**, EF Core + Npgsql, Polly (Microsoft.Extensions.Http.Resilience), Data Protection | Строгая ООП, зрелые библиотеки, быстрый старт в контейнере |
+| Сборка и lock | `packages.lock.json` (NuGet, `RestoreLockedMode`), `package-lock.json`, `requirements.txt` | Требование кейса о фиксации версий |
+| Frontend | **React 18 + TypeScript + Vite + `@alfalab/core-components`** (MIT) | Нативный вид продукта Альфы, см. §7 |
+| БД | PostgreSQL 17 | JSONB для снимков ответов внешних источников, `SKIP LOCKED` для очереди |
+| Файлы | В PostgreSQL (`document_contents`, SHA-256) | Один сервис данных на демо; в пилоте — S3-совместимое хранилище |
+| Auth | Бэк-офис: вход сотрудника, bearer-токен Data Protection, роли `underwriter`, `marketing` | Кейс запрещает SMS; клиентский вход — см. §3 |
+| ИИ | Ollama + Qwen3-4B-Instruct (Apache 2.0), ответ по JSON-схеме; без модели — правила | Только open-weights (ограничение кейса) |
+| ML | Python 3.12, scikit-learn, scipy: WoE + логрегрессия, валидация на SBA | `ml/`, воспроизводится `ml/train.py` |
+| Тесты | xUnit v3, Testcontainers (PostgreSQL), WebApplicationFactory, e2e-скрипт, Postman/newman, Playwright-проверки вручную | См. §6 |
+
+### Целевая архитектура пилота (ещё не сделано)
+
+| Что | Зачем |
+|---|---|
+| OIDC банка (Keycloak или корпоративный IdP), вход клиента с привязкой к ИНН, step-up на подпись | Сейчас клиентский кабинет без входа (решение кейса) |
+| S3-совместимое хранилище документов, антивирус | Файлы растут, в БД им не место |
+| Kafka вместо outbox-очереди в PostgreSQL | Масштаб выше одного кластера БД |
+| OpenTelemetry, Prometheus, Grafana; алерты на глубину outbox и dead letter | Наблюдаемость конвейера |
+| CI в GitHub Actions: build, test с Testcontainers, Trivy, gitleaks, SBOM | Workflow готов, не опубликован: токену не хватает права `workflow` |
 
 ## 2. Доменная модель и ООП
 
@@ -446,7 +440,7 @@ flowchart LR
 | **Персональные данные (152-ФЗ)** | Данные синтетические; без трёх согласий заявка не принимается; паспортные данные не собираются | Центр согласий с отзывом, сроки хранения, маскирование ПДн в логах, шифрование полей |
 | **Аудит (57580)** | `application_history`: каждый переход — время, откуда, куда, кто, комментарий; API изменения истории нет | Append-only журнал с hash-chain, correlation-id, отдельная роль на чтение |
 | **Секреты** | Только env, `.env.example` без боевых значений | Хранилище секретов, разные учётки БД для приложения и миграций (сейчас одна) |
-| **Supply chain** | Lock-файлы (`packages.lock.json`, `package-lock.json`, `requirements.txt`), образы с фиксированными тегами; workflow CI с Trivy подготовлен | CI в GitHub Actions, SBOM (CycloneDX), Renovate |
+| **Supply chain** | Lock-файлы (`packages.lock.json`, `package-lock.json`, `requirements.txt`), образы с фиксированными тегами | CI в GitHub Actions с Trivy (workflow написан, не опубликован — токену не хватает права `workflow`), SBOM (CycloneDX), Renovate |
 | **Контейнеры** | API и mock — non-root, `read_only`, `no-new-privileges`; БД наружу не публикуется | Сканирование образов в CI, лимиты ресурсов в оркестраторе |
 | **Ошибки и логи** | problem+json без стектрейсов | Структурированные JSON-логи без ПДн, трассировка (OpenTelemetry) |
 | **LLM-риски** | Модель локальная; инструменты ассистента только читают; ответ проверяется по цифрам черновика; действия — только кнопками в UI | — |

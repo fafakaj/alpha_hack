@@ -296,6 +296,23 @@ def negatives():
     assert status == 422, "подписать заявку без одобрения нельзя"
 
 
+def differences(live, saved, path="$"):
+    """Пути JSON, где живой контракт отличается от сохранённого."""
+    if isinstance(live, dict) and isinstance(saved, dict):
+        for key in sorted(set(live) | set(saved)):
+            if key not in saved:
+                yield f"{path}.{key}: нет в файле"
+            elif key not in live:
+                yield f"{path}.{key}: нет в API"
+            else:
+                yield from differences(live[key], saved[key], f"{path}.{key}")
+    elif isinstance(live, list) and isinstance(saved, list) and len(live) == len(saved):
+        for i, (a, b) in enumerate(zip(live, saved)):
+            yield from differences(a, b, f"{path}[{i}]")
+    elif live != saved:
+        yield f"{path}: API {json.dumps(live, ensure_ascii=False)[:60]} ≠ файл {json.dumps(saved, ensure_ascii=False)[:60]}"
+
+
 @scenario("Контракт: живой OpenAPI совпадает с docs/api/openapi.json, Postman покрывает каждый метод")
 def contract():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -306,6 +323,9 @@ def contract():
     methods = lambda doc: {(m.upper(), p) for p, ops in doc["paths"].items() for m in ops if m in ("get", "post", "put", "patch", "delete")}
     missing, extra = methods(live) - methods(saved), methods(saved) - methods(live)
     assert not missing and not extra, f"перевыгрузите docs/api/openapi.json: нет в файле {sorted(missing)}, лишние {sorted(extra)}"
+    # Схема целиком: поля DTO, перечисления, коды ответов, security. servers зависит от стенда — не сравнивается
+    drift = list(differences({k: v for k, v in live.items() if k != "servers"}, {k: v for k, v in saved.items() if k != "servers"}))
+    assert not drift, f"схема разошлась с docs/api/openapi.json ({len(drift)} мест, первые: {drift[:5]}) — python scripts/export_openapi.py"
     with open(os.path.join(root, "docs", "api", "alfa-vovremya.postman_collection.json"), encoding="utf-8") as f:
         collection = json.load(f)
     def requests(items):
