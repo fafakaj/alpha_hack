@@ -41,10 +41,15 @@ builder.Services.AddHostedService<FeedSeeder>();
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));
-builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = RequestIdMiddleware.AddTraceId);
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = context =>
+{
+    RequestIdMiddleware.AddTraceId(context);
+    RequestBodyLimit.Describe(context);
+});
 // Ошибки привязки запроса (битый JSON, неверный enum) тоже уходят в problem+json, а не пустым 400
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
+builder.AddRequestBodyLimit();
 builder.Services.AddOpenApi(o =>
 {
     o.AddDocumentTransformer((doc, _, _) =>
@@ -153,6 +158,7 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseMiddleware<RequestIdMiddleware>();
 app.UseExceptionHandler();
+app.UseRequestBodyLimit();
 // Пустые ответы с ошибкой (401 и 403 схемы bearer, 404 без тела) — тоже problem+json
 app.UseStatusCodePages();
 app.Use(async (context, next) =>
