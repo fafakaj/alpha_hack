@@ -13,9 +13,11 @@ public static class DebtCapacity
     /// <summary>
     /// CFADS по счёту: средние поступления минус все регулярные расходы, кроме платежей по кредитам из бюро
     /// (их учитывает знаменатель DSCR). Вывод собственнику у ИП — тоже расход.
+    /// По выписке другого банка — поток самой выписки: в ней свои платежи по кредитам, и они уже вычтены обратно.
     /// </summary>
     public static decimal MonthlyCfadsByAccount(Borrowers.AccountProfile account, decimal bureauPayments)
     {
+        if (account.MonthlyCfads is { } byStatement) return byStatement;
         var income = account.AvgDailyIncome * 30.4m * account.Seasonality.Average();
         var outflows = account.Recurring.Sum(p => p.Amount * (p.Months?.Count ?? 12) / 12m);
         return Math.Round(income - outflows + bureauPayments, 2);
@@ -40,11 +42,13 @@ public static class DebtCapacity
 /// Текущие кредиты с плавающей ставкой проверяются на тот же рост ставки, что и новый (2026.10.5).
 /// Ставки не ниже безубыточной по бизнес-модели, комиссия за лимит овердрафта; контрпредложение без человека —
 /// только в пределах лимита авторешения и аппетита по EL, иначе его проверяет аналитик (2026.10.6).
+/// Выписка другого банка: месяцы вне выписки — по худшему месяцу, поток — из выписки за год; поступления выше
+/// выручки по отчётности в 1,3 раза — к аналитику (2026.10.7).
 /// Версия политики попадает в паспорт решения.
 /// </summary>
 public static class CreditPolicy
 {
-    public const string Version = "policy-2026.10.6";
+    public const string Version = "policy-2026.10.7";
 
     /// <summary>Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.</summary>
     public const decimal MinDscr = 1.25m;

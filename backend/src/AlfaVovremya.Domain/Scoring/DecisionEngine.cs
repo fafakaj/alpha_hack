@@ -175,6 +175,12 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             outcome = main is null ? Outcome.Rejected : manualReason is null ? Outcome.CounterOffer : Outcome.ManualReview;
             alternatives = (manualReason is null ? variants.Where(v => v.Reason is null) : variants).Select(v => v.Alternative).ToList();
         }
+        // Выписка другого банка, которая не сходится с отчётностью, — повод для аналитика, а не для автоматической выдачи
+        if (outcome is Outcome.Approved or Outcome.CounterOffer && StatementMismatch(borrower) is { } mismatch)
+        {
+            outcome = Outcome.ManualReview;
+            manualReason = mismatch;
+        }
 
         return new Decision(
             outcome,
@@ -220,6 +226,22 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     private sealed record ManualReason(string Text, bool Guarantee = false, bool CounterOffer = false);
 
     private sealed record Variant(Alternative Alternative, ManualReason? Reason);
+
+    /// <summary>Во сколько раз поступления по выписке могут превышать выручку по отчётности, пока это правдоподобно.</summary>
+    public const decimal MaxStatementToRevenue = 1.3m;
+
+    /// <summary>
+    /// Поступления по выписке другого банка за год больше выручки по ГИР БО или декларации ИП в 1,3 раза и больше:
+    /// выписку могли собрать из транзитных или своих же денег. Без отчётности (молодой бизнес) сверять не с чем.
+    /// </summary>
+    private static ManualReason? StatementMismatch(EnrichmentSnapshot borrower)
+    {
+        if (borrower.Account.MonthlyCfads is null || borrower.Statements.RevenueLastYear <= 0) return null;
+        var annual = borrower.Account.AnnualIncome();
+        if (annual <= borrower.Statements.RevenueLastYear * MaxStatementToRevenue) return null;
+        var source = borrower.Registration.Form == "ИП" ? "по декларации" : "по отчётности ГИР БО";
+        return new($"поступления по выписке за год ({Text.RubShort(annual)}) больше выручки {source} ({Text.RubShort(borrower.Statements.RevenueLastYear)}) больше чем на 30% — аналитик сверит выписку");
+    }
 
     /// <summary>Решение без человека невозможно: сумма выше лимита авторешения, EL выше аппетита или нужно подтвердить поручительство.</summary>
     private static ManualReason? ManualReasonFor(CreditProduct product, LoanRequest request, double pd)
