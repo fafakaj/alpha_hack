@@ -48,10 +48,93 @@ export function setBankToken(token: string | null) {
   window.dispatchEvent(new Event(BANK_AUTH_EVENT));
 }
 
-async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+// ---------- Вход клиента в кабинет компании: bearer-токен на ИНН ----------
+// Сервер пускает в методы /companies/{inn}/… только с токеном этой компании (8 ч). Токен выдаёт вход по паролю
+// (POST /companies/{inn}/session) или регистрация нового кабинета. Пароль не храним: у демо-компаний он общий
+// для стенда и подставляется сам — жюри ничего не вводит; свой кабинет при 401 снова спрашивает пароль.
+// Токены — в sessionStorage по ИНН, отдельно от токена аналитика.
+
+/** Демо-пароль стенда (CLIENT_DEMO_PASSWORD в .env) — им входят демо-компании */
+export const DEMO_PASSWORD: string = import.meta.env.VITE_CLIENT_DEMO_PASSWORD ?? 'alfa-demo';
+const DEMO_INNS = new Set(PERSONAS.map((p) => p.company.inn));
+
+const CLIENT_TOKENS_KEY = 'alfa-vovremya-client-tokens';
+interface ClientToken {
+  token: string;
+  /** Когда истекает, мс; за минуту до срока считаем истёкшим */
+  expiresAt: number;
+}
+interface AccessToken {
+  accessToken: string;
+  expiresIn: number;
+}
+const clientTokens: Record<string, ClientToken> = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem(CLIENT_TOKENS_KEY) ?? '{}') as Record<string, ClientToken>;
+  } catch {
+    return {};
+  }
+})();
+const pendingDemoLogins = new Map<string, Promise<string>>();
+
+/** Событие для стора: кабинет компании требует входа по паролю (токена нет или он истёк) */
+export const CLIENT_AUTH_EVENT = 'alfa-client-auth';
+
+function saveClientToken(inn: string, t: AccessToken | null) {
+  if (t) clientTokens[inn] = { token: t.accessToken, expiresAt: Date.now() + t.expiresIn * 1000 };
+  else delete clientTokens[inn];
+  try {
+    sessionStorage.setItem(CLIENT_TOKENS_KEY, JSON.stringify(clientTokens));
+  } catch {
+    // приватный режим — токены живут до перезагрузки
+  }
+}
+
+/** ИНН компании, если метод — кабинет клиента (/companies/{inn}/…, кроме входа и регистрации) */
+function clientInn(path: string): string | null {
+  const m = /^\/companies\/(\d{10}|\d{12})(\/|$|\?)/.exec(path);
+  return m && !/\/(session|registration)$/.test(path) ? m[1] : null;
+}
+
+/** Есть действующий токен кабинета этой компании */
+export function hasClientToken(inn: string): boolean {
+  const saved = clientTokens[inn];
+  return saved !== undefined && saved.expiresAt - 60_000 > Date.now();
+}
+
+/** Вход по паролю; токен сохраняется. 401 — неверный пароль или кабинета ещё нет */
+async function clientLogin(inn: string, password: string): Promise<void> {
+  saveClientToken(inn, await request<AccessToken>('POST', `/companies/${inn}/session`, { password }));
+}
+
+/** Токен компании: сохранённый или — у демо-компании — вход демо-паролем; параллельные вызовы ждут один вход */
+async function clientToken(inn: string): Promise<string> {
+  if (hasClientToken(inn)) return clientTokens[inn].token;
+  if (!DEMO_INNS.has(inn)) {
+    window.dispatchEvent(new CustomEvent(CLIENT_AUTH_EVENT, { detail: inn }));
+    throw new ApiError('Войдите в кабинет компании', 401);
+  }
+  let pending = pendingDemoLogins.get(inn);
+  if (!pending) {
+    pending = clientLogin(inn, DEMO_PASSWORD)
+      .then(() => clientTokens[inn].token)
+      .finally(() => pendingDemoLogins.delete(inn));
+    pendingDemoLogins.set(inn, pending);
+  }
+  return pending;
+}
+
+/** Компания выбрана (лендинг, демо-панель, сохранённая сессия): у демо-компании сразу входим демо-паролем */
+export function startClientSession(inn: string): void {
+  if (DEMO_INNS.has(inn)) void clientToken(inn).catch(() => undefined);
+}
+
+async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false): Promise<T> {
   const headers: Record<string, string> = { 'X-Demo-User': encodeURIComponent(actorName), ...extraHeaders };
   const bankCall = path.startsWith('/backoffice');
   if (bankCall && bankToken) headers.Authorization = `Bearer ${bankToken}`;
+  const inn = clientInn(path);
+  if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) {
@@ -73,6 +156,13 @@ async function request<T>(method: string, path: string, body?: unknown, extraHea
     data = undefined;
   }
   if (response.status === 401 && bankCall && bankToken) setBankToken(null);
+  // Токен клиента истёк или сервер сменил ключи: демо-компания входит заново и повторяет запрос один раз,
+  // свой кабинет — снова на вход по паролю
+  if (response.status === 401 && inn) {
+    saveClientToken(inn, null);
+    if (!retried && DEMO_INNS.has(inn)) return request<T>(method, path, body, extraHeaders, true);
+    window.dispatchEvent(new CustomEvent(CLIENT_AUTH_EVENT, { detail: inn }));
+  }
   if (!response.ok) {
     const problem = data as { detail?: string; title?: string } | undefined;
     throw new ApiError(problem?.detail ?? problem?.title ?? `Ошибка ${response.status}`, response.status);
@@ -461,6 +551,12 @@ export const api = {
         { 'Idempotency-Key': idempotencyKey },
       ),
     ),
+
+  /** Вход в кабинет по паролю (демо-компании — DEMO_PASSWORD) */
+  clientLogin,
+  /** Новый кабинет: регистрация сразу входит. 409 — кабинет уже есть, 404 — компании нет в реестре */
+  clientRegister: async (inn: string, password: string) =>
+    saveClientToken(inn, await request<AccessToken>('POST', `/companies/${inn}/registration`, { password })),
 
   uploadStatement: async (inn: string, id: string, file: File) => {
     const form = new FormData();
