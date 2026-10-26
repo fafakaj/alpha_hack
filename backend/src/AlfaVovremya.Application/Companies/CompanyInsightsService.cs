@@ -82,8 +82,10 @@ public sealed class CompanyInsightsService(
     /// <summary>Симулятор «а что если»: тот же движок решений, мягкий запрос в БКИ, ничего не сохраняется.</summary>
     public async Task<Decision> SimulateAsync(string inn, LoanRequest request, CancellationToken ct)
     {
-        // Калькулятор принимает те же сумму и срок, что заявка: иначе показал бы одобрение, которое нельзя подать
-        ProductCatalog.Get(request.Product).EnsureTermsAllowed(request.Amount, request.TermMonths);
+        // Калькулятор принимает те же сумму, срок и залог, что заявка: иначе показал бы одобрение, которое нельзя подать
+        var product = ProductCatalog.Get(request.Product);
+        product.EnsureTermsAllowed(request.Amount, request.TermMonths);
+        product.EnsureCollateralAllowed(request.Collateral, request.Pledge);
         var registration = await FindAsync(inn, ct);
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var decision = engine.Decide(snapshot, request, Today(), await ExposuresAsync(registration.Inn, ct));

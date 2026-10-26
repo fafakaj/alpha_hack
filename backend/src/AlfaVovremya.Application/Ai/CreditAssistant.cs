@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AlfaVovremya.Domain.Common;
 using Microsoft.Extensions.Logging;
 
 namespace AlfaVovremya.Application.Ai;
@@ -98,6 +99,11 @@ public sealed partial class CreditAssistant(
         {
             // Сбой внешнего источника не должен ронять ассистента — честно говорим, что данных сейчас нет
             result = new ToolResult(JsonSerializer.Serialize(new { error = $"{ex.SourceName} временно недоступен, данные получить не удалось" }), tool.Label);
+        }
+        catch (DomainException ex)
+        {
+            // Условия, которые продукт не принимает (залог без оценки, сумма вне диапазона), — причина для ответа, а не сбой
+            result = new ToolResult(ToolJson.Serialize(new { error = ex.Message }), tool.Label);
         }
         steps.Add(new AssistantStep(tool.Name, result.Label));
         if (result.Action is not null) actions.Add(result.Action);

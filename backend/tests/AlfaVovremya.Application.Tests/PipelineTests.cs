@@ -322,6 +322,20 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Expired_offer_cannot_be_signed_either()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+        await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+
+        // Принял в последний день, подписывает через неделю: подпись — тоже согласие на условия, они устарели
+        _clock.Now = _clock.Now.AddDays(LoanApplication.OfferValidDays + 7);
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.SignAsync(app.Id, "Клиент", CancellationToken.None));
+        Assert.Contains("Условия устарели", error.Message);
+        Assert.Equal(ApplicationStatus.OfferAccepted, app.Status);
+    }
+
+    [Fact]
     public async Task Offer_can_be_accepted_on_its_last_day()
     {
         var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);

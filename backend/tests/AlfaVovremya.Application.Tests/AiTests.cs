@@ -145,6 +145,19 @@ public class AiTests
     }
 
     [Fact]
+    public async Task Simulation_refused_by_product_rules_is_told_to_the_model_not_thrown()
+    {
+        // Калькулятор не считает залоговый кредит без оценки залога (422) — ассистент передаёт модели причину и отвечает
+        var llm = new ScriptedLlm(
+            ScriptedLlm.Call("simulate_loan", new { product = "SECURED", amount = 20_000_000, termMonths = 60 }),
+            ScriptedLlm.Say("Для расчёта нужна оценка залога."));
+        var reply = await Assistant(llm).AskAsync(Inn("factory"), "Сколько дадут под залог цеха?", [], CancellationToken.None);
+
+        Assert.Equal("llm", reply.Mode);
+        Assert.Contains(llm.Requests[1], m => m.Role == "tool" && m.Content.Contains("оценочную стоимость залога"));
+    }
+
+    [Fact]
     public async Task Bureau_outage_does_not_break_assistant()
     {
         // Прогноз строится по счёту и от бюро не зависит: ассистент отвечает и объясняет, почему нет предложения
