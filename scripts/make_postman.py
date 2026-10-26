@@ -118,7 +118,7 @@ folders = [
                 tests=status_is(200, [
                     "const d = pm.response.json();",
                     "pm.test('Одобрение', () => pm.expect(d.outcome).to.eql('APPROVED'));",
-                    "pm.test('Паспорт: PD, DSCR, версия модели', () => { pm.expect(d.pd).to.be.below(0.06); pm.expect(d.dscr).to.be.above(1.25); pm.expect(d.modelVersion).to.include('scorecard'); });",
+                    "pm.test('Паспорт клиента: DSCR, версия модели, без PD и класса риска', () => { pm.expect(d).to.not.have.property('pd'); pm.expect(d).to.not.have.property('riskClass'); pm.expect(d.dscr).to.be.above(1.25); pm.expect(d.modelVersion).to.include('scorecard'); });",
                     # Один ключ на подачу и её повтор: повтор должен вернуть ту же заявку
                     "pm.collectionVariables.set('coffeeKey', pm.variables.replaceIn('{{$guid}}'));",
                 ])),
