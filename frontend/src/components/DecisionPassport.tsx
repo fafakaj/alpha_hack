@@ -30,7 +30,8 @@ export function paymentCushion(decision: Decision): string {
 /** Как банк оценил бизнес — для клиента: надёжность, запас на платежи и сколько можно взять */
 export function RiskStats({ decision }: { decision: Decision }) {
   if (!decision.modelVersion) return null;
-  const more = decision.offer && decision.maxAmountByDscr > decision.offer.amount;
+  // Лимит политики (поток, оборот, максимум продукта), а не только расчёт по потоку
+  const more = decision.offer && decision.limit > decision.offer.amount;
   return (
     <div className="risk-stats">
       <span title="Оценка по сроку бизнеса, кредитной истории, оборотам и динамике выручки">
@@ -42,9 +43,9 @@ export function RiskStats({ decision }: { decision: Decision }) {
         <b className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</b>
       </span>
       {more && (
-        <span title="Сколько бизнес может обслуживать на этот срок с запасом">
+        <span title="Лимит по политике банка: меньшее из того, что бизнес может обслуживать на этот срок с запасом, лимита по обороту и максимума продукта">
           <span className="label">Можно взять до</span>
-          <b>{formatRubShort(decision.maxAmountByDscr)}</b>
+          <b>{formatRubShort(decision.limit)}</b>
         </span>
       )}
     </div>
