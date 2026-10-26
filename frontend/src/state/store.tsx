@@ -126,11 +126,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(CLIENT_AUTH_EVENT, onAuth);
   }, [session]);
 
-  // Смена компании или раздела — сразу перечитываем список
+  // Смена компании или раздела — сразу перечитываем список. Первую загрузку делает опрос ниже:
+  // второй запрос при открытии страницы только тратит лимит чтений (RateLimits:ReadsPerMinute)
+  const scopeKey = `${bankView}|${session?.personaId ?? ''}`;
+  const loadedScope = useRef(scopeKey);
   useEffect(() => {
+    if (loadedScope.current === scopeKey) return;
+    loadedScope.current = scopeKey;
     setApplications([]);
     void refresh();
-  }, [bankView, session?.personaId, refresh]);
+  }, [scopeKey, refresh]);
 
   // Опрос: часто, пока заявки едут по конвейеру; редко в покое
   useEffect(() => {
