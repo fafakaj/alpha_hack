@@ -823,3 +823,103 @@ html:root {
   --color-light-decorative-text-teal: #047378;
   --color-light-decorative-text-indigo: #6653ca;
 }
+
+/* ---------- Голография: переливающаяся плёнка, как у карт молодёжной линейки Альфы ----------
+   Точечно — на ключевых блоках: карточка-сценарий на лендинге, цифры «Для банка», прогноз и карточка радара в кабинете.
+   Плёнка — полупрозрачный слой поверх блока: текст и контраст не меняются. Без анимации при prefers-reduced-motion. */
+:root {
+  --holo: linear-gradient(115deg, #9ef0ff 0%, #c9b8ff 22%, #ffc4e6 42%, #fff1a8 60%, #b6ffd6 78%, #9ef0ff 100%);
+}
+@keyframes holoShift {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+@keyframes holoSweep {
+  0%,
+  55% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+.hh-radar,
+.feed-card.radar {
+  position: relative;
+}
+/* Карточка на лендинге уже позиционирована абсолютно — ей нужны только слой и обрезка блика */
+.hero-card,
+.hh-radar,
+.feed-card.radar {
+  isolation: isolate;
+  overflow: hidden;
+}
+/* Радужная кромка: прозрачная рамка, под ней — голографический слой; сам блок закрашен своим фоном */
+/* Классы удвоены: стили лендинга и кабинета подключаются позже и иначе перебили бы фон */
+.hero-card.hero-card,
+.hh-radar.hh-radar,
+.feed-card.radar.radar {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    var(--holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+}
+.hero-card.hero-card {
+  animation: holoShift 6s linear infinite;
+}
+.hh-radar.hh-radar,
+.feed-card.radar.radar {
+  animation:
+    cardIn 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    holoShift 6s linear infinite;
+}
+/* Блик: мягкая радужная полоса проходит по блоку раз в несколько секунд */
+.hero-card::after,
+.hh-radar::after,
+.feed-card.radar::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(201, 184, 255, 0.22), rgba(255, 196, 230, 0.26), rgba(158, 240, 255, 0.22), transparent);
+  animation: holoSweep 7s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.hh-radar > *,
+.feed-card.radar > * {
+  position: relative;
+  z-index: 2;
+}
+/* Цифры на тёмном блоке «Для банка» — голографическим текстом, кромка сверху тоже переливается */
+.bank-stats > div {
+  border-image: var(--holo) 1;
+}
+.bank-stats b {
+  background: var(--holo);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: holoShift 8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-card.hero-card,
+  .hh-radar.hh-radar,
+  .feed-card.radar.radar,
+  .bank-stats b {
+    animation: none;
+  }
+  .hero-card::after,
+  .hh-radar::after,
+  .feed-card.radar::after {
+    display: none;
+  }
+}

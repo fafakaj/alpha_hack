@@ -317,7 +317,13 @@ public sealed class LoanApplication : AggregateRoot
         MoveTo(ApplicationStatus.Signing, actor, "Оферта подписана (в целевом решении — с подтверждением)", now);
     }
 
-    public void Cancel(string actor, DateTimeOffset now) => MoveTo(ApplicationStatus.Cancelled, actor, null, now);
+    public void Cancel(string actor, DateTimeOffset now)
+    {
+        // Отзыв у аналитика снимает и решение, ждущее второй подписи: подтверждать больше нечего
+        var withdrawn = Status == ApplicationStatus.ManualReview;
+        MoveTo(ApplicationStatus.Cancelled, actor, withdrawn ? "Клиент отозвал заявку до решения аналитика" : null, now);
+        PendingDecision = null;
+    }
 
     /// <summary>Оферта выдана, но не подписана, и её срок прошёл: она больше не обязательство банка и не держит продукт.</summary>
     public bool OfferExpired(DateTimeOffset now) =>

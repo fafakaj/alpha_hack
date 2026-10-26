@@ -208,7 +208,26 @@
   .nav { position: fixed; top: 0; bottom: 0; width: 10%; z-index: 4; cursor: pointer; }
   .nav.left { left: 0; } .nav.right { right: 0; }
 
+  /* Голография, как у карт молодёжной линейки Альфы: переливающаяся кромка и мягкий блик на карточках с цифрами */
+  :root { --holo: linear-gradient(115deg, #9ef0ff 0%, #c9b8ff 22%, #ffc4e6 42%, #fff1a8 60%, #b6ffd6 78%, #9ef0ff 100%); }
+  @keyframes holoShift { from { background-position: 0% 50%; } to { background-position: 200% 50%; } }
+  @keyframes holoSweep { 0%, 55% { transform: translateX(-120%) skewX(-18deg); } 100% { transform: translateX(260%) skewX(-18deg); } }
+  .card:has(.big), .card.accent { position: relative; isolation: isolate; overflow: hidden; }
+  .card:has(.big) { border: 1.5px solid transparent; background: linear-gradient(var(--soft), var(--soft)) padding-box, var(--holo) border-box; background-size: 100% 100%, 200% 100%; animation: holoShift 6s linear infinite; }
+  .gray .card:has(.big) { background: linear-gradient(#fff, #fff) padding-box, var(--holo) border-box; background-size: 100% 100%, 200% 100%; }
+  .dark .card:has(.big) { background: linear-gradient(#1b1b1d, #1b1b1d) padding-box, var(--holo) border-box; background-size: 100% 100%, 200% 100%; }
+  .card.accent { border: 1.5px solid transparent; background: linear-gradient(var(--red), var(--red)) padding-box, var(--holo) border-box; background-size: 100% 100%, 200% 100%; animation: holoShift 6s linear infinite; }
+  .card:has(.big)::after, .card.accent::after {
+    content: ''; position: absolute; top: -20%; bottom: -20%; left: 0; width: 36%; pointer-events: none; z-index: -1;
+    background: linear-gradient(90deg, transparent, rgba(201,184,255,.28), rgba(255,196,230,.32), rgba(158,240,255,.28), transparent);
+    animation: holoSweep 7s ease-in-out infinite;
+  }
+  .card.accent::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), rgba(255,220,240,.22), transparent); }
+  @media print { .card:has(.big)::after, .card.accent::after { display: none; } }
+
   @media (prefers-reduced-motion: reduce) {
+    .card:has(.big), .card.accent { animation: none !important; }
+    .card:has(.big)::after, .card.accent::after { display: none; }
     .slide, .a, .zoom, .bar .fill, .vbars span { transition: none !important; }
     .chart-draw path, .cover-line path, .states .edge { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
     .states .node, .chart-draw circle { animation: none !important; opacity: 1 !important; }
@@ -825,7 +844,7 @@
     <div class="grid" style="gap:10px;align-content:start">
       <div class="card a d3"><h3>Радар — удержание, не маржа</h3><p>Риск радарных лимитов ×1,4 (клиент в кассовом стрессе), 30% лимитов клиент взял бы и сам. Остаётся 0,7 тыс. ₽ на лимит в год.</p></div>
       <div class="card a d4"><h3>Цена по риску обязательна</h3><p>При 21% экспресс убыточен (−4,7 тыс. ₽ в год), поэтому базовая ставка продукта в движке — 22,5%, ровно как в модели; рискованным заёмщикам — надбавка по ожидаемым потерям.</p></div>
-      <div class="card a d5"><h3>Главная гипотеза — меряем первой</h3><p>Текущая доля ручного разбора 40%. Если она 30%, NPV ≈ −14 млн. Фондирование 17% вместо 15% — NPV −44 млн. Поэтому старт — узкий пилот.</p></div>
+      <div class="card a d5"><h3>Главная гипотеза — меряем первой</h3><p>Текущая доля ручного разбора 40% — берём из выгрузки конвейера МСБ до пилота. Если она 30%, NPV ≈ −14 млн; экономия реальна, только если аналитиков переводят на сложные заявки. Фондирование 17% вместо 15% — NPV −44 млн. Поэтому старт — узкий пилот.</p></div>
       <p class="xs a d6" style="color:rgba(255,255,255,.45)">Налог 25%, капитал 12% × доходность 20%, ставка дисконтирования 20%, риск радара ×1,4, дополнительных лимитов 70%. Воспроизводимо: <code>python business/model.py</code>.</p>
     </div>
   </div>
@@ -839,10 +858,11 @@
   <table class="a d2">
     <thead><tr><th>Метрика</th><th>Сейчас (гипотеза)</th><th>Цель пилота</th><th>Как меряем</th></tr></thead>
     <tbody>
-      <tr><td>Доля ручного разбора</td><td>40% (меряем первой)</td><td><b>≤ 25%</b></td><td>Логи конвейера, экран «Метрики пилота»</td></tr>
+      <tr><td>Доля ручного разбора</td><td>40% (меряем первой)</td><td><b>≤ 25%</b></td><td>База — выгрузка текущего конвейера МСБ за квартал до пилота; после — экран «Метрики пилота»</td></tr>
       <tr><td>Доходимость «начал → отправил»</td><td>55%</td><td><b>≥ 60%</b></td><td>A/B: анкета против автозаполнения и калькулятора</td></tr>
       <tr><td>Конверсия карточки радара в лимит</td><td>—</td><td><b>≥ 8%</b></td><td>Отклик клиентов с прогнозным разрывом</td></tr>
       <tr><td>Дополнительность и риск радара</td><td>—</td><td><b>≥ 70% доп., риск ≤ ×1,4</b></td><td>Контрольная группа без карточки; 30+ и дефолт первого платежа</td></tr>
+      <tr><td>Удержание клиентов с карточкой радара</td><td>—</td><td><b>отток РКО ниже контроля</b></td><td>Отток и доля оборотов против контрольной группы 10% (она уже есть в метриках пилота)</td></tr>
       <tr><td>Время до решения (авто)</td><td>часы – 1 день</td><td><b>&lt; 5 мин</b></td><td>Логи конвейера</td></tr>
       <tr><td>Средняя ставка канала (экспресс)</td><td>—</td><td><b>≥ 22,5%</b></td><td>Цена по ожидаемым потерям (PD × LGD)</td></tr>
       <tr><td>Просрочка 30+ через 6 мес. (ранний сигнал — 3-й месяц)</td><td>рынок 4–5%</td><td><b>не выше рынка</b></td><td>Риск-отчётность, дефолт первого платежа</td></tr>

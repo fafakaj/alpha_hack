@@ -217,7 +217,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella, umbrellaGain),
+            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella, umbrellaGain, maxByDscr, exposures),
             PolicyVersion,
             DecisionMaker.Auto,
             Math.Round(asked.Score.Pd, 4),
@@ -426,7 +426,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     /// <param name="umbrellaAsked">Клиент просил поручительство (даже если для продукта его нет).</param>
     /// <param name="umbrellaGain">Что даст поручительство, которого в заявке нет: ставка ниже и (или) сумма больше.</param>
     private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, ManualReason? manual, bool umbrellaAsked,
-        UmbrellaGain? umbrellaGain)
+        UmbrellaGain? umbrellaGain, decimal maxByDscr, IReadOnlyList<BankExposure> exposures)
     {
         var ctx = asked.Context;
         var advice = new List<string>();
@@ -441,7 +441,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
         if (outcome == Outcome.CounterOffer && offer is not null)
             advice.Add($"На запрошенных условиях не проходит, но можем дать {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес. Ниже — другие варианты, которые проходят по политике банка.");
-        if (asked.Score.Reasons.Any(r => r.Code is "DSCR_LOW" or "DSCR_THIN"))
+        // Причина — та, что сработала: если поток уже занят своими кредитами и заявками, «возьмите меньше» не поможет
+        var minimum = ProductCatalog.Get(request.Product).MinAmount;
+        if (maxByDscr < minimum && exposures.Count > 0 && stopFactors.Count == 0)
+            advice.Add($"Свободный поток бизнеса уже занят платежами по вашим кредитам и заявкам в банке ({string.Join(", ", exposures.Select(e => e.Number))}). "
+                       + "Новый кредит станет возможен, когда одна из заявок решится или закроется, — или увеличьте срок у текущей.");
+        else if (maxByDscr < minimum && stopFactors.Count == 0)
+            advice.Add("Даже минимальная сумма продукта не проходит по потоку бизнеса: снизьте текущие долги или вернитесь, когда вырастут поступления.");
+        else if (asked.Score.Reasons.Any(r => r.Code is "DSCR_LOW" or "DSCR_THIN"))
             advice.Add("Платёж съедает почти весь свободный поток бизнеса: возьмите меньше, на более долгий срок или снизьте текущие долги.");
         if (request is { Collateral: true, Pledge: { } pledge } && request.Amount > CreditPolicy.CollateralCap(request) && stopFactors.Count == 0)
             advice.Add($"Сумму ограничивает залог: под {pledge.NameAccusative} банк даёт до {pledge.MaxLtv:P0} оценочной стоимости — {Text.RubShort(CreditPolicy.CollateralCap(request))}. Чтобы получить больше, добавьте залог.");

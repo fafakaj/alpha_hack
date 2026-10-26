@@ -297,6 +297,18 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           </p>
         ))}
         <p className="muted">Если понадобятся документы — попросим здесь же.</p>
+        <Button view="secondary" size={48} onClick={() => setConfirmCancel(true)} aria-haspopup="dialog">
+          Отозвать заявку
+        </Button>
+        <ConfirmDialog
+          open={confirmCancel}
+          title="Отозвать заявку?"
+          confirmLabel="Отозвать"
+          onConfirm={() => void store.cancel(app.id).catch(() => undefined)}
+          onClose={() => setConfirmCancel(false)}
+        >
+          <p>Аналитик перестанет её рассматривать. Если деньги снова понадобятся, подайте новую заявку — параметры подставим из этой.</p>
+        </ConfirmDialog>
       </div>
     );
   }

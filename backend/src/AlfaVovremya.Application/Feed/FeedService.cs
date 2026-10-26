@@ -79,7 +79,7 @@ public sealed partial class FeedService(
                 RadarCardId,
                 FeedKind.Radar,
                 $"Через {gap.DaysAhead} дн. может не хватить ~{RubShort(gap.Amount)}",
-                $"{DayMonth(gap.Date)} по графику: {causes}. Поступлений к этой дате по прогнозу не хватит. Овердрафт на {RubShort(offer.Amount)} уже рассчитан для вас и {cover} — проценты только за дни в минусе.",
+                $"{DayMonth(gap.Date)} по графику: {causes}. Поступлений к этой дате по прогнозу не хватит. Овердрафт на {RubShort(offer.Amount)} уже рассчитан для вас и {cover} — проценты только за дни в минусе, плата за лимит — 1% в год.",
                 null,
                 new FeedAction("Оформить овердрафт", $"/app/apply/overdraft?amount={offer.Amount:0}&source=radar&card={RadarCardId}"),
                 ["Прогноз остатка по вашему счёту на 60 дней", "Регулярные платежи из выписки", $"Сезонность: {IndustryLabel[company.Industry].ToLower(Ru)}"],
