@@ -162,4 +162,34 @@ public class ClientSessionTests(PostgresFixture postgres)
             .ToList();
         Assert.Empty(unlimited);
     }
+
+    [Fact]
+    public async Task Cabinet_reads_are_counted_per_company_not_per_address()
+    {
+        // Четыре эксперта на одном стенде — один адрес (127.0.0.1 за nginx): кабинеты компаний не делят общий лимит адреса
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        var reads = api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/api/v1/companies/{inn}", StringComparison.Ordinal) == true)
+            .Where(e => e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
+            .Where(e => e.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName != "client")
+            .Select(e => e.RoutePattern.RawText)
+            .ToList();
+        Assert.Empty(reads);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/products")]
+    [InlineData("/api/v1/ai/status")]
+    public async Task Catalog_and_ai_status_are_cached_by_browser_and_not_limited_like_reads(string path)
+    {
+        // Каждая страница кабинета спрашивает каталог и статус ИИ: 200 открытий страниц за минуту с одного адреса — без 429
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        var client = api.CreateClient();
+        for (var i = 0; i < 200; i++)
+        {
+            var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(TimeSpan.FromSeconds(60), response.Headers.CacheControl?.MaxAge);
+        }
+    }
 }
