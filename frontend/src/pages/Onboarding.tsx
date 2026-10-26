@@ -20,7 +20,11 @@ export function isValidInn(v: string): boolean {
 }
 
 const ROLES = ['Владелец', 'Генеральный директор', 'Финансовый директор', 'Бухгалтер'];
-const CHECKS = ['ЕГРЮЛ / ЕГРИП', 'ФНС «Прозрачный бизнес»', 'Бухотчётность ГИР БО', 'Обороты по счёту'];
+/** Что проверяем при поиске: у ИП (ИНН из 12 цифр) реестр — ЕГРИП, а вместо бухотчётности ГИР БО — декларация в ФНС */
+const checksFor = (inn: string) =>
+  inn.length === 12
+    ? ['ЕГРИП', 'ФНС «Прозрачный бизнес»', 'ФНС: декларация ИП', 'Обороты по счёту']
+    : ['ЕГРЮЛ', 'ФНС «Прозрачный бизнес»', 'Бухотчётность ГИР БО', 'Обороты по счёту'];
 
 export function Onboarding() {
   const navigate = useNavigate();
@@ -44,7 +48,7 @@ export function Onboarding() {
   // Анимация «проверяем источники» — по одной галочке
   useEffect(() => {
     if (!searching) return;
-    if (checksDone >= CHECKS.length) {
+    if (checksDone >= checksFor(inn).length) {
       const t = window.setTimeout(() => {
         setSearching(false);
         setStep(1);
@@ -207,7 +211,7 @@ export function Onboarding() {
             )}
             {searching ? (
               <ul className="checks">
-                {CHECKS.map((s, i) => (
+                {checksFor(inn).map((s, i) => (
                   <li key={s} className={i < checksDone ? 'ok' : i === checksDone ? 'run' : ''}>
                     <span>{i < checksDone ? '✓' : ''}</span>
                     {s}
@@ -240,7 +244,7 @@ export function Onboarding() {
                   {c.inn}
                 </div>
                 <div>
-                  <span>ОГРН</span>
+                  <span>{c.form === 'ИП' ? 'ОГРНИП' : 'ОГРН'}</span>
                   {reg?.ogrn ?? c.ogrn}
                 </div>
                 <div>

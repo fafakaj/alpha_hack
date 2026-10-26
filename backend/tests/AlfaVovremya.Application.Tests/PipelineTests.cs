@@ -223,6 +223,25 @@ public class PipelineTests
         Assert.Contains(app.History, h => h.Note == "БКИ не отвечает — повторяем запрос");
     }
 
+    /// <summary>У ИП реестр — ЕГРИП, а вместо бухотчётности ГИР БО — декларация в ФНС: журнал называет источники так, как у этой формы.</summary>
+    [Theory]
+    [InlineData("coffee", "ЕГРИП, ФНС: декларация ИП, «Прозрачный бизнес», БКИ, обороты", "ФНС: декларация ИП не отвечает — повторяем запрос")]
+    [InlineData("logistics", "ЕГРЮЛ, ГИР БО, «Прозрачный бизнес», БКИ, обороты", "ГИР БО не отвечает — повторяем запрос")]
+    public async Task Enrichment_log_names_sources_by_company_form(string persona, string collected, string retry)
+    {
+        var app = await SubmitAsync(persona, ProductCode.Express, 1_000_000, 12);
+        await RunPipelineAsync(app.Id);
+        Assert.Contains(app.History, h => h.To == ApplicationStatus.Scoring && h.Note == collected);
+
+        // Вторая заявка — на другой продукт: по одному продукту двух заявок сразу не бывает
+        var retried = persona == "coffee"
+            ? await SubmitAsync(persona, ProductCode.Overdraft, 450_000, 12)
+            : await SubmitAsync(persona, ProductCode.Growth, 5_000_000, 36);
+        _gateway.Down[EnrichmentSources.Statements] = true;
+        await RunPipelineAsync(retried.Id);
+        Assert.Contains(retried.History, h => h.Note == retry);
+    }
+
     [Fact]
     public async Task Successful_bureau_answer_is_not_requested_again_when_other_source_fails()
     {
@@ -230,7 +249,7 @@ public class PipelineTests
         _gateway.Down[EnrichmentSources.Statements] = true;
         _gateway.Down[EnrichmentSources.RiskFlags] = true;
         await RunPipelineAsync(app.Id);
-        Assert.Contains(app.History, h => h.Note == "«Прозрачный бизнес», ГИР БО не отвечают — повторяем запрос");
+        Assert.Contains(app.History, h => h.Note == "«Прозрачный бизнес», ФНС: декларация ИП не отвечают — повторяем запрос");
 
         _gateway.Down.Clear();
         await RunPipelineAsync(app.Id);

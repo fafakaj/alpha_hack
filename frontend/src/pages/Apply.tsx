@@ -47,14 +47,17 @@ export function Apply() {
   const [typed, setTyped] = useState(0);
 
   const c = persona.company;
+  // У ИП реестр — ЕГРИП, номер — ОГРНИП, выручка — из декларации в ФНС (бухотчётность в ГИР БО ИП не сдают)
+  const ip = c.form === 'ИП';
+  const registry = ip ? 'ЕГРИП' : 'ЕГРЮЛ';
   const autofilled: Array<[string, string, string]> = [
-    ['Наименование', c.name, 'ЕГРЮЛ/ЕГРИП'],
-    ['ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, 'ЕГРЮЛ/ЕГРИП'],
-    ['Руководитель', c.director, 'ЕГРЮЛ/ЕГРИП'],
-    ['Основной ОКВЭД', c.okved, 'ЕГРЮЛ/ЕГРИП'],
-    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, 'ЕГРЮЛ/ЕГРИП'],
-    ['Регион', c.region, 'ЕГРЮЛ/ЕГРИП'],
-    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', 'ГИР БО (бухотчётность ФНС)'],
+    ['Наименование', c.name, registry],
+    [ip ? 'ИНН / ОГРНИП' : 'ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, registry],
+    ['Руководитель', c.director, registry],
+    ['Основной ОКВЭД', c.okved, registry],
+    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, registry],
+    ['Регион', c.region, registry],
+    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', ip ? 'ФНС: декларация ИП' : 'ГИР БО (бухотчётность ФНС)'],
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
