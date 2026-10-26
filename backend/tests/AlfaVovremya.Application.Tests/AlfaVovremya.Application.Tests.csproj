@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AlfaVovremya.TestKit\AlfaVovremya.TestKit.csproj" />
-    <!-- Контракты API: журнал заявки для клиента и для бэк-офиса -->
+    <!-- Api: журнал заявки для клиента и для бэк-офиса, сквозной X-Request-Id -->
     <ProjectReference Include="..\..\src\AlfaVovremya.Api\AlfaVovremya.Api.csproj" />
   </ItemGroup>
   <ItemGroup>

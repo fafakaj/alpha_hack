@@ -34,7 +34,7 @@ public sealed class PipelineOptions
     /// </summary>
     public int LeaseSeconds { get; set; } = 60;
 
-    /// <summary>Сколько дней хранить обработанные сообщения outbox (dead letter не удаляется).</summary>
+    /// <summary>Сколько дней хранить обработанные сообщения outbox (и dead letter): потом их удаляет <c>OutboxCleaner</c>.</summary>
     public int OutboxRetentionDays { get; set; } = 7;
 
     /// <summary>Как часто запускать очистку outbox.</summary>

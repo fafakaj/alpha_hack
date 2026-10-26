@@ -8,43 +8,48 @@ using Microsoft.Extensions.Options;
 namespace AlfaVovremya.Infrastructure.Pipeline;
 
 /// <summary>
-/// Удаляет обработанные сообщения outbox старше <c>Pipeline:OutboxRetentionDays</c> — иначе таблица растёт с каждой заявкой.
-/// Dead letter (обработано с ошибкой) остаётся: по нему разбирают сбой.
+/// Очистка outbox: обработанные сообщения (и dead letter) старше <c>Pipeline:OutboxRetentionDays</c> удаляются
+/// раз в <c>Pipeline:OutboxCleanupIntervalMinutes</c>, чтобы таблица и индекс аренды не росли бесконечно.
+/// Причина задержки заявки остаётся в самой заявке и её журнале. Возраст считается по часам PostgreSQL.
 /// </summary>
-public sealed class OutboxCleaner(IServiceScopeFactory scopes, IOptions<PipelineOptions> options, ILogger<OutboxCleaner> logger) : BackgroundService
+public sealed class OutboxCleaner(
+    IServiceScopeFactory scopes,
+    IOptions<PipelineOptions> options,
+    ILogger<OutboxCleaner> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(1, options.Value.OutboxCleanupIntervalMinutes)));
+        do
         {
             try
             {
                 var deleted = await CleanupAsync(stoppingToken);
-                if (deleted > 0) logger.LogInformation("Outbox: удалено {Count} обработанных сообщений старше {Days} дн.", deleted, options.Value.OutboxRetentionDays);
+                if (deleted > 0)
+                    logger.LogInformation("Очистка outbox: удалено {Count} обработанных сообщений", deleted);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
-            {
-                logger.LogError(ex, "Очистка outbox не удалась — повторим в следующий раз");
-            }
-            try
-            {
-                await Task.Delay(TimeSpan.FromMinutes(Math.Max(1, options.Value.OutboxCleanupIntervalMinutes)), stoppingToken);
-            }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }
+            catch (Exception ex)
+            {
+                // Очистка не срочная: сбой не мешает конвейеру, повторим в следующий раз
+                logger.LogWarning(ex, "Очистка outbox не удалась");
+            }
         }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
+    /// <summary>Удаляет старые обработанные сообщения. Возвращает их число.</summary>
     internal async Task<int> CleanupAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var days = Math.Max(1, options.Value.OutboxRetentionDays);
-        return await db.Database.ExecuteSqlAsync($"""
-            DELETE FROM outbox_messages
-            WHERE "ProcessedAt" < now() - make_interval(days => {days}) AND "LastError" IS NULL
-            """, ct);
+        var retention = TimeSpan.FromDays(Math.Max(1, options.Value.OutboxRetentionDays));
+        // DateTimeOffset.UtcNow в запросе → now() PostgreSQL
+        return await db.Outbox
+            .Where(m => m.ProcessedAt != null && m.ProcessedAt < DateTimeOffset.UtcNow - retention)
+            .ExecuteDeleteAsync(ct);
     }
 }

@@ -1,15 +1,23 @@
+using System.Data.Common;
+using AlfaVovremya.Application;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
+using AlfaVovremya.Infrastructure.Pipeline;
 using AlfaVovremya.TestKit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AlfaVovremya.Integration.Tests;
 
-/// <summary>Аренда сообщений outbox на настоящем PostgreSQL: SKIP LOCKED, истечение аренды, полный проход конвейера.</summary>
+/// <summary>
+/// Аренда сообщений outbox на настоящем PostgreSQL: SKIP LOCKED, истечение аренды, полный проход конвейера.
+/// Сроки аренды и пауз worker считает по часам БД, поэтому «прошло время» в тестах — сдвиг сроков в таблице (<see cref="ElapseAsync"/>).
+/// </summary>
 [Collection(PostgresCollection.Name)]
 public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
 {
@@ -18,23 +26,6 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await postgres.ResetAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-    /// <summary>
-    /// «Прошло время»: часы приложения вперёд, а сроки outbox — назад на столько же.
-    /// Аренда и паузы считаются по часам БД, их в тесте не подвинуть.
-    /// </summary>
-    private async Task PassAsync(IServiceProvider services, TimeSpan time)
-    {
-        _clock.Now += time;
-        await using var scope = services.CreateAsyncScope();
-        var seconds = time.TotalSeconds;
-        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlAsync($"""
-            UPDATE outbox_messages
-            SET "AvailableAt" = "AvailableAt" - make_interval(secs => {seconds}),
-                "LockedUntil" = "LockedUntil" - make_interval(secs => {seconds}),
-                "ProcessedAt" = "ProcessedAt" - make_interval(secs => {seconds})
-            """);
-    }
 
     [Fact]
     public async Task Two_workers_never_lease_the_same_message()
@@ -63,7 +54,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         var lost = Assert.Single(await crashed.LeaseAsync(CancellationToken.None));
         Assert.Empty(await healthy.LeaseAsync(CancellationToken.None)); // аренда ещё действует
 
-        await PassAsync(services, TimeSpan.FromSeconds(61));
+        await ElapseAsync(services, TimeSpan.FromSeconds(61));
         var taken = Assert.Single(await healthy.LeaseAsync(CancellationToken.None));
         Assert.Equal(lost.Id, taken.Id);
         Assert.Equal(2, taken.Attempts);
@@ -109,7 +100,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         // SUBMITTED → VALIDATION → ENRICHMENT, затем две неудачи БКИ: сообщение откладывается с паузой
         for (var failures = 0; failures < 2;)
         {
-            if (await worker.ProcessBatchAsync(TestContext.Current.CancellationToken) == 0) await PassAsync(services, TimeSpan.FromSeconds(31));
+            if (await worker.ProcessBatchAsync(TestContext.Current.CancellationToken) == 0) await ElapseAsync(services, TimeSpan.FromSeconds(31));
             failures = (await LoadAsync(services, id)).EnrichmentAttempts;
         }
         var waiting = await LoadAsync(services, id);
@@ -117,7 +108,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal([EnrichmentSources.Bureau], waiting.PartialSnapshot!.Missing);
 
         gateway.BureauDown = false;
-        await PassAsync(services, TimeSpan.FromSeconds(31));
+        await ElapseAsync(services, TimeSpan.FromSeconds(31));
         for (var i = 0; i < 5; i++) await worker.ProcessBatchAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(ApplicationStatus.Approved, (await LoadAsync(services, id)).Status);
@@ -135,7 +126,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
 
         for (var i = 0; i < 10; i++)
         {
-            if (await worker.ProcessBatchAsync(TestContext.Current.CancellationToken) == 0) await PassAsync(services, TimeSpan.FromSeconds(31));
+            if (await worker.ProcessBatchAsync(TestContext.Current.CancellationToken) == 0) await ElapseAsync(services, TimeSpan.FromSeconds(31));
         }
 
         var stalled = await LoadAsync(services, id);
@@ -165,103 +156,6 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Lease_follows_database_clock_not_instance_clock()
-    {
-        await using var services = postgres.CreateServices(_clock, o => o.LeaseSeconds = 60);
-        await AddMessagesAsync(services, 1);
-        var first = PostgresFixture.CreateWorker(services);
-        var second = PostgresFixture.CreateWorker(services);
-
-        Assert.Single(await first.LeaseAsync(CancellationToken.None));
-        // Часы второго экземпляра убежали на час вперёд — для базы аренда ещё действует
-        _clock.Now += TimeSpan.FromHours(1);
-        Assert.Empty(await second.LeaseAsync(CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task Concurrent_change_of_application_does_not_spend_an_attempt()
-    {
-        var gateway = new FakeBorrowerGateway(_clock);
-        await using var services = postgres.CreateServices(_clock, gateway: gateway);
-        var id = await SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
-        var worker = PostgresFixture.CreateWorker(services);
-        while ((await LoadAsync(services, id)).Status != ApplicationStatus.Enrichment)
-            await worker.ProcessBatchAsync(TestContext.Current.CancellationToken);
-
-        // Пока шаг ходит во внешние системы, клиент меняет заявку: версия (xmin) другая, сохранение шага — конфликт
-        gateway.BeforeCollect = async () =>
-        {
-            gateway.BeforeCollect = null;
-            await using var scope = services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database
-                .ExecuteSqlAsync($"""UPDATE loan_applications SET "UpdatedAt" = "UpdatedAt" WHERE "Id" = {id}""", TestContext.Current.CancellationToken);
-        };
-        var message = Assert.Single(await worker.LeaseAsync(TestContext.Current.CancellationToken));
-        await worker.ProcessAsync(message, TestContext.Current.CancellationToken);
-
-        var stored = await LoadMessageAsync(services, message.Id);
-        Assert.Equal(message.Attempts - 1, stored.Attempts);
-        Assert.Null(stored.ProcessedAt);
-        Assert.Null(stored.LockedUntil);
-        // Шаг повторяется сразу и проходит на свежем состоянии
-        for (var i = 0; i < 5; i++) await worker.ProcessBatchAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(ApplicationStatus.Approved, (await LoadAsync(services, id)).Status);
-    }
-
-    [Fact]
-    public async Task Failed_mark_of_one_message_does_not_break_the_batch()
-    {
-        var failing = new FailFirstMark();
-        await using var services = postgres.CreateServices(_clock, configure: s => s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(failing)));
-        await AddMessagesAsync(services, 3);
-        var worker = PostgresFixture.CreateWorker(services);
-
-        Assert.Equal(3, await worker.ProcessBatchAsync(TestContext.Current.CancellationToken));
-
-        await using var scope = services.CreateAsyncScope();
-        var outbox = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Outbox.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, outbox.Count(m => m.ProcessedAt is not null));
-        // Неотмеченное сообщение осталось в аренде — после её истечения его возьмут снова
-        Assert.Single(outbox, m => m.ProcessedAt is null && m.LockedUntil is not null);
-    }
-
-    [Fact]
-    public async Task Cleanup_removes_only_old_successfully_processed_messages()
-    {
-        await using var services = postgres.CreateServices(_clock, o => o.OutboxRetentionDays = 7);
-        await using (var scope = services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlAsync($"""
-                INSERT INTO outbox_messages ("ApplicationId", "Type", "Step", "CreatedAt", "AvailableAt", "Attempts", "ProcessedAt", "LastError") VALUES
-                  (gen_random_uuid(), 'PipelineStep', 'Submitted', now(), now(), 1, now() - interval '8 days', NULL),
-                  (gen_random_uuid(), 'PipelineStep', 'Submitted', now(), now(), 1, now() - interval '1 day', NULL),
-                  (gen_random_uuid(), 'PipelineStep', 'Submitted', now(), now(), 8, now() - interval '8 days', 'БКИ не отвечает'),
-                  (gen_random_uuid(), 'PipelineStep', 'Submitted', now() - interval '8 days', now() - interval '8 days', 0, NULL, NULL)
-                """, TestContext.Current.CancellationToken);
-        }
-        var cleaner = ActivatorUtilities.CreateInstance<Infrastructure.Pipeline.OutboxCleaner>(services);
-
-        Assert.Equal(1, await cleaner.CleanupAsync(TestContext.Current.CancellationToken));
-        await using var check = services.CreateAsyncScope();
-        Assert.Equal(3, await check.ServiceProvider.GetRequiredService<AppDbContext>().Outbox.CountAsync(TestContext.Current.CancellationToken));
-    }
-
-    /// <summary>Первая отметка «обработано» падает, как при сбое соединения с базой.</summary>
-    private sealed class FailFirstMark : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
-    {
-        private int _failed;
-
-        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
-            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
-            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("\"ProcessedAt\" = ", StringComparison.Ordinal) && Interlocked.Exchange(ref _failed, 1) == 0)
-                throw new InvalidOperationException("Соединение с базой потеряно");
-            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
-        }
-    }
-
-    [Fact]
     public async Task Message_for_status_already_passed_is_skipped()
     {
         await using var services = postgres.CreateServices(_clock);
@@ -285,6 +179,123 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(before, application.History.Count);
     }
 
+    [Fact]
+    public async Task Lease_follows_database_clock_not_instance_clock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var lagging = postgres.CreateServices(new FixedTimeProvider(DateTimeOffset.UtcNow.AddHours(-1)), o => o.LeaseSeconds = 60);
+        await using var rushing = postgres.CreateServices(new FixedTimeProvider(DateTimeOffset.UtcNow.AddMinutes(2)), o => o.LeaseSeconds = 60);
+        var message = new OutboxMessage { ApplicationId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow, AvailableAt = DateTimeOffset.UtcNow.AddSeconds(-1) };
+        await using (var scope = lagging.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Outbox.Add(message);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Часы экземпляра отстают на час, но по часам БД сообщение уже доступно
+        var before = DateTimeOffset.UtcNow;
+        var taken = Assert.Single(await PostgresFixture.CreateWorker(lagging).LeaseAsync(ct));
+        var after = DateTimeOffset.UtcNow;
+        Assert.InRange(taken.LockedUntil!.Value, before.AddSeconds(59), after.AddSeconds(61));
+
+        // Часы другого экземпляра спешат на 2 минуты, но аренда по часам БД ещё действует — чужое не забирает
+        Assert.Empty(await PostgresFixture.CreateWorker(rushing).LeaseAsync(ct));
+    }
+
+    [Fact]
+    public async Task Concurrency_conflict_does_not_spend_attempt()
+    {
+        var conflicts = new ConflictSwitch();
+        await using var services = postgres.CreateServices(_clock, o => o.MaxAttempts = 1, configure: s => s.Replace(ServiceDescriptor.Scoped<ILoanApplicationRepository>(
+            sp => new ConflictingRepository(ActivatorUtilities.CreateInstance<EfLoanApplicationRepository>(sp), conflicts))));
+        var id = await SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
+        var worker = PostgresFixture.CreateWorker(services);
+
+        // Пока шаг шёл, заявку изменил клиент: сохранение шага упало на проверке xmin
+        conflicts.Pending = 1;
+        Assert.Equal(1, await worker.ProcessBatchAsync(TestContext.Current.CancellationToken));
+
+        var released = await LoadMessageAsync(services, (await LoadOutboxAsync(services)).Single().Id);
+        Assert.Equal(0, released.Attempts); // при MaxAttempts = 1 расход попытки увёл бы заявку в dead letter
+        Assert.Null(released.ProcessedAt);
+        Assert.Null(released.LockedUntil);
+
+        Assert.Equal(1, await worker.ProcessBatchAsync(TestContext.Current.CancellationToken));
+        var application = await LoadAsync(services, id);
+        Assert.Equal(ApplicationStatus.Validation, application.Status);
+        Assert.Null(application.StalledAt);
+    }
+
+    [Fact]
+    public async Task Failed_mark_does_not_stop_the_rest_of_the_batch()
+    {
+        var failure = new FailFirstCompletion();
+        await using var services = postgres.CreateServices(_clock, o => o.Concurrency = 1,
+            configure: s => s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(failure)));
+        await AddMessagesAsync(services, 3);
+        var worker = PostgresFixture.CreateWorker(services);
+
+        Assert.Equal(3, await worker.ProcessBatchAsync(TestContext.Current.CancellationToken));
+
+        var outbox = await LoadOutboxAsync(services);
+        Assert.Equal(1, failure.Failed);
+        Assert.Equal(2, outbox.Count(m => m.ProcessedAt is not null));
+        // Отметка первого не записалась: аренда остаётся и истечёт — тогда сообщение возьмут снова
+        var unmarked = Assert.Single(outbox, m => m.ProcessedAt is null);
+        Assert.Equal(outbox.Min(m => m.Id), unmarked.Id);
+        Assert.Equal(worker.InstanceId, unmarked.LockedBy);
+    }
+
+    [Fact]
+    public async Task Cleaner_removes_processed_messages_older_than_retention_by_database_clock()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _clock.Now = DateTimeOffset.UtcNow.AddDays(-30); // часы экземпляра отстают — возраст считает БД
+        await using var services = postgres.CreateServices(_clock);
+        var now = DateTimeOffset.UtcNow;
+        OutboxMessage Message(int createdDaysAgo, int? processedDaysAgo, string? error = null) => new()
+        {
+            ApplicationId = Guid.NewGuid(),
+            CreatedAt = now.AddDays(-createdDaysAgo),
+            AvailableAt = now.AddDays(-createdDaysAgo),
+            ProcessedAt = processedDaysAgo is { } days ? now.AddDays(-days) : null,
+            LastError = error,
+        };
+        var old = Message(9, 8);
+        var oldDeadLetter = Message(10, 9, "Внешний источник недоступен");
+        var recent = Message(6, 6);
+        var pending = Message(30, null);
+        await using (var scope = services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Outbox.AddRange(old, oldDeadLetter, recent, pending);
+            await db.SaveChangesAsync(ct);
+        }
+
+        Assert.Equal(2, await ActivatorUtilities.CreateInstance<OutboxCleaner>(services).CleanupAsync(ct));
+
+        Assert.Equal([recent.Id, pending.Id], (await LoadOutboxAsync(services)).Select(m => m.Id).Order());
+    }
+
+    /// <summary>
+    /// Прошло время: часы приложения и сроки в outbox. Аренду и паузы worker сравнивает с now() БД,
+    /// поэтому вместо часов БД сдвигаем сами сроки в прошлое.
+    /// </summary>
+    private async Task ElapseAsync(IServiceProvider services, TimeSpan time)
+    {
+        _clock.Now += time;
+        await using var scope = services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlAsync(
+            $"""UPDATE outbox_messages SET "AvailableAt" = "AvailableAt" - {time}, "LockedUntil" = "LockedUntil" - {time}""");
+    }
+
+    private static async Task<List<OutboxMessage>> LoadOutboxAsync(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Outbox.AsNoTracking().OrderBy(m => m.Id).ToListAsync();
+    }
+
     private async Task<List<Guid>> AddMessagesAsync(IServiceProvider services, int count)
     {
         await using var scope = services.CreateAsyncScope();
@@ -297,7 +308,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         return messages.Select(m => m.ApplicationId).ToList();
     }
 
-    private static async Task<List<Guid>> LeaseAllAsync(Infrastructure.Pipeline.OutboxWorker worker)
+    private static async Task<List<Guid>> LeaseAllAsync(OutboxWorker worker)
     {
         var leased = new List<Guid>();
         while (await worker.LeaseAsync(CancellationToken.None) is { Count: > 0 } batch)
@@ -327,5 +338,40 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
     {
         await using var scope = services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Applications.AsNoTracking().SingleAsync(a => a.Id == id);
+    }
+
+    private sealed class ConflictSwitch
+    {
+        public int Pending;
+    }
+
+    /// <summary>Репозиторий, у которого следующее сохранение падает на проверке версии (xmin), как при одновременной правке.</summary>
+    private sealed class ConflictingRepository(ILoanApplicationRepository inner, ConflictSwitch conflicts) : ILoanApplicationRepository
+    {
+        public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) => inner.FindAsync(id, ct);
+        public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) => inner.FindByIdempotencyKeyAsync(companyInn, key, ct);
+        public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct) => inner.ListByCompanyAsync(companyInn, ct);
+        public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) => inner.ListAsync(status, limit, ct);
+        public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) => inner.ListStalledAsync(limit, ct);
+        public void Add(LoanApplication application) => inner.Add(application);
+
+        public Task SaveChangesAsync(CancellationToken ct) =>
+            Interlocked.Exchange(ref conflicts.Pending, 0) == 1
+                ? throw new DbUpdateConcurrencyException("Заявку одновременно изменили")
+                : inner.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Первая отметка «обработано» падает, как при обрыве соединения с БД.</summary>
+    private sealed class FailFirstCompletion : DbCommandInterceptor
+    {
+        public int Failed;
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("\"ProcessedAt\" = now()") && Interlocked.CompareExchange(ref Failed, 1, 0) == 0)
+                throw new InvalidOperationException("Соединение с БД разорвано");
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 }

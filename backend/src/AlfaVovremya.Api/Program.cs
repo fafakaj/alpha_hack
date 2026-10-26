@@ -41,9 +41,7 @@ builder.Services.AddHostedService<FeedSeeder>();
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));
-// traceId в problem+json — тот же X-Request-Id, что в ответе и в логах: по нему поддержка находит запрос
-builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
-    ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier);
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = RequestIdMiddleware.AddTraceId);
 // Ошибки привязки запроса (битый JSON, неверный enum) тоже уходят в problem+json, а не пустым 400
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
@@ -81,8 +79,8 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST")
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization", RequestId.Header)
-    .WithExposedHeaders(RequestId.Header)));
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization", RequestIdMiddleware.Header)
+    .WithExposedHeaders(RequestIdMiddleware.Header)));
 
 builder.Services.AddBackofficeAuth();
 
@@ -138,7 +136,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
-app.UseMiddleware<RequestId>();
+app.UseMiddleware<RequestIdMiddleware>();
 app.UseExceptionHandler();
 // Пустые ответы с ошибкой (401 и 403 схемы bearer, 404 без тела) — тоже problem+json
 app.UseStatusCodePages();

@@ -254,6 +254,12 @@ function ActionPanel({ app }: { app: LoanApplication }) {
               <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
             </div>
           )}
+          {app.status !== 'REJECTED' && d.offer?.validUntil && (
+            <p className="small" style={{ marginBottom: 0 }}>
+              Предложение действует до {new Date(d.offer.validUntil).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}. Потом
+              условия придётся пересчитать.
+            </p>
+          )}
           {app.status === 'COUNTER_OFFER' && (
             <p className="small">Вы просили {formatRubShort(app.amount)}. Банк подобрал вариант, при котором поток бизнеса покрывает платежи с запасом.</p>
           )}

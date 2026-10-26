@@ -11,11 +11,12 @@ namespace AlfaVovremya.Infrastructure.Pipeline;
 
 /// <summary>
 /// Worker конвейера на аренде сообщений:
-/// 1) короткая транзакция берёт пачку сообщений в аренду (<c>FOR UPDATE SKIP LOCKED</c>, <c>LockedUntil = now + lease</c>);
+/// 1) короткая транзакция берёт пачку сообщений в аренду (<c>FOR UPDATE SKIP LOCKED</c>, <c>LockedUntil = now() + lease</c>);
 /// 2) шаги выполняются параллельно (не больше <c>Pipeline:Concurrency</c>), внешние вызовы — без открытой транзакции;
 /// 3) результат шага сохраняется короткой транзакцией с проверкой версии заявки (xmin), отметка сообщения — только владельцем аренды.
 /// Если экземпляр упал посреди шага, после истечения аренды сообщение подхватит другой экземпляр.
-/// Аренда, паузы и отметки — по часам БД (<c>now()</c>): часы экземпляров могут расходиться, а база одна.
+/// Время аренды, паузы и отметок — по часам PostgreSQL (<c>now()</c>), а не экземпляра: при расхождении часов
+/// между экземплярами один не заберёт чужую действующую аренду и не пропустит доступное сообщение.
 /// </summary>
 public sealed class OutboxWorker(
     IServiceScopeFactory scopes,
@@ -63,9 +64,9 @@ public sealed class OutboxWorker(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
             {
-                // Отметка сообщения не удалась (база моргнула): остальная пачка идёт дальше,
-                // а это сообщение подхватят после истечения аренды
-                logger.LogError(ex, "Не удалось отметить сообщение {MessageId} заявки {ApplicationId} — повторим после аренды", message.Id, message.ApplicationId);
+                // Не записалась отметка (сбой соединения с БД и т. п.): остальные сообщения пачки обрабатываются дальше,
+                // это возьмут снова, когда истечёт аренда, — шаг идемпотентен
+                logger.LogError(ex, "Не удалось отметить сообщение {MessageId} заявки {ApplicationId}", message.Id, message.ApplicationId);
             }
         });
         return batch.Count;
@@ -80,13 +81,13 @@ public sealed class OutboxWorker(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var lease = (double)options.Value.LeaseSeconds;
+        var lease = TimeSpan.FromSeconds(options.Value.LeaseSeconds);
         var limit = Math.Max(1, options.Value.BatchSize);
 
         var leased = await db.Outbox
             .FromSql($"""
                 UPDATE outbox_messages
-                SET "LockedUntil" = now() + make_interval(secs => {lease}), "LockedBy" = {InstanceId}, "Attempts" = "Attempts" + 1
+                SET "LockedUntil" = now() + {lease}, "LockedBy" = {InstanceId}, "Attempts" = "Attempts" + 1
                 WHERE "Id" IN (
                     SELECT "Id" FROM outbox_messages
                     WHERE "ProcessedAt" IS NULL AND "AvailableAt" <= now()
@@ -113,10 +114,9 @@ public sealed class OutboxWorker(
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Заявку в это же время изменил клиент или аналитик: шаг повторим на свежем состоянии сразу.
-            // Это не сбой шага — попытку не тратим, иначе частые правки заявки довели бы её до dead letter
+            // Заявку в это же время изменил клиент или аналитик: шаг повторим на свежем состоянии
             logger.LogInformation("Заявка {ApplicationId} изменилась во время шага — повторим", message.ApplicationId);
-            await RetryWithoutAttemptAsync(message, ct);
+            await ReleaseAsync(message, ct);
             return;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -132,19 +132,23 @@ public sealed class OutboxWorker(
             await CompleteAsync(message, ct);
     }
 
-    /// <summary>Шаг выполнен. Ошибка прошлых попыток стирается: обработанное с ошибкой — это только dead letter.</summary>
-    private async Task CompleteAsync(OutboxMessage message, CancellationToken ct) =>
-        await UpdateOwnedAsync(message, now => s => s
-            .SetProperty(m => m.ProcessedAt, now)
-            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
-            .SetProperty(m => m.LastError, (string?)null), ct);
+    /// <summary>
+    /// Шаг выполнен. Здесь и в остальных отметках <c>DateTimeOffset.UtcNow</c> внутри ExecuteUpdate не вычисляется
+    /// в приложении: Npgsql переводит его в <c>now()</c> PostgreSQL.
+    /// </summary>
+    private Task CompleteAsync(OutboxMessage message, CancellationToken ct) =>
+        UpdateOwnedAsync(message, s => s
+            .SetProperty(m => m.ProcessedAt, m => DateTimeOffset.UtcNow)
+            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null), ct);
 
-    private async Task RetryWithoutAttemptAsync(OutboxMessage message, CancellationToken ct) =>
-        await UpdateOwnedAsync(message, now => s => s
-            .SetProperty(m => m.AvailableAt, now)
-            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
+    /// <summary>
+    /// Конфликт версии заявки (xmin) — не сбой шага: попытка не расходуется (её засчитали при взятии — возвращаем),
+    /// аренда снимается, и сообщение сразу доступно снова. Иначе частые правки клиента довели бы заявку до dead letter.
+    /// </summary>
+    private Task ReleaseAsync(OutboxMessage message, CancellationToken ct) =>
+        UpdateOwnedAsync(message, s => s
             .SetProperty(m => m.Attempts, m => m.Attempts - 1)
-            .SetProperty(m => m.LastError, "Заявку одновременно изменили"), ct);
+            .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null), ct);
 
     /// <summary>
     /// Шаг не удался (источник недоступен или ошибка): то же сообщение откладывается с экспоненциальной паузой.
@@ -159,8 +163,8 @@ public sealed class OutboxWorker(
             return;
         }
         var backoff = Backoff(message.Attempts);
-        await UpdateOwnedAsync(message, now => s => s
-            .SetProperty(m => m.AvailableAt, now + backoff)
+        await UpdateOwnedAsync(message, s => s
+            .SetProperty(m => m.AvailableAt, m => DateTimeOffset.UtcNow + backoff)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(m => m.LastError, lastError), ct);
     }
@@ -174,11 +178,10 @@ public sealed class OutboxWorker(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var processor = scope.ServiceProvider.GetRequiredService<PipelineProcessor>();
-        var now = await DbNowAsync(db, ct);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var updated = await Owned(db, message).ExecuteUpdateAsync(s => s
-            .SetProperty(m => m.ProcessedAt, now)
+            .SetProperty(m => m.ProcessedAt, m => DateTimeOffset.UtcNow)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(m => m.LastError, lastError), ct);
         if (updated == 0)
@@ -198,19 +201,15 @@ public sealed class OutboxWorker(
     /// </summary>
     private async Task UpdateOwnedAsync(
         OutboxMessage message,
-        Func<DateTimeOffset, Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<OutboxMessage>>> setters,
+        Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<OutboxMessage>> setters,
         CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var updated = await Owned(db, message).ExecuteUpdateAsync(setters(await DbNowAsync(db, ct)), ct);
+        var updated = await Owned(db, message).ExecuteUpdateAsync(setters, ct);
         if (updated == 0)
             logger.LogWarning("Аренда сообщения {MessageId} истекла до отметки — его уже взял другой экземпляр", message.Id);
     }
-
-    /// <summary>Часы базы: по ним аренда и паузы одинаковы для всех экземпляров.</summary>
-    internal static async Task<DateTimeOffset> DbNowAsync(AppDbContext db, CancellationToken ct) =>
-        await db.Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(ct);
 
     private IQueryable<OutboxMessage> Owned(AppDbContext db, OutboxMessage message) =>
         db.Outbox.Where(m => m.Id == message.Id && m.LockedBy == InstanceId && m.Attempts == message.Attempts);
