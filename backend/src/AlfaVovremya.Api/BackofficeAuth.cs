@@ -77,6 +77,10 @@ public static class BackofficeAuth
     /// <summary>Имя аналитика для журнала решений — только из токена, не из заголовков запроса.</summary>
     public static string Actor(ClaimsPrincipal user) => $"Андеррайтер {user.Identity?.Name}";
 
+    /// <summary>Логин сотрудника: имя в учётке может совпасть у двух людей, логин — нет.</summary>
+    public static string Login(ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("В токене сотрудника нет логина");
+
     /// <summary>Кто менял контент ленты — для аудита карточки.</summary>
     public static string Editor(ClaimsPrincipal user) => $"{user.Identity?.Name} ({string.Join(", ", user.FindAll(ClaimTypes.Role).Select(c => c.Value))})";
 

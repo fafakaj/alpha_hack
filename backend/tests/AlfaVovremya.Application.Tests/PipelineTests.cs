@@ -415,6 +415,21 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Second_signature_is_checked_by_login_not_by_display_name()
+    {
+        // Имя в учётке задаёт администратор: два аналитика могут быть «Е. Волкова», а один — сменить имя
+        var app = await FactoryInManualReviewAsync();
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", "Залог покрывает", CancellationToken.None, login: "volkova");
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова-Петрова", null, CancellationToken.None, login: "volkova"));
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", null, CancellationToken.None, login: "volkova2");
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
     public async Task Second_signature_with_explicit_same_terms_confirms_approval_without_terms()
     {
         var app = await FactoryInManualReviewAsync();

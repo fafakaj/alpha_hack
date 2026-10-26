@@ -158,7 +158,7 @@ public sealed class LoanApplicationService(
     /// Решение аналитика. Одобрение и контроферта пересчитываются движком на условиях аналитика и с текущими
     /// обязательствами клиента: пока заявка ждала, могли появиться новые заявки и выдачи.
     /// </summary>
-    public async Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null)
+    public async Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null, string? login = null)
     {
         var application = await LoadAsync(id, ct);
         var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
@@ -166,7 +166,7 @@ public sealed class LoanApplicationService(
         Decision Reassess(LoanRequest request) => _engine.Decide(
             application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures);
         var ownDebt = DecisionEngine.Counted(exposures, application.Request.Product).Sum(e => e.Amount);
-        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, Reassess, ownDebt);
+        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, Reassess, ownDebt, login);
         await repository.SaveChangesAsync(ct);
         return application;
     }

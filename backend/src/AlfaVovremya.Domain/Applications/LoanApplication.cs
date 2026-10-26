@@ -331,13 +331,15 @@ public sealed class LoanApplication : AggregateRoot
 
     /// <param name="reassess">Пересчёт движком на условиях аналитика с текущими обязательствами клиента; без него — автооценка заявки.</param>
     /// <param name="ownDebt">Обязательства клиента в банке без этой заявки (одобренные, выданные, заявки в работе на другие продукты).</param>
+    /// <param name="login">Логин сотрудника (NameIdentifier): вторую подпись сверяем по нему, имя в учётке может совпасть или смениться.</param>
     public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now, UnderwriterTerms? terms = null,
-        Func<LoanRequest, Decision>? reassess = null, decimal ownDebt = 0)
+        Func<LoanRequest, Decision>? reassess = null, decimal ownDebt = 0, string? login = null)
     {
+        login ??= underwriter;
         EnsureStatus(ApplicationStatus.ManualReview);
         if (verdict == UnderwriterVerdict.ReturnForRework)
         {
-            ReturnForRework(underwriter, comment, now);
+            ReturnForRework(underwriter, login, comment, now);
             return;
         }
         // Клиент увидит этот текст в карточке заявки и в ленте: шаблон «нужны документы» не говорит, что загрузить
@@ -348,7 +350,7 @@ public sealed class LoanApplication : AggregateRoot
         // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
         if (verdict is UnderwriterVerdict.Approve or UnderwriterVerdict.CounterOffer
             && decision.Offer is { } offer && ownDebt + offer.Amount >= FourEyesThreshold
-            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, comment, now))
+            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, login, comment, now))
             return;
         PendingDecision = null;
         Decision = WithValidity(decision, next, now);
@@ -414,12 +416,12 @@ public sealed class LoanApplication : AggregateRoot
     /// и ровно на тех же условиях; другие условия — новое предложение, и снова нужна вторая подпись.
     /// Сравниваем итоговые условия оферты, а не ввод: «одобрить» без полей и с теми же полями явно — одно решение.
     /// </summary>
-    private bool SecondSignature(UnderwriterVerdict verdict, UnderwriterTerms? terms, string underwriter, string? comment, DateTimeOffset now)
+    private bool SecondSignature(UnderwriterVerdict verdict, UnderwriterTerms? terms, string underwriter, string login, string? comment, DateTimeOffset now)
     {
-        var proposal = new PendingDecision(verdict, terms, comment, underwriter, now);
+        var proposal = new PendingDecision(verdict, terms, comment, underwriter, now, login);
         if (PendingDecision is { } pending && pending.SameAs(proposal))
         {
-            if (pending.ProposedBy == underwriter)
+            if (pending.SameAuthor(login))
                 throw new DomainException("Вторую подпись ставит другой сотрудник: решение от 50 млн ₽ принимают двое");
             _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Вторая подпись: подтверждаю решение, предложенное {pending.ProposedBy}"));
             return true;
@@ -434,11 +436,11 @@ public sealed class LoanApplication : AggregateRoot
     /// Вторая подпись не ставится: решение, ждущее подтверждения, снимается, заявка остаётся у аналитика.
     /// Возвращает другой сотрудник и обязательно с причиной — первый увидит её в журнале и примет новое решение.
     /// </summary>
-    private void ReturnForRework(string underwriter, string? comment, DateTimeOffset now)
+    private void ReturnForRework(string underwriter, string login, string? comment, DateTimeOffset now)
     {
         if (PendingDecision is not { } pending)
             throw new DomainException("Нет решения, которое ждёт второй подписи");
-        if (pending.ProposedBy == underwriter)
+        if (pending.SameAuthor(login))
             throw new DomainException("Вернуть на доработку может только второй аналитик");
         if (string.IsNullOrWhiteSpace(comment))
             throw new DomainException("Напишите, что доработать");
@@ -485,10 +487,15 @@ public sealed class LoanApplication : AggregateRoot
 /// <summary>Условия, которые андеррайтер задаёт вручную; пустое поле — взять из автоматической оценки.</summary>
 public sealed record UnderwriterTerms(decimal? Amount, int? TermMonths, decimal? Rate);
 
-/// <summary>Решение, предложенное первым сотрудником и ожидающее второй подписи.</summary>
-public sealed record PendingDecision(UnderwriterVerdict Verdict, UnderwriterTerms? Terms, string? Comment, string ProposedBy, DateTimeOffset At)
+/// <summary>
+/// Решение, предложенное первым сотрудником и ожидающее второй подписи. ProposedBy — имя для журнала и карточки,
+/// ProposedByLogin — логин, по нему сверяется вторая подпись (у решений до этого поля — null, сверка по имени).
+/// </summary>
+public sealed record PendingDecision(UnderwriterVerdict Verdict, UnderwriterTerms? Terms, string? Comment, string ProposedBy, DateTimeOffset At, string? ProposedByLogin = null)
 {
     public bool SameAs(PendingDecision other) => Verdict == other.Verdict && Equals(Terms, other.Terms);
+
+    public bool SameAuthor(string login) => (ProposedByLogin ?? ProposedBy) == login;
 }
 
 public enum UnderwriterVerdict
