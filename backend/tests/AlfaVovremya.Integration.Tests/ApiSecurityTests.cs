@@ -126,4 +126,65 @@ public class ApiSecurityTests(PostgresFixture postgres)
         Assert.Matches("^[0-9a-f]{32}$", id);
         Assert.Equal(id, problem.RootElement.GetProperty("traceId").GetString());
     }
+
+    [Fact]
+    public async Task Openapi_marks_backoffice_methods_with_bearer_security()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+        using var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
+        var root = doc.RootElement;
+
+        var scheme = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer");
+        Assert.Equal("http", scheme.GetProperty("type").GetString());
+        Assert.Equal("bearer", scheme.GetProperty("scheme").GetString());
+        var queue = root.GetProperty("paths").GetProperty("/api/v1/backoffice/applications").GetProperty("get");
+        Assert.True(queue.TryGetProperty("security", out _));
+        Assert.True(queue.GetProperty("responses").TryGetProperty("403", out _));
+        // Кабинет клиента и вход — без токена
+        Assert.False(root.GetProperty("paths").GetProperty("/api/v1/companies/{inn}").GetProperty("get").TryGetProperty("security", out _));
+        Assert.False(root.GetProperty("paths").GetProperty("/api/v1/backoffice/login").GetProperty("post").TryGetProperty("security", out _));
+    }
+
+    [Fact]
+    public async Task Marketing_gets_403_problem_on_analyst_method()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", await LoginAsync(client, "marketing"));
+
+        var response = await client.GetAsync("/api/v1/backoffice/applications", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Repeat_with_same_idempotency_key_returns_200_with_same_application()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+        HttpRequestMessage Request(object body)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/companies/{CoffeeInn}/applications") { Content = JsonContent.Create(body) };
+            request.Headers.Add("Idempotency-Key", "double-click-1");
+            return request;
+        }
+
+        var first = await client.SendAsync(Request(OverdraftRequest()), TestContext.Current.CancellationToken);
+        var repeat = await client.SendAsync(Request(OverdraftRequest()), TestContext.Current.CancellationToken);
+        var otherPurpose = await client.SendAsync(Request(new
+        {
+            product = "OVERDRAFT", amount = 450_000, termMonths = 12, purpose = "Закупка товара", collateral = false, umbrella = false,
+            consents = new { creditBureau = true, personalData = true, taxData = true }, source = "MANUAL",
+        }), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, repeat.StatusCode);
+        using var a = JsonDocument.Parse(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using var b = JsonDocument.Parse(await repeat.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(a.RootElement.GetProperty("id").GetString(), b.RootElement.GetProperty("id").GetString());
+        // Тот же ключ с другой целью — это другой запрос, а не повтор
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, otherPurpose.StatusCode);
+    }
 }

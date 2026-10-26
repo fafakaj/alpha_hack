@@ -36,6 +36,10 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
         builder.UseSetting("Backoffice:Users:0:Login", "analyst");
         builder.UseSetting("Backoffice:Users:0:Password", "test-pass");
         builder.UseSetting("Backoffice:Users:0:Name", "Е. Волкова");
+        builder.UseSetting("Backoffice:Users:1:Login", "marketing");
+        builder.UseSetting("Backoffice:Users:1:Password", "test-pass");
+        builder.UseSetting("Backoffice:Users:1:Name", "А. Королёва");
+        builder.UseSetting("Backoffice:Users:1:Roles:0", "marketing");
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
             builder.UseSetting(key, value);
         builder.ConfigureServices(services =>

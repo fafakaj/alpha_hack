@@ -51,7 +51,7 @@ def call(method, path, body=None, headers=None, raw=None, content_type="applicat
 FACTORY_PLEDGE = {"collateralType": "REAL_ESTATE", "collateralValue": 95_000_000}
 
 
-def submit(persona, product, amount, term, purpose, collateral=False, umbrella=False, key=None, source="MANUAL", pledge=None):
+def submit(persona, product, amount, term, purpose, collateral=False, umbrella=False, key=None, source="MANUAL", pledge=None, expect=201):
     headers = {"X-Demo-User": urllib.parse.quote(f"Демо {persona}")}
     if key:
         headers["Idempotency-Key"] = key
@@ -59,7 +59,7 @@ def submit(persona, product, amount, term, purpose, collateral=False, umbrella=F
         "product": product, "amount": amount, "termMonths": term, "purpose": purpose,
         "collateral": collateral, "umbrella": umbrella, "consents": CONSENTS, "source": source, **(pledge or {}),
     }, headers)
-    assert status == 201, (status, app)
+    assert status == expect, (status, app)
     return app
 
 
@@ -107,7 +107,8 @@ def coffee():
     assert not cash["gap"]["structural"], "радар предлагает овердрафт только на временный разрыв"
     key = f"radar-{uuid.uuid4()}"
     first = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
-    again = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR")
+    # Повтор с тем же ключом ничего не создаёт: 200 и та же заявка
+    again = submit("coffee", "OVERDRAFT", offer["amount"], 12, "Кассовый разрыв", key=key, source="RADAR", expect=200)
     assert first["id"] == again["id"], "повтор с тем же Idempotency-Key создал дубль"
     app = wait_for(first, {"APPROVED", "COUNTER_OFFER", "MANUAL_REVIEW", "REJECTED"})
     assert app["status"] == "APPROVED", app["status"]
@@ -145,6 +146,26 @@ def retail():
     assert app["status"] == "APPROVED", app["status"]
     check = next(c for c in app["checks"] if c["source"] == "Выписка другого банка")
     print(f"    {check['result']}; DSCR {app['decision']['dscr']}")
+
+
+# Подбор — до логистики: открытая контроферта логистики (5,6 млн) по политике занимает весь запас по DSCR,
+# и овердрафт ей не прошёл бы. Кофейня к этому моменту уже получила овердрафт (первый сценарий).
+@scenario("Подбор: текст → цель и сумма → ранжирование P(одобрения) × ценность; тендер → гарантия")
+def recommendations():
+    status, r = call("POST", f"/companies/{INN['logistics']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
+    assert status == 200, (status, r)
+    assert r["need"]["purpose"] == "CASH_GAP" and r["need"]["amount"] == 400_000, r["need"]
+    top = r["products"][0]
+    assert top["product"] == "OVERDRAFT" and top["outcome"] == "APPROVED", top
+    # У кофейни овердрафт уже выдан в первом сценарии: подбор объясняет, почему второй не предлагает
+    _, r2 = call("POST", f"/companies/{INN['coffee']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
+    overdraft = next(p for p in r2["products"] if p["product"] == "OVERDRAFT")
+    assert not overdraft["eligible"] and any("уже есть овердрафт" in w for w in overdraft["whyNot"]), overdraft
+    scores = [p["score"] for p in r["products"]]
+    assert scores == sorted(scores, reverse=True), scores
+    status, r = call("POST", f"/companies/{INN['construction']}/recommendations", {"text": "нужно обеспечение контракта по 44-ФЗ"})
+    assert status == 200 and "гарантия" in (r["nothingFits"] or ""), r
+    print(f"    разбор: {r['need']['source']}")
 
 
 @scenario("Логистика: БКИ недоступно → заявка ждёт и повторяет → бюро вернулось → контроферта")
@@ -255,24 +276,6 @@ def four_eyes():
     print(f"    подписи: {', '.join(dict.fromkeys(signers))}")
 
 
-@scenario("Подбор: текст → цель и сумма → ранжирование P(одобрения) × ценность; тендер → гарантия")
-def recommendations():
-    status, r = call("POST", f"/companies/{INN['logistics']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
-    assert status == 200, (status, r)
-    assert r["need"]["purpose"] == "CASH_GAP" and r["need"]["amount"] == 400_000, r["need"]
-    top = r["products"][0]
-    assert top["product"] == "OVERDRAFT" and top["outcome"] == "APPROVED", top
-    # У кофейни овердрафт уже выдан в первом сценарии: подбор объясняет, почему второй не предлагает
-    _, r2 = call("POST", f"/companies/{INN['coffee']}/recommendations", {"text": "не хватает на зарплату 400 тыс"})
-    overdraft = next(p for p in r2["products"] if p["product"] == "OVERDRAFT")
-    assert not overdraft["eligible"] and any("уже есть овердрафт" in w for w in overdraft["whyNot"]), overdraft
-    scores = [p["score"] for p in r["products"]]
-    assert scores == sorted(scores, reverse=True), scores
-    status, r = call("POST", f"/companies/{INN['construction']}/recommendations", {"text": "нужно обеспечение контракта по 44-ФЗ"})
-    assert status == 200 and "гарантия" in (r["nothingFits"] or ""), r
-    print(f"    разбор: {r['need']['source']}")
-
-
 @scenario("Негативные проверки: невалидный ИНН, подмена файла, чужая заявка, битый JSON, подпись без одобрения")
 def negatives():
     status, problem = call("GET", "/companies/1234567890")
@@ -324,6 +327,6 @@ if __name__ == "__main__":
     reset, _ = call("POST", "/demo/reset")
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, recommendations, negatives, contract):
+    for run in (coffee, retail, recommendations, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, negatives, contract):
         run()
     print("Все сценарии пройдены")

@@ -30,14 +30,19 @@ public sealed class LoanApplicationService(
     private readonly StatementParser _statementParser = new();
     private readonly DecisionEngine _engine = engine ?? new DecisionEngine();
 
-    public async Task<LoanApplication> SubmitAsync(string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
+    public async Task<LoanApplication> SubmitAsync(string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct) =>
+        (await SubmitOrReplayAsync(inn, command, actor, idempotencyKey, ct)).Application;
+
+    /// <summary>Подать заявку. Replayed — повтор с тем же Idempotency-Key: заявка уже была, новая не создана (HTTP 200, а не 201).</summary>
+    public async Task<(LoanApplication Application, bool Replayed)> SubmitOrReplayAsync(
+        string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
     {
         var companyInn = new Inn(inn);
         if (idempotencyKey is not null)
         {
             // Повторная отправка с тем же ключом (двойной клик, ретрай сети) не создаёт дубль
             var existing = await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct);
-            if (existing is not null) return SameRequest(existing, command);
+            if (existing is not null) return (SameRequest(existing, command), true);
         }
 
         _ = await gateway.FindRegistrationAsync(companyInn.Value, ct)
@@ -46,7 +51,7 @@ public sealed class LoanApplicationService(
         if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } duplicate)
         {
             // Параллельный запрос с тем же ключом успел сохраниться между двумя проверками: это та же заявка, а не дубль
-            if (idempotencyKey is not null && duplicate.IdempotencyKey == idempotencyKey) return SameRequest(duplicate, command);
+            if (idempotencyKey is not null && duplicate.IdempotencyKey == idempotencyKey) return (SameRequest(duplicate, command), true);
             throw DuplicateError(duplicate);
         }
 
@@ -74,12 +79,12 @@ public sealed class LoanApplicationService(
             // Двойной клик: два запроса пришли одновременно, и БД пропустила только первый.
             // Тот же ключ — отдаём ту же заявку, без ключа — объясняем, какая заявка уже открыта
             if (idempotencyKey is not null && await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct) is { } same)
-                return SameRequest(same, command);
+                return (SameRequest(same, command), true);
             if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } saved)
                 throw DuplicateError(saved);
             throw new DomainException("Повторите запрос");
         }
-        return application;
+        return (application, false);
     }
 
     private static DomainException DuplicateError(LoanApplication duplicate) =>
@@ -87,10 +92,23 @@ public sealed class LoanApplicationService(
             ? $"У компании уже есть действующий овердрафт A-{duplicate.Number} — второй лимит не выдаём"
             : $"По этому продукту уже есть заявка A-{duplicate.Number} — продолжите её, чтобы не получить два кредита");
 
-    /// <summary>Повтор с тем же Idempotency-Key отдаёт ту же заявку, но только для того же запроса.</summary>
+    /// <summary>
+    /// Повтор с тем же Idempotency-Key отдаёт ту же заявку, но только для того же запроса: продукт, сумма, срок,
+    /// цель, залог, поручительство и согласия. Сравниваем так, как заявка их сохранила (цель без пробелов по краям,
+    /// залог обязателен для залогового продукта).
+    /// </summary>
     private static LoanApplication SameRequest(LoanApplication existing, SubmitApplicationCommand command)
     {
-        if (existing.Product != command.Product || existing.Amount != command.Amount || existing.TermMonths != command.TermMonths)
+        var collateral = command.Collateral || ProductCatalog.Get(command.Product).Collateral == CollateralPolicy.Required;
+        var same = existing.Product == command.Product
+                   && existing.Amount == command.Amount
+                   && existing.TermMonths == command.TermMonths
+                   && existing.Purpose == command.Purpose.Trim()
+                   && existing.Collateral == collateral
+                   && existing.Pledge == (collateral ? command.Pledge : null)
+                   && existing.Umbrella == command.Umbrella
+                   && existing.Consents == command.Consents;
+        if (!same)
             throw new DomainException("Этот Idempotency-Key уже использован для заявки с другими параметрами — для новой заявки нужен новый ключ");
         return existing;
     }

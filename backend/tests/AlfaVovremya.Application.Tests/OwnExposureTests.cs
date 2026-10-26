@@ -101,6 +101,22 @@ public class OwnExposureTests
     }
 
     [Fact]
+    public async Task Calculator_does_not_count_open_application_for_the_same_product()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("factory").Inn;
+        var request = new LoanRequest(ProductCode.Secured, 55_000_000, 120, true, false, SeedPersonas.FactoryPledge);
+        var before = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        // Заявка завода у аналитика — тот же продукт: калькулятор считает ту же сделку, а не вторую
+        await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        var after = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        Assert.Equal(before.Dscr, after.Dscr);
+        Assert.Equal(before.Outcome, after.Outcome);
+    }
+
+    [Fact]
     public async Task Two_parallel_applications_for_different_products_do_not_exceed_dscr_together()
     {
         var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);

@@ -116,10 +116,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
     public ScorecardModel Model => scorecard.Model;
 
-    /// <param name="ownExposures">Уже одобренные и выданные продукты нашего банка: их платежи входят в долговую нагрузку.</param>
+    /// <param name="ownExposures">
+    /// Продукты нашего банка: одобренные, выданные и заявки в работе — их платежи входят в долговую нагрузку.
+    /// Заявка в работе на тот же продукт не учитывается: открытая заявка на продукт одна, и расчёт — это она же
+    /// (или новая будет отклонена как дубль).
+    /// </param>
     public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures = null)
     {
-        var exposures = ownExposures ?? [];
+        var exposures = (ownExposures ?? []).Where(e => !(e.InProgress && e.Product == request.Product)).ToList();
         var product = ProductCatalog.Get(request.Product);
         var cashflow = forecaster.Build(borrower.Registration.Inn, borrower.Registration.Industry, borrower.Account, today);
         var umbrellaAvailable = CreditPolicy.UmbrellaAvailable(borrower.Registration, product);

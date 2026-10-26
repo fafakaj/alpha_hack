@@ -5,7 +5,9 @@ using AlfaVovremya.Api;
 using AlfaVovremya.Application;
 using AlfaVovremya.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 
 // Тексты для клиента (причины решения, факты из источников) — по-русски: «46 000 ₽», «22,4 млн».
@@ -45,13 +47,35 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
 // Ошибки привязки запроса (битый JSON, неверный enum) тоже уходят в problem+json, а не пустым 400
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
-builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
+builder.Services.AddOpenApi(o =>
 {
-    doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
-    doc.Info.Version = "v1";
-    doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
-    return Task.CompletedTask;
-}));
+    o.AddDocumentTransformer((doc, _, _) =>
+    {
+        doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
+        doc.Info.Version = "v1";
+        doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
+        doc.Components ??= new OpenApiComponents();
+        doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        doc.Components.SecuritySchemes[OpenApiBearer] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            Description = "Токен сотрудника банка из POST /api/v1/backoffice/login (accessToken), 8 часов",
+        };
+        return Task.CompletedTask;
+    });
+    // Методы бэк-офиса (RequireAuthorization) требуют токен — в контракте это видно по security
+    o.AddOperationTransformer((operation, context, _) =>
+    {
+        var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+        if (metadata.OfType<IAuthorizeData>().Any() && !metadata.OfType<IAllowAnonymous>().Any())
+        {
+            operation.Security ??= [];
+            operation.Security.Add(new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(OpenApiBearer, context.Document)] = [] });
+        }
+        return Task.CompletedTask;
+    });
+});
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
@@ -110,6 +134,8 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseMiddleware<RequestId>();
 app.UseExceptionHandler();
+// Пустые ответы с ошибкой (401 и 403 схемы bearer, 404 без тела) — тоже problem+json
+app.UseStatusCodePages();
 app.Use(async (context, next) =>
 {
     // Перед отправкой, а не сразу: обработчик ошибок очищает заголовки, а ответы с ошибкой тоже должны их нести
@@ -139,4 +165,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 app.Run();
 return 0;
 
-public partial class Program;
+public partial class Program
+{
+    private const string OpenApiBearer = "Bearer";
+}
