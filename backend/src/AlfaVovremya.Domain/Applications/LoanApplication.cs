@@ -316,12 +316,16 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>Коридор ставки андеррайтера: от цены риска заёмщика (CreditPolicy.RateFor) до базы продукта + 8 п. п.</summary>
     public const decimal MaxRiskPremium = 0.08m;
 
-    /// <summary>Одобрение или контроферта от этой суммы — две подписи разных сотрудников (принцип четырёх глаз).</summary>
+    /// <summary>
+    /// Одобрение или контроферта, после которых долг клиента в банке от этой суммы (сделка + текущие обязательства),
+    /// — две подписи разных сотрудников (принцип четырёх глаз).
+    /// </summary>
     public const decimal FourEyesThreshold = 50_000_000m;
 
     /// <param name="reassess">Пересчёт движком на условиях аналитика с текущими обязательствами клиента; без него — автооценка заявки.</param>
+    /// <param name="ownDebt">Обязательства клиента в банке без этой заявки (одобренные, выданные, заявки в работе на другие продукты).</param>
     public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now, UnderwriterTerms? terms = null,
-        Func<LoanRequest, Decision>? reassess = null)
+        Func<LoanRequest, Decision>? reassess = null, decimal ownDebt = 0)
     {
         EnsureStatus(ApplicationStatus.ManualReview);
         if (verdict == UnderwriterVerdict.ReturnForRework)
@@ -336,7 +340,7 @@ public sealed class LoanApplication : AggregateRoot
         var (decision, next) = PlanManual(verdict, terms, reassess);
         // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
         if (verdict is UnderwriterVerdict.Approve or UnderwriterVerdict.CounterOffer
-            && decision.Offer is { Amount: >= FourEyesThreshold } offer
+            && decision.Offer is { } offer && ownDebt + offer.Amount >= FourEyesThreshold
             && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, comment, now))
             return;
         PendingDecision = null;

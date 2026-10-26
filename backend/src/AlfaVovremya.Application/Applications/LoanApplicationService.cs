@@ -165,7 +165,8 @@ public sealed class LoanApplicationService(
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         Decision Reassess(LoanRequest request) => _engine.Decide(
             application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures);
-        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, Reassess);
+        var ownDebt = DecisionEngine.Counted(exposures, application.Request.Product).Sum(e => e.Amount);
+        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, Reassess, ownDebt);
         await repository.SaveChangesAsync(ct);
         return application;
     }

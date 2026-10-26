@@ -34,9 +34,9 @@ class Assumptions:
     radar_takeup: float = 0.08              # [гипотеза] конверсия карточки радара в лимит = цель пилота (≥ 8%)
     overdraft_limit: float = 0.60           # млн ₽ [гипотеза] средний лимит; у кофейни в демо — 0,45
     overdraft_utilization: float = 0.35     # [гипотеза] средняя загрузка лимита
-    overdraft_rate: float = 0.20            # [прототип] базовая ставка овердрафта в движке (класс A), рынок 20–25%
+    overdraft_rate: float = 0.24            # [прототип] базовая ставка овердрафта в движке (класс A), рынок 20–25%
     overdraft_limit_fee: float = 0.01       # [гипотеза] комиссия за установление лимита, % от лимита в год
-    overdraft_cor: float = 0.025            # [гипотеза] стоимость риска по овердрафту, % от средней задолженности
+    overdraft_cor: float = 0.02             # [гипотеза] стоимость риска по овердрафту через цикл, % от лимита: к дефолту лимит выбран полностью (EAD = лимит)
     radar_cor_uplift: float = 1.4           # [гипотеза] отрицательный отбор: радар приходит к клиентам в кассовом стрессе — риск ×1,4 к среднему по овердрафтам
     radar_incrementality: float = 0.70      # [гипотеза] каннибализация 30%: столько лимитов клиенты взяли бы и без радара — меряется контрольной группой
 
@@ -49,7 +49,13 @@ class Assumptions:
     avg_loan: float = 1.59                  # млн ₽ [факт] средняя запрошенная сумма МСБ, I кв. 2026
     avg_term_years: float = 2.0             # [гипотеза] средний срок экспресс-кредита
     express_rate: float = 0.225             # [прототип] базовая ставка продукта в движке (класс A); классы B–D дороже — в модели консервативно не учтено
-    express_cor: float = 0.035              # [гипотеза] стоимость риска по беззалоговым мелким кредитам
+    express_cor: float = 0.035              # [гипотеза] стоимость риска по беззалоговым мелким кредитам через цикл, % от задолженности
+
+    # Остальные продукты движка: в эффект не входят, нужны для безубыточной ставки
+    growth_rate: float = 0.21               # [прототип] базовая ставка «Кредита на развитие»
+    growth_cor: float = 0.025               # [гипотеза] клиенты от года, сумма до 30 млн, залог по желанию
+    secured_rate: float = 0.20              # [прототип] базовая ставка «Инвестиционного под залог»
+    secured_cor: float = 0.015              # [гипотеза] LGD под залог 35% против 45% без обеспечения
 
     # Стоимость фондирования, капитал и налог
     ftp_rate: float = 0.15                  # [факт+гипотеза] ключевая 14% + 1 п.п. ликвидность/MPP
@@ -87,7 +93,7 @@ SCENARIOS: dict[str, Assumptions] = {
         completion_uplift=0.02,
         manual_share_tobe=0.32,
         cor_reduction=0.0,
-        overdraft_cor=0.035,
+        overdraft_cor=0.028,
         build_cost=80.0,
     ),
     "Базовый": Assumptions(),
@@ -135,7 +141,7 @@ def overdraft_unit(a: Assumptions) -> Unit:
         "Овердрафт из радара (1 лимит, год)",
         income=balance * a.overdraft_rate + a.overdraft_limit * a.overdraft_limit_fee,
         funding=balance * a.ftp_rate,
-        risk=balance * a.overdraft_cor * a.radar_cor_uplift,
+        risk=a.overdraft_limit * a.overdraft_cor * a.radar_cor_uplift,
         opex=a.auto_processing_cost,
         capital=balance * a.capital_ratio * a.cost_of_equity,
         tax_rate=a.profit_tax,
@@ -243,32 +249,34 @@ def fmt(v: float, digits: int = 1) -> str:
     return f"{v:,.{digits}f}".replace(",", " ").replace(".", ",")
 
 
-# Продукты движка (backend/.../Products/CreditProduct.cs): базовая ставка, PD порога автоодобрения, LGD,
-# комиссия за лимит. Безубыточная ставка — та же формула, что CreditPolicy.BreakevenRate, и тест в .NET это проверяет
-PRODUCTS = [
-    # название, базовая ставка, MaxPdAuto, LGD, комиссия за лимит в год
-    ("Овердрафт", 0.20, 0.06, 0.45, 0.01),
-    ("Экспресс-кредит", 0.225, 0.05, 0.45, 0.0),
-    ("Кредит на развитие", 0.20, 0.04, 0.45, 0.0),
-    ("Инвестиционный под залог", 0.20, 0.04, 0.35, 0.0),
-]
+def products(a: Assumptions) -> list[tuple[str, float, float, float, float]]:
+    """Продукты движка (backend/.../Products/CreditProduct.cs): название, базовая ставка, стоимость риска через цикл
+    (CostOfRisk, та же, что в юнит-экономике выше), доля суммы под риском в задолженности, комиссия за лимит в год.
+    Овердрафт продаёт радар, поэтому его риск — с отрицательным отбором радара; к дефолту лимит выбран полностью."""
+    return [
+        ("Овердрафт", a.overdraft_rate, a.overdraft_cor * a.radar_cor_uplift, a.overdraft_utilization, a.overdraft_limit_fee),
+        ("Экспресс-кредит", a.express_rate, a.express_cor, 1.0, 0.0),
+        ("Кредит на развитие", a.growth_rate, a.growth_cor, 1.0, 0.0),
+        ("Инвестиционный под залог", a.secured_rate, a.secured_cor, 1.0, 0.0),
+    ]
 
 
-def breakeven_rate(a: Assumptions, pd: float, lgd: float, limit_fee: float = 0.0) -> float:
-    """Ставка на задолженность, при которой экономическая прибыль Unit.margin = 0 (без опер. затрат — сотые доли п. п.):
-    (ставка + комиссия / загрузка − FTP − EL) × (1 − налог) = капитал × доходность капитала, EL = PD × LGD"""
-    fee_income = limit_fee / a.overdraft_utilization if limit_fee else 0.0
-    return a.ftp_rate + pd * lgd + a.capital_ratio * a.cost_of_equity / (1 - a.profit_tax) - fee_income
+def breakeven_rate(a: Assumptions, cor: float, drawn: float = 1.0, limit_fee: float = 0.0) -> float:
+    """Ставка на задолженность, при которой экономическая прибыль Unit.margin = 0 без опер. затрат — та же формула,
+    что CreditPolicy.BreakevenRate, тест в .NET это проверяет:
+    (ставка + комиссия / загрузка − FTP − риск / загрузка) × (1 − налог) = капитал × доходность капитала"""
+    return a.ftp_rate + cor / drawn + a.capital_ratio * a.cost_of_equity / (1 - a.profit_tax) - limit_fee / drawn
 
 
 def breakeven_table(a: Assumptions) -> str:
     rows = [
-        "| Продукт | Ставка продукта | EL при PD порога авторешения | Безубыточная ставка | Запас, п. п. |",
-        "|---|---:|---:|---:|---:|",
+        "| Продукт | Ставка продукта | Стоимость риска через цикл | Риск на задолженность | Безубыточная ставка | Запас, п. п. |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
-    for name, rate, pd, lgd, fee in PRODUCTS:
-        be = breakeven_rate(a, pd, lgd, fee)
-        rows.append(f"| {name} | {fmt(rate * 100, 1)}% | {fmt(pd * lgd * 100, 2)}% | {fmt(be * 100, 2)}% | {fmt((rate - be) * 100, 2)} |")
+    for name, rate, cor, drawn, fee in products(a):
+        be = breakeven_rate(a, cor, drawn, fee)
+        base = "от лимита" if drawn < 1 else "от задолженности"
+        rows.append(f"| {name} | {fmt(rate * 100, 1)}% | {fmt(cor * 100, 2)}% {base} | {fmt(cor / drawn * 100, 2)}% | {fmt(be * 100, 2)}% | {fmt((rate - be) * 100, 2)} |")
     return "\n".join(rows)
 
 
@@ -326,7 +334,7 @@ def sensitivity(base: Assumptions) -> str:
         ("express_rate", "Ставка экспресс-кредита", 0.19, 0.25),
         ("gap_clients_per_year", "Доля клиентов с разрывом", 0.15, 0.35),
         ("completion_uplift", "Рост доходимости заявок, п.п.", 0.03, 0.10),
-        ("overdraft_cor", "Стоимость риска овердрафта", 0.040, 0.015),
+        ("overdraft_cor", "Стоимость риска овердрафта (от лимита)", 0.03, 0.012),
         ("ftp_rate", "Стоимость фондирования", 0.17, 0.13),
         ("manual_share_tobe", "Доля ручного разбора после", 0.32, 0.15),
         ("manual_share_asis", "Доля ручного разбора сейчас", 0.30, 0.50),
@@ -354,9 +362,11 @@ def main() -> None:
     print(unit_table(base), "\n")
     print(
         f"Стоимость риска экспресса {fmt(base.express_cor * 100)}% выше аппетита авторешения (EL ≤ 2,25%): это потери через цикл, "
-        "они включают одобрения аналитика до порога рассмотрения (PD ≤ 10%) и стрессовый год.\n"
+        "они включают одобрения аналитика до порога рассмотрения (PD ≤ 10%) и стрессовый год. "
+        f"Овердрафт: риск {fmt(base.overdraft_cor * 100)}% от лимита × {fmt(base.radar_cor_uplift)} (отрицательный отбор радара) — "
+        "к дефолту лимит выбран полностью.\n"
     )
-    print("## Безубыточные ставки продуктов (формула юнит-экономики, PD на пороге автоодобрения)\n")
+    print("## Безубыточные ставки продуктов (та же стоимость риска через цикл, что в юнит-экономике и NPV)\n")
     print(breakeven_table(base), "\n")
 
     summaries = []
