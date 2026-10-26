@@ -140,6 +140,20 @@ public class DebtCapacityTests
     }
 
     [Fact]
+    public void Counter_offer_variants_go_by_ascending_term_after_main_one()
+    {
+        // Клиент читает варианты сверху вниз: сначала запрошенный срок, дальше — длиннее
+        var p = SeedPersonas.Get("logistics").Snapshot(FixedTimeProvider.Default);
+        var decision = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
+        var terms = decision.Alternatives!.Select(a => a.Offer.TermMonths).ToList();
+
+        Assert.True(terms.Count >= 3, string.Join(", ", terms));
+        Assert.Equal(36, terms[0]);
+        Assert.Equal(terms.Order(), terms);
+        Assert.Equal(decision.Offer, decision.Alternatives![0].Offer);
+    }
+
+    [Fact]
     public void Umbrella_is_not_offered_to_retail_okved_47()
     {
         var p = SeedPersonas.Get("retail").Snapshot(FixedTimeProvider.Default);

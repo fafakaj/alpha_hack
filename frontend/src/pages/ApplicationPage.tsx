@@ -400,6 +400,24 @@ function ActionPanel({ app }: { app: LoanApplication }) {
     );
   }
 
+  if (app.status === 'CANCELLED') {
+    const again = `/app/apply/${app.productId}?amount=${app.amount}&term=${app.termMonths}&purpose=${encodeURIComponent(app.purpose)}&umbrella=${app.umbrella ? 1 : 0}&collateral=${app.collateral ? 1 : 0}&source=manual`;
+    return (
+      <div className="card">
+        <h3>Заявка отменена</h3>
+        <p className="muted">Условия по ней больше не действуют. Деньги всё ещё нужны — подайте новую заявку: параметры подставим из этой, решение посчитаем заново.</p>
+        <div className="row" style={{ marginTop: 12 }}>
+          <Button view="accent" size={48} onClick={() => navigate(again)}>
+            Подать заново
+          </Button>
+          <Button view="secondary" size={48} onClick={() => navigate('/app/products')}>
+            Подобрать другой кредит
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="card">
       <h3>{STATUS_LABEL[app.status]}</h3>
