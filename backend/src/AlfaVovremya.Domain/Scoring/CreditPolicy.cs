@@ -159,18 +159,18 @@ public static class CreditPolicy
     public const decimal RevolvingUtilization = 0.35m;
 
     /// <summary>
-    /// Ставка, при которой экономическая прибыль продукта неотрицательна: (ставка − FTP − EL) × (1 − налог) ≥ капитал × доходность.
-    /// EL — на пороге автоодобрения (PD = MaxPdAuto) с LGD продукта: залог обязателен — LGD под залог, иначе без обеспечения.
-    /// Комиссия за лимит овердрафта добавляет к доходу на задолженность комиссия / загрузка. Операционные затраты
-    /// (400 ₽ на заявку) на сумму от 100 тыс. — сотые доли процента, в формулу не входят.
+    /// Ставка, при которой экономическая прибыль продукта неотрицательна: (ставка − FTP − риск) × (1 − налог) ≥ капитал × доходность.
+    /// Риск — стоимость риска продукта через цикл (CostOfRisk), та же, что в NPV бизнес-модели. У овердрафта она от лимита
+    /// (к дефолту лимит выбран полностью), а проценты — с задолженности: на задолженность риск / загрузка, комиссия / загрузка.
+    /// Операционные затраты (400 ₽ на заявку в год) в формулу не входят: у кредитов это сотые доли процента, у овердрафта
+    /// на задолженность 210 тыс. — 0,2 п. п., поэтому база овердрафта 24% при безубыточной 23,3%.
     /// </summary>
     public static decimal BreakevenRate(CreditProduct product)
     {
-        var lgd = product.Collateral == CollateralPolicy.Required ? LgdSecured : LgdUnsecured;
-        var expectedLoss = (decimal)(product.MaxPdAuto * lgd);
+        var drawn = product.IsRevolving ? RevolvingUtilization : 1;
         var capitalCharge = CapitalRatio * CostOfEquity / (1 - ProfitTax);
         var feeIncome = product.IsRevolving ? product.LimitFeeRate / RevolvingUtilization : 0;
-        return FundingRate + expectedLoss + capitalCharge - feeIncome;
+        return FundingRate + product.CostOfRisk / drawn + capitalCharge - feeIncome;
     }
 
     /// <summary>Совокупный долг клиента — не больше 4 годовых потоков на обслуживание долга (аналог «Долг / EBITDA ≤ 4»).</summary>

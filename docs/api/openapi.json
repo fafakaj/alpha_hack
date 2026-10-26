@@ -3974,7 +3974,8 @@
           "maxPdAuto",
           "maxPdManual",
           "decisionTime",
-          "purposes"
+          "purposes",
+          "costOfRisk"
         ],
         "type": "object",
         "properties": {
@@ -4078,6 +4079,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "costOfRisk": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           },
           "limitFeeRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
