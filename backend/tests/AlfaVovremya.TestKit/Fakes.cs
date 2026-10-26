@@ -39,6 +39,9 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
         }
     }
 
+    /// <summary>Вызывается перед сбором снимка (один раз — обнулите внутри): например, «клиент изменил заявку во время шага».</summary>
+    public Func<Task>? BeforeCollect { get; set; }
+
     /// <summary>Сколько раз источник запрашивали при сборе снимка.</summary>
     public int Calls(string source) => _calls.GetValueOrDefault(source);
 
@@ -61,8 +64,9 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
             : throw new ExternalSourceUnavailableException(result.Unavailable[0]);
     }
 
-    public Task<CollectionResult> CollectMissingAsync(string inn, PartialSnapshot collected, BureauRequestKind bureauRequest, CancellationToken ct)
+    public async Task<CollectionResult> CollectMissingAsync(string inn, PartialSnapshot collected, BureauRequestKind bureauRequest, CancellationToken ct)
     {
+        if (BeforeCollect is { } before) await before();
         var persona = ByInn(inn);
         var result = new PartialSnapshot(
             collected.Registration ?? Ask(EnrichmentSources.Registry, persona.Registration),
@@ -70,7 +74,7 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
             collected.Statements ?? Ask(EnrichmentSources.Statements, persona.Statements),
             collected.Bureau ?? Ask(EnrichmentSources.Bureau, persona.Bureau),
             collected.Account ?? Ask(EnrichmentSources.Account, persona.Account));
-        return Task.FromResult(new CollectionResult(result, result.Missing));
+        return new CollectionResult(result, result.Missing);
     }
 
     private T? Ask<T>(string source, T answer) where T : class

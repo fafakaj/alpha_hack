@@ -93,4 +93,37 @@ public class ApiSecurityTests(PostgresFixture postgres)
         await using var count = new Npgsql.NpgsqlCommand("SELECT count(*) FROM data_protection_keys", connection);
         Assert.True((long)(await count.ExecuteScalarAsync(TestContext.Current.CancellationToken))! > 0);
     }
+
+    [Fact]
+    public async Task Request_id_is_returned_and_used_as_trace_id_of_errors()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/companies/7700000000");
+        request.Headers.Add("X-Request-Id", "nginx-4f2a9c");
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode); // ИНН с неверной контрольной суммой
+        Assert.Equal("nginx-4f2a9c", response.Headers.GetValues("X-Request-Id").Single());
+        Assert.Equal("nginx-4f2a9c", problem.RootElement.GetProperty("traceId").GetString());
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+    }
+
+    [Fact]
+    public async Task Unsafe_request_id_is_replaced_with_own()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/companies/7700000000");
+        request.Headers.TryAddWithoutValidation("X-Request-Id", "<script>alert(1)</script>");
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        var id = response.Headers.GetValues("X-Request-Id").Single();
+        Assert.Matches("^[0-9a-f]{32}$", id);
+        Assert.Equal(id, problem.RootElement.GetProperty("traceId").GetString());
+    }
 }

@@ -39,7 +39,9 @@ builder.Services.AddHostedService<FeedSeeder>();
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));
-builder.Services.AddProblemDetails();
+// traceId в problem+json — тот же X-Request-Id, что в ответе и в логах: по нему поддержка находит запрос
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+    ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier);
 // Ошибки привязки запроса (битый JSON, неверный enum) тоже уходят в problem+json, а не пустым 400
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
@@ -55,7 +57,8 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST")
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization")));
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization", RequestId.Header)
+    .WithExposedHeaders(RequestId.Header)));
 
 builder.Services.AddBackofficeAuth();
 
@@ -105,15 +108,21 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseMiddleware<RequestId>();
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {
-    var headers = context.Response.Headers;
-    headers["X-Content-Type-Options"] = "nosniff";
-    headers["X-Frame-Options"] = "DENY";
-    headers["Referrer-Policy"] = "no-referrer";
-    if (!context.Request.Path.StartsWithSegments("/docs"))
-        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+    // Перед отправкой, а не сразу: обработчик ошибок очищает заголовки, а ответы с ошибкой тоже должны их нести
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        if (!context.Request.Path.StartsWithSegments("/docs"))
+            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+        return Task.CompletedTask;
+    });
     await next();
 });
 app.UseCors();

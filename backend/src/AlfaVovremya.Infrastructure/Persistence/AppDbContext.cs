@@ -33,6 +33,12 @@ public sealed class PipelineOptions
     /// подхватит другой экземпляр. Должен быть заметно больше самого долгого шага (обогащение — до 8 с).
     /// </summary>
     public int LeaseSeconds { get; set; } = 60;
+
+    /// <summary>Сколько дней хранить обработанные сообщения outbox (dead letter не удаляется).</summary>
+    public int OutboxRetentionDays { get; set; } = 7;
+
+    /// <summary>Как часто запускать очистку outbox.</summary>
+    public int OutboxCleanupIntervalMinutes { get; set; } = 60;
 }
 
 /// <summary>Сообщение transactional outbox: «выполни следующий шаг конвейера для заявки».</summary>
