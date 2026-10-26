@@ -83,7 +83,7 @@ public sealed class CollateralCoverageRule : IStopRule
 {
     public string? Check(ScoringContext ctx) =>
         ctx.Request is { Collateral: true, Pledge: { } pledge } && CreditPolicy.CollateralCap(ctx.Request) < ctx.Product.MinAmount
-            ? $"Залога не хватает: под {pledge.NameGenitive} стоимостью {Text.RubShort(pledge.Value)} банк даёт до {Text.RubShort(CreditPolicy.CollateralCap(ctx.Request))}, а минимальная сумма продукта — {Text.RubShort(ctx.Product.MinAmount)}"
+            ? $"Залога не хватает: под {pledge.NameAccusative} стоимостью {Text.RubShort(pledge.Value)} банк даёт до {Text.RubShort(CreditPolicy.CollateralCap(ctx.Request))}, а минимальная сумма продукта — {Text.RubShort(ctx.Product.MinAmount)}"
             : null;
 }
 
@@ -360,7 +360,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         if (asked.Score.Reasons.Any(r => r.Code is "DSCR_LOW" or "DSCR_THIN"))
             advice.Add("Платёж съедает почти весь свободный поток бизнеса: возьмите меньше, на более долгий срок или снизьте текущие долги.");
         if (request is { Collateral: true, Pledge: { } pledge } && request.Amount > CreditPolicy.CollateralCap(request) && stopFactors.Count == 0)
-            advice.Add($"Сумму ограничивает залог: под {pledge.NameGenitive} банк даёт до {pledge.MaxLtv:P0} оценочной стоимости — {Text.RubShort(CreditPolicy.CollateralCap(request))}. Чтобы получить больше, добавьте залог.");
+            advice.Add($"Сумму ограничивает залог: под {pledge.NameAccusative} банк даёт до {pledge.MaxLtv:P0} оценочной стоимости — {Text.RubShort(CreditPolicy.CollateralCap(request))}. Чтобы получить больше, добавьте залог.");
         if (request is { Collateral: true, Pledge: null })
             advice.Add($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}. Пока расчёт без учёта залога предварительный.");
         if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))
