@@ -5,7 +5,9 @@ using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.TestKit;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace AlfaVovremya.Integration.Tests;
 
@@ -86,7 +88,8 @@ public sealed class RepositoryTests(PostgresFixture postgres) : IAsyncLifetime
     [Fact]
     public async Task Parallel_submissions_with_same_idempotency_key_create_one_application()
     {
-        await using var services = postgres.CreateServices(_clock);
+        var log = new LevelLog();
+        await using var services = postgres.CreateServices(_clock, configure: s => s.AddSingleton<ILoggerProvider>(log));
 
         var ids = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ =>
             OutboxWorkerTests.SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12, key: "double-click")));
@@ -96,5 +99,55 @@ public sealed class RepositoryTests(PostgresFixture postgres) : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(1, await db.Applications.CountAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, await db.Outbox.CountAsync(TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(log.Entries, e => e.Level >= LogLevel.Error); // гонка двойного клика — не ошибка
+    }
+
+    /// <summary>
+    /// Повтор с тем же Idempotency-Key — штатный случай (клиент получает ту же заявку): в логе нет ошибки 23505
+    /// от EF. Нарушение другого ограничения — по-прежнему Error.
+    /// </summary>
+    [Fact]
+    public async Task Repeated_idempotency_key_logs_no_error_other_violations_still_do()
+    {
+        var log = new LevelLog();
+        await using var services = postgres.CreateServices(_clock, configure: s => s.AddSingleton<ILoggerProvider>(log));
+        await SaveAsync(services, Submit("double-click"));
+
+        await Assert.ThrowsAsync<DuplicateRequestException>(() => SaveAsync(services, Submit("double-click")));
+
+        Assert.DoesNotContain(log.Entries, e => e.Level >= LogLevel.Error);
+
+        // Та же компания и продукт без ключа — уникальный индекс открытой заявки, это не двойной клик с ключом
+        await Assert.ThrowsAsync<OpenApplicationExistsException>(() => SaveAsync(services, Submit(null)));
+        Assert.Contains(log.Entries, e => e.Level == LogLevel.Error && e.Text.Contains(AppDbContext.OpenApplicationIndex));
+    }
+
+    private static async Task SaveAsync(IServiceProvider services, LoanApplication application)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<ILoanApplicationRepository>();
+        repository.Add(application);
+        await repository.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private LoanApplication Submit(string? key) => LoanApplication.Submit(
+        new Inn(SeedPersonas.Get("coffee").Inn), ProductCode.Overdraft, 450_000, 12, "Тест", false, false,
+        new ConsentSet(true, true, true), ApplicationSource.Manual, "Клиент", key, _clock.GetUtcNow());
+
+    private sealed class LevelLog : ILoggerProvider
+    {
+        public ConcurrentQueue<(string Category, LogLevel Level, string Text)> Entries { get; } = new();
+        public ILogger CreateLogger(string category) => new Logger(category, Entries);
+        public void Dispose() { }
+
+        private sealed class Logger(string category, ConcurrentQueue<(string, LogLevel, string)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel level) => level >= LogLevel.Information;
+            public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> formatter)
+            {
+                if (IsEnabled(level)) entries.Enqueue((category, level, $"{formatter(state, ex)} {ex}"));
+            }
+        }
     }
 }
