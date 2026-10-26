@@ -601,7 +601,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Decision"
+                  "$ref": "#/components/schemas/DecisionDto"
                 }
               }
             }
@@ -2890,12 +2890,11 @@
           }
         }
       },
-      "Alternative": {
+      "AlternativeDto": {
         "required": [
           "title",
           "offer",
           "umbrella",
-          "pd",
           "dscr"
         ],
         "type": "object",
@@ -2909,7 +2908,7 @@
           "umbrella": {
             "type": "boolean"
           },
-          "pd": {
+          "dscr": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
               "number",
@@ -2917,9 +2916,10 @@
             ],
             "format": "double"
           },
-          "dscr": {
+          "pd": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -3052,7 +3052,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/Decision"
+                "$ref": "#/components/schemas/DecisionDto"
               }
             ]
           },
@@ -3559,7 +3559,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/RadarOffer"
+                "$ref": "#/components/schemas/RadarOfferDto"
               }
             ]
           },
@@ -4088,39 +4088,42 @@
             "format": "double",
             "default": 0
           },
+          "reviewTime": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "isRevolving": {
             "type": "boolean"
           }
         }
       },
-      "Decision": {
+      "DecisionDto": {
         "required": [
           "outcome",
-          "score",
-          "riskClass",
+          "reliability",
           "reasons",
           "stopFactors",
           "limit",
           "offer",
           "advice",
           "policyVersion",
-          "decidedBy"
+          "decidedBy",
+          "dscr",
+          "maxAmountByDscr",
+          "modelVersion",
+          "alternatives",
+          "needsStatement",
+          "maxAmountByCollateral"
         ],
         "type": "object",
         "properties": {
           "outcome": {
             "$ref": "#/components/schemas/Outcome"
           },
-          "score": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "riskClass": {
-            "$ref": "#/components/schemas/RiskClass"
+          "reliability": {
+            "type": "string"
           },
           "reasons": {
             "type": "array",
@@ -4164,23 +4167,13 @@
           "decidedBy": {
             "$ref": "#/components/schemas/DecisionMaker"
           },
-          "pd": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double",
-            "default": 0
-          },
           "dscr": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
               "number",
               "string"
             ],
-            "format": "double",
-            "default": 0
+            "format": "double"
           },
           "maxAmountByDscr": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
@@ -4188,12 +4181,10 @@
               "number",
               "string"
             ],
-            "format": "double",
-            "default": 0
+            "format": "double"
           },
           "modelVersion": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "alternatives": {
             "type": [
@@ -4201,15 +4192,42 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/Alternative"
+              "$ref": "#/components/schemas/AlternativeDto"
             }
           },
           "needsStatement": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "maxAmountByCollateral": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "riskClass": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskClass"
+              }
+            ]
+          },
+          "pd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
             "type": [
               "null",
               "number",
@@ -5367,7 +5385,10 @@
             ]
           },
           "proposedBy": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "at": {
             "type": "string",
@@ -5510,7 +5531,6 @@
           "clientValue",
           "outcome",
           "offer",
-          "pd",
           "why",
           "whyNot"
         ],
@@ -5569,15 +5589,6 @@
               }
             ]
           },
-          "pd": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
           "why": {
             "type": "array",
             "items": {
@@ -5592,7 +5603,7 @@
           }
         }
       },
-      "RadarOffer": {
+      "RadarOfferDto": {
         "required": [
           "product",
           "amount",
@@ -5616,7 +5627,7 @@
             "type": "boolean"
           },
           "decision": {
-            "$ref": "#/components/schemas/Decision"
+            "$ref": "#/components/schemas/DecisionDto"
           }
         }
       },
@@ -5852,7 +5863,8 @@
           "A",
           "B",
           "C",
-          "D"
+          "D",
+          null
         ]
       },
       "RiskFlags": {

@@ -52,8 +52,71 @@ public sealed record FaultRequest(string Source, string Mode);
 /// <summary>
 /// Крупное решение (от 50 млн ₽), предложенное одним аналитиком и ждущее второй подписи. Подтвердить — тот же
 /// POST /backoffice/applications/{id}/decision с теми же verdict, amount, termMonths и rate от другого сотрудника.
+/// Клиенту — без имени сотрудника и его комментария (ProposedBy и Comment пустые).
 /// </summary>
-public sealed record PendingDecisionDto(UnderwriterVerdict Verdict, decimal Amount, int TermMonths, decimal? Rate, string? Comment, string ProposedBy, DateTimeOffset At);
+public sealed record PendingDecisionDto(UnderwriterVerdict Verdict, decimal Amount, int TermMonths, decimal? Rate, string? Comment, string? ProposedBy, DateTimeOffset At);
+
+/// <summary>
+/// Паспорт решения. Бэк-офис видит оценку модели целиком; клиент — без внутренней оценки банка
+/// (балл, PD, класс риска — он же грейд): вместо них надёжность словами. Пустые поля в JSON не пишутся.
+/// </summary>
+public sealed record DecisionDto(
+    Outcome Outcome,
+    string Reliability,
+    IReadOnlyList<Reason> Reasons,
+    IReadOnlyList<string> StopFactors,
+    decimal Limit,
+    Offer? Offer,
+    IReadOnlyList<string> Advice,
+    string PolicyVersion,
+    DecisionMaker DecidedBy,
+    double Dscr,
+    decimal MaxAmountByDscr,
+    string ModelVersion,
+    IReadOnlyList<AlternativeDto>? Alternatives,
+    bool NeedsStatement,
+    decimal? MaxAmountByCollateral,
+    int? Score = null,
+    RiskClass? RiskClass = null,
+    double? Pd = null)
+{
+    public static DecisionDto From(Decision d) => ForClient(d) with
+    {
+        Score = d.Score,
+        RiskClass = d.RiskClass,
+        Pd = d.Pd,
+        Alternatives = d.Alternatives?.Select(a => new AlternativeDto(a.Title, a.Offer, a.Umbrella, a.Dscr, a.Pd)).ToList(),
+    };
+
+    public static DecisionDto ForClient(Decision d) => new(
+        d.Outcome,
+        ReliabilityOf(d.RiskClass),
+        d.Reasons,
+        d.StopFactors,
+        d.Limit,
+        d.Offer,
+        d.Advice,
+        d.PolicyVersion,
+        d.DecidedBy,
+        d.Dscr,
+        d.MaxAmountByDscr,
+        d.ModelVersion,
+        d.Alternatives?.Select(a => new AlternativeDto(a.Title, a.Offer, a.Umbrella, a.Dscr)).ToList(),
+        d.NeedsStatement,
+        d.MaxAmountByCollateral);
+
+    /// <summary>Класс риска простыми словами — то, что клиент видит вместо грейда.</summary>
+    private static string ReliabilityOf(RiskClass riskClass) => riskClass switch
+    {
+        Domain.Scoring.RiskClass.A => "высокая",
+        Domain.Scoring.RiskClass.B => "хорошая",
+        Domain.Scoring.RiskClass.C => "средняя",
+        _ => "низкая",
+    };
+}
+
+/// <summary>Вариант условий; PD варианта — только бэк-офису.</summary>
+public sealed record AlternativeDto(string Title, Offer Offer, bool Umbrella, double Dscr, double? Pd = null);
 
 public sealed record ApplicationDto(
     Guid Id,
@@ -74,7 +137,7 @@ public sealed record ApplicationDto(
     DateTimeOffset UpdatedAt,
     int EnrichmentAttempts,
     PipelineDelayDto? Delay,
-    Decision? Decision,
+    DecisionDto? Decision,
     IReadOnlyList<ApplicationEvent> History,
     IReadOnlyList<DocumentDto> Documents,
     IReadOnlyList<SourceCheckDto> Checks,
@@ -100,15 +163,27 @@ public sealed record ApplicationDto(
         a.UpdatedAt,
         a.EnrichmentAttempts,
         a.IsStalled ? new PipelineDelayDto(a.StalledAt!.Value, a.StallReason!, a.StallMessage!) : null,
-        a.Decision,
+        a.Decision is null ? null : DecisionDto.From(a.Decision),
         a.History.OrderBy(h => h.At).ToList(),
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
         a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null,
         a.InfoRequest);
 
-    /// <summary>Заявка в кабинете клиента: в журнале вместо балла, PD и грейда — человеческий текст (<see cref="ClientHistory"/>).</summary>
-    public static ApplicationDto ForClient(LoanApplication a) => From(a) with { History = ClientHistory.Of(a) };
+    /// <summary>
+    /// Заявка в кабинете клиента: без внутренней оценки банка — в паспорте решения нет балла, PD и грейда,
+    /// в журнале вместо них человеческий текст (<see cref="ClientHistory"/>), во второй подписи нет имени сотрудника.
+    /// </summary>
+    public static ApplicationDto ForClient(LoanApplication a)
+    {
+        var dto = From(a);
+        return dto with
+        {
+            Decision = a.Decision is null ? null : DecisionDto.ForClient(a.Decision),
+            History = ClientHistory.Of(a),
+            PendingDecision = dto.PendingDecision is { } p ? p with { ProposedBy = null, Comment = null } : null,
+        };
+    }
 }
 
 /// <summary>
@@ -184,14 +259,17 @@ public sealed record CashflowPointDto(DateOnly Date, decimal Balance, bool IsFor
 /// ActiveOverdraft — уже одобренный или выданный лимит: кабинет показывает, что разрыв закрыт им, и радар второй не предлагает.
 /// RadarNotice — почему нет предложения при разрыве (например, кредитное бюро не отвечает); прогноз при этом есть.
 /// </summary>
-public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOffer? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null)
+/// <summary>Предложение радара в кабинете клиента — паспорт решения без внутренней оценки банка.</summary>
+public sealed record RadarOfferDto(ProductCode Product, decimal Amount, bool CoversGap, DecisionDto Decision);
+
+public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOfferDto? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null)
 {
     public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft) with { RadarNotice = insight.RadarNotice };
 
     private static CashflowDto From(CashflowForecast f, RadarOffer? offer, BankExposure? activeOverdraft) => new(
         Math.Round(f.AverageMonthlyTurnover),
         f.Gap,
-        offer,
+        offer is null ? null : new RadarOfferDto(offer.Product, offer.Amount, offer.CoversGap, DecisionDto.ForClient(offer.Decision)),
         activeOverdraft,
         f.History.Concat(f.Forecast)
             .Select(p => new CashflowPointDto(p.Date, Math.Round(p.Balance), p.IsForecast, p.Outflows.Select(o => $"{o.Name}: −{o.Amount:N0} ₽").ToList()))

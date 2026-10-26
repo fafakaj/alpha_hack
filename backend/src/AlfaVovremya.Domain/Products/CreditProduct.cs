@@ -42,6 +42,15 @@ public sealed record CreditProduct(
 {
     // LimitFeeRate — комиссия за лимит, доля от лимита в год (овердрафт: 1%, как в business/model.py)
 
+    /// <summary>Сколько аналитик смотрит заявку, если её не решило правило: одна правда для советов движка, трекера и ленты.</summary>
+    public const string AnalystTime = "до 1 рабочего дня";
+
+    /// <summary>
+    /// Срок решения у аналитика. Продукт без авторешения (залоговый: проверка залога и оценки) — срок из каталога,
+    /// остальные — <see cref="AnalystTime"/>. Срок в каталоге (DecisionTime) — обещание клиенту на витрине.
+    /// </summary>
+    public string ReviewTime => AutoDecisionLimit == 0 ? DecisionTime : AnalystTime;
+
     /// <summary>Возобновляемый лимит: гасится с поступлений, а не аннуитетом.</summary>
     public bool IsRevolving => Code == ProductCode.Overdraft;
 
@@ -68,11 +77,11 @@ public static class ProductCatalog
             ["Оборудование", "Закупка товара", "Ремонт", "Маркетинг"]),
         new(ProductCode.Growth, "Кредит на развитие",
             "Крупная сумма на рост: новая точка, транспорт, расширение",
-            1_000_000m, 30_000_000m, 12, 60, 0.20m, CollateralPolicy.Optional, 12, 10_000_000m, 3m, 0.04, 0.10, "до 1 дня",
+            1_000_000m, 30_000_000m, 12, 60, 0.20m, CollateralPolicy.Optional, 12, 10_000_000m, 3m, 0.04, 0.10, CreditProduct.AnalystTime,
             ["Открытие новой точки", "Покупка транспорта", "Расширение производства"]),
         new(ProductCode.Secured, "Инвестиционный под залог",
             "До 150 млн под залог недвижимости или оборудования",
-            5_000_000m, 150_000_000m, 24, 120, 0.20m, CollateralPolicy.Required, 24, 0m, 8m, 0.04, 0.12, "3–5 дней",
+            5_000_000m, 150_000_000m, 24, 120, 0.20m, CollateralPolicy.Required, 24, 0m, 8m, 0.04, 0.12, "3–5 рабочих дней",
             ["Покупка недвижимости", "Модернизация производства", "Крупный проект"]),
     ];
 

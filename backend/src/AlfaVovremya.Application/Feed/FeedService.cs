@@ -206,7 +206,7 @@ public sealed partial class FeedService(
             ApplicationStatus.Disbursed => new FeedItem(id, FeedKind.Offer, $"{what}: деньги на счёте",
                 "График платежей — в карточке кредита. Если поступления снизятся, мы предупредим заранее и предложим варианты.", null, new FeedAction("График платежей", to), why, 60),
             ApplicationStatus.ManualReview => new FeedItem(id, FeedKind.Status, $"{what}: заявку смотрит кредитный аналитик",
-                "Обычно это до 1 рабочего дня. Если понадобятся документы — попросим здесь.", null, new FeedAction("Статус", to), why, 70),
+                $"Обычно это {ProductCatalog.Get(app.Product).ReviewTime}. Если понадобятся документы — попросим здесь.", null, new FeedAction("Статус", to), why, 70),
             _ => null,
         };
     }

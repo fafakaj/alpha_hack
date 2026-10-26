@@ -29,7 +29,8 @@ const SHORT_NAME: Record<ProductId, string> = {
 const OUTCOME_VIEW: Record<Decision['outcome'], { icon: GlyphIcon; tone: 'positive' | 'attention' | 'accent' | 'neutral'; hint: string }> = {
   APPROVED: { icon: CheckmarkCircleMIcon, tone: 'positive', hint: 'Предварительно одобряем на этих условиях' },
   COUNTER_OFFER: { icon: ExclamationCircleMIcon, tone: 'attention', hint: 'Запрошенную сумму бизнес не потянет — предлагаем другие условия' },
-  MANUAL_REVIEW: { icon: ClockMIcon, tone: 'neutral', hint: 'Решение примет кредитный аналитик, обычно за 1 рабочий день' },
+  // Срок аналитика зависит от продукта — подставляется из каталога (reviewTime)
+  MANUAL_REVIEW: { icon: ClockMIcon, tone: 'neutral', hint: 'Решение примет кредитный аналитик, обычно' },
   REJECTED: { icon: CrossCircleMIcon, tone: 'accent', hint: 'Ниже — что изменить, чтобы получить одобрение' },
 };
 
@@ -213,7 +214,10 @@ export function Simulator() {
                 <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
                 <div>
                   <b>{outcomeTitle(decision.outcome)}</b>
-                  <span>{OUTCOME_VIEW[decision.outcome].hint}</span>
+                  <span>
+                    {OUTCOME_VIEW[decision.outcome].hint}
+                    {decision.outcome === 'MANUAL_REVIEW' && ` ${product.reviewTime}`}
+                  </span>
                 </div>
               </div>
 

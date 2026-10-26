@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, type CompanyProfileDto } from '../api/client';
+import { api, ApiError, DEMO_PASSWORD, type CompanyProfileDto } from '../api/client';
 import { Logo } from '../components/Brand';
 import { Consent } from '../components/Consent';
 import { ArrowIcon, ShieldIcon } from '../components/Icons';
@@ -35,6 +35,11 @@ export function Onboarding() {
   const [name, setName] = useState('');
   const [role, setRole] = useState(ROLES[0]);
   const [consent, setConsent] = useState({ pd: false, dbo: false });
+  // Вход в кабинет найденной компании: пароль не храним, у демо-компаний — демо-пароль стенда
+  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
 
   // Анимация «проверяем источники» — по одной галочке
   useEffect(() => {
@@ -50,10 +55,12 @@ export function Onboarding() {
     return () => window.clearTimeout(t);
   }, [searching, checksDone]);
 
-  const find = async (value = inn) => {
+  const find = (value = inn, demo = false) => {
     const clean = value.replace(/\D/g, '');
     setInn(clean);
     setError(null);
+    setAuthError(null);
+    setPersona(null);
     if (!isValidInn(clean)) {
       setError('Проверьте ИНН: 10 цифр для компании или 12 для ИП, контрольная сумма не сходится');
       return;
@@ -66,10 +73,33 @@ export function Onboarding() {
     setPersona(found);
     setName(found.user.name);
     setRole(ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
+    setMode('login');
+    // Кнопка демо-компании входит сама: жюри ничего не вводит
+    if (demo) void enter(found, 'login', DEMO_PASSWORD);
+    else setPassword('');
+  };
+
+  /** Вход или новый кабинет, затем — проверка источников и профиль компании уже с токеном кабинета */
+  const enter = async (found: Persona, how: 'login' | 'register', secret: string) => {
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      if (how === 'register') await api.clientRegister(found.company.inn, secret);
+      else await api.clientLogin(found.company.inn, secret);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if (status === 409) {
+        setMode('login');
+        setAuthError('Кабинет уже есть — войдите с паролем');
+      } else setAuthError((e as Error).message);
+      return;
+    } finally {
+      setAuthBusy(false);
+    }
     setChecksDone(0);
     setSearching(true);
     try {
-      setProfile(await api.companyProfile(clean));
+      setProfile(await api.companyProfile(found.company.inn));
     } catch {
       setProfile(null); // API недоступно — показываем данные из локального справочника
     }
@@ -106,22 +136,70 @@ export function Onboarding() {
         {step === 0 && (
           <section className="ob-card">
             <h1>Подключите бизнес за минуту</h1>
-            <p className="muted">Введите ИНН — остальное мы найдём сами в открытых источниках. Без паролей, визитов и бумажных анкет.</p>
+            <p className="muted">Введите ИНН — остальное мы найдём сами в открытых источниках. Без визитов и бумажных анкет.</p>
             <form
               className="inn-form"
               onSubmit={(e) => {
                 e.preventDefault();
-                void find();
+                find();
               }}
             >
               <label htmlFor="ob-inn" className="inn-label">
                 ИНН компании или ИП
               </label>
-              <input id="ob-inn" inputMode="numeric" autoComplete="off" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} value={inn} maxLength={12} onChange={(e) => setInn(e.target.value.replace(/\D/g, ''))} disabled={searching} />
+              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} value={inn} maxLength={12} onChange={(e) => {
+                setInn(e.target.value.replace(/\D/g, ''));
+                setPersona(null);
+              }} disabled={searching} />
               <button className="btn red" disabled={searching || inn.length < 10}>
                 Найти <ArrowIcon size={18} />
               </button>
             </form>
+            {persona && !searching && (
+              <form
+                className="inn-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void enter(persona, mode, password);
+                }}
+              >
+                <label htmlFor="ob-password" className="inn-label">
+                  {mode === 'login' ? `Пароль кабинета «${persona.shortName}»` : 'Придумайте пароль — от 8 символов'}
+                </label>
+                <input
+                  id="ob-password"
+                  type="password"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  autoFocus
+                  aria-describedby="ob-password-hint"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={authBusy}
+                />
+                <button className="btn red" disabled={authBusy || (mode === 'register' ? password.length < 8 : !password)}>
+                  {mode === 'login' ? 'Войти' : 'Создать кабинет'} <ArrowIcon size={18} />
+                </button>
+                <p className="small muted" id="ob-password-hint" style={{ margin: 0 }}>
+                  {mode === 'login' ? (
+                    <>
+                      Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}
+                      <button type="button" className="link-btn" onClick={() => setMode('register')}>
+                        Кабинета ещё нет — создать
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="link-btn" onClick={() => setMode('login')}>
+                      Кабинет уже есть — войти
+                    </button>
+                  )}
+                </p>
+              </form>
+            )}
+            {authError && (
+              <p className="ob-error" role="alert">
+                {authError}
+              </p>
+            )}
             {error && (
               <p className="ob-error" id="ob-inn-error" role="alert">
                 {error}
@@ -140,7 +218,7 @@ export function Onboarding() {
               <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
                 {PERSONAS.map((p) => (
-                  <button key={p.id} type="button" onClick={() => void find(p.company.inn)}>
+                  <button key={p.id} type="button" onClick={() => find(p.company.inn, true)}>
                     {p.shortName}
                   </button>
                 ))}
@@ -211,8 +289,8 @@ export function Onboarding() {
             <div className="security-note">
               <ShieldIcon size={20} />
               <span>
-                В целевой версии вход — через Альфа ID или электронную подпись, с подтверждением в приложении. В прототипе вход упрощён, чтобы жюри могло
-                пройти сценарий без паролей.
+                В целевой версии вход — через Альфа ID или электронную подпись, с подтверждением в приложении. В прототипе — пароль кабинета, у демо-компаний
+                общий пароль стенда.
               </span>
             </div>
             <div className="ob-actions">

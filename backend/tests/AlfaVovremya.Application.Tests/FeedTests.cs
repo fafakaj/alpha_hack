@@ -65,6 +65,22 @@ public class FeedTests
     }
 
     [Fact]
+    public async Task Status_card_of_secured_loan_at_analyst_names_the_product_review_time()
+    {
+        var app = await _service.SubmitAsync(Inn("factory"),
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            "Клиент", null, CancellationToken.None);
+        for (var i = 0; i < 10 && await _pipeline.AdvanceAsync(app.Id, CancellationToken.None) is StepResult.Advanced; i++)
+        {
+        }
+
+        var card = (await _sut.BuildAsync(Inn("factory"), CancellationToken.None)).Items.Single(i => i.Id == $"status-{app.Id}");
+
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        Assert.Contains("3–5 рабочих дней", card.Body);
+    }
+
+    [Fact]
     public async Task Feed_survives_bureau_outage_without_radar_card()
     {
         _gateway.BureauDown = true;

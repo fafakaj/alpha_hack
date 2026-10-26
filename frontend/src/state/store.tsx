@@ -1,7 +1,7 @@
 // Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера.
-// Локально храним только «сессию» (какая компания зашла) — вход в прототипе без паролей.
+// Локально храним «сессию» (какая компания зашла); токен кабинета компании — в api/client.ts.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, BANK_AUTH_EVENT, hasBankToken, setActor, setBankToken, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
+import { api, ApiError, BANK_AUTH_EVENT, CLIENT_AUTH_EVENT, hasBankToken, setActor, setBankToken, startClientSession, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
 import { PERSONAS, personaById } from '../domain/personas';
 import type { LoanApplication } from '../domain/types';
 
@@ -107,6 +107,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!(e instanceof ApiError) || e.status !== 0) setError((e as Error).message);
     }
   }, []);
+
+  // Вход в кабинет выбранной компании (онбординг, «Попробовать как предприниматель», демо-панель): токен клиента заранее
+  useEffect(() => {
+    if (session) startClientSession(personaById(session.personaId).company.inn);
+  }, [session]);
+
+  // Кабинет своей (не демо) компании требует пароль заново — выходим, онбординг спросит пароль
+  useEffect(() => {
+    const onAuth = (e: Event) => {
+      if (session && (e as CustomEvent<string>).detail === personaById(session.personaId).company.inn) {
+        saveSession(null);
+        setSession(null);
+      }
+    };
+    window.addEventListener(CLIENT_AUTH_EVENT, onAuth);
+    return () => window.removeEventListener(CLIENT_AUTH_EVENT, onAuth);
+  }, [session]);
 
   // Смена компании или раздела — сразу перечитываем список
   useEffect(() => {

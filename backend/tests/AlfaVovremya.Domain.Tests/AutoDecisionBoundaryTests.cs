@@ -29,6 +29,22 @@ public class AutoDecisionBoundaryTests
         Assert.Contains(decision.Advice, a => a.Contains("принимает кредитный аналитик: по продукту «Инвестиционный под залог» каждую сделку смотрит аналитик", StringComparison.Ordinal));
     }
 
+    /// <summary>Срок решения — одна правда: каталог, совет движка, трекер и лента берут его из продукта.</summary>
+    [Fact]
+    public void Analyst_review_time_comes_from_the_product()
+    {
+        var secured = Decide("factory", new LoanRequest(ProductCode.Secured, 55_000_000, 120, true, false, new Pledge(CollateralType.RealEstate, 95_000_000)));
+        var growth = Decide("factory", new LoanRequest(ProductCode.Growth, 30_000_000, 60, false, false));
+
+        Assert.Equal(Outcome.ManualReview, secured.Outcome);
+        Assert.Equal("3–5 рабочих дней", ProductCatalog.Get(ProductCode.Secured).ReviewTime);
+        Assert.Equal(ProductCatalog.Get(ProductCode.Secured).DecisionTime, ProductCatalog.Get(ProductCode.Secured).ReviewTime);
+        Assert.Contains(secured.Advice, a => a.Contains("Обычно это занимает 3–5 рабочих дней", StringComparison.Ordinal));
+        Assert.DoesNotContain(secured.Advice, a => a.Contains("1 рабочего дня", StringComparison.Ordinal));
+        Assert.Equal(Outcome.ManualReview, growth.Outcome);
+        Assert.Contains(growth.Advice, a => a.Contains($"Обычно это занимает {CreditProduct.AnalystTime}", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Longer_term_variant_above_auto_limit_is_not_offered_automatically()
     {
