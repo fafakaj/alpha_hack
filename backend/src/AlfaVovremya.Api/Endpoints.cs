@@ -114,7 +114,7 @@ public static class Endpoints
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<ApplicationDto>()
             .Problems(BadRequest, NotFound, Conflict, StatusCodes.Status413PayloadTooLarge, Unprocessable)
-            .WithSummary("Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER");
+            .WithSummary("Загрузить документ (PDF/JPG/PNG/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER");
         owned.MapPost("/offer/accept", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 await s.GetOwnedAsync(inn, id, ct);

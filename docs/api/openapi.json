@@ -1023,7 +1023,7 @@
         "tags": [
           "Заявки"
         ],
-        "summary": "Загрузить документ (PDF/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER",
+        "summary": "Загрузить документ (PDF/JPG/PNG/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER",
         "parameters": [
           {
             "name": "inn",
