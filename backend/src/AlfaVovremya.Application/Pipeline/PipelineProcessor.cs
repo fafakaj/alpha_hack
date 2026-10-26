@@ -78,7 +78,7 @@ public sealed class PipelineProcessor(
                 break;
 
             case ApplicationStatus.Scoring:
-                var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
+                var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
                 var decision = engine.Decide(application.ScoringBorrower!, application.Request, Today(), exposures);
                 application.ApplyAutomaticDecision(decision, now);
                 break;

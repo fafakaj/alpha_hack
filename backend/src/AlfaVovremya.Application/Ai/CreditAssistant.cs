@@ -238,9 +238,20 @@ public sealed partial class CreditAssistant(
                 if (run.Result.GetProperty("gap").ValueKind == JsonValueKind.Null)
                     return "По прогнозу на 60 дней разрывов не видно: поступлений хватает на все регулярные платежи.";
                 var gap = run.Result.GetProperty("gap");
-                var text = $"Через {gap.GetProperty("daysAhead").GetInt32()} дн. ({gap.GetProperty("date").GetString()}) может не хватить около {Rub(gap.GetProperty("shortage").GetDecimal())}: " +
-                           $"в это время по графику {string.Join(", ", gap.GetProperty("payments").EnumerateArray().Select(p => p.GetString()!.ToLowerInvariant()))}.";
-                if (run.Result.GetProperty("bankOffer") is { ValueKind: JsonValueKind.Object } offer)
+                var shortage = gap.GetProperty("shortage").GetDecimal();
+                var worst = gap.TryGetProperty("worstDate", out var w) && w.ValueKind == JsonValueKind.String && w.GetString() != gap.GetProperty("date").GetString()
+                    ? $", в худший день ({w.GetString()}) может не хватить около {Rub(shortage)}"
+                    : $" — может не хватить около {Rub(shortage)}";
+                var text = $"Через {gap.GetProperty("daysAhead").GetInt32()} дн. ({gap.GetProperty("date").GetString()}) остаток по прогнозу уйдёт в минус{worst}: " +
+                           $"в это время по графику {string.Join(", ", gap.GetProperty("payments").EnumerateArray().Select(p => p.GetString()!))}.";
+                if (run.Result.TryGetProperty("activeOverdraft", out var od) && od.ValueKind == JsonValueKind.Object)
+                {
+                    var limit = od.GetProperty("limit").GetDecimal();
+                    text += limit >= shortage
+                        ? $" Этот разрыв покроет ваш овердрафт {od.GetProperty("number").GetString()} с лимитом {Rub(limit)}: платежи пройдут, проценты — только за дни в минусе."
+                        : $" Ваш овердрафт {od.GetProperty("number").GetString()} с лимитом {Rub(limit)} покроет большую часть, не хватит ещё около {Rub(shortage - limit)}.";
+                }
+                else if (run.Result.GetProperty("bankOffer") is { ValueKind: JsonValueKind.Object } offer)
                     text += $" Банк уже рассчитал овердрафт на {Rub(offer.GetProperty("amount").GetDecimal())} — проценты только за дни в минусе.";
                 else if (run.Result.TryGetProperty("offerNotice", out var notice) && notice.ValueKind == JsonValueKind.String)
                     text += " " + notice.GetString();

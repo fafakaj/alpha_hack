@@ -57,7 +57,7 @@ builder.Services.AddOpenApi(o =>
     {
         doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
         doc.Info.Version = "v1";
-        doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
+        doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — bearer-токен компании (POST /api/v1/companies/{inn}/session по паролю, у демо-компаний — пароль стенда): методы /companies/{inn}/… без токена — 401, с токеном другой компании — 403. Бэк-офис — bearer-токен сотрудника (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
         doc.Components ??= new OpenApiComponents();
         doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
         doc.Components.SecuritySchemes[OpenApiBearer] = new OpenApiSecurityScheme

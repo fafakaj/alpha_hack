@@ -96,7 +96,7 @@ public sealed class ProductRecommender(
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
-        var exposures = applications is null ? [] : await OwnExposures.LoadAsync(applications, registration.Inn, null, ct);
+        var exposures = applications is null ? [] : await OwnExposures.LoadAsync(applications, registration.Inn, null, clock.GetUtcNow(), ct);
         // «Не хватает на зарплату» без суммы — берём сумму радара: худшую точку прогноза с запасом, как в ленте
         if (need is { Purpose: LoanPurpose.CashGap, Amount: null }
             && _forecaster.Build(registration.Inn, registration.Industry, snapshot.Account, today).Gap is { Structural: false } gap)

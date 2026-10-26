@@ -16,7 +16,7 @@ namespace AlfaVovremya.Api;
 
 public static class Endpoints
 {
-    // Вход в прототипе отключён (см. docs/architecture.md §3): «кто действует» берём из демо-заголовка.
+    // Компанию определяет токен клиента; имя человека в компании — подпись в журнале из демо-заголовка (в целевой схеме — из OIDC).
     private const string DemoUserHeader = "X-Demo-User";
     private const string IdempotencyHeader = "Idempotency-Key";
 
@@ -82,8 +82,10 @@ public static class Endpoints
                 LoanApplicationService s,
                 CancellationToken ct) =>
             {
-                var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose, r.Collateral, r.Umbrella,
-                    new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source,
+                // Тело без согласий или цели — ошибка клиента (422), а не NullReferenceException (500)
+                var consents = r.Consents ?? throw new DomainException("Передайте согласия (consents): на запрос в БКИ, обработку персональных данных и налоговой тайны");
+                var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose ?? "", r.Collateral, r.Umbrella,
+                    new ConsentSet(consents.CreditBureau, consents.PersonalData, consents.TaxData), r.Source,
                     PledgeInput.From(r.CollateralType, r.CollateralValue));
                 var (application, replayed) = await s.SubmitOrReplayAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
                 // Повтор с тем же ключом ничего не создал — 200 с той же заявкой
@@ -305,7 +307,7 @@ public static class Endpoints
             decoded = header.Trim();
         }
         var clean = new string(decoded.Where(c => !char.IsControl(c)).ToArray()).Trim();
-        // Входа клиента в прототипе нет — заголовок задаёт кто угодно. Поэтому в журнале автор всегда «Клиент»,
+        // Токен подтверждает компанию, но не человека в ней — имя задаёт заголовок. Поэтому в журнале автор всегда «Клиент»,
         // а имя из заголовка — только подпись: выдать себя за аналитика или конвейер нельзя
         return Limit(clean, 80) is { Length: > 0 } name && name != ClientActor ? $"{ClientActor} (назвался: {name})" : ClientActor;
     }

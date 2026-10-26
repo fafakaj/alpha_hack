@@ -127,7 +127,7 @@ function LimitSummary({ decision, pledge, debt }: { decision: Decision; pledge?:
             {formatRubShort(debt.total)}
             <span className="small muted">
               {' '}
-              (другие банки {formatRubShort(debt.bureau)}, у нас {formatRubShort(debt.bank)}, заявка {formatRubShort(debt.requested)})
+              (по кредитной истории {formatRubShort(debt.bureau)}, наши новые решения {formatRubShort(debt.bank)}, эта заявка {formatRubShort(debt.requested)})
             </span>
           </dd>
         </div>

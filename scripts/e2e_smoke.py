@@ -69,7 +69,7 @@ FACTORY_PLEDGE = {"collateralType": "REAL_ESTATE", "collateralValue": 95_000_000
 
 
 def submit(persona, product, amount, term, purpose, collateral=False, umbrella=False, key=None, source="MANUAL", pledge=None, expect=201):
-    headers = {"X-Demo-User": urllib.parse.quote(f"Демо {persona}")}
+    headers = {"X-Demo-User": urllib.parse.quote("Собственник")}
     if key:
         headers["Idempotency-Key"] = key
     status, app = call("POST", f"/companies/{INN[persona]}/applications", {

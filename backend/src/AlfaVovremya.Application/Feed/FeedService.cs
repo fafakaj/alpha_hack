@@ -73,7 +73,7 @@ public sealed partial class FeedService(
         }
         else if (gap is not null && cashflow.Offer is { } offer && !openOverdraft)
         {
-            var causes = string.Join(", ", gap.Causes.Select(c => c.Name.ToLower(Ru)).Distinct().Take(3));
+            var causes = string.Join(", ", gap.Causes.Select(c => c.NameInSentence()).Distinct().Take(3));
             var cover = offer.CoversGap ? "закроет разрыв" : "закроет большую часть разрыва";
             items.Add(new FeedItem(
                 RadarCardId,
@@ -130,7 +130,7 @@ public sealed partial class FeedService(
             IndustryLabel[company.Industry].ToLower(Ru),
             company.Region,
             $"{profile.BusinessAgeMonths} мес. бизнесу",
-            gap is null ? "без разрывов" : $"разрыв {DayMonth(gap.Date)}",
+            gap is null ? "без разрывов" : cashflow.ActiveOverdraft is not null ? $"разрыв {DayMonth(gap.Date)} закрыт овердрафтом" : $"разрыв {DayMonth(gap.Date)}",
             mine.Count > 0 ? $"заявок: {mine.Count}" : "заявок нет",
         };
         var visible = items
@@ -234,6 +234,9 @@ public sealed partial class FeedService(
                 throw new DomainException("Контрольную группу отмечает сервер: событие HOLDOUT от клиента не принимается");
             if (e.Kind == FeedEventKind.Start && !PilotMetricsService.StartCardIds.Contains(e.CardId))
                 throw new DomainException("Для события START код — канал заявки: start-radar, start-manual или start-simulator");
+            // Метрики пилота не накручиваются выдуманными карточками: только карточки каталога и системные карточки ленты
+            if (e.Kind != FeedEventKind.Start && !await KnownCardAsync(e.CardId, ct))
+                throw new NotFoundException($"Карточка «{e.CardId}» не найдена в ленте");
             if (e.Kind == FeedEventKind.Apply)
             {
                 if (e.ApplicationId is not { } id) throw new DomainException("Для события APPLY нужен applicationId");
@@ -247,6 +250,11 @@ public sealed partial class FeedService(
     }
 
     public Task<IReadOnlyList<FeedCard>> ListCardsAsync(CancellationToken ct) => feed.ListCardsAsync(ct);
+
+    private async Task<bool> KnownCardAsync(string cardId, CancellationToken ct) =>
+        cardId is RadarCardId or StructuralCardId or StatusSummaryCardId
+        || cardId.StartsWith("status-", StringComparison.Ordinal)
+        || (await feed.ListCardsAsync(ct)).Any(c => c.Id == cardId);
 
     public async Task<FeedCard> ConfigureCardAsync(string id, bool enabled, int priority, string actor, CancellationToken ct)
     {

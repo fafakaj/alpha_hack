@@ -333,7 +333,10 @@
     "giniOot": 0.5034,
     "ksOot": 0.3721,
     "psiScore": 0.0077,
-    "giniTrueModelOot": 0.5738
+    "giniTrueModelOot": 0.5738,
+    "giniOotApprovable": 0.36,
+    "approvableSizeOot": 3990,
+    "defaultRateApprovableOot": 0.0226
   },
   "scoreDistribution": {
     "edges": [

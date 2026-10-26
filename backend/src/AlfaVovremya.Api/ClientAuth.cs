@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Common;
@@ -32,6 +33,15 @@ public static class ClientAuth
 
     private const string WrongPassword = "Неверный пароль или кабинет ещё не создан";
 
+    /// <summary>
+    /// Неверные пароли на ИНН — независимо от адреса: лимит запросов считает адрес и ИНН, а распределённый перебор
+    /// приходит каждый раз с нового адреса. После MaxFailures за окно вход в этот кабинет закрыт до конца окна.
+    /// Счётчик в памяти экземпляра; при нескольких репликах — в Redis или на шлюзе.
+    /// </summary>
+    public const int MaxFailures = 20;
+    private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
+    private static readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Since)> Failures = new();
+
     /// <summary>ИНН из токена совпадает с ИНН в пути запроса.</summary>
     private sealed class SameCompany : AuthorizationHandler<SameCompany>, IAuthorizationRequirement
     {
@@ -56,17 +66,27 @@ public static class ClientAuth
 
     public static void MapClientSession(this RouteGroupBuilder api)
     {
-        api.MapPost("/companies/{inn}/session", async (string inn, PasswordRequest r, AppDbContext db, CompanyInsightsService companies, IConfiguration config, CancellationToken ct) =>
+        api.MapPost("/companies/{inn}/session", async (string inn, PasswordRequest r, AppDbContext db, CompanyInsightsService companies, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
                 var company = new Inn(inn).Value;
                 var password = RequirePassword(r.Password);
+                var now = clock.GetUtcNow();
+                if (Failures.TryGetValue(company, out var failed) && now - failed.Since < FailureWindow && failed.Count >= MaxFailures)
+                    return Results.Problem("Слишком много неверных паролей для этого кабинета — вход закрыт на 15 минут",
+                        title: "Слишком много запросов", statusCode: StatusCodes.Status429TooManyRequests);
                 var credential = await db.ClientCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.Inn == company, ct);
                 var ok = credential is not null
                     ? Hasher.VerifyHashedPassword(company, credential.PasswordHash, password) != PasswordVerificationResult.Failed
                     : await IsDemoAsync(company, companies, ct) && config["ClientAuth:DemoPassword"] is { Length: > 0 } demo
                         ? BackofficeAuth.SameText(demo, password)
                         : Hasher.VerifyHashedPassword(company, DummyHash, password) == PasswordVerificationResult.Success;
-                return ok ? SignIn(company) : Results.Problem(WrongPassword, statusCode: StatusCodes.Status401Unauthorized);
+                if (ok)
+                {
+                    Failures.TryRemove(company, out _);
+                    return SignIn(company);
+                }
+                Failures.AddOrUpdate(company, (1, now), (_, f) => now - f.Since < FailureWindow ? (f.Count + 1, f.Since) : (1, now));
+                return Results.Problem(WrongPassword, statusCode: StatusCodes.Status401Unauthorized);
             })
             .WithTags("Компании")
             .RequireRateLimiting("client-login")

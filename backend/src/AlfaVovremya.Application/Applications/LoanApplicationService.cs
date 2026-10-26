@@ -44,6 +44,8 @@ public sealed class LoanApplicationService(
         string inn, SubmitApplicationCommand command, string actor, string? idempotencyKey, CancellationToken ct)
     {
         var companyInn = new Inn(inn);
+        // Деньги — до копейки, как в БД (numeric(18,2)): иначе повтор с тем же Idempotency-Key не совпал бы с сохранённой заявкой
+        command = command with { Amount = Math.Round(command.Amount, 2, MidpointRounding.AwayFromZero) };
         if (idempotencyKey is not null)
         {
             // Повторная отправка с тем же ключом (двойной клик, ретрай сети) не создаёт дубль
@@ -54,7 +56,14 @@ public sealed class LoanApplicationService(
         _ = await gateway.FindRegistrationAsync(companyInn.Value, ct)
             ?? throw new NotFoundException($"Компания с ИНН {companyInn} не найдена в реестре");
 
-        if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } duplicate)
+        // Просроченные неподписанные оферты закрываем: иначе они вечно держали бы продукт («уже есть заявка»)
+        var company = await repository.ListByCompanyAsync(companyInn.Value, ct);
+        var now = clock.GetUtcNow();
+        var expired = company.Where(a => a.OfferExpired(now)).ToList();
+        foreach (var stale in expired) stale.Expire(now);
+        if (expired.Count > 0) await repository.SaveChangesAsync(ct);
+
+        if (OwnExposures.Duplicate(company, command.Product) is { } duplicate)
         {
             // Параллельный запрос с тем же ключом успел сохраниться между двумя проверками: это та же заявка, а не дубль
             if (idempotencyKey is not null && duplicate.IdempotencyKey == idempotencyKey) return (SameRequest(duplicate, command), true);
@@ -161,7 +170,7 @@ public sealed class LoanApplicationService(
     public async Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null, string? login = null)
     {
         var application = await LoadAsync(id, ct);
-        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
+        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         Decision Reassess(LoanRequest request) => _engine.Decide(
             application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures);
@@ -185,7 +194,7 @@ public sealed class LoanApplicationService(
     /// </summary>
     public async Task<ClientDebt> ClientDebtAsync(LoanApplication application, CancellationToken ct)
     {
-        var bank = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
+        var bank = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
         return new ClientDebt(application.Snapshot?.Bureau.TotalDebt ?? 0, bank.Sum(e => e.Amount), application.Amount);
     }
 

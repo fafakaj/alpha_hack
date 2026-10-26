@@ -25,16 +25,20 @@ public static class OwnExposures
     public static bool IsOpen(LoanApplication a) =>
         a.Status is not (ApplicationStatus.Rejected or ApplicationStatus.Cancelled or ApplicationStatus.Disbursed);
 
-    public static async Task<IReadOnlyList<BankExposure>> LoadAsync(ILoanApplicationRepository repository, string inn, Guid? except, CancellationToken ct) =>
-        From(await repository.ListByCompanyAsync(inn, ct), except);
+    public static async Task<IReadOnlyList<BankExposure>> LoadAsync(ILoanApplicationRepository repository, string inn, Guid? except, DateTimeOffset now, CancellationToken ct) =>
+        From(await repository.ListByCompanyAsync(inn, ct), now, except);
 
-    public static IReadOnlyList<BankExposure> From(IEnumerable<LoanApplication> applications, Guid? except = null) =>
-        applications.Where(a => a.Id != except).Select(Exposure).OfType<BankExposure>().ToList();
+    /// <param name="now">Просроченная неподписанная оферта — уже не обязательство банка.</param>
+    public static IReadOnlyList<BankExposure> From(IEnumerable<LoanApplication> applications, DateTimeOffset now, Guid? except = null) =>
+        applications.Where(a => a.Id != except && !a.OfferExpired(now)).Select(Exposure).OfType<BankExposure>().ToList();
 
     private static BankExposure? Exposure(LoanApplication a)
     {
+        // Одобренные и выданные — тоже по стрессовой ставке: иначе после одобрения у клиента снова появлялся бы запас по DSCR
         if (Committed.Contains(a.Status))
-            return a.Decision?.Offer is { } offer ? new BankExposure(a.Product, offer.Amount, offer.MonthlyPayment, "A-" + a.Number) : null;
+            return a.Decision?.Offer is { } offer
+                ? new BankExposure(a.Product, offer.Amount, CreditPolicy.DebtService(ProductCatalog.Get(a.Product), a.Request, offer.Amount, offer.TermMonths), "A-" + a.Number)
+                : null;
         if (!IsOpen(a)) return null;
         // Решения ещё нет или клиент его не принял: контроферта — по её условиям, иначе по запросу;
         // платёж — по стрессовой ставке, как у новой заявки в DSCR

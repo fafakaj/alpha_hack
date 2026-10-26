@@ -338,15 +338,15 @@ export function Landing() {
           <div className="bank-stats">
             <Reveal>
               <b>
-                <CountUp to={63} /> млн ₽
+                <CountUp to={40.3} decimals={1} /> млн ₽
               </b>
               <span>NPV за 3 года: базовый сценарий после налога и платы за капитал</span>
             </Reveal>
             <Reveal delay={100}>
               <b>
-                ≈ <CountUp to={50} />%
+                ≈ <CountUp to={63} />%
               </b>
-              <span>эффекта даёт экономия на ручном разборе — самый надёжный рычаг</span>
+              <span>эффекта 3-го года — экономия на ручном разборе: главная гипотеза, меряем её первой в пилоте</span>
             </Reveal>
             <Reveal delay={200}>
               <b>

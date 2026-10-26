@@ -96,7 +96,8 @@ export function Home() {
             <>
               <b>Разрыв закрыт</b>
               <span>
-                Минимум −{formatRubShort(gap.amount)} покрывает овердрафт {activeOverdraft.number} на {formatRubShort(activeOverdraft.amount)}
+                Минимум −{formatRubShort(gap.amount)} покроет ваш овердрафт на {formatRubShort(activeOverdraft.amount)}{' '}
+                <span style={{ whiteSpace: 'nowrap' }}>({activeOverdraft.number})</span>
               </span>
             </>
           ) : radarState === 'structural' && gap ? (
@@ -119,9 +120,20 @@ export function Home() {
               <span>поступлений хватает на все платежи</span>
             </>
           )}
-          <Link to="/app/simulator" className="hh-link">
-            Проверить условия кредита →
-          </Link>
+          {/* Ссылка ведёт туда, где у клиента есть следующий шаг: к лимиту, к подбору решения или в калькулятор */}
+          {radarState === 'covered' && activeOverdraft ? (
+            <Link to="/app/applications" className="hh-link">
+              Мой овердрафт →
+            </Link>
+          ) : radarState === 'structural' ? (
+            <Link to="/app/products" className="hh-link">
+              Подобрать решение →
+            </Link>
+          ) : (
+            <Link to={gap ? '/app/simulator?product=overdraft' : '/app/simulator'} className="hh-link">
+              Проверить условия кредита →
+            </Link>
+          )}
         </div>
       </section>
 

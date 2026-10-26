@@ -58,6 +58,10 @@ public sealed record RecurringPayment(string Name, decimal Amount, int DayOfMont
 {
     /// <summary>Months — номера месяцев 0..11 (как в JS), если платёж не ежемесячный.</summary>
     public bool DueOn(DateOnly date) => date.Day == DayOfMonth && (Months is null || Months.Contains(date.Month - 1));
+
+    /// <summary>Название внутри фразы: «аренда», но «УСН за квартал» — аббревиатура остаётся заглавной.</summary>
+    public string NameInSentence() =>
+        Name.Length > 1 && char.IsUpper(Name[1]) ? Name : Name.Length > 0 ? char.ToLowerInvariant(Name[0]) + Name[1..] : Name;
 }
 
 /// <summary>

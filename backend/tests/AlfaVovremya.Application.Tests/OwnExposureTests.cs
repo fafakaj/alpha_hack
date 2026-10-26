@@ -84,6 +84,57 @@ public class OwnExposureTests
     }
 
     [Fact]
+    public async Task Expired_offer_neither_blocks_new_application_nor_counts_as_debt()
+    {
+        var first = await SubmitAsync("coffee", ProductCode.Express, 800_000, 24);
+        await RunPipelineAsync(first.Id);
+        Assert.Equal(ApplicationStatus.Approved, first.Status);
+        var inn = SeedPersonas.Get("coffee").Inn;
+
+        _clock.Now = _clock.Now.AddDays(LoanApplication.OfferValidDays + 1);
+        Assert.Empty(await OwnExposures.LoadAsync(_repository, inn, null, _clock.GetUtcNow(), CancellationToken.None));
+
+        // Новая заявка закрывает просроченную оферту, а не получает «уже есть заявка»
+        var second = await SubmitAsync("coffee", ProductCode.Express, 800_000, 24);
+        Assert.Equal(ApplicationStatus.Cancelled, first.Status);
+        Assert.Contains("Срок предложения истёк", first.History[^1].Note);
+        Assert.NotEqual(first.Id, second.Id);
+    }
+
+    [Fact]
+    public async Task Disbursed_loan_shows_up_in_balance_and_forecast_payments()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("coffee").Inn;
+        var before = (await insights.GetCashflowAsync(inn, CancellationToken.None)).Forecast;
+
+        var loan = await DisburseAsync("coffee", ProductCode.Express, 800_000, 24);
+        var after = (await insights.GetCashflowAsync(inn, CancellationToken.None)).Forecast;
+
+        // Деньги на счёте сразу, а через месяц — первый платёж в прогнозе
+        Assert.Equal(before.History[^1].Balance + 800_000, after.History[^1].Balance);
+        Assert.Contains(after.Forecast, p => p.Outflows.Any(o => o.Name == $"Платёж по кредиту A-{loan.Number}" && o.Amount == loan.Decision!.Offer!.MonthlyPayment));
+    }
+
+    [Fact]
+    public async Task Approval_does_not_free_up_debt_capacity()
+    {
+        // В работе и после одобрения платёж по заявке один и тот же — по стрессовой ставке.
+        // Иначе одобрение снижало бы нагрузку, и калькулятор сразу предлагал бы ещё кредит сверх порога DSCR
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("coffee").Inn;
+        var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
+
+        var express = await SubmitAsync("coffee", ProductCode.Express, 800_000, 24);
+        var inProgress = await insights.SimulateAsync(inn, request, CancellationToken.None);
+        await RunPipelineAsync(express.Id);
+        Assert.Equal(ApplicationStatus.Approved, express.Status);
+        var approved = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        Assert.True(approved.MaxAmountByDscr <= inProgress.MaxAmountByDscr, $"после одобрения {approved.MaxAmountByDscr}, в работе {inProgress.MaxAmountByDscr}");
+    }
+
+    [Fact]
     public async Task Application_in_progress_for_another_product_is_counted_before_its_decision()
     {
         var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);

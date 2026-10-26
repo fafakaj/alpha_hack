@@ -36,7 +36,8 @@ export function Onboarding() {
   const [profile, setProfile] = useState<CompanyProfileDto | null>(null);
   const [name, setName] = useState('');
   const [role, setRole] = useState(ROLES[0]);
-  const [consent, setConsent] = useState({ pd: false, dbo: false });
+  // Согласие на БКИ — при подключении: радар и калькулятор делают мягкий запрос в бюро ещё до заявки (218-ФЗ)
+  const [consent, setConsent] = useState({ pd: false, dbo: false, bki: false });
   // Вход в кабинет найденной компании: пароль не храним, у демо-компаний — демо-пароль стенда
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -148,7 +149,7 @@ export function Onboarding() {
               <label htmlFor="ob-inn" className="inn-label">
                 ИНН компании или ИП
               </label>
-              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} value={inn} maxLength={12} onChange={(e) => {
+              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} aria-invalid={error ? true : undefined} value={inn} maxLength={12} onChange={(e) => {
                 setInn(e.target.value.replace(/\D/g, ''));
                 setPersona(null);
               }} disabled={searching} />
@@ -165,7 +166,7 @@ export function Onboarding() {
                 }}
               >
                 <label htmlFor="ob-password" className="inn-label">
-                  {mode === 'login' ? `Пароль кабинета «${persona.shortName}»` : 'Придумайте пароль — от 8 символов'}
+                  {mode === 'login' ? `Пароль кабинета «${persona.shortName.replace(/«([^»]*)»/g, '„$1“')}»` : 'Придумайте пароль — от 8 символов'}
                 </label>
                 <input
                   id="ob-password"
@@ -286,7 +287,7 @@ export function Onboarding() {
                 Назад
               </button>
               <button className="btn red" onClick={() => setStep(2)} disabled={!name.trim()}>
-                Дальше <ArrowIcon size={18} />
+                Далее <ArrowIcon size={18} />
               </button>
             </div>
           </section>
@@ -297,6 +298,7 @@ export function Onboarding() {
             <h1>Последний шаг</h1>
             <Consent id="pd" checked={consent.pd} onChange={(pd) => setConsent({ ...consent, pd })} />
             <Consent id="dbo" checked={consent.dbo} onChange={(dbo) => setConsent({ ...consent, dbo })} />
+            <Consent id="bki" checked={consent.bki} onChange={(bki) => setConsent({ ...consent, bki })} />
             <div className="security-note">
               <ShieldIcon size={20} />
               <span>
@@ -308,7 +310,7 @@ export function Onboarding() {
               <button className="btn ghost" onClick={() => setStep(1)}>
                 Назад
               </button>
-              <button className="btn red" onClick={finish} disabled={!consent.pd || !consent.dbo}>
+              <button className="btn red" onClick={finish} disabled={!consent.pd || !consent.dbo || !consent.bki}>
                 Открыть кабинет <ArrowIcon size={18} />
               </button>
             </div>

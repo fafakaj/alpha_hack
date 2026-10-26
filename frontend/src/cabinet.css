@@ -2184,3 +2184,99 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Правки по оценке коллегии (раунд 5) ---------- */
+
+/* Фокус поля — нейтральная рамка, красная — только у ошибки: пустое поле в фокусе не выглядит ошибкой */
+.inn-form input:focus,
+.ob-field input:focus {
+  border-color: #0b1f35;
+  box-shadow: 0 0 0 3px rgba(11, 31, 53, 0.12);
+}
+.inn-form input[aria-invalid='true'],
+.ob-field input[aria-invalid='true'] {
+  border-color: var(--accent);
+}
+/* Видимый фокус с клавиатуры везде, где у элемента нет своего */
+:where(a, button, [role='button'], [role='radio'], [tabindex]):focus-visible {
+  outline: 2px solid #0b1f35;
+  outline-offset: 2px;
+}
+
+.calc-products-grid {
+  display: none;
+}
+@media (max-width: 640px) {
+  .calc-products-wrap {
+    display: none;
+  }
+  .calc-products-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .calc-products-grid button {
+    padding: 10px 8px;
+    border: 1px solid #dcdde0;
+    border-radius: 12px;
+    background: #fff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .calc-products-grid button.active {
+    border-color: #0b1f35;
+    background: #0b1f35;
+    color: #fff;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Меню на телефоне — нижний таббар: всегда под рукой, а не уезжает вверх со страницей */
+  .sidebar nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: auto;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: #fff;
+    border-top: 1px solid #eceef1;
+    overflow: visible;
+  }
+  .sidebar.dark nav {
+    background: #0b0b0c;
+    border-top-color: rgba(255, 255, 255, 0.12);
+  }
+  /* Профиль и «Выйти» — справа от логотипа */
+  .sidebar-foot {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin: 0 0 0 auto;
+    gap: 10px;
+  }
+  .sidebar-foot .who > span:not(.avatar) {
+    display: none;
+  }
+  .sidebar-foot .link-btn {
+    font-size: 13px;
+  }
+  /* Кнопка ассистента — над таббаром; низ страницы — с запасом под обе */
+  .assistant-fab {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  .content .page {
+    padding-bottom: 168px;
+  }
+}
+/* Соответствие в подборе — не красное: красный у Альфы — акцент и ошибка, а лучший вариант не ошибка */
+.meter.strong b {
+  color: var(--text);
+}
+.meter.strong .meter-bar span {
+  background: #0b1f35;
+}

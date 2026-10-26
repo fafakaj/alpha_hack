@@ -43,7 +43,7 @@ docker compose --profile ai up --build      # + локальная LLM Qwen3-4B-
 ```bash
 python scripts/e2e_smoke.py http://localhost:8088          # 10 сквозных сценариев, включая сверку схемы OpenAPI целиком и Postman (сначала сбрасывает демо-данные)
 python scripts/export_openapi.py                           # перевыгрузить docs/api/openapi.json после изменения API
-cd backend && dotnet test --solution AlfaVovremya.slnx     # 508 тестов (46 интеграционных — PostgreSQL в Testcontainers и HTTP API, нужен Docker)
+cd backend && dotnet test --solution AlfaVovremya.slnx     # 511 тестов (46 интеграционных — PostgreSQL в Testcontainers и HTTP API, нужен Docker)
 python ml/train.py                                         # переобучить скоркарту (Python 3.13, ml/requirements.txt)
 python ml/validate_sba.py SBAnational.csv                  # проверить методику на 700 тыс. реальных кредитов SBA (файл — см. THIRD_PARTY_NOTICES)
 ```

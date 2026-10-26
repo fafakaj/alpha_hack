@@ -123,7 +123,10 @@ public class DebtCapacityTests
         var withGuarantee = _engine.Decide(p, guaranteed, Today);
 
         var catalog = ProductCatalog.Get(product);
-        var lowerRate = CreditPolicy.RateFor(catalog, decision.Pd, guaranteed) < CreditPolicy.RateFor(catalog, decision.Pd, plain);
+        // Ставку сравниваем с офертой: клиенту предложено именно это, а не запрошенная сумма
+        var atOffer = decision.Offer is { } offer ? guaranteed with { Amount = offer.Amount, TermMonths = offer.TermMonths } : guaranteed;
+        var lowerRate = decision.Offer is { } o
+            && CreditPolicy.RateFor(catalog, _engine.Decide(p, atOffer, Today).Pd, atOffer) < o.Rate;
         var moreAmount = decision.Limit < amount && withGuarantee.Limit > decision.Limit;
         var expected = decision.Outcome is Outcome.CounterOffer or Outcome.ManualReview
             && CreditPolicy.UmbrellaAvailable(p.Registration, catalog) && (lowerRate || moreAmount);

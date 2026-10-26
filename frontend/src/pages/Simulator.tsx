@@ -17,7 +17,7 @@ import { AnimatedNumber } from '../components/Motion';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import { allProducts, productById } from '../domain/products';
 import type { Alternative, Decision, ProductId } from '../domain/types';
-import { usePersona } from '../state/usePersona';
+import { useBankCashflow, usePersona } from '../state/usePersona';
 
 const SHORT_NAME: Record<ProductId, string> = {
   overdraft: 'Овердрафт',
@@ -61,6 +61,14 @@ export function Simulator() {
   // Оценка залога: из ссылки, иначе из демо-сценария компании. Без неё сервер не ограничит сумму залогом
   const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
+  // Овердрафт уже подключён — второй не выдаём, поэтому калькулятор без явного продукта открываем на экспресс-кредите
+  const { activeOverdraft } = useBankCashflow();
+  const [defaultChecked, setDefaultChecked] = useState(params.has('product'));
+  useEffect(() => {
+    if (defaultChecked || activeOverdraft === undefined) return;
+    setDefaultChecked(true);
+    if (activeOverdraft && productId === 'overdraft') pick('express');
+  }, [activeOverdraft, defaultChecked]);
 
   const pick = (id: ProductId) => {
     const p = productById(id);
@@ -106,6 +114,8 @@ export function Simulator() {
   const fresh = remote?.key === key;
   const rejected = refusal?.key === key ? refusal.detail.replace(/\.?$/, '.') : null;
   const decision = remote?.decision;
+  // Клиент другого банка: отказ по отраслевой оценке потока — не окончательный, конвейер попросит выписку
+  const needsStatementOnly = decision?.needsStatement === true && decision.outcome === 'REJECTED';
   const step = product.maxAmount > 30_000_000 ? 1_000_000 : product.maxAmount > 5_000_000 ? 100_000 : 50_000;
   const fixedTerm = product.minTerm === product.maxTerm;
   const revolving = productId === 'overdraft';
@@ -127,6 +137,14 @@ export function Simulator() {
                 <Segment key={p.id} id={p.id} title={SHORT_NAME[p.id]} />
               ))}
             </SegmentedControl>
+          </div>
+          {/* На телефоне четыре продукта не помещаются в одну строку — сетка 2×2 с полными подписями */}
+          <div className="calc-products-grid" role="radiogroup" aria-label="Продукт">
+            {allProducts().map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={p.id === productId} className={p.id === productId ? 'active' : undefined} onClick={() => pick(p.id)}>
+                {SHORT_NAME[p.id]}
+              </button>
+            ))}
           </div>
           <p className="calc-tagline">{product.tagline}</p>
 
@@ -177,7 +195,7 @@ export function Simulator() {
               checked={umbrella}
               onChange={(_, { checked }) => setUmbrella(checked)}
               label="Поручительство Корпорации МСП"
-              hint="Госпрограмма покрывает до 50% риска банка — шанс одобрения и ставка лучше"
+              hint="Госпрограмма закрывает до 50% риска банка: ставка или сумма могут стать лучше. Комиссию берёт Корпорация МСП, решение подтверждает аналитик"
             />
             <Switch
               block
@@ -210,16 +228,26 @@ export function Simulator() {
                   {decision.advice[0]}
                 </div>
               )}
-              <div className="calc-status" key={decision.outcome}>
-                <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
-                <div>
-                  <b>{outcomeTitle(decision.outcome)}</b>
-                  <span>
-                    {OUTCOME_VIEW[decision.outcome].hint}
-                    {decision.outcome === 'MANUAL_REVIEW' && ` ${product.reviewTime}`}
-                  </span>
+              {needsStatementOnly ? (
+                <div className="calc-status" key="statement">
+                  <IconTile icon={ExclamationCircleMIcon} tone="attention" size={48} />
+                  <div>
+                    <b>Нужна выписка</b>
+                    <span>Без оборотов по счёту оценка только отраслевая — решим по выписке в заявке</span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="calc-status" key={decision.outcome}>
+                  <IconTile icon={OUTCOME_VIEW[decision.outcome].icon} tone={OUTCOME_VIEW[decision.outcome].tone} size={48} />
+                  <div>
+                    <b>{outcomeTitle(decision.outcome)}</b>
+                    <span>
+                      {decision.outcome === 'REJECTED' && decision.alternatives.length === 0 ? 'Почему и что делать — ниже' : OUTCOME_VIEW[decision.outcome].hint}
+                      {decision.outcome === 'MANUAL_REVIEW' && ` ${product.reviewTime}`}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {decision.offer ? (
                 <>
@@ -250,24 +278,36 @@ export function Simulator() {
                         <dd>{formatRub(decision.offer.overpayment)}</dd>
                       </div>
                     )}
+                    {revolving && decision.offer.limitFeePerYear !== undefined && decision.offer.limitFeePerYear > 0 && (
+                      <div>
+                        <dt>Плата за лимит</dt>
+                        <dd>{formatRub(decision.offer.limitFeePerYear)} в год</dd>
+                      </div>
+                    )}
                   </dl>
                 </>
               ) : (
-                <p className="calc-empty">По этим параметрам предложения нет. Посмотрите варианты ниже или измените сумму и срок.</p>
+                <p className="calc-empty">
+                  {needsStatementOnly
+                    ? 'Подайте заявку — банк попросит выписку за 6 месяцев и посчитает по фактическим оборотам.'
+                    : decision.alternatives.length > 0
+                      ? 'По этим параметрам предложения нет. Посмотрите варианты ниже или измените сумму и срок.'
+                      : 'По этим параметрам предложения нет. Почему — ниже, в разделе «Почему такое решение».'}
+                </p>
               )}
 
               <Button
                 view="accent"
                 size={56}
                 block
-                disabled={decision.outcome === 'REJECTED'}
+                disabled={decision.outcome === 'REJECTED' && !needsStatementOnly}
                 onClick={() =>
                   navigate(
                     `/app/apply/${productId}?amount=${decision.offer?.amount ?? amount}&term=${decision.offer?.termMonths ?? term}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}${pledgeParams(fullPledge)}&source=simulator`,
                   )
                 }
               >
-                {decision.outcome === 'COUNTER_OFFER' ? 'Оформить на этих условиях' : 'Оформить заявку'}
+                {needsStatementOnly ? 'Подать заявку с выпиской' : decision.outcome === 'COUNTER_OFFER' ? 'Оформить на этих условиях' : 'Оформить заявку'}
               </Button>
               <p className="calc-note">
                 {rejected && !fresh ? `${rejected} ` : offline ? 'Сервер банка недоступен. ' : fresh ? '' : 'Пересчитываем… '}Условия предварительные, итоговое решение — после проверки заявки.

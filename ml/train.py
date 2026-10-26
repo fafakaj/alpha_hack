@@ -224,6 +224,9 @@ def main() -> None:
 
     s_train, s_oot = score(train), score(oot)
     pd_train, pd_oot = pd_from(s_train), pd_from(s_oot)
+    # Заявки, которые политика вообще может одобрить: покрытие ≥ 1,25, бизнесу ≥ 9 мес., PD ≤ 10%.
+    # Gini на всём потоке завышен слабыми заявками, которые и без модели отсекает DSCR, — честнее мерить и здесь
+    approvable = np.asarray((oot["dscr"] >= 1.25) & (oot["business_age_months"] >= 9)) & (np.asarray(pd_oot) <= 0.10)
 
     metrics = {
         "trainSize": len(train),
@@ -235,6 +238,9 @@ def main() -> None:
         "ksOot": round(ks(oot["default"], pd_oot), 4),
         "psiScore": round(psi(s_train, s_oot), 4),
         "giniTrueModelOot": round(gini(oot["default"], oot["pd_true"]), 4),
+        "giniOotApprovable": round(gini(oot["default"][approvable], np.asarray(pd_oot)[approvable]), 4),
+        "approvableSizeOot": int(approvable.sum()),
+        "defaultRateApprovableOot": round(float(oot["default"][approvable].mean()), 4),
     }
 
     # Кварталы обучения — внутри выборки, кварталы 7–8 — вне времени: помечаем, чтобы не выдавать одно за другое
@@ -342,6 +348,11 @@ def render_report(features, metrics, quarters, grades, tails, calibration, recov
         f"| KS: вне времени | {num(metrics['ksOot'], 3)} |",
         f"| PSI баллов: обучение → вне времени | {num(metrics['psiScore'], 3)} (< 0,1 — стабильно) |",
         f"| Потолок: Gini истинной модели генератора | {num(metrics['giniTrueModelOot'], 3)} |",
+        f"| Gini вне времени на заявках, которые политика может одобрить (DSCR ≥ 1,25, бизнесу ≥ 9 мес., PD ≤ 10%) | "
+        f"{num(metrics['giniOotApprovable'], 3)} ({metrics['approvableSizeOot']:,} заявок, дефолтов {pct(metrics['defaultRateApprovableOot'])}) |".replace(f"{metrics['approvableSizeOot']:,}", f"{metrics['approvableSizeOot']:,}".replace(",", " ")),
+        "",
+        "Gini на всём потоке выше, чем на одобряемых: слабые заявки (больше половины потока с DSCR < 1,25) политика отсекает "
+        "и без модели. Для решения о выдаче важна вторая цифра — различение внутри тех, кого банк реально рассматривает.",
         "",
         "Потолок меньше 1, потому что в генераторе есть необъяснимая признаками часть риска и маржа компании "
         "отличается от отраслевой. Скоркарта на наблюдаемых признаках близка к потолку.",

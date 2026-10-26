@@ -105,7 +105,9 @@ public class PipelineTests
         await _service.DecideAsync(app.Id, UnderwriterVerdict.RequestInfo, "Андеррайтер Е. Волкова", "Отчёт об оценке залога и выписка из ЕГРН", CancellationToken.None);
 
         Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
-        Assert.Equal(new InfoRequest("Отчёт об оценке залога и выписка из ЕГРН", true, _clock.GetUtcNow()), app.InfoRequest);
+        // Время — момент запроса; события одного действия журнал разводит на микросекунды, чтобы сохранить их порядок
+        Assert.Equal(new InfoRequest("Отчёт об оценке залога и выписка из ЕГРН", true, _clock.GetUtcNow()), app.InfoRequest! with { At = _clock.GetUtcNow() });
+        Assert.True((app.InfoRequest!.At - _clock.GetUtcNow()).Duration() < TimeSpan.FromMilliseconds(1));
 
         await _service.UploadDocumentAsync(app.Id, new UploadedFile("ЕГРН.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]), "Клиент", CancellationToken.None);
 

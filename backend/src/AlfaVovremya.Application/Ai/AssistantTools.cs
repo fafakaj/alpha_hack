@@ -97,8 +97,12 @@ public sealed class CashflowTool(CompanyInsightsService insights) : IAssistantTo
                 date = gap.Date.ToString("d MMMM", CultureInfo.GetCultureInfo("ru-RU")),
                 daysAhead = gap.DaysAhead,
                 shortage = Math.Round(gap.Amount),
-                payments = gap.Causes.Select(c => c.Name).Distinct(),
+                worstDate = gap.WorstDate?.ToString("d MMMM", CultureInfo.GetCultureInfo("ru-RU")),
+                recoveryDate = gap.RecoveryDate?.ToString("d MMMM", CultureInfo.GetCultureInfo("ru-RU")),
+                payments = gap.Causes.Select(c => c.NameInSentence()).Distinct(),
             },
+            // Овердрафт уже одобрен или выдан: разрыв закрыт им, второй лимит не нужен
+            activeOverdraft = insight.ActiveOverdraft is { } od ? new { number = od.Number, limit = od.Amount } : null,
             bankOffer = insight.Offer is null ? null : new { product = "OVERDRAFT", amount = insight.Offer.Amount, coversGap = insight.Offer.CoversGap },
             offerNotice = insight.RadarNotice,
         });

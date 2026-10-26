@@ -5,11 +5,12 @@ namespace AlfaVovremya.Domain.Cashflow;
 public sealed record DayPoint(DateOnly Date, decimal Balance, decimal Income, IReadOnlyList<RecurringPayment> Outflows, bool IsForecast);
 
 /// <summary>
-/// Кассовый разрыв: Date — первый день в минусе, Amount — худшая точка на всём горизонте прогноза.
+/// Кассовый разрыв: Date — первый день в минусе, Amount — худшая точка на всём горизонте прогноза, WorstDate — её дата.
 /// Structural — отток постоянный (к концу горизонта остаток в минусе или в минусе больше 40% дней):
 /// овердрафт такой разрыв не закрывает и стал бы постоянным финансированием, поэтому радар его не предлагает.
 /// </summary>
-public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit, bool Structural = false, DateOnly? RecoveryDate = null);
+public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit, bool Structural = false, DateOnly? RecoveryDate = null,
+    DateOnly? WorstDate = null);
 
 /// <param name="ObservedTurnover">Обороты только фактических месяцев (выписка другого банка): по ним считается вариация.</param>
 public sealed record CashflowForecast(
@@ -39,6 +40,21 @@ public sealed record CashflowForecast(
     }
 }
 
+/// <summary>Кредит нашего банка, уже выданный: сумма пришла на счёт в день выдачи, дальше раз в месяц — платёж.</summary>
+public sealed record LoanFlow(DateOnly DisbursedOn, decimal Amount, decimal MonthlyPayment, string Name)
+{
+    /// <summary>Сколько этот кредит изменил остаток к концу дня date: плюс сумма, минус платежи, наступившие к этому дню.</summary>
+    public decimal BalanceEffect(DateOnly date)
+    {
+        if (date < DisbursedOn) return 0;
+        var paid = 0;
+        while (DisbursedOn.AddMonths(paid + 1) <= date) paid++;
+        return Amount - MonthlyPayment * paid;
+    }
+
+    public bool PaymentDue(DateOnly date) => date > DisbursedOn && date.Day == DisbursedOn.AddMonths(1).Day;
+}
+
 /// <summary>
 /// Прогноз остатка: история по выписке + прогноз по сезонности, дню недели и регулярным платежам.
 /// Единственный расчёт прогноза: кабинет получает его через GET /api/v1/companies/{inn}/cashflow.
@@ -50,8 +66,13 @@ public sealed class CashflowForecaster
     /// <summary>Доля дней в минусе, начиная с которой отток считается структурным, а не временным разрывом.</summary>
     private const double StructuralNegativeShare = 0.4;
 
-    public CashflowForecast Build(string seedKey, Industry industry, AccountProfile account, DateOnly today)
+    /// <param name="loans">
+    /// Выданные кредиты нашего банка: деньги на счёте и платежи по ним. Последняя точка истории — остаток сейчас,
+    /// поэтому кредит, выданный сегодня, в ней уже есть.
+    /// </param>
+    public CashflowForecast Build(string seedKey, Industry industry, AccountProfile account, DateOnly today, IReadOnlyList<LoanFlow>? loans = null)
     {
+        loans ??= [];
         var random = new Mulberry32(SeedOf(seedKey));
 
         var raw = new List<DayPoint>(HistoryDays);
@@ -65,7 +86,7 @@ public sealed class CashflowForecaster
             raw.Add(new DayPoint(date, running, income, outflows, false));
         }
         var shift = account.BalanceToday - running;
-        var history = raw.Select(p => p with { Balance = p.Balance + shift }).ToList();
+        var history = raw.Select(p => p with { Balance = p.Balance + shift + loans.Sum(l => l.BalanceEffect(p.Date == today.AddDays(-1) ? today : p.Date)) }).ToList();
 
         var forecast = new List<DayPoint>(ForecastDays);
         var balance = account.BalanceToday;
@@ -75,7 +96,8 @@ public sealed class CashflowForecaster
             var income = ExpectedIncome(industry, account, date);
             var outflows = PaymentsOn(account, date);
             balance += income - outflows.Sum(p => p.Amount);
-            forecast.Add(new DayPoint(date, balance, income, outflows, true));
+            var credit = loans.Where(l => l.PaymentDue(date)).Select(l => new RecurringPayment($"Платёж по кредиту {l.Name}", l.MonthlyPayment, date.Day)).ToList();
+            forecast.Add(new DayPoint(date, balance + loans.Sum(l => l.BalanceEffect(date)), income, credit.Count == 0 ? outflows : [.. outflows, .. credit], true));
         }
 
         var monthly = new List<decimal>(12);
@@ -108,7 +130,7 @@ public sealed class CashflowForecaster
         var recovery = forecast.FirstOrDefault(p => p.Date > troughDate && p.Balance >= 0)?.Date;
         var amount = -trough;
         var suggested = Math.Ceiling(amount * 1.2m / 50_000m) * 50_000m;
-        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested, structural, recovery);
+        return new CashGap(firstNegative.Date, firstNegative.Date.DayNumber - today.DayNumber, amount, causes, suggested, structural, recovery, troughDate);
     }
 
     private static decimal ExpectedIncome(Industry industry, AccountProfile account, DateOnly date) =>

@@ -3,6 +3,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# Пароль демо-компаний для автовхода — тот же, что у API (CLIENT_DEMO_PASSWORD в .env)
+ARG VITE_CLIENT_DEMO_PASSWORD=alfa-demo
+ENV VITE_CLIENT_DEMO_PASSWORD=$VITE_CLIENT_DEMO_PASSWORD
 RUN npm run build
 
 # nginx без root: слушает 8080, pid и временные файлы — в /tmp (в compose — tmpfs при read_only)

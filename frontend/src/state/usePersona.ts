@@ -60,7 +60,8 @@ export function useBankCashflow() {
     forecast: fresh?.forecast ?? null,
     balanceToday: fresh?.balanceToday ?? null,
     radar: fresh ? fresh.radar : undefined,
-    activeOverdraft: fresh?.activeOverdraft ?? null,
+    // undefined — прогноз ещё грузится, null — овердрафта нет
+    activeOverdraft: fresh ? fresh.activeOverdraft : undefined,
     error,
   };
 }

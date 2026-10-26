@@ -132,7 +132,17 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
         </ul>
       </div>
       {/* Советы движка обращены к клиенту («Обычно это занимает…») — аналитику не показываем; его же решение — показываем */}
-      {decision.advice.length > 0 && (!showTech || byUnderwriter) && (
+      {/* Аналитику — его решение по существу, без клиентских формулировок «примите и подпишите» */}
+      {showTech && byUnderwriter && decision.offer && (
+        <div>
+          <div className="label">Решение аналитика</div>
+          <p style={{ margin: '6px 0 0', fontSize: 14 }}>
+            {decision.outcome === 'COUNTER_OFFER' ? 'Контроферта' : 'Одобрено'}: {formatRubShort(decision.offer.amount)} на {decision.offer.termMonths} мес. под{' '}
+            {formatPercent(decision.offer.rate)}
+          </p>
+        </div>
+      )}
+      {decision.advice.length > 0 && (!showTech || (byUnderwriter && !decision.offer)) && (
         <div>
           <div className="label">{byUnderwriter ? 'Решение аналитика' : 'Что можно сделать'}</div>
           <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.5 }}>

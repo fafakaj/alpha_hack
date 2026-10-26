@@ -129,7 +129,7 @@ public sealed class UnderwriterCopilot(ILlmClient llm, CashflowForecaster foreca
         var forecast = forecaster.Build(s.Registration.Inn, s.Registration.Industry, s.Account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
         var avg = forecast.AverageMonthlyTurnover;
         rules.Add($"Запрошено {a.Amount:N0} ₽ на {a.TermMonths} мес. — {a.Amount / Math.Max(avg, 1):0.0} среднемесячного оборота ({avg:N0} ₽)");
-        if (s.Bureau.Loans.Count > 0) rules.Add($"Текущий долг {s.Bureau.TotalDebt:N0} ₽ у {s.Bureau.Loans.Count} кредиторов, платежи {s.Bureau.MonthlyPayments:N0} ₽/мес.");
+        if (s.Bureau.Loans.Count > 0) rules.Add($"Текущий долг {s.Bureau.TotalDebt:N0} ₽ у {s.Bureau.Loans.Count} {(s.Bureau.Loans.Count % 10 == 1 && s.Bureau.Loans.Count % 100 != 11 ? "кредитора" : "кредиторов")}, платежи {s.Bureau.MonthlyPayments:N0} ₽/мес.");
         if (s.Bureau.Overdue30Last12m > 0) rules.Add($"В БКИ {s.Bureau.Overdue30Last12m} просрочка 30+ за 12 мес. — уточнить причину");
         if (s.Flags.MassAddress) rules.Add("ФНС: адрес массовой регистрации — запросить договор аренды");
         if (a.Collateral) rules.Add("Заявлен залог — нужна оценка и проверка обременений");

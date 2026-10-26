@@ -16,10 +16,10 @@ public sealed record SubmitApplicationRequest(
     ProductCode Product,
     decimal Amount,
     int TermMonths,
-    string Purpose,
+    string? Purpose,
     bool Collateral,
     bool Umbrella,
-    ConsentsDto Consents,
+    ConsentsDto? Consents,
     ApplicationSource Source = ApplicationSource.Manual,
     CollateralType? CollateralType = null,
     decimal? CollateralValue = null);

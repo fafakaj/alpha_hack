@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { Checkbox } from '@alfalab/core-components/checkbox';
 import { Typography } from '@alfalab/core-components/typography';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -112,6 +113,13 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
           <br />
           <b>автоматически с поступлений</b>
         </span>
+        {offer.limitFeePerYear !== undefined && offer.limitFeePerYear > 0 && (
+          <span>
+            <span className="label">Плата за лимит</span>
+            <br />
+            <b>{formatRub(offer.limitFeePerYear)} в год</b>
+          </span>
+        )}
       </div>
     );
   }
@@ -305,7 +313,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           )}
           {app.status !== 'REJECTED' && d.offer?.validUntil && (
             <p className="small" style={{ marginBottom: 0 }}>
-              Предложение действует до {new Date(d.offer.validUntil).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}. Потом
+              Предложение действует до {new Date(d.offer.validUntil).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\.$/, '')}. Потом
               условия придётся пересчитать.
             </p>
           )}
@@ -354,19 +362,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   }
 
   if (app.status === 'OFFER_ACCEPTED' && d?.offer) {
-    return (
-      <div className="card">
-        <h3>Подпишите договор</h3>
-        <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
-        <p className="small muted">
-          Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
-          версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
-        </p>
-        <Button view="accent" size={48} onClick={() => void store.sign(app.id).catch(() => undefined)}>
-          Подписать договор
-        </Button>
-      </div>
-    );
+    return <SignStep offer={d.offer} revolving={app.productId === 'overdraft'} onSign={() => void store.sign(app.id).catch(() => undefined)} />;
   }
 
   if (app.status === 'SIGNING') {
@@ -384,7 +380,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         <h3>Овердрафт {formatRubShort(d.offer.amount)} подключён</h3>
         <p className="muted">
           Когда на счёте не хватит денег на платёж, банк доплатит из лимита. Проценты — только за дни в минусе, долг гасится автоматически с
-          ближайших поступлений. Прогнозируемый кассовый разрыв закрыт.
+          ближайших поступлений{d.offer.limitFeePerYear ? `; плата за лимит — ${formatRub(d.offer.limitFeePerYear)} в год` : ''}. Прогнозируемый кассовый разрыв закрыт.
         </p>
       </div>
     );
@@ -421,6 +417,43 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   return (
     <div className="card">
       <h3>{STATUS_LABEL[app.status]}</h3>
+    </div>
+  );
+}
+
+/** Подпись — после того как клиент увидел все условия: график платежей (или условия лимита) и подтверждение, что он с ними ознакомлен */
+function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boolean; onSign: () => void }) {
+  const [agreed, setAgreed] = useState(false);
+  return (
+    <div className="card">
+      <h3>Подпишите договор</h3>
+      <OfferView offer={offer} revolving={revolving} />
+      {revolving ? (
+        <p className="small" style={{ marginTop: 12 }}>
+          Графика платежей у овердрафта нет: банк доплачивает платежи из лимита, проценты {formatPercent(offer.rate)} годовых начисляются только за дни в
+          минусе, долг гасится с ближайших поступлений.
+          {offer.limitFeePerYear ? ` Плата за лимит — ${formatRub(offer.limitFeePerYear)} в год, даже если лимит не понадобится.` : ''}
+        </p>
+      ) : (
+        <>
+          <h4 style={{ margin: '16px 0 8px' }}>График платежей</h4>
+          <Schedule offer={offer} />
+        </>
+      )}
+      <div style={{ margin: '12px 0' }}>
+        <Checkbox
+          checked={agreed}
+          onChange={(_, { checked }) => setAgreed(checked)}
+          label={revolving ? 'С условиями лимита ознакомлен(а)' : 'С условиями и графиком платежей ознакомлен(а)'}
+        />
+      </div>
+      <p className="small muted">
+        Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
+        версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
+      </p>
+      <Button view="accent" size={48} disabled={!agreed} onClick={onSign}>
+        Подписать договор
+      </Button>
     </div>
   );
 }

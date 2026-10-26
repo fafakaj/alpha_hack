@@ -42,10 +42,10 @@ services:
       External__BaseUrl: http://mock-external:5080/
       Pipeline__RunWorker: "true"
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
-      # X-Forwarded-For принимаем только от nginx — из подсети этой compose-сети
-      ForwardedHeaders__KnownNetworks__0: ${COMPOSE_SUBNET:-172.31.250.0/24}
-      # Демо-стенд: кнопка «Сбросить данные». На проде не включать
-      Demo__AllowReset: "true"
+      # X-Forwarded-For принимаем только от nginx — с его адреса, а не от всей подсети (в ней и шлюз Docker, через который ходит хост)
+      ForwardedHeaders__KnownNetworks__0: ${WEB_PROXY_IP:-172.31.250.10}/32
+      # Демо-стенд: кнопка «Сбросить данные» и сбои источников. Показ в сети (WEB_BIND=0.0.0.0) — с DEMO_ALLOW_RESET=false
+      Demo__AllowReset: ${DEMO_ALLOW_RESET:-true}
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
       Ai__BaseUrl: http://ollama:11434/
       Ai__Model: ${AI_MODEL:-qwen3:4b-instruct}
@@ -87,12 +87,18 @@ services:
   web:
     build:
       context: ./frontend
+      args:
+        VITE_CLIENT_DEMO_PASSWORD: ${CLIENT_DEMO_PASSWORD:-alfa-demo}
     ports:
       # По умолчанию — только localhost; WEB_BIND=0.0.0.0 — показ в сети (см. предупреждение в шапке)
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:8080"
     depends_on:
       api:
         condition: service_healthy
+    networks:
+      default:
+        # Постоянный адрес: только ему API доверяет X-Forwarded-For
+        ipv4_address: ${WEB_PROXY_IP:-172.31.250.10}
     restart: unless-stopped
     mem_limit: 64m
     # nginx без root (uid 101), файловая система только для чтения: pid и временные файлы — в /tmp
@@ -125,8 +131,8 @@ services:
       - ollama:/root/.ollama
     restart: "no"
 
-# Подсеть задана явно: API доверяет X-Forwarded-For только из неё (nginx). Второй стенд на той же машине —
-# с другой подсетью: COMPOSE_SUBNET=172.31.251.0/24 docker compose -p other up
+# Подсеть задана явно, у nginx — постоянный адрес в ней: API доверяет X-Forwarded-For только ему. Второй стенд на той же машине —
+# с другой подсетью и адресом: COMPOSE_SUBNET=172.31.251.0/24 WEB_PROXY_IP=172.31.251.10 docker compose -p other up
 networks:
   default:
     ipam:

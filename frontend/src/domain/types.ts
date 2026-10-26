@@ -104,6 +104,9 @@ export interface Offer {
   rate: number;
   monthlyPayment: number;
   overpayment: number;
+  /** Овердрафт: плата за лимит (в год и в месяц) — платится, даже если лимит не занят */
+  limitFeePerYear?: number;
+  limitFeePerMonth?: number;
   /** До какого момента клиент может принять условия (ISO); просроченную оферту сервер не примет */
   validUntil?: string;
 }

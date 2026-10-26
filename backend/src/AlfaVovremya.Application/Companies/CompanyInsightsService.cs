@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
@@ -36,7 +37,7 @@ public sealed class CompanyInsightsService(
     {
         var registration = await FindAsync(inn, ct);
         var account = await gateway.GetAccountProfileAsync(registration.Inn, ct);
-        var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today());
+        var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today(), await LoansAsync(registration.Inn, ct));
         return new CompanyProfile(registration, Finance.MonthsBetween(registration.RegisteredAt, Today()), account.HasStatements, Math.Round(forecast.AverageMonthlyTurnover));
     }
 
@@ -44,7 +45,7 @@ public sealed class CompanyInsightsService(
     {
         var registration = await FindAsync(inn, ct);
         var account = await gateway.GetAccountProfileAsync(registration.Inn, ct);
-        var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today());
+        var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today(), await LoansAsync(registration.Inn, ct));
         var exposures = await ExposuresAsync(registration.Inn, ct);
         var activeOverdraft = exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft && !e.InProgress);
         // Структурный отток овердрафтом не лечится, а при действующем лимите второй не предлагаем
@@ -89,17 +90,37 @@ public sealed class CompanyInsightsService(
         var registration = await FindAsync(inn, ct);
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var decision = engine.Decide(snapshot, request, Today(), await ExposuresAsync(registration.Inn, ct));
-        // Тот же шаг проверки, что в конвейере: без оборотов по счёту решение только предварительное
-        return snapshot.Account.HasStatements || decision.Outcome == Outcome.Rejected
-            ? decision
+        // Тот же шаг проверки, что в конвейере: без оборотов по счёту решение только предварительное.
+        // Отказ по потоку без выписки тоже предварительный — конвейер попросил бы выписку, а не отказал; окончательны только стоп-факторы
+        if (snapshot.Account.HasStatements || decision.StopFactors.Count > 0) return decision;
+        return decision.Outcome == Outcome.Rejected
+            ? decision with { NeedsStatement = true, Advice = [StatementRejectAdvice, .. decision.Advice] }
             : decision with { NeedsStatement = true, Advice = [StatementAdvice, .. decision.Advice] };
     }
+
+    public const string StatementRejectAdvice =
+        "Расчёт предварительный: счёт компании в другом банке, и без выписки банк видит только отраслевую оценку потока — по ней платёж не проходит. "
+        + "Подайте заявку: попросим выписку за 6 месяцев и решим по фактическим оборотам.";
 
     public const string StatementAdvice =
         "Расчёт предварительный: счёт компании в другом банке. В заявке попросим выписку за 6 месяцев — решение примем по фактическим оборотам.";
 
+    /// <summary>Выданные кредиты (не овердрафт): деньги уже на счёте, и прогноз остатка должен это показать.</summary>
+    private async Task<IReadOnlyList<LoanFlow>> LoansAsync(string inn, CancellationToken ct)
+    {
+        if (applications is null) return [];
+        return (await applications.ListByCompanyAsync(inn, ct))
+            .Where(a => a is { Status: ApplicationStatus.Disbursed, Decision.Offer: not null } && a.Product != ProductCode.Overdraft)
+            .Select(a => new LoanFlow(
+                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.History.Last(e => e.To == ApplicationStatus.Disbursed).At, clock.LocalTimeZone).DateTime),
+                a.Decision!.Offer!.Amount,
+                a.Decision.Offer.MonthlyPayment,
+                "A-" + a.Number))
+            .ToList();
+    }
+
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync(string inn, CancellationToken ct) =>
-        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, ct);
+        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, clock.GetUtcNow(), ct);
 
     /// <summary>Компания по ИНН из реестра: неверный ИНН — 422, нет у источников — 404.</summary>
     public async Task<CompanyRegistration> FindAsync(string inn, CancellationToken ct) =>

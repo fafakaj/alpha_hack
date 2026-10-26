@@ -207,7 +207,7 @@ public sealed class LoanApplication : AggregateRoot
         EnrichmentAttempts++;
         UpdatedAt = now;
         if (EnrichmentAttempts == 1)
-            _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor,
+            Log(new ApplicationEvent(now, Status, Status, PipelineActor,
                 $"{EnrichmentSources.NotResponding(unavailable, CompanyInn)} — повторяем запрос"));
     }
 
@@ -245,7 +245,7 @@ public sealed class LoanApplication : AggregateRoot
         StalledAt = now;
         StallReason = reason;
         UpdatedAt = now;
-        _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor, StallMessage));
+        Log(new ApplicationEvent(now, Status, Status, PipelineActor, StallMessage));
     }
 
     /// <summary>Что видит клиент, пока заявка задержана.</summary>
@@ -261,7 +261,7 @@ public sealed class LoanApplication : AggregateRoot
         StalledAt = null;
         StallReason = null;
         UpdatedAt = now;
-        _history.Add(new ApplicationEvent(now, Status, Status, actor, "Проверка перезапущена"));
+        Log(new ApplicationEvent(now, Status, Status, actor, "Проверка перезапущена"));
         Raise(new PipelineResumed(Id, Status, now));
     }
 
@@ -283,7 +283,7 @@ public sealed class LoanApplication : AggregateRoot
         if (Status == ApplicationStatus.NeedInfo)
             MoveTo(backTo, actor, $"Загружен документ: {document.FileName}", now);
         else
-            _history.Add(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
+            Log(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
     }
 
     /// <summary>Срок действия оферты: дальше поток и долги клиента могли измениться, условия считаются заново.</summary>
@@ -318,6 +318,18 @@ public sealed class LoanApplication : AggregateRoot
     }
 
     public void Cancel(string actor, DateTimeOffset now) => MoveTo(ApplicationStatus.Cancelled, actor, null, now);
+
+    /// <summary>Оферта выдана, но не подписана, и её срок прошёл: она больше не обязательство банка и не держит продукт.</summary>
+    public bool OfferExpired(DateTimeOffset now) =>
+        Status is ApplicationStatus.Approved or ApplicationStatus.CounterOffer or ApplicationStatus.OfferAccepted
+        && Decision?.Offer?.ValidUntil < now;
+
+    /// <summary>Закрыть заявку с просроченной офертой: клиент сможет подать новую, условия посчитаем по свежим данным.</summary>
+    public void Expire(DateTimeOffset now)
+    {
+        if (!OfferExpired(now)) throw new DomainException("Оферта ещё действует");
+        MoveTo(ApplicationStatus.Cancelled, "Банк", $"Срок предложения истёк ({Decision!.Offer!.ValidUntil!.Value.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}) — заявка закрыта", now);
+    }
 
     // ---------- Действия андеррайтера ----------
 
@@ -424,12 +436,12 @@ public sealed class LoanApplication : AggregateRoot
         {
             if (pending.SameAuthor(login))
                 throw new DomainException("Вторую подпись ставит другой сотрудник: решение от 50 млн ₽ принимают двое");
-            _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Вторая подпись: подтверждаю решение, предложенное {pending.ProposedBy}"));
+            Log(new ApplicationEvent(now, Status, Status, underwriter, $"Вторая подпись: подтверждаю решение, предложенное {pending.ProposedBy}"));
             return true;
         }
         PendingDecision = proposal;
         UpdatedAt = now;
-        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{VerdictName(verdict)}» — нужна вторая подпись (от 50 млн ₽)"));
+        Log(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{VerdictName(verdict)}» — нужна вторая подпись (от 50 млн ₽)"));
         return false;
     }
 
@@ -447,7 +459,7 @@ public sealed class LoanApplication : AggregateRoot
             throw new DomainException("Напишите, что доработать");
         PendingDecision = null;
         UpdatedAt = now;
-        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Вернул на доработку решение «{VerdictName(pending.Verdict)}», предложенное {pending.ProposedBy}: {comment}"));
+        Log(new ApplicationEvent(now, Status, Status, underwriter, $"Вернул на доработку решение «{VerdictName(pending.Verdict)}», предложенное {pending.ProposedBy}: {comment}"));
     }
 
     private static string VerdictName(UnderwriterVerdict verdict) => verdict switch
@@ -466,9 +478,16 @@ public sealed class LoanApplication : AggregateRoot
         UpdatedAt = now;
         StalledAt = null;
         StallReason = null;
-        _history.Add(new ApplicationEvent(now, previous, next, actor, note));
+        Log(new ApplicationEvent(now, previous, next, actor, note));
         Raise(new ApplicationStatusChanged(Id, previous, next, now));
     }
+
+    /// <summary>
+    /// Запись в журнал. Несколько событий одного действия (вторая подпись и одобрение) получают одно и то же «сейчас» —
+    /// время чуть сдвигается, чтобы журнал читался в порядке событий и после загрузки из БД.
+    /// </summary>
+    private void Log(ApplicationEvent e) =>
+        _history.Add(_history.Count > 0 && e.At <= _history[^1].At ? e with { At = _history[^1].At.AddTicks(10) } : e);
 
     private void EnsureStatus(ApplicationStatus expected)
     {

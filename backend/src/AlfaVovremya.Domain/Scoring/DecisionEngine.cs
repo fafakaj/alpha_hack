@@ -194,14 +194,16 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             manualReason = dependence;
         }
 
-        // Совет про поручительство — только с тем, что оно правда даёт этой заявке: ставку ниже или сумму больше
+        // Совет про поручительство — только с тем, что оно правда даёт этой заявке: ставку ниже или сумму больше.
+        // Сравниваем с тем, что клиенту предложено (оферта), а не с запрошенной суммой, которая не проходит
         UmbrellaGain? umbrellaGain = null;
         if (!effective.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)
         {
-            var guaranteed = effective with { Umbrella = true };
-            var rate = CreditPolicy.RateFor(product, asked.Score.Pd, effective);
-            var rateWith = CreditPolicy.RateFor(product, asked.Score.Pd, guaranteed);
-            var capWith = assessment.Cap(guaranteed);
+            var basis = offer is null ? effective : effective with { Amount = offer.Amount, TermMonths = offer.TermMonths };
+            var guaranteed = basis with { Umbrella = true };
+            var rate = offer?.Rate ?? CreditPolicy.RateFor(product, asked.Score.Pd, basis);
+            var rateWith = CreditPolicy.RateFor(product, assessment.Evaluate(guaranteed).Score.Pd, guaranteed);
+            var capWith = assessment.Cap(effective with { Umbrella = true });
             umbrellaGain = new UmbrellaGain(
                 rateWith < rate ? (rate, rateWith) : null,
                 effective.Amount > limit && capWith > limit ? Math.Min(capWith, effective.Amount) : null);
@@ -464,7 +466,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             var gains = new List<string>();
             if (amount is { } more) gains.Add($"можно взять до {Text.RubShort(more)}");
             if (rate is var (without, with)) gains.Add($"ставка {Text.Percent((double)with)} вместо {Text.Percent((double)without)}");
-            advice.Add($"Зонтичное поручительство Корпорации МСП закрывает половину риска банка: с ним {string.Join(", ", gains)}.");
+            advice.Add($"Зонтичное поручительство Корпорации МСП закрывает половину риска банка: с ним {string.Join(", ", gains)}. "
+                + "За поручительство Корпорация МСП берёт комиссию (обычно 0,5–1,25% в год от его суммы), решение с ним подтверждает аналитик.");
         }
         return advice;
     }
