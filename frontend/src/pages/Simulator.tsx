@@ -9,7 +9,7 @@ import { CrossCircleMIcon } from '@alfalab/icons-glyph/CrossCircleMIcon';
 import { ExclamationCircleMIcon } from '@alfalab/icons-glyph/ExclamationCircleMIcon';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { DecisionPassport, outcomeTitle, paymentCushion, reliability } from '../components/DecisionPassport';
 import { IconTile, type GlyphIcon } from '../components/Glyph';
 import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../components/CollateralFields';
@@ -77,6 +77,8 @@ export function Simulator() {
   // Решение считает только API — тот же движок, что и конвейер заявки. Пока идёт пересчёт, показываем прошлый ответ
   const [remote, setRemote] = useState<{ key: string; decision: Decision } | null>(null);
   const [offline, setOffline] = useState(false);
+  // Сервер не принял параметры (422: например, сумма или срок вне границ продукта) — показываем его объяснение
+  const [refusal, setRefusal] = useState<{ key: string; detail: string } | null>(null);
   const key = `${persona.company.inn}|${productId}|${amount}|${term}|${collateral}|${umbrella}|${fullPledge?.type}|${fullPledge?.value}`;
   useEffect(() => {
     let alive = true;
@@ -87,8 +89,13 @@ export function Simulator() {
           if (!alive) return;
           setRemote({ key, decision: d });
           setOffline(false);
+          setRefusal(null);
         })
-        .catch(() => alive && setOffline(true));
+        .catch((e: unknown) => {
+          if (!alive) return;
+          if (e instanceof ApiError && e.status === 422) setRefusal({ key, detail: e.message });
+          else setOffline(true);
+        });
     }, 250);
     return () => {
       alive = false;
@@ -96,6 +103,7 @@ export function Simulator() {
     };
   }, [key, persona.company.inn, productId, amount, term, collateral, umbrella]);
   const fresh = remote?.key === key;
+  const rejected = refusal?.key === key ? refusal.detail.replace(/\.?$/, '.') : null;
   const decision = remote?.decision;
   const step = product.maxAmount > 30_000_000 ? 1_000_000 : product.maxAmount > 5_000_000 ? 100_000 : 50_000;
   const fixedTerm = product.minTerm === product.maxTerm;
@@ -191,7 +199,9 @@ export function Simulator() {
 
         <aside className={`card calc-summary ${fresh ? '' : 'stale'}`} aria-live="polite">
           {!decision ? (
-            <p className="muted">{offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…'}</p>
+            <p className="muted" role={rejected ? 'alert' : undefined}>
+              {rejected ?? (offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…')}
+            </p>
           ) : (
             <>
               {decision.needsStatement && (
@@ -256,7 +266,7 @@ export function Simulator() {
                 {decision.outcome === 'COUNTER_OFFER' ? 'Оформить на этих условиях' : 'Оформить заявку'}
               </Button>
               <p className="calc-note">
-                {offline ? 'Сервер банка недоступен. ' : fresh ? '' : 'Пересчитываем… '}Условия предварительные, итоговое решение — после проверки заявки.
+                {rejected && !fresh ? `${rejected} ` : offline ? 'Сервер банка недоступен. ' : fresh ? '' : 'Пересчитываем… '}Условия предварительные, итоговое решение — после проверки заявки.
               </p>
             </>
           )}
