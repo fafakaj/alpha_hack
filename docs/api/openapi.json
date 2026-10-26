@@ -6563,7 +6563,8 @@
           "APPROVE",
           "COUNTER_OFFER",
           "REQUEST_INFO",
-          "REJECT"
+          "REJECT",
+          "RETURN_FOR_REWORK"
         ]
       }
     },
