@@ -14,11 +14,9 @@ export function outcomeTitle(outcome: Decision['outcome']): string {
 
 const ratio = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 
-const RELIABILITY: Record<Decision['riskClass'], string> = { A: 'высокая', B: 'хорошая', C: 'средняя', D: 'низкая' };
-
-/** Класс риска простыми словами — клиенту не показываем PD и грейд модели, они остаются в бэк-офисе */
+/** Класс риска простыми словами — считает сервер; PD и грейд модели клиенту не приходят, они остаются в бэк-офисе */
 export function reliability(decision: Decision): string {
-  return RELIABILITY[decision.riskClass];
+  return decision.reliability;
 }
 
 /** Запас потока на платежи простыми словами */
@@ -147,7 +145,7 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
           <span className="chip">Балл {decision.score}</span>
           {decision.modelVersion && (
             <span className="chip">
-              PD{asked} {formatPercent(decision.pd)}
+              PD{asked} {formatPercent(decision.pd!)}
             </span>
           )}
           <span className="chip">Грейд {decision.riskClass}</span>
@@ -184,7 +182,7 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
                     <th scope="row">{a.title}</th>
                     <td className="num">{formatRubShort(a.offer.amount)}</td>
                     <td className="num">{a.offer.termMonths} мес.</td>
-                    <td className="num">{formatPercent(a.pd)}</td>
+                    <td className="num">{formatPercent(a.pd!)}</td>
                     <td className="num">{ratio(a.dscr)}</td>
                   </tr>
                 ))}

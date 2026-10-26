@@ -20,7 +20,6 @@ public sealed record ProductRecommendation(
     double ClientValue,
     Outcome? Outcome,
     Offer? Offer,
-    double? Pd,
     IReadOnlyList<string> Why,
     IReadOnlyList<string> WhyNot);
 
@@ -122,7 +121,7 @@ public sealed class ProductRecommender(
         if (product.Collateral == CollateralPolicy.Required && need.Collateral != true) whyNot.Add("Нужен залог недвижимости или оборудования");
 
         if (whyNot.Count > 0)
-            return new ProductRecommendation(product.Code, product.Name, false, 0, 0, 0, null, null, null, [], whyNot);
+            return new ProductRecommendation(product.Code, product.Name, false, 0, 0, 0, null, null, [], whyNot);
 
         var term = Math.Clamp(need.TermMonths ?? DefaultTerm[product.Code], product.MinTerm, product.MaxTerm);
         var amount = need.Amount ?? product.MinAmount;
@@ -163,7 +162,6 @@ public sealed class ProductRecommender(
             Math.Round(value, 3),
             decision.Outcome,
             decision.Offer,
-            decision.Pd,
             why,
             decision.Outcome == Outcome.Rejected ? decision.StopFactors.Concat(decision.Advice).Take(2).ToList() : []);
     }

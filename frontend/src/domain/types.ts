@@ -110,17 +110,21 @@ export interface Alternative {
   title: string;
   offer: Offer;
   umbrella: boolean;
-  pd: number;
+  /** PD варианта — только в бэк-офисе */
+  pd?: number;
   dscr: number;
 }
 
 export interface Decision {
   outcome: Outcome;
+  /** Надёжность бизнеса словами («хорошая») — то, что клиент видит вместо грейда */
+  reliability: string;
+  // Внутренняя оценка банка — только в бэк-офисе, клиенту сервер её не отдаёт
   /** Балл обученной скоркарты (WoE + логрегрессия) */
-  score: number;
+  score?: number;
   /** Вероятность дефолта за 12 месяцев */
-  pd: number;
-  riskClass: 'A' | 'B' | 'C' | 'D';
+  pd?: number;
+  riskClass?: 'A' | 'B' | 'C' | 'D';
   /** Во сколько раз поток бизнеса покрывает платежи по кредитам */
   dscr: number;
   maxAmountByDscr: number;

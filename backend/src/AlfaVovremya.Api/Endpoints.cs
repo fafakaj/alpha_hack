@@ -49,8 +49,8 @@ public static class Endpoints
                 CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
             .Problems(NotFound, Unprocessable, Unavailable)
             .WithSummary("Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара");
-        companies.MapPost("/{inn}/simulations", (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
-                s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella, r.Collateral ? PledgeInput.From(r.CollateralType, r.CollateralValue) : null), ct))
+        companies.MapPost("/{inn}/simulations", async (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
+                DecisionDto.ForClient(await s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella, r.Collateral ? PledgeInput.From(r.CollateralType, r.CollateralValue) : null), ct)))
             .RequireRateLimiting("simulations")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithSummary("Симулятор «а что если»: тот же движок решений, ничего не сохраняется");

@@ -98,7 +98,7 @@ export function Backoffice() {
                   </td>
                   <td>{productById(a.productId).name}</td>
                   <td className="num">{formatRubShort(a.amount)}</td>
-                  <td className="num">{a.decision ? `${a.decision.riskClass} · PD ${formatPercent(a.decision.pd)}` : '—'}</td>
+                  <td className="num">{a.decision ? `${a.decision.riskClass} · PD ${formatPercent(a.decision.pd!)}` : '—'}</td>
                   <td>
                     <StatusBadge status={a.status} />
                     {a.delay && <span className="bo-stalled">конвейер остановлен</span>}
@@ -120,7 +120,7 @@ export function Backoffice() {
                   </b>
                   <span className="small muted">
                     {productById(a.productId).name} · {formatRubShort(a.amount)}
-                    {a.decision && ` · ${a.decision.riskClass}, PD ${formatPercent(a.decision.pd)}`}
+                    {a.decision && ` · ${a.decision.riskClass}, PD ${formatPercent(a.decision.pd!)}`}
                   </span>
                   {a.delay && <span className="bo-stalled">конвейер остановлен</span>}
                 </span>

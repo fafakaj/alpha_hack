@@ -184,7 +184,9 @@ def logistics_with_outage():
     d = app["decision"]
     assert d["modelVersion"].startswith("scorecard-") and d["dscr"] < 1 and d["alternatives"], d
     assert all(a["dscr"] >= 1.09 for a in d["alternatives"]), d["alternatives"]
-    print(f"    PD {d['pd']:.1%}, DSCR {d['dscr']}, вариантов: {len(d['alternatives'])}")
+    # Клиенту — без внутренней оценки банка: балл, PD и грейд остаются в бэк-офисе
+    assert not {"score", "pd", "riskClass"} & set(d) and all("pd" not in a for a in d["alternatives"]), d
+    print(f"    надёжность: {d['reliability']}, DSCR {d['dscr']}, вариантов: {len(d['alternatives'])}")
     print(f"    попыток обогащения: {app['enrichmentAttempts']}, предложено {app['decision']['offer']['amount']:,.0f} ₽")
 
 

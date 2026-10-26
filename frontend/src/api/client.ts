@@ -120,7 +120,6 @@ export interface ProductRecommendation {
   clientValue: number;
   outcome?: Decision['outcome'];
   offer?: Decision['offer'];
-  pd?: number;
   why: string[];
   whyNot: string[];
 }
