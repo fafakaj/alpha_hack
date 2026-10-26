@@ -83,6 +83,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithExposedHeaders(RequestIdMiddleware.Header)));
 
 builder.Services.AddBackofficeAuth();
+builder.Services.AddClientAuth();
 
 // Защита от перебора и автоматизации: отправка заявок и симулятор
 builder.Services.AddRateLimiter(o =>
@@ -113,10 +114,14 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
-    // Перебор паролей аналитика
+    // Перебор паролей аналитика (RateLimits:LoginPerMinute)
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
+    // Перебор пароля кабинета компании: попытки считаются на адрес и ИНН — вход в разные кабинеты демо друг другу не мешает
+    o.AddPolicy("client-login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        $"{ctx.Connection.RemoteIpAddress}|{ctx.Request.RouteValues["inn"]}",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
 });
 
 // За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом).

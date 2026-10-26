@@ -94,11 +94,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     /// <summary>Ключи Data Protection (подпись bearer-токенов бэк-офиса): общие для всех экземпляров API и переживают перезапуск.</summary>
     public DbSet<DataProtectionKeyRecord> DataProtectionKeys => Set<DataProtectionKeyRecord>();
+    public DbSet<ClientCredential> ClientCredentials => Set<ClientCredential>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
         modelBuilder.Entity<DataProtectionKeyRecord>().ToTable("data_protection_keys");
+        modelBuilder.Entity<ClientCredential>(e =>
+        {
+            e.ToTable("client_credentials");
+            e.HasKey(c => c.Inn);
+            e.Property(c => c.Inn).HasMaxLength(12);
+        });
 
         modelBuilder.Entity<LoanApplication>(b =>
         {

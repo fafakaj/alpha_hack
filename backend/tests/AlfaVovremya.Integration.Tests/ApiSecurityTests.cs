@@ -35,7 +35,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     public async Task Client_cannot_sign_journal_as_bank_employee()
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
-        using var client = api.CreateClient();
+        using var client = await api.CreateClientForAsync(CoffeeInn);
         // Заголовок задаёт любой: клиент «назвался» аналитиком
         client.DefaultRequestHeaders.Add("X-Demo-User", Uri.EscapeDataString("Андеррайтер Е. Волкова"));
 
@@ -51,7 +51,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     public async Task Client_without_name_is_journaled_as_client()
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
-        using var client = api.CreateClient();
+        using var client = await api.CreateClientForAsync(CoffeeInn);
         client.DefaultRequestHeaders.Add("X-Demo-User", Uri.EscapeDataString("Клиент"));
 
         var response = await client.PostAsJsonAsync($"/api/v1/companies/{CoffeeInn}/applications", OverdraftRequest(), TestContext.Current.CancellationToken);
@@ -99,7 +99,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         using var client = api.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/companies/7700000000");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies/7700000000/session") { Content = JsonContent.Create(new { password = "x" }) };
         request.Headers.Add("X-Request-Id", "nginx-4f2a9c");
 
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -116,7 +116,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         using var client = api.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/companies/7700000000");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies/7700000000/session") { Content = JsonContent.Create(new { password = "x" }) };
         request.Headers.TryAddWithoutValidation("X-Request-Id", "<script>alert(1)</script>");
 
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -141,9 +141,11 @@ public class ApiSecurityTests(PostgresFixture postgres)
         var queue = root.GetProperty("paths").GetProperty("/api/v1/backoffice/applications").GetProperty("get");
         Assert.True(queue.TryGetProperty("security", out _));
         Assert.True(queue.GetProperty("responses").TryGetProperty("403", out _));
-        // Кабинет клиента и вход — без токена
-        Assert.False(root.GetProperty("paths").GetProperty("/api/v1/companies/{inn}").GetProperty("get").TryGetProperty("security", out _));
+        // Кабинет клиента — по токену сессии; вход аналитика, выдача сессии и каталог — без токена
+        Assert.True(root.GetProperty("paths").GetProperty("/api/v1/companies/{inn}").GetProperty("get").TryGetProperty("security", out _));
+        Assert.False(root.GetProperty("paths").GetProperty("/api/v1/companies/{inn}/session").GetProperty("post").TryGetProperty("security", out _));
         Assert.False(root.GetProperty("paths").GetProperty("/api/v1/backoffice/login").GetProperty("post").TryGetProperty("security", out _));
+        Assert.False(root.GetProperty("paths").GetProperty("/api/v1/products").GetProperty("get").TryGetProperty("security", out _));
     }
 
     [Fact]
@@ -163,7 +165,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     public async Task Repeat_with_same_idempotency_key_returns_200_with_same_application()
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
-        using var client = api.CreateClient();
+        using var client = await api.CreateClientForAsync(CoffeeInn);
         HttpRequestMessage Request(object body)
         {
             var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/companies/{CoffeeInn}/applications") { Content = JsonContent.Create(body) };
@@ -192,12 +194,14 @@ public class ApiSecurityTests(PostgresFixture postgres)
         new(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?>
         {
             ["RateLimits:ReadsPerMinute"] = "2",
+            ["RateLimits:LoginPerMinute"] = "2",
             ["ForwardedHeaders:KnownNetworks:0"] = "172.31.250.0/24",
         }) { RemoteIp = System.Net.IPAddress.Parse(remoteIp) };
 
+    /// <summary>Анонимный запрос по ИНН — выдача сессии кабинета: у неё тот же лимит чтения, что у профиля.</summary>
     private static async Task<HttpStatusCode> ReadProfileAsync(HttpClient client, string forwardedFor)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/companies/{CoffeeInn}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/companies/{CoffeeInn}/session") { Content = JsonContent.Create(new { password = ApiFactory.DemoPassword }) };
         request.Headers.Add("X-Forwarded-For", forwardedFor);
         return (await client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode;
     }

@@ -6,6 +6,7 @@
 """
 
 import json
+import re
 import uuid
 from pathlib import Path
 
@@ -16,6 +17,10 @@ CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 def req(name, method, path, body=None, tests=None, headers=None, description="", form=None):
     if path.startswith("/backoffice/") and not path.startswith("/backoffice/login") and "401" not in name:
         headers = {"Authorization": "Bearer {{bankToken}}", **(headers or {})}
+    # Кабинет компании — с токеном её сессии: {{innCoffee}} → {{tokenCoffee}} (выдаёт папка 0)
+    company = re.match(r"/companies/\{\{inn(\w+)\}\}(/|$)", path)
+    if company and not path.endswith("/session") and "401" not in name and "Authorization" not in (headers or {}):
+        headers = {"Authorization": f"Bearer {{{{token{company.group(1)}}}}}", **(headers or {})}
     item = {
         "name": name,
         "request": {
@@ -77,6 +82,10 @@ folders = [
             req("Сброс демо-данных (повторный прогон)", "POST", "/demo/reset", tests=status_is(204)),
             req("Продукты", "GET", "/products", tests=status_is(200)),
             req("Демо-компании", "GET", "/companies", tests=status_is(200)),
+            *[req(f"Вход в кабинет: {title}", "POST", f"/companies/{{{{inn{key}}}}}/session", {"password": "{{clientPassword}}"}, tests=status_is(200, [
+                f"pm.collectionVariables.set('token{key}', pm.response.json().accessToken);",
+                "pm.test('Токен на 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));",
+            ])) for key, title in (("Coffee", "кофейня"), ("Logistics", "логистика"), ("Retail", "ИП Ковалёв"), ("Factory", "завод"))],
             req("Профиль компании (ЕГРЮЛ + обороты)", "GET", f"/companies/{coffee}", tests=status_is(200)),
             req("Статус ИИ", "GET", "/ai/status", tests=status_is(200)),
         ],
@@ -252,7 +261,12 @@ folders = [
                     "pm.test('Контроферта в пределах залога', () => pm.expect(d.offer.amount).to.be.at.most(40000000));",
                 ])),
             req("Чужая заявка → 404", "GET", f"/companies/{coffee}/applications/{{{{retailApp}}}}", tests=status_is(404)),
-            req("Невалидный ИНН → 422", "GET", "/companies/1234567890", tests=status_is(422)),
+            req("Невалидный ИНН → 422", "POST", "/companies/1234567890/session", {"password": "{{clientPassword}}"}, tests=status_is(422)),
+            req("Неверный пароль кабинета → 401", "POST", f"/companies/{coffee}/session", {"password": "guess-1234"}, tests=status_is(401)),
+            req("Регистрация занятого ИНН → 409", "POST", f"/companies/{coffee}/registration", {"password": "takeover-2026"}, tests=status_is(409)),
+            req("Кабинет без токена → 401", "GET", f"/companies/{retail}/applications/{{{{retailApp}}}}", tests=status_is(401)),
+            req("Токен кофейни на заявку ИП → 403", "POST", f"/companies/{retail}/applications/{{{{retailApp}}}}/sign",
+                headers={"Authorization": "Bearer {{tokenCoffee}}"}, tests=status_is(403)),
             req("Калькулятор: сумма ниже минимума продукта → 422, как у заявки", "POST", f"/companies/{coffee}/simulations",
                 {"product": "GROWTH", "amount": 500000, "termMonths": 24, "collateral": False, "umbrella": False},
                 tests=status_is(422, ["pm.test('Названы границы суммы', () => pm.expect(pm.response.json().detail).to.match(/^Сумма для продукта/));"])),
@@ -269,7 +283,7 @@ collection = {
     "info": {
         "_postman_id": str(uuid.uuid5(uuid.NAMESPACE_URL, "alfa-vovremya")),
         "name": "Альфа Вовремя — сквозной сценарий",
-        "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — без входа, бэк-офис — вход аналитика (analyst / alfa-demo).",
+        "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — по токену сессии компании (папка 0, POST /companies/{inn}/session с паролем clientPassword), бэк-офис — вход аналитика (analyst / alfa-demo).",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
     "variable": [
@@ -281,6 +295,11 @@ collection = {
         {"key": "tries", "value": "0"},
         {"key": "bankToken", "value": ""},
         {"key": "marketingToken", "value": ""},
+        {"key": "clientPassword", "value": "alfa-demo"},
+        {"key": "tokenCoffee", "value": ""},
+        {"key": "tokenLogistics", "value": ""},
+        {"key": "tokenRetail", "value": ""},
+        {"key": "tokenFactory", "value": ""},
         {"key": "statementText", "value": ""},
         {"key": "coffeeKey", "value": ""},
     ],

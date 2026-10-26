@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using AlfaVovremya.Application;
 using AlfaVovremya.TestKit;
 using Microsoft.AspNetCore.Builder;
@@ -17,6 +18,12 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
 {
     public FixedTimeProvider Clock { get; } = new();
 
+    /// <summary>Пароль демо-компаний на тестовом стенде.</summary>
+    public const string DemoPassword = "demo-pass";
+
+    public FakeBorrowerGateway Gateway => _gateway ??= new FakeBorrowerGateway(Clock);
+    private FakeBorrowerGateway? _gateway;
+
     /// <summary>Адрес, с которого «пришёл» запрос (TestServer его не задаёт): например, прокси в сети compose.</summary>
     public System.Net.IPAddress? RemoteIp { get; init; }
 
@@ -34,6 +41,17 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
     }
 
     /// <summary>Новая пустая база в контейнере фикстуры: миграции применит сам API при старте.</summary>
+    /// <summary>Клиент кабинета компании: берёт токен сессии по ИНН и шлёт его в каждом запросе.</summary>
+    public async Task<HttpClient> CreateClientForAsync(string inn)
+    {
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync($"/api/v1/companies/{inn}/session", new { password = DemoPassword }, TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var token = (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(TestContext.Current.CancellationToken)).GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
     public static async Task<string> CreateDatabaseAsync(PostgresFixture postgres)
     {
         var name = "api_" + Guid.NewGuid().ToString("N")[..12];
@@ -50,6 +68,7 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
         builder.UseSetting("ConnectionStrings:Postgres", connectionString);
         builder.UseSetting("Pipeline:RunWorker", "false");
         builder.UseSetting("Demo:Seed", "false");
+        builder.UseSetting("ClientAuth:DemoPassword", DemoPassword);
         builder.UseSetting("Backoffice:Users:0:Login", "analyst");
         builder.UseSetting("Backoffice:Users:0:Password", "test-pass");
         builder.UseSetting("Backoffice:Users:0:Name", "Е. Волкова");
@@ -64,7 +83,7 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
             if (RemoteIp is { } ip)
                 services.AddSingleton<IStartupFilter>(new RemoteIpFilter(ip));
             services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
-            services.Replace(ServiceDescriptor.Singleton<IBorrowerDataGateway>(new FakeBorrowerGateway(Clock)));
+            services.Replace(ServiceDescriptor.Singleton<IBorrowerDataGateway>(Gateway));
         });
     }
 }

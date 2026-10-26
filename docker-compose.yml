@@ -62,6 +62,8 @@ services:
       Backoffice__Users__2__Password: ${MARKETING_PASSWORD:-alfa-demo}
       Backoffice__Users__2__Name: А. Королёва
       Backoffice__Users__2__Roles__0: marketing
+      # Пароль кабинета демо-компаний (вход клиента: POST /companies/{inn}/session); новые компании задают свой при регистрации
+      ClientAuth__DemoPassword: ${CLIENT_DEMO_PASSWORD:-alfa-demo}
     ports:
       # Только localhost: снаружи API доступен через nginx веб-контейнера
       - "127.0.0.1:${API_PORT:-8088}:8080"

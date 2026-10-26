@@ -81,7 +81,7 @@ public static class BackofficeAuth
     public static string Editor(ClaimsPrincipal user) => $"{user.Identity?.Name} ({string.Join(", ", user.FindAll(ClaimTypes.Role).Select(c => c.Value))})";
 
     /// <summary>Сравнение за постоянное время: по времени ответа нельзя подобрать пароль посимвольно.</summary>
-    private static bool SameText(string? expected, string? actual) =>
+    internal static bool SameText(string? expected, string? actual) =>
         expected is not null && actual is not null &&
         CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(actual)));
 }

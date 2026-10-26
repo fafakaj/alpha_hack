@@ -8,6 +8,7 @@
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -31,7 +32,23 @@ INN = {
 }
 
 
-def call(method, path, body=None, headers=None, raw=None, content_type="application/json"):
+CLIENT = {}  # токены кабинета компании по ИНН: POST /companies/{inn}/session с паролем
+CLIENT_PASSWORD = os.environ.get("CLIENT_DEMO_PASSWORD", "alfa-demo")  # пароль кабинета демо-компаний
+
+
+def client_token(inn):
+    if inn not in CLIENT:
+        status, token = call("POST", f"/companies/{inn}/session", {"password": CLIENT_PASSWORD})
+        assert status == 200, (status, token)
+        CLIENT[inn] = token["accessToken"]
+    return CLIENT[inn]
+
+
+def call(method, path, body=None, headers=None, raw=None, content_type="application/json", anonymous=False):
+    # Методы кабинета компании — с токеном её сессии (сам выпускает при первом обращении)
+    company = re.match(r"/companies/(\d+)(/|$)", path)
+    if company and not anonymous and not path.endswith("/session") and "Authorization" not in (headers or {}):
+        headers = {**(headers or {}), "Authorization": f"Bearer {client_token(company.group(1))}"}
     data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
     req = urllib.request.Request(BASE + path, data=data, method=method)
     if data is not None:
@@ -280,8 +297,13 @@ def four_eyes():
 
 @scenario("Негативные проверки: невалидный ИНН, подмена файла, чужая заявка, битый JSON, подпись без одобрения")
 def negatives():
-    status, problem = call("GET", "/companies/1234567890")
+    status, problem = call("POST", "/companies/1234567890/session", {"password": CLIENT_PASSWORD})
     assert status == 422 and problem["title"], (status, problem)
+    # ИНН публичен: без верного пароля кабинет не открыть, демо-кабинет не перехватить регистрацией
+    status, _ = call("POST", f"/companies/{INN['coffee']}/session", {"password": "guess-1234"})
+    assert status == 401, f"вход в кабинет с неверным паролем: {status}"
+    status, _ = call("POST", f"/companies/{INN['coffee']}/registration", {"password": "takeover-2026"})
+    assert status == 409, f"повторная регистрация демо-компании: {status}"
     app = submit("retail", "GROWTH", 1_000_000, 12, "Ремонт")
     wait_for(app, {"NEED_INFO"})
     body, ctype = multipart("statement.pdf", "application/pdf", b"MZ\x00\x01 not a pdf")
@@ -296,6 +318,13 @@ def negatives():
     assert status == 400 and problem is not None, (status, problem)
     status, _ = call("POST", path(app) + "/sign")
     assert status == 422, "подписать заявку без одобрения нельзя"
+    # Кабинет — по токену компании: без токена 401, токеном кофейни заявку розницы не открыть и не подписать
+    status, _ = call("GET", path(app), anonymous=True)
+    assert status == 401, f"заявка открывается без токена: {status}"
+    coffee = {"Authorization": f"Bearer {client_token(INN['coffee'])}"}
+    for method, suffix in (("GET", ""), ("POST", "/offer/accept"), ("POST", "/sign")):
+        status, _ = call(method, path(app) + suffix, headers=coffee)
+        assert status == 403, f"{method} {suffix or 'заявка'} чужим токеном: {status}"
 
 
 def differences(live, saved, path="$"):

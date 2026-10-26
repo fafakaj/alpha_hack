@@ -25,7 +25,9 @@ ForwardedHeaders:KnownNetworks). Запрос с хоста на опублик�
 import argparse
 import copy
 import json
+import os
 import pathlib
+import re
 import statistics
 import sys
 import threading
@@ -92,8 +94,25 @@ class Api:
         self.base = base.rstrip("/") + "/api/v1"
         self.rate_limited = 0
         self.lock = threading.Lock()
+        self.tokens = {}  # токен кабинета по ИНН: POST /companies/{inn}/session с паролем демо-компаний
+        self.password = os.environ.get("CLIENT_DEMO_PASSWORD", "alfa-demo")
+
+    def token(self, inn, headers):
+        with self.lock:
+            if inn in self.tokens:
+                return self.tokens[inn]
+        forwarded = {k: v for k, v in (headers or {}).items() if k == "X-Forwarded-For"}
+        status, body, _ = self.call("POST", f"/companies/{inn}/session", {"password": self.password}, headers=forwarded)
+        assert status == 200, (inn, status, body)
+        with self.lock:
+            self.tokens[inn] = body["accessToken"]
+        return body["accessToken"]
 
     def call(self, method, path, body=None, headers=None, raw=None, content_type="application/json"):
+        # Методы кабинета компании — с токеном её сессии
+        company = re.match(r"/companies/(\d+)(/|$)", path)
+        if company and not path.endswith("/session") and "Authorization" not in (headers or {}):
+            headers = {**(headers or {}), "Authorization": f"Bearer {self.token(company.group(1), headers)}"}
         data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
         while True:
             req = urllib.request.Request(self.base + path, data=data, method=method)
