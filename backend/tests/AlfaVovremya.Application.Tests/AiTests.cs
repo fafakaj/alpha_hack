@@ -7,6 +7,7 @@ using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AlfaVovremya.Application.Tests;
@@ -191,9 +192,33 @@ public class AiTests
         var pipeline = new Pipeline.PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<Pipeline.PipelineProcessor>.Instance);
         while (await pipeline.AdvanceAsync(app.Id, CancellationToken.None) == Pipeline.StepResult.Advanced) { }
 
-        var text = await new DecisionExplainer(new DisabledLlmClient(), NullLogger<DecisionExplainer>.Instance).ExplainAsync(app, CancellationToken.None);
+        var text = await new DecisionExplainer(new DisabledLlmClient(), new MemoryCache(new MemoryCacheOptions()), NullLogger<DecisionExplainer>.Instance).ExplainAsync(app, CancellationToken.None);
         Assert.Equal("rules", text.Mode);
         Assert.Contains("срок бизнеса", text.Text);
+    }
+
+    [Fact]
+    public async Task Explanation_is_asked_from_model_once_per_decision()
+    {
+        var app = await _applications.SubmitAsync(
+            SeedPersonas.Get("coffee").Inn,
+            new SubmitApplicationCommand(ProductCode.Overdraft, 450_000, 12, "Кассовый разрыв", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual),
+            "Клиент", null, CancellationToken.None);
+        var pipeline = new Pipeline.PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<Pipeline.PipelineProcessor>.Instance);
+        while (await pipeline.AdvanceAsync(app.Id, CancellationToken.None) == Pipeline.StepResult.Advanced) { }
+        var llm = new ScriptedLlm(ScriptedLlm.Say("Овердрафт одобрен."), ScriptedLlm.Say("Оферта принята."));
+        var explainer = new DecisionExplainer(llm, new MemoryCache(new MemoryCacheOptions()), NullLogger<DecisionExplainer>.Instance);
+
+        // Каждое открытие карточки не должно стоить вызова модели: ответ — из кэша, пока заявка не изменилась
+        var first = await explainer.ExplainAsync(app, CancellationToken.None);
+        var second = await explainer.ExplainAsync(app, CancellationToken.None);
+        Assert.Single(llm.Requests);
+        Assert.Equal(first, second);
+
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await _applications.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+        await explainer.ExplainAsync(app, CancellationToken.None);
+        Assert.Equal(2, llm.Requests.Count);
     }
 }
 

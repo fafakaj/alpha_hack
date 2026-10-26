@@ -33,12 +33,14 @@ public static class Endpoints
         var api = app.MapGroup("/api/v1");
 
         api.MapGet("/products", () => ProductCatalog.All)
+            .RequireRateLimiting("reads")
             .Produces<IReadOnlyList<CreditProduct>>()
             .WithTags("Каталог").WithSummary("Кредитные продукты для МСБ");
 
         var companies = api.MapGroup("/companies").WithTags("Компании");
         companies.MapGet("/", (CompanyInsightsService s, CancellationToken ct) => s.ListDemoCompaniesAsync(ct))
-            .Problems(Unavailable)
+            .RequireRateLimiting("reads")
+            .Problems(Unavailable, TooManyRequests)
             .WithSummary("Демо-компании (синтетические персоны)");
         companies.MapGet("/{inn}", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
@@ -48,7 +50,8 @@ public static class Endpoints
             .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
         companies.MapGet("/{inn}/cashflow", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
-            .Problems(NotFound, Unprocessable, Unavailable)
+            .RequireRateLimiting("client")
+            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .RequiresClient()
             .WithSummary("Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара");
         companies.MapPost("/{inn}/simulations", async (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
@@ -96,7 +99,8 @@ public static class Endpoints
 
         // Заявка всегда адресуется через компанию: чужая заявка → 404 (защита от BOLA/IDOR).
         // В прототипе компания берётся из пути; в целевой версии — из токена OIDC, и путь сверяется с ним.
-        var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки").RequiresClient();
+        var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки").RequiresClient()
+            .RequireRateLimiting("client").Problems(TooManyRequests);
         owned.MapGet("", async (string inn, Guid id, LoanApplicationService s, CancellationToken ct) =>
                 ApplicationDto.ForClient(await s.GetOwnedAsync(inn, id, ct)))
             .Problems(NotFound, Unprocessable)
@@ -185,6 +189,7 @@ public static class Endpoints
                 var available = await llm.IsAvailableAsync(ct);
                 return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
             })
+            .RequireRateLimiting("reads")
             .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
         ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, CreditAssistant assistant, CancellationToken ct) =>
                 assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
@@ -210,6 +215,7 @@ public static class Endpoints
                 await DemoSeeder.SeedFactoryAsync(s, ct);
                 return Results.NoContent();
             })
+            .RequireRateLimiting("reads")
             .Produces(StatusCodes.Status204NoContent)
             .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
@@ -242,6 +248,7 @@ public static class Endpoints
                 using var response = await client.PostAsJsonAsync($"{baseUrl}/admin/faults", r, ct);
                 return Results.Content(await response.Content.ReadAsStringAsync(ct), "application/json", statusCode: (int)response.StatusCode);
             })
+            .RequireRateLimiting("reads")
             .Produces<Dictionary<string, string>>() // режимы источников: { "bki": "down", … }
             .Produces(NotFound)
             .Problems(BadRequest)

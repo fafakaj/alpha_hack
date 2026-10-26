@@ -114,6 +114,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+    // Кабинет компании: лимит на адрес и ИНН — кабинеты разных компаний демо не делят один лимит (RateLimits:ClientPerMinute)
+    var client = builder.Configuration.GetValue("RateLimits:ClientPerMinute", 300);
+    o.AddPolicy("client", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        $"{ctx.Connection.RemoteIpAddress}|{ctx.Request.RouteValues["inn"]}",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = client, Window = TimeSpan.FromMinutes(1) }));
     // Перебор паролей аналитика (RateLimits:LoginPerMinute)
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
