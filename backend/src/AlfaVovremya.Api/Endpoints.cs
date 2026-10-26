@@ -44,26 +44,31 @@ public static class Endpoints
                 CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
             .RequireRateLimiting("reads")
             .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
+            .RequiresClient()
             .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
         companies.MapGet("/{inn}/cashflow", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
             .Problems(NotFound, Unprocessable, Unavailable)
+            .RequiresClient()
             .WithSummary("Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара");
         companies.MapPost("/{inn}/simulations", (string inn, SimulationRequest r, CompanyInsightsService s, CancellationToken ct) =>
                 s.SimulateAsync(inn, new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella, r.Collateral ? PledgeInput.From(r.CollateralType, r.CollateralValue) : null), ct))
             .RequireRateLimiting("simulations")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
+            .RequiresClient()
             .WithSummary("Симулятор «а что если»: тот же движок решений, ничего не сохраняется");
         companies.MapPost("/{inn}/recommendations", (string inn, RecommendationRequest r, ProductRecommender s, CancellationToken ct) =>
                 s.RecommendAsync(inn, new NeedRequest(Limit(r.Text, NeedParser.MaxTextLength), r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct))
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
+            .RequiresClient()
             .WithSummary("Подбор продуктов: текст разбирает локальная LLM по JSON-схеме (или правила), ранжирование P(одобрения) × ценность для клиента");
 
         companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.ForClient))
             .RequireRateLimiting("reads")
             .Problems(Unprocessable, TooManyRequests)
+            .RequiresClient()
             .WithTags("Заявки").WithSummary("Заявки компании");
         companies.MapPost("/{inn}/applications", async (
                 string inn,
@@ -86,11 +91,12 @@ public static class Endpoints
             .Produces<ApplicationDto>(StatusCodes.Status201Created)
             .Produces<ApplicationDto>()
             .Problems(BadRequest, NotFound, Conflict, Unprocessable, TooManyRequests, Unavailable)
+            .RequiresClient()
             .WithTags("Заявки").WithSummary("Отправить заявку (поддерживает заголовок Idempotency-Key)");
 
         // Заявка всегда адресуется через компанию: чужая заявка → 404 (защита от BOLA/IDOR).
         // В прототипе компания берётся из пути; в целевой версии — из токена OIDC, и путь сверяется с ним.
-        var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки");
+        var owned = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Заявки").RequiresClient();
         owned.MapGet("", async (string inn, Guid id, LoanApplicationService s, CancellationToken ct) =>
                 ApplicationDto.ForClient(await s.GetOwnedAsync(inn, id, ct)))
             .Problems(NotFound, Unprocessable)
@@ -137,6 +143,7 @@ public static class Endpoints
             .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
 
         api.MapBackofficeAuth();
+        api.MapClientSession();
         api.MapFeedApi();
         api.MapMetricsApi();
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequiresAnalyst();
@@ -183,6 +190,7 @@ public static class Endpoints
                 assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
+            .RequiresClient()
             .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))

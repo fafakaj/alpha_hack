@@ -83,6 +83,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithExposedHeaders(RequestIdMiddleware.Header)));
 
 builder.Services.AddBackofficeAuth();
+builder.Services.AddClientAuth();
 
 // Защита от перебора и автоматизации: отправка заявок и симулятор
 builder.Services.AddRateLimiter(o =>

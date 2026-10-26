@@ -35,7 +35,7 @@ public static class FeedEndpoints
 {
     public static void MapFeedApi(this RouteGroupBuilder api)
     {
-        var companies = api.MapGroup("/companies/{inn}/feed").WithTags("Лента");
+        var companies = api.MapGroup("/companies/{inn}/feed").WithTags("Лента").RequiresClient();
         companies.MapGet("", (string inn, FeedService s, CancellationToken ct) => s.BuildAsync(inn, ct))
             .Problems(StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Персональная лента: сигналы профиля и карточки с причинами «почему я это вижу»");

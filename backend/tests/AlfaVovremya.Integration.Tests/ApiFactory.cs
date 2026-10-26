@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using AlfaVovremya.Application;
 using AlfaVovremya.TestKit;
 using Microsoft.AspNetCore.Builder;
@@ -34,6 +35,17 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
     }
 
     /// <summary>Новая пустая база в контейнере фикстуры: миграции применит сам API при старте.</summary>
+    /// <summary>Клиент кабинета компании: берёт токен сессии по ИНН и шлёт его в каждом запросе.</summary>
+    public async Task<HttpClient> CreateClientForAsync(string inn)
+    {
+        var client = CreateClient();
+        var response = await client.PostAsync($"/api/v1/companies/{inn}/session", null, TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+        var token = (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(TestContext.Current.CancellationToken)).GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
     public static async Task<string> CreateDatabaseAsync(PostgresFixture postgres)
     {
         var name = "api_" + Guid.NewGuid().ToString("N")[..12];

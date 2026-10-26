@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "fdb423ea-42da-5245-a0f1-d97a8c6595b8",
     "name": "Альфа Вовремя — сквозной сценарий",
-    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — без входа, бэк-офис — вход аналитика (analyst / alfa-demo).",
+    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — по токену сессии компании (папка 0, POST /companies/{inn}/session), бэк-офис — вход аналитика (analyst / alfa-demo).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -36,6 +36,22 @@
     },
     {
       "key": "marketingToken",
+      "value": ""
+    },
+    {
+      "key": "tokenCoffee",
+      "value": ""
+    },
+    {
+      "key": "tokenLogistics",
+      "value": ""
+    },
+    {
+      "key": "tokenRetail",
+      "value": ""
+    },
+    {
+      "key": "tokenFactory",
       "value": ""
     },
     {
@@ -132,10 +148,103 @@
           ]
         },
         {
+          "name": "Вход в кабинет: кофейня",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/session",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenCoffee', pm.response.json().accessToken);",
+                  "pm.test('Токен на 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход в кабинет: логистика",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/session",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenLogistics', pm.response.json().accessToken);",
+                  "pm.test('Токен на 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход в кабинет: ИП Ковалёв",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/session",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenRetail', pm.response.json().accessToken);",
+                  "pm.test('Токен на 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход в кабинет: завод",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innFactory}}/session",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenFactory', pm.response.json().accessToken);",
+                  "pm.test('Токен на 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Профиль компании (ЕГРЮЛ + обороты)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}",
             "description": ""
           },
@@ -180,7 +289,12 @@
           "name": "Лента клиента: сигналы профиля и карточки «почему я это вижу»",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/feed",
             "description": ""
           },
@@ -204,6 +318,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -232,7 +350,12 @@
           "name": "Прогноз денег и предложение радара",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/cashflow",
             "description": ""
           },
@@ -256,6 +379,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -289,6 +416,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -321,6 +452,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
               {
                 "key": "Idempotency-Key",
                 "value": "{{coffeeKey}}"
@@ -360,6 +495,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
                 "key": "Idempotency-Key",
                 "value": "{{coffeeKey}}"
               },
@@ -396,7 +535,12 @@
           "name": "Ждём решение конвейера",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}",
             "description": ""
           },
@@ -424,7 +568,12 @@
           "name": "Объяснение решения (ИИ или правила)",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}/explanation",
             "description": ""
           },
@@ -444,7 +593,12 @@
           "name": "Принять оферту",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}/offer/accept",
             "description": ""
           },
@@ -464,7 +618,12 @@
           "name": "Подписать",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}/sign",
             "description": ""
           },
@@ -484,7 +643,12 @@
           "name": "Ждём зачисление",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{coffeeApp}}",
             "description": ""
           },
@@ -512,7 +676,12 @@
           "name": "Заявки компании",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications",
             "description": ""
           },
@@ -539,6 +708,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              },
               {
                 "key": "Idempotency-Key",
                 "value": "{{$guid}}"
@@ -572,7 +745,12 @@
           "name": "Ждём NEED_INFO",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
             "description": ""
           },
@@ -624,6 +802,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "multipart/form-data; boundary=alfa-vovremya-boundary"
               }
@@ -653,7 +835,12 @@
           "name": "Ждём одобрение",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
             "description": ""
           },
@@ -681,7 +868,12 @@
           "name": "Выписка в заявке",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
             "description": ""
           },
@@ -1190,6 +1382,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -1218,6 +1414,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1282,6 +1482,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              },
+              {
                 "key": "Idempotency-Key",
                 "value": "{{$guid}}"
               },
@@ -1314,7 +1518,12 @@
           "name": "Заявка ждёт в ENRICHMENT",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}",
             "description": ""
           },
@@ -1371,7 +1580,12 @@
           "name": "Конвейер продолжил: контроферта",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}",
             "description": ""
           },
@@ -1399,7 +1613,12 @@
           "name": "Контроферта: DSCR и варианты",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}",
             "description": ""
           },
@@ -1422,7 +1641,12 @@
           "name": "Клиент отказался от контроферты: отменить заявку",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{logApp}}/cancel",
             "description": ""
           },
@@ -1444,6 +1668,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1475,6 +1703,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{tokenFactory}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -1505,7 +1737,12 @@
           "name": "Чужая заявка → 404",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{retailApp}}",
             "description": ""
           },
@@ -1524,9 +1761,9 @@
         {
           "name": "Невалидный ИНН → 422",
           "request": {
-            "method": "GET",
+            "method": "POST",
             "header": [],
-            "url": "{{baseUrl}}/api/v1/companies/1234567890",
+            "url": "{{baseUrl}}/api/v1/companies/1234567890/session",
             "description": ""
           },
           "event": [
@@ -1542,10 +1779,59 @@
           ]
         },
         {
+          "name": "Кабинет без токена → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Токен кофейни на заявку ИП → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}/sign",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Калькулятор: сумма ниже минимума продукта → 422, как у заявки",
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -1575,7 +1861,12 @@
           "name": "Подпись без одобрения → 422",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/applications/{{retailApp}}/sign",
             "description": ""
           },
@@ -1596,6 +1887,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"

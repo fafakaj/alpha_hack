@@ -99,7 +99,8 @@ public sealed class CompanyInsightsService(
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync(string inn, CancellationToken ct) =>
         applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, ct);
 
-    private async Task<CompanyRegistration> FindAsync(string inn, CancellationToken ct) =>
+    /// <summary>Компания по ИНН из реестра: неверный ИНН — 422, нет у источников — 404.</summary>
+    public async Task<CompanyRegistration> FindAsync(string inn, CancellationToken ct) =>
         await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
 
     private DateOnly Today() => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
