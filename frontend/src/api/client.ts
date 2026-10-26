@@ -1,4 +1,5 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
+import { sessionCached } from './sessionCache';
 import { PERSONAS } from '../domain/personas';
 import type { AppStatus, CollateralType, Decision, LoanApplication, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
@@ -603,7 +604,8 @@ export const api = {
   setFault: (source: string, down: boolean) => request<unknown>('POST', '/demo/faults', { source, mode: down ? 'DOWN' : 'OK' }),
   reset: () => request<void>('POST', '/demo/reset'),
 
-  aiStatus: () => request<{ llmAvailable: boolean; model?: string; mode: string }>('GET', '/ai/status'),
+  /** Статус ассистента — из кэша сессии: его спрашивает каждая страница, а меняется он редко */
+  aiStatus: () => sessionCached('ai-status', () => request<{ llmAvailable: boolean; model?: string; mode: string }>('GET', '/ai/status')),
   ask: (inn: string, message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>) =>
     request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }),
   explain: (inn: string, id: string) => request<AiText>('GET', `/companies/${inn}/applications/${id}/explanation`),

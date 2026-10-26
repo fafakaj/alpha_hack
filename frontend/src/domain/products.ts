@@ -1,6 +1,7 @@
 // Каталог продуктов — с сервера (GET /products): параметры и кредитная политика живут в одном месте,
 // в ProductCatalog бэкенда. Копии во фронте нет: кабинет и бэк-офис ждут каталог перед первым экраном.
 import { useEffect, useState } from 'react';
+import { sessionCached } from '../api/sessionCache';
 import type { CreditProduct, ProductId } from './types';
 
 interface ProductDto extends Omit<CreditProduct, 'id' | 'collateral'> {
@@ -16,10 +17,11 @@ function toProduct(p: ProductDto): CreditProduct {
   return { ...rest, id: code.toLowerCase() as ProductId, collateral: collateral.toLowerCase() as CreditProduct['collateral'] };
 }
 
-/** Загружает каталог один раз; при ошибке следующий вызов попробует снова */
+/** Загружает каталог один раз (перезагрузка страницы берёт его из кэша сессии); при ошибке следующий вызов попробует снова */
 export function loadProducts(): Promise<CreditProduct[]> {
-  loading ??= fetch('/api/v1/products')
-    .then((r) => (r.ok ? (r.json() as Promise<ProductDto[]>) : Promise.reject(new Error(`Ошибка ${r.status}`))))
+  loading ??= sessionCached('products', () =>
+    fetch('/api/v1/products').then((r) => (r.ok ? (r.json() as Promise<ProductDto[]>) : Promise.reject(new Error(`Ошибка ${r.status}`)))),
+  )
     .then((list) => (catalog = list.map(toProduct)))
     .catch((e: unknown) => {
       loading = null;
