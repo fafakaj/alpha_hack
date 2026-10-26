@@ -216,9 +216,9 @@ export function Landing() {
             </div>
             <div>
               <b>
-                <CountUp to={4} /> из 38
+                <CountUp to={4} /> поля
               </b>
-              <span>полей вводит клиент — остальное из ЕГРЮЛ и выписки</span>
+              <span>вводит клиент — остальное банк берёт из ЕГРЮЛ, ФНС и выписки</span>
             </div>
             <div>
               <b>
@@ -245,7 +245,7 @@ export function Landing() {
       <section className="l-section" id="how">
         <Reveal>
           <h2>
-            От потребности до денег — <em>без анкеты на 38 полей</em>
+            От потребности до денег — <em>без длинной анкеты</em>: данные о бизнесе банк берёт сам
           </h2>
         </Reveal>
         <ol className="steps-line">
