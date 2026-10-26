@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using AlfaVovremya.Api;
 using AlfaVovremya.Application;
 using AlfaVovremya.Infrastructure;
+using AlfaVovremya.Infrastructure.Observability;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -180,6 +181,11 @@ app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя A
 app.MapApi();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+// Метрики для Prometheus: очередь конвейера, dead letter, предохранители источников, решения по исходам.
+// Как /health — вне /api: nginx веб-контейнера проксирует только /api/, наружу метрики не попадают
+app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct) =>
+        Results.Text(PrometheusText.Write(await metrics.CollectAsync(ct)), PrometheusText.ContentType))
+    .ExcludeFromDescription();
 
 app.Run();
 return 0;
