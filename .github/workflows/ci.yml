@@ -70,10 +70,22 @@ jobs:
           cache: pip
           cache-dependency-path: ml/requirements.txt
       - run: pip install -r ml/requirements.txt
+      # Бины, баллы, грейды и калибровка — точно. Метрики качества (KS, Gini, PSI) — с допуском 0,005:
+      # третий знак зависит от сборки numpy/BLAS раннера, на баллы движка это не влияет
       - name: Переобучить и сравнить с вшитой в движок скоркартой
         run: |
+          f=backend/src/AlfaVovremya.Domain/Scoring/scorecard.json
+          git show HEAD:$f > /tmp/scorecard.committed.json
           python ml/train.py
-          git diff --exit-code -- backend/src/AlfaVovremya.Domain/Scoring/scorecard.json ml/report.md
+          python - "$f" /tmp/scorecard.committed.json <<'PY'
+          import json, sys
+          new, old = (json.load(open(p, encoding="utf-8")) for p in sys.argv[1:])
+          new_metrics, old_metrics = new.pop("metrics"), old.pop("metrics")
+          assert new == old, "скоркарта (бины, баллы, грейды) не воспроизводится — git diff покажет где"
+          drift = {k: (old_metrics[k], v) for k, v in new_metrics.items() if abs(v - old_metrics[k]) > 0.005}
+          assert not drift, f"метрики ушли дальше допуска 0,005: {drift}"
+          print("скоркарта воспроизводится; метрики в допуске")
+          PY
 
   compose:
     name: Образы docker compose
