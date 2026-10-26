@@ -121,7 +121,11 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     /// Заявка в работе на тот же продукт не учитывается: открытая заявка на продукт одна, и расчёт — это она же
     /// (или новая будет отклонена как дубль).
     /// </param>
-    public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures = null)
+    public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures = null) =>
+        Decide(borrower, request, today, ownExposures, checkSecurity: true);
+
+    /// <param name="checkSecurity">Сверить решение с тем же расчётом без залога и поручительства (они со слов клиента).</param>
+    private Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures, bool checkSecurity)
     {
         var exposures = (ownExposures ?? []).Where(e => !(e.InProgress && e.Product == request.Product)).ToList();
         var product = ProductCatalog.Get(request.Product);
@@ -180,6 +184,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         {
             outcome = Outcome.ManualReview;
             manualReason = mismatch;
+        }
+        // Залог и поручительство — со слов клиента: решение, которое держится на них, проверяет аналитик
+        if (checkSecurity && outcome is Outcome.Approved or Outcome.CounterOffer
+            && SecurityDependence(borrower, effective, product, today, ownExposures, outcome, offer, limit) is { } dependence)
+        {
+            dependence = dependence with { CounterOffer = outcome == Outcome.CounterOffer };
+            outcome = Outcome.ManualReview;
+            manualReason = dependence;
         }
 
         return new Decision(
@@ -241,6 +253,32 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         if (annual <= borrower.Statements.RevenueLastYear * MaxStatementToRevenue) return null;
         var source = borrower.Registration.Form == "ИП" ? "по декларации" : "по отчётности ГИР БО";
         return new($"поступления по выписке за год ({Text.RubShort(annual)}) больше выручки {source} ({Text.RubShort(borrower.Statements.RevenueLastYear)}) больше чем на 30% — аналитик сверит выписку");
+    }
+
+    /// <summary>
+    /// От чего из неподтверждённого обеспечения зависит решение: тот же расчёт без поручительства и без необязательного
+    /// залога. Отличается исход, сумма, ставка или лимит — решение держится на словах клиента. У залогового продукта залог
+    /// и так проверяет аналитик (лимит авторешения 0), поэтому залог там не сверяется.
+    /// </summary>
+    private ManualReason? SecurityDependence(EnrichmentSnapshot borrower, LoanRequest request, CreditProduct product, DateOnly today,
+        IReadOnlyList<BankExposure>? ownExposures, Outcome outcome, Offer? offer, decimal limit)
+    {
+        bool Differs(LoanRequest without)
+        {
+            var plain = Decide(borrower, without, today, ownExposures, checkSecurity: false);
+            return plain.Outcome != outcome || plain.Offer?.Amount != offer?.Amount || plain.Offer?.Rate != offer?.Rate || plain.Limit != limit;
+        }
+
+        var guarantee = request.Umbrella && Differs(request with { Umbrella = false });
+        var pledge = request.Collateral && product.Collateral == CollateralPolicy.Optional && Differs(request with { Collateral = false, Pledge = null });
+        var what = (guarantee, pledge) switch
+        {
+            (true, true) => "залога и поручительства",
+            (true, false) => "поручительства",
+            (false, true) => "залога",
+            _ => null,
+        };
+        return what is null ? null : new ManualReason($"решение зависит от {what} — нужна проверка", Guarantee: guarantee && !pledge);
     }
 
     /// <summary>Решение без человека невозможно: сумма выше лимита авторешения, EL выше аппетита или нужно подтвердить поручительство.</summary>
