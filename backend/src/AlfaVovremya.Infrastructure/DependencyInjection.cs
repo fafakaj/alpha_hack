@@ -63,7 +63,10 @@ public static class DependencyInjection
         if (configuration.GetValue("Database:MigrateOnStartup", true))
             services.AddHostedService<DatabaseMigrator>();
         if (configuration.GetValue("Pipeline:RunWorker", true))
+        {
             services.AddHostedService<OutboxWorker>();
+            services.AddHostedService<OutboxCleaner>();
+        }
 
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"]);
         return services;

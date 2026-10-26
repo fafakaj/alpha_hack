@@ -39,7 +39,7 @@ builder.Services.AddHostedService<FeedSeeder>();
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = RequestIdMiddleware.AddTraceId);
 // Ошибки привязки запроса (битый JSON, неверный enum) тоже уходят в problem+json, а не пустым 400
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
@@ -55,7 +55,8 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST")
-    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization")));
+    .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization", RequestIdMiddleware.Header)
+    .WithExposedHeaders(RequestIdMiddleware.Header)));
 
 builder.Services.AddBackofficeAuth();
 
@@ -105,6 +106,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.UseMiddleware<RequestIdMiddleware>();
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {
