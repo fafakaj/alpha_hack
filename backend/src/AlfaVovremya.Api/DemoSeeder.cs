@@ -50,7 +50,7 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
             FactoryInn,
             new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация производства", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual,
                 FactoryPledge),
-            "Марина Ларина",
+            Endpoints.Actor("Марина Ларина"),
             "demo-seed-factory",
             ct);
 

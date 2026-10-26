@@ -263,8 +263,11 @@ public static class Endpoints
     private static T? ParseEnum<T>(string? value) where T : struct, Enum =>
         Enum.TryParse<T>(value?.Replace("_", ""), ignoreCase: true, out var parsed) ? parsed : null;
 
-    /// <summary>Имя в заголовке передаётся URL-кодированным: значения HTTP-заголовков — только ASCII.</summary>
-    private static string Actor(string? header)
+    /// <summary>
+    /// Автор действия клиента в журнале: «Клиент» или «Клиент (назвался: …)». Имя в заголовке передаётся
+    /// URL-кодированным: значения HTTP-заголовков — только ASCII. По тому же правилу пишет и демо-сид.
+    /// </summary>
+    internal static string Actor(string? header)
     {
         if (string.IsNullOrWhiteSpace(header)) return ClientActor;
         string decoded;
