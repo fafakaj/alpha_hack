@@ -4878,7 +4878,8 @@
           "CLICK",
           "DISMISS",
           "APPLY",
-          "HOLDOUT"
+          "HOLDOUT",
+          "START"
         ]
       },
       "FeedEventsRequest": {
@@ -6138,7 +6139,10 @@
           "applications",
           "decided",
           "approved",
-          "disbursed"
+          "disbursed",
+          "started",
+          "sent",
+          "startToSent"
         ],
         "type": "object",
         "properties": {
@@ -6197,6 +6201,31 @@
               "string"
             ],
             "format": "int32"
+          },
+          "started": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "startToSent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

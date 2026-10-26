@@ -64,10 +64,10 @@ cd backend
 dotnet tool restore
 dotnet run --project src/AlfaVovremya.MockExternal          # :5080
 dotnet run --project src/AlfaVovremya.Api                   # :8080, Swagger — /docs
-dotnet test --solution AlfaVovremya.slnx                    # 303 теста, из них 29 интеграционных (нужен Docker: PostgreSQL и API целиком через WebApplicationFactory)
+dotnet test --solution AlfaVovremya.slnx                    # 303 теста, из них 46 интеграционных (нужен Docker: PostgreSQL и API целиком через WebApplicationFactory)
 ```
 
-Контракт API: 33 метода, [`docs/api/openapi.json`](../docs/api/openapi.json) выгружен с живого `/openapi/v1.json`. Postman-коллекция ([`docs/api/alfa-vovremya.postman_collection.json`](../docs/api/alfa-vovremya.postman_collection.json), генерирует `scripts/make_postman.py`) — 58 запросов и 84 проверки, покрывает каждый метод. Методы бэк-офиса в OpenAPI помечены `security: Bearer` (схема `components.securitySchemes.Bearer`), чужая роль — 403 problem+json. Повтор подачи с тем же `Idempotency-Key` и тем же телом — 200 и та же заявка, другое тело (в том числе цель, залог, согласия) — 422. Сквозной сценарий — `python scripts/e2e_smoke.py http://localhost:8088` (10 сценариев, последний сверяет живой OpenAPI с файлом и покрытие Postman).
+Контракт API: 35 методов, [`docs/api/openapi.json`](../docs/api/openapi.json) выгружен с живого `/openapi/v1.json`. Postman-коллекция ([`docs/api/alfa-vovremya.postman_collection.json`](../docs/api/alfa-vovremya.postman_collection.json), генерирует `scripts/make_postman.py`) — 66 запросов и 96 проверок, покрывает каждый метод. Методы бэк-офиса в OpenAPI помечены `security: Bearer` (схема `components.securitySchemes.Bearer`), чужая роль — 403 problem+json. Повтор подачи с тем же `Idempotency-Key` и тем же телом — 200 и та же заявка, другое тело (в том числе цель, залог, согласия) — 422. Сквозной сценарий — `python scripts/e2e_smoke.py http://localhost:8088` (10 сценариев, последний сверяет живой OpenAPI с файлом и покрытие Postman).
 
 Строка подключения — `ConnectionStrings:Postgres` в `appsettings.json` (или переменная окружения `ConnectionStrings__Postgres`).
 
