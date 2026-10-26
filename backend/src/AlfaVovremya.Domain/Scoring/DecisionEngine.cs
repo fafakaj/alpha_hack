@@ -223,7 +223,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             maxByDscr,
             scorecard.Model.Version,
             alternatives,
-            MaxAmountByCollateral: maxByCollateral);
+            MaxAmountByCollateral: maxByCollateral,
+            UmbrellaHelps: umbrellaGain is { Rate: not null } or { Amount: not null });
     }
 
     /// <summary>

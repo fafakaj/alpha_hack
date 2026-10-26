@@ -28,7 +28,7 @@ public sealed record FeedAction(string Label, string To);
 /// <summary>Сигналы процесса, которые поднимают карточку в ленте.</summary>
 public enum FeedSignal
 {
-    /// <summary>По заявке клиента отказ, контроферта или ручная проверка, и поручительства в ней нет.</summary>
+    /// <summary>По заявке клиента отказ, контроферта или ручная проверка, поручительства в ней нет, а с ним ставка была бы ниже или сумма больше.</summary>
     LimitedApplication,
 }
 

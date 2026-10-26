@@ -15,7 +15,7 @@
     "body": "Кафе обязаны сверять коды при приёмке. Штрафы — до 300 тыс. ₽. Проверьте, поддерживает ли ваша касса новый формат.",
     "source": "Отраслевой дайджест (синтетика)",
     "priority": 10,
-    "audience": { "industries": ["HORECA", "RETAIL"] }
+    "audience": { "industries": ["HORECA"] }
   },
   {
     "id": "n-logistics-fuel",
@@ -33,7 +33,7 @@
     "body": "Когда платежи по долгам выше 25% оборота, банк чаще предлагает меньшую сумму. Удлинение срока снижает платёж и повышает доступный лимит.",
     "source": "Альфа Вовремя",
     "priority": 10,
-    "audience": { "industries": ["LOGISTICS", "MANUFACTURING"] },
+    "audience": { "industries": ["LOGISTICS"] },
     "action": { "label": "Рассчитать условия", "to": "/app/simulator?product=growth" }
   },
   {

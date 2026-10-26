@@ -235,6 +235,65 @@ public class FeedTests
         Assert.Contains("поручительство может помочь", after.Why.Last());
     }
 
+    /// <summary>Карточка поручительства поднимается, только если оно правда помогло бы заявке, а не всем, кто у аналитика.</summary>
+    [Theory]
+    [InlineData("coffee", ProductCode.Overdraft, 3_000_000, 12)] // потолок — оборот, надбавки за риск нет: поручительство ничего не меняет
+    [InlineData("factory", ProductCode.Secured, 55_000_000, 120)] // залоговый кредит всегда у аналитика, поручительство к нему не применяется
+    public async Task Umbrella_program_is_not_raised_when_guarantee_would_not_help(string persona, ProductCode product, int amount, int term)
+    {
+        var before = Assert.Single((await _sut.BuildAsync(Inn(persona), CancellationToken.None)).Items, i => i.Id == "p-umbrella");
+        var secured = product == ProductCode.Secured;
+        var app = await _service.SubmitAsync(Inn(persona),
+            new SubmitApplicationCommand(product, amount, term, "Тест", secured, false, new ConsentSet(true, true, true), ApplicationSource.Manual, secured ? SeedPersonas.FactoryPledge : null),
+            "Клиент", null, CancellationToken.None);
+        for (var i = 0; i < 10 && await _pipeline.AdvanceAsync(app.Id, CancellationToken.None) is StepResult.Advanced; i++)
+        {
+        }
+        Assert.Contains(app.Status, new[] { ApplicationStatus.CounterOffer, ApplicationStatus.ManualReview });
+
+        var after = Assert.Single((await _sut.BuildAsync(Inn(persona), CancellationToken.None)).Items, i => i.Id == "p-umbrella");
+
+        Assert.Equal(before.Weight, after.Weight);
+        Assert.DoesNotContain(after.Why, w => w.Contains("поручительство", StringComparison.Ordinal));
+    }
+
+    /// <summary>Отраслевые материалы — своей отрасли: маркировка молочной продукции не нужна магазину садового инвентаря, тягачи — заводу.</summary>
+    [Fact]
+    public async Task Industry_cards_reach_only_their_industry()
+    {
+        async Task<IReadOnlyList<string>> Ids(string persona) => [.. (await _sut.BuildAsync(Inn(persona), CancellationToken.None)).Items.Select(i => i.Id)];
+
+        Assert.Contains("n-horeca-menu", await Ids("coffee"));
+        Assert.DoesNotContain("n-horeca-menu", await Ids("retail"));
+        Assert.Contains("n-logistics-leasing", await Ids("logistics"));
+        Assert.DoesNotContain("n-logistics-leasing", await Ids("factory"));
+    }
+
+    /// <summary>График платежей появляется в кабинете после выдачи кредита; до выдачи лента его не обещает, у овердрафта графика нет.</summary>
+    [Fact]
+    public async Task Status_cards_promise_payment_schedule_only_for_disbursed_loan()
+    {
+        var approved = await SubmitAndDecideAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        var counter = await SubmitAndDecideAsync("logistics", ProductCode.Growth, 25_000_000, 36);
+        Assert.Equal(ApplicationStatus.Approved, approved.Status);
+        Assert.Equal(ApplicationStatus.CounterOffer, counter.Status);
+
+        foreach (var (persona, app) in new[] { ("coffee", approved), ("logistics", counter) })
+        {
+            var card = (await _sut.BuildAsync(Inn(persona), CancellationToken.None)).Items.Single(i => i.Id == $"status-{app.Id}");
+            Assert.DoesNotContain("график", card.Body, StringComparison.OrdinalIgnoreCase);
+        }
+
+        await _service.AcceptOfferAsync(approved.Id, "Клиент", CancellationToken.None);
+        await _service.SignAsync(approved.Id, "Клиент", CancellationToken.None);
+        for (var i = 0; i < 5 && await _pipeline.AdvanceAsync(approved.Id, CancellationToken.None) is StepResult.Advanced; i++)
+        {
+        }
+        Assert.Equal(ApplicationStatus.Disbursed, approved.Status);
+        var overdraft = (await _sut.BuildAsync(Inn("coffee"), CancellationToken.None)).Items.Single(i => i.Id == $"status-{approved.Id}");
+        Assert.DoesNotContain("график", overdraft.Body + overdraft.Action?.Label, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Apply_event_links_card_to_application_of_same_company()
     {

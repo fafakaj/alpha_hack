@@ -115,7 +115,9 @@ public sealed partial class FeedService(
             items.AddRange(statusCards);
 
         // 3. Материалы банка, отобранные по профилю
-        var limited = mine.Any(a => a.Status is (ApplicationStatus.Rejected or ApplicationStatus.CounterOffer or ApplicationStatus.ManualReview) && !a.Umbrella);
+        // «Поручительство может помочь» — только если движок посчитал, что с ним ставка ниже или сумма больше
+        var limited = mine.Any(a => a.Status is (ApplicationStatus.Rejected or ApplicationStatus.CounterOffer or ApplicationStatus.ManualReview)
+            && !a.Umbrella && a.Decision is { UmbrellaHelps: true });
         foreach (var card in await feed.ListCardsAsync(ct))
         {
             if (!card.ActiveOn(today)) continue;
@@ -197,12 +199,16 @@ public sealed partial class FeedService(
                 $"{asked.What.TrimEnd('.')}. Загрузите в заявке «{what}» — PDF, JPG или PNG.", null, new FeedAction("Загрузить", to), why, 95),
             ApplicationStatus.NeedInfo => new FeedItem(id, FeedKind.Status, "Банку нужна выписка по счёту",
                 "Загрузите выписку из другого банка за 6 месяцев — после этого продолжим рассмотрение.", null, new FeedAction("Загрузить", to), why, 95),
+            // График платежей появляется после выдачи — до неё говорим про условия оферты
             ApplicationStatus.Approved => new FeedItem(id, FeedKind.Status, $"{what}: одобрено — осталось подписать",
-                "Посмотрите условия, график платежей и подпишите оферту прямо в кабинете.", null, new FeedAction("Посмотреть условия", to), why, 94),
+                "Посмотрите условия и подпишите оферту прямо в кабинете.", null, new FeedAction("Посмотреть условия", to), why, 94),
             ApplicationStatus.CounterOffer => new FeedItem(id, FeedKind.Status, $"{what}: банк предлагает другие условия",
-                "Посмотрите условия, график платежей и подпишите оферту прямо в кабинете.", null, new FeedAction("Посмотреть условия", to), why, 94),
+                "Посмотрите условия и подпишите оферту прямо в кабинете.", null, new FeedAction("Посмотреть условия", to), why, 94),
             ApplicationStatus.Rejected => new FeedItem(id, FeedKind.Status, $"{name}: разобрали, почему сейчас не получилось",
                 "В паспорте решения — причины и конкретный план, что сделать, чтобы получить одобрение.", null, new FeedAction("Открыть паспорт решения", to), why, 80),
+            // У овердрафта графика нет: долг гасится поступлениями
+            ApplicationStatus.Disbursed when app.Product == ProductCode.Overdraft => new FeedItem(id, FeedKind.Offer, $"{what}: лимит подключён",
+                "Когда на счёте не хватит денег на платёж, банк доплатит из лимита, долг погасится с ближайших поступлений.", null, new FeedAction("Подробнее", to), why, 60),
             ApplicationStatus.Disbursed => new FeedItem(id, FeedKind.Offer, $"{what}: деньги на счёте",
                 "График платежей — в карточке кредита. Если поступления снизятся, мы предупредим заранее и предложим варианты.", null, new FeedAction("График платежей", to), why, 60),
             ApplicationStatus.ManualReview => new FeedItem(id, FeedKind.Status, $"{what}: заявку смотрит кредитный аналитик",
