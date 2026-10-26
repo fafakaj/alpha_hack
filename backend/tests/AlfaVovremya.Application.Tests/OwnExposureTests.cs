@@ -101,6 +101,21 @@ public class OwnExposureTests
     }
 
     [Fact]
+    public async Task Four_eyes_threshold_counts_client_debt_in_the_bank_after_the_deal()
+    {
+        // 45 млн — меньше порога 50 млн, но у завода уже выдан экспресс 5 млн: долг в банке после сделки 50 млн
+        await DisburseAsync("factory", ProductCode.Express, 5_000_000, 36);
+        var app = await SubmitAsync("factory", ProductCode.Secured, 45_000_000, 120);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", "Залог покрывает", CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        Assert.Equal("Андеррайтер Е. Волкова", app.PendingDecision!.ProposedBy);
+    }
+
+    [Fact]
     public async Task Calculator_does_not_count_open_application_for_the_same_product()
     {
         var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
