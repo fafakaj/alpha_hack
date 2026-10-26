@@ -1,7 +1,7 @@
 import { Button } from '@alfalab/core-components/button';
 import { LabeledSlider } from '../components/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCompanyProfile, usePersona } from '../state/usePersona';
 import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
@@ -27,6 +27,8 @@ export function Apply() {
   const source = (params.get('source') as LoanApplication['source']) || 'manual';
   // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота
   const card = params.get('card');
+  // Клиент открыл форму — «начал заявку»: доходимость «начал → отправил» в метриках пилота (повтор за день сервер схлопнет)
+  useEffect(() => sendFeedEvents(persona.company.inn, [{ cardId: `start-${source}`, kind: 'START' }]), [persona.company.inn, source]);
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const [step, setStep] = useState(0);

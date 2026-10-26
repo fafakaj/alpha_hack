@@ -8,10 +8,23 @@ using AlfaVovremya.Domain.Scoring;
 namespace AlfaVovremya.Application.Metrics;
 
 /// <summary>
-/// Воронка канала: показ → клик → заявка → решение → одобрено → выдано.
+/// Воронка канала: показ → клик → начал заявку → заявка → решение → одобрено → выдано.
 /// Shown и Clicked есть только у канала с карточкой в ленте (радар); у остальных каналов — null.
+/// Started — открыл форму заявки (уникально за день по компании); Sent — из них отправили заявку того же канала в тот же день;
+/// StartToSent — доходимость «начал → отправил». Заявки без события START (демо-данные, API) в доходимость не входят.
 /// </summary>
-public sealed record SourceFunnel(ApplicationSource Source, string Title, int? Shown, int? Clicked, int Applications, int Decided, int Approved, int Disbursed);
+public sealed record SourceFunnel(
+    ApplicationSource Source,
+    string Title,
+    int? Shown,
+    int? Clicked,
+    int Applications,
+    int Decided,
+    int Approved,
+    int Disbursed,
+    int Started,
+    int Sent,
+    double? StartToSent);
 
 /// <summary>Время от подачи до решения (одобрение, контроферта или отказ), в секундах.</summary>
 public sealed record DecisionTiming(int Count, double? MedianSeconds, double? P90Seconds);
@@ -125,6 +138,13 @@ public sealed class PilotMetricsService(
 
     private static readonly ApplicationStatus[] DecisionStatuses = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.Rejected];
 
+    private static readonly ApplicationSource[] Sources = [ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator];
+
+    /// <summary>Код события START для канала: start-radar, start-manual, start-simulator.</summary>
+    public static string StartCardId(ApplicationSource source) => $"start-{source.ToString().ToLowerInvariant()}";
+
+    public static readonly IReadOnlySet<string> StartCardIds = Sources.Select(StartCardId).ToHashSet(StringComparer.Ordinal);
+
     private static readonly IReadOnlyDictionary<ApplicationSource, string> SourceTitle = new Dictionary<ApplicationSource, string>
     {
         [ApplicationSource.Radar] = "Радар в ленте",
@@ -228,10 +248,17 @@ public sealed class PilotMetricsService(
     {
         var radarShown = UniqueDaily(events, FeedEventKind.Impression, FeedService.RadarCardId);
         var radarClicked = UniqueDaily(events, FeedEventKind.Click, FeedService.RadarCardId);
-        return [.. new[] { ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator }.Select(source =>
+        return [.. Sources.Select(source =>
         {
             var mine = apps.Where(a => a.Source == source).ToList();
             var radar = source == ApplicationSource.Radar;
+            var sentDays = mine.Select(a => (a.CompanyInn, Day: DateOnly.FromDateTime(a.CreatedAt.UtcDateTime))).ToHashSet();
+            var started = events
+                .Where(e => e.Kind == FeedEventKind.Start && e.CardId == StartCardId(source))
+                .Select(e => (e.CompanyInn, Day: DateOnly.FromDateTime(e.At.UtcDateTime)))
+                .Distinct()
+                .ToList();
+            var sent = started.Count(sentDays.Contains);
             return new SourceFunnel(
                 source,
                 SourceTitle[source],
@@ -240,12 +267,17 @@ public sealed class PilotMetricsService(
                 mine.Count,
                 mine.Count(a => DecidedAt(a) is not null),
                 mine.Count(a => a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer)),
-                mine.Count(a => a.Status == ApplicationStatus.Disbursed));
+                mine.Count(a => a.Status == ApplicationStatus.Disbursed),
+                started.Count,
+                sent,
+                Share(sent, started.Count));
         })];
     }
 
     public static FeedStats FeedStatsOf(IReadOnlyList<FeedEvent> events, IReadOnlyDictionary<string, string> titles)
     {
+        // Начало заявки — событие воронки, а не карточки ленты
+        events = [.. events.Where(e => e.Kind != FeedEventKind.Start)];
         var shown = UniqueDaily(events, FeedEventKind.Impression, null);
         var clicked = UniqueDaily(events, FeedEventKind.Click, null);
         var cards = events

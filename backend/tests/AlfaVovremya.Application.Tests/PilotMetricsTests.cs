@@ -188,6 +188,33 @@ public class PilotMetricsTests
     }
 
     [Fact]
+    public async Task Start_to_sent_counts_started_applications_that_were_submitted_the_same_day()
+    {
+        // Радар: форму открыли дважды за день — одно начало; заявку отправили
+        Event("coffee", "start-radar", FeedEventKind.Start);
+        Event("coffee", "start-radar", FeedEventKind.Start);
+        await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);
+        // Каталог: розница начала и отправила, завод начал и бросил
+        Event("retail", "start-manual", FeedEventKind.Start);
+        await SubmitAsync("retail", ProductCode.Express, 1_000_000, 24, ApplicationSource.Manual);
+        Event("factory", "start-manual", FeedEventKind.Start);
+        // Калькулятор: заявка без события START (API, демо-данные) — в доходимость не входит
+        await SubmitAsync("logistics", ProductCode.Express, 1_000_000, 24, ApplicationSource.Simulator);
+
+        var m = await _sut.CollectAsync(CancellationToken.None);
+
+        var radar = Assert.Single(m.Funnels, f => f.Source == ApplicationSource.Radar);
+        Assert.Equal((1, 1, 1.0), (radar.Started, radar.Sent, radar.StartToSent!.Value));
+        var catalog = Assert.Single(m.Funnels, f => f.Source == ApplicationSource.Manual);
+        Assert.Equal((2, 1, 0.5), (catalog.Started, catalog.Sent, catalog.StartToSent!.Value));
+        var calculator = Assert.Single(m.Funnels, f => f.Source == ApplicationSource.Simulator);
+        Assert.Equal((0, 0, 1), (calculator.Started, calculator.Sent, calculator.Applications));
+        Assert.Null(calculator.StartToSent);
+        // Начало заявки — не карточка ленты
+        Assert.Empty(m.Feed.Cards);
+    }
+
+    [Fact]
     public async Task Empty_pilot_has_no_rates_instead_of_zeroes()
     {
         var m = await _sut.CollectAsync(CancellationToken.None);

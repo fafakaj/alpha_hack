@@ -417,7 +417,8 @@ export interface FeedViewDto {
   notice?: string;
 }
 
-export type FeedEventKind = 'IMPRESSION' | 'CLICK' | 'DISMISS' | 'APPLY';
+/** START — клиент открыл форму заявки; cardId — канал: start-radar, start-manual, start-simulator */
+export type FeedEventKind = 'IMPRESSION' | 'CLICK' | 'DISMISS' | 'APPLY' | 'START';
 
 export interface FeedEventDto {
   cardId: string;
@@ -453,7 +454,7 @@ export interface DecisionTimingDto {
 export interface PilotMetricsDto {
   generatedAt: string;
   applications: number;
-  funnels: Array<{ source: 'RADAR' | 'MANUAL' | 'SIMULATOR'; title: string; shown?: number; clicked?: number; applications: number; decided: number; approved: number; disbursed: number }>;
+  funnels: Array<{ source: 'RADAR' | 'MANUAL' | 'SIMULATOR'; title: string; shown?: number; clicked?: number; applications: number; decided: number; approved: number; disbursed: number; started: number; sent: number; startToSent?: number }>;
   feed: {
     shown: number;
     clicked: number;
