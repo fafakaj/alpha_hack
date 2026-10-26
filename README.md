@@ -45,6 +45,7 @@ cd backend && dotnet test --solution AlfaVovremya.slnx     # 508 тестов (4
 python ml/train.py                                         # переобучить скоркарту (Python 3.13, ml/requirements.txt)
 python ml/validate_sba.py SBAnational.csv                  # проверить методику на 700 тыс. реальных кредитов SBA (файл — см. THIRD_PARTY_NOTICES)
 ```
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) на каждый push: тесты бэкенда с Testcontainers, сборка фронта и образов, воспроизводимость скоркарты, Trivy.
 Или Postman: импортируйте [`docs/api/alfa-vovremya.postman_collection.json`](docs/api/alfa-vovremya.postman_collection.json) и запустите папки по порядку.
 
 | Компания (ИНН) | Сюжет |
