@@ -13,7 +13,6 @@ import { CollateralFields, completePledge, pledgeFromParams, type PledgeDraft } 
 import { Consent } from '../components/Consent';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
-const TOTAL_FIELDS = 38;
 
 export function Apply() {
   const { productId = 'express' } = useParams();
@@ -63,6 +62,8 @@ export function Apply() {
       bankSeesTurnover ? 'Выписка по счёту в банке' : '—',
     ],
   ];
+  // Что банк действительно заполнил сам: поле с источником (обороты клиента другого банка придут только с выпиской)
+  const filledByBank = autofilled.filter(([, , src]) => src !== '—');
   const allConsents = consents.bki && consents.pd && consents.fns;
 
   const send = async () => {
@@ -94,8 +95,18 @@ export function Apply() {
         </Typography.Title>
         <p>
           {source === 'radar' && 'Заявка из радара: сумма уже рассчитана по прогнозу разрыва. '}
-          Из {TOTAL_FIELDS} полей заявки <b>{TOTAL_FIELDS - 4}</b> мы заполнили сами — по реестрам, ФНС и выписке. Вам осталось выбрать сумму, срок и цель и дать согласия{typed > 0 ? ` (готово: ${Math.min(typed, 4)} из 4)` : ''}.
+          Данные о бизнесе мы заполнили сами — по реестрам и ФНС{bankSeesTurnover ? ', обороты — по выписке счёта' : ''}. Вам осталось выбрать сумму, срок и цель и дать согласия{typed > 0 ? ` (готово: ${Math.min(typed, 4)} из 4)` : ''}.
         </p>
+        <details className="why apply-autofilled">
+          <summary>Что мы заполнили сами ▾</summary>
+          <ul>
+            {filledByBank.map(([label, value, src]) => (
+              <li key={label}>
+                {label}: {value} <span className="muted">— {src}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
 
       <ol className="apply-steps" aria-label="Шаги заявки">
