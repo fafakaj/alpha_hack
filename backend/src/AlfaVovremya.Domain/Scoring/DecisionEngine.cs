@@ -289,7 +289,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(new[]
         {
             product.MaxAmount,
-            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella),
+            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover),
             MaxAmountByDscr(request),
             CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures),
             CreditPolicy.CollateralCap(request),
