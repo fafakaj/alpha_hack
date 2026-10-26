@@ -60,7 +60,7 @@ app.MapGet("/pb/{inn}", (string inn, PersonaStore store) => store.Find(inn) is {
     : Results.NotFound());
 
 app.MapGet("/girbo/{inn}", (string inn, PersonaStore store) => store.Find(inn) is { } p
-    ? Results.Ok(new { p.Company.RevenueLastYear, p.Company.RevenuePrevYear })
+    ? Results.Ok(new { p.Company.RevenueLastYear, p.Company.RevenuePrevYear, p.Company.VatPayer })
     : Results.NotFound());
 
 app.MapPost("/bki/reports", (BureauRequest request, PersonaStore store) => store.Find(request.Inn) is { } p
@@ -137,7 +137,7 @@ namespace AlfaVovremya.MockExternal
 
     public sealed record PersonaSeed(string Id, string ShortName, UserSeed User, CompanySeed Company, BureauSeed Bureau, FlagsSeed Flags, CashSeed Cash, bool HasStatements);
     public sealed record UserSeed(string Name, string Role);
-    public sealed record CompanySeed(string Inn, string Ogrn, string Name, string Form, string Okved, string Industry, string Region, string RegisteredAt, string Director, decimal RevenueLastYear, decimal RevenuePrevYear, int Employees);
+    public sealed record CompanySeed(string Inn, string Ogrn, string Name, string Form, string Okved, string Industry, string Region, string RegisteredAt, string Director, decimal RevenueLastYear, decimal RevenuePrevYear, int Employees, bool VatPayer = false);
     public sealed record BureauSeed(List<LoanSeed> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d);
     public sealed record LoanSeed(string Bank, decimal Balance, decimal MonthlyPayment, bool FloatingRate = false);
     public sealed record FlagsSeed(string Status, bool MassAddress, bool TaxDebt, bool Bankrupt = false, bool AccountsSuspended = false, decimal EnforcementDebt = 0);

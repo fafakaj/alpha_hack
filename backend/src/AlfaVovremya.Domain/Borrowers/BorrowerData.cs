@@ -38,7 +38,8 @@ public sealed record CompanyRegistration(
 public sealed record RiskFlags(bool MassAddress, bool TaxDebt, bool Bankrupt = false, bool AccountsSuspended = false, decimal EnforcementDebt = 0);
 
 /// <summary>ГИР БО — годовая бухотчётность.</summary>
-public sealed record FinancialStatements(decimal RevenueLastYear, decimal RevenuePrevYear);
+/// <param name="VatPayer">Плательщик НДС (ОСН): выручка в отчётности без НДС, поступления на счёт — с НДС. Не знаем — как на УСН (строже).</param>
+public sealed record FinancialStatements(decimal RevenueLastYear, decimal RevenuePrevYear, bool VatPayer = false);
 
 /// <summary>Действующий кредит из БКИ. FloatingRate — ставка привязана к ключевой: платёж вырастет вместе с ней.</summary>
 public sealed record BureauLoan(string Creditor, decimal Balance, decimal MonthlyPayment, bool FloatingRate = false);

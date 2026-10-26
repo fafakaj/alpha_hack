@@ -19,12 +19,14 @@ public class StatementSeasonTests
     private static StatementSummary RetailSummary() =>
         new StatementParser().Parse(DemoStatement.Build(Retail.Registration, Retail.Account, Today), Retail.Inn);
 
-    private static EnrichmentSnapshot WithStatement(StatementSummary summary, decimal revenue) =>
+    private static EnrichmentSnapshot WithStatement(StatementSummary summary, decimal revenue, bool vatPayer = false) =>
         Retail.Snapshot(FixedTimeProvider.Default) with
         {
             Account = summary.ToAccountProfile(),
-            Statements = new FinancialStatements(revenue, Retail.Statements.RevenuePrevYear),
+            Statements = new FinancialStatements(revenue, Retail.Statements.RevenuePrevYear, vatPayer),
         };
+
+    private static readonly LoanRequest Express1M = new(ProductCode.Express, 1_000_000, 24, false, false);
 
     [Fact]
     public void Peak_season_statement_is_not_stretched_to_a_year()
@@ -84,5 +86,41 @@ public class StatementSeasonTests
         Assert.Equal(Outcome.Approved, plausible.Outcome);
         Assert.Equal(Outcome.ManualReview, suspicious.Outcome);
         Assert.Contains(suspicious.Advice, a => a.Contains("больше выручки по декларации", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Leasing_paid_from_the_account_stays_in_expenses_and_is_not_returned_to_the_flow()
+    {
+        // Лизинг не всегда есть в БКИ: если вернуть его в поток, а в знаменателе DSCR его нет, — долг пропадёт из расчёта
+        var lease = new StatementOperation(new DateOnly(2026, 6, 10), 120_000, false, "7701000000", "ООО «Лизинг-Финанс»", "Лизинговый платёж по договору 15/24");
+        var loan = lease with { Counterparty = "ПАО Банк", Purpose = "Погашение кредита и процентов по договору 7" };
+
+        Assert.False(lease.IsDebtService);
+        Assert.True(loan.IsDebtService);
+    }
+
+    [Fact]
+    public void Vat_payer_statement_is_compared_with_revenue_without_vat()
+    {
+        // Выручка в отчётности — без НДС, поступления на счёт — с НДС 22%. Отчётность 14 млн: выписка ≈ 18,5 млн
+        // больше в 1,32 раза, а без НДС (÷ 1,22 ≈ 15,1 млн) — в 1,08: у плательщика НДС флага нет, на УСН — есть
+        var summary = RetailSummary();
+        var engine = new DecisionEngine();
+
+        var usn = engine.Decide(WithStatement(summary, 14_000_000), Express1M, Today);
+        var vat = engine.Decide(WithStatement(summary, 14_000_000, vatPayer: true), Express1M, Today);
+
+        Assert.Equal(Outcome.ManualReview, usn.Outcome);
+        Assert.Equal(Outcome.Approved, vat.Outcome);
+    }
+
+    [Fact]
+    public void Statement_without_reporting_to_check_it_goes_to_analyst()
+    {
+        // Молодой бизнес: ни ГИР БО, ни декларации — выписку не с чем сверить, поток держится только на ней
+        var decision = new DecisionEngine().Decide(WithStatement(RetailSummary(), 0), Express1M, Today);
+
+        Assert.Equal(Outcome.ManualReview, decision.Outcome);
+        Assert.Contains(decision.Advice, a => a.Contains("нет отчётности для сверки выписки", StringComparison.Ordinal));
     }
 }
