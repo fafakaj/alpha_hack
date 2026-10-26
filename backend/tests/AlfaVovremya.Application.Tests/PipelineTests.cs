@@ -143,6 +143,24 @@ public class PipelineTests
         return app;
     }
 
+    /// <summary>Сводка аналитика: долг в других банках (БКИ) + наши выдачи и заявки в работе + эта заявка.</summary>
+    [Fact]
+    public async Task Client_debt_for_analyst_sums_bureau_bank_and_this_application()
+    {
+        var overdraft = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(overdraft.Id);
+        var express = await SubmitAsync("coffee", ProductCode.Express, 1_000_000, 24);
+        await RunPipelineAsync(express.Id);
+
+        var debt = await _service.ClientDebtAsync(express, CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.Approved, overdraft.Status);
+        Assert.Equal(express.Snapshot!.Bureau.TotalDebt, debt.Bureau);
+        Assert.Equal(overdraft.Decision!.Offer!.Amount, debt.Bank);
+        Assert.Equal(1_000_000, debt.Requested);
+        Assert.Equal(debt.Bureau + debt.Bank + debt.Requested, debt.Total);
+    }
+
     [Fact]
     public async Task Bureau_outage_keeps_application_waiting_instead_of_failing()
     {

@@ -16,6 +16,12 @@ public sealed record SubmitApplicationCommand(
     ApplicationSource Source,
     Pledge? Pledge = null);
 
+/// <summary>Долг клиента: в других банках (БКИ), в нашем банке (выдачи и заявки в работе) и по этой заявке.</summary>
+public sealed record ClientDebt(decimal Bureau, decimal Bank, decimal Requested)
+{
+    public decimal Total => Bureau + Bank + Requested;
+}
+
 public sealed record UploadedFile(string FileName, string ContentType, byte[] Content, DocumentKind? DeclaredKind = null);
 
 /// <summary>Сценарии клиента и андеррайтера над заявкой. Бизнес-правила — в агрегате, здесь оркестрация.</summary>
@@ -172,6 +178,16 @@ public sealed class LoanApplicationService(
     public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(CancellationToken ct) => repository.ListStalledAsync(200, ct);
 
     public Task<LoanApplication> GetAsync(Guid id, CancellationToken ct) => LoadAsync(id, ct);
+
+    /// <summary>
+    /// Совокупный долг клиента для сводки аналитика: остаток кредитов из БКИ (на момент снимка), наши выдачи
+    /// и другие заявки в работе (как в DSCR, <see cref="OwnExposures"/>) и запрошенная сумма этой заявки.
+    /// </summary>
+    public async Task<ClientDebt> ClientDebtAsync(LoanApplication application, CancellationToken ct)
+    {
+        var bank = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, ct);
+        return new ClientDebt(application.Snapshot?.Bureau.TotalDebt ?? 0, bank.Sum(e => e.Amount), application.Amount);
+    }
 
     public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string inn, CancellationToken ct) =>
         repository.ListByCompanyAsync(new Inn(inn).Value, ct);

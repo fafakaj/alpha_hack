@@ -2,14 +2,14 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { api, type AiPoints, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
+import { api, type AiPoints, type ClientDebtDto, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
-import { COLLATERAL_LABEL, type LoanApplication } from '../domain/types';
+import { COLLATERAL_LABEL, type Decision, type LoanApplication, type Pledge } from '../domain/types';
 import { useStore } from '../state/store';
 import type { BankOutletContext } from './bankContext';
 
@@ -100,6 +100,42 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
   );
 }
 
+/** Сводка для решения: сколько бизнес потянет по потоку, сколько даёт залог, сколько клиент уже должен */
+function LimitSummary({ decision, pledge, debt }: { decision: Decision; pledge?: Pledge; debt: ClientDebtDto | null }) {
+  return (
+    <dl className="uw-summary">
+      <div>
+        <dt>Лимит по политике</dt>
+        <dd>{formatRubShort(decision.limit)}</dd>
+      </div>
+      <div>
+        <dt>По потоку</dt>
+        <dd>до {formatRubShort(decision.maxAmountByDscr)}</dd>
+      </div>
+      {decision.maxAmountByCollateral !== undefined && pledge && (
+        <div>
+          <dt>Под залог</dt>
+          <dd>
+            до {formatRubShort(decision.maxAmountByCollateral)} <span className="muted">(LTV {pledge.type === 'REAL_ESTATE' ? '70' : '50'}%)</span>
+          </dd>
+        </div>
+      )}
+      {debt && (
+        <div>
+          <dt>Совокупный долг клиента с этой заявкой</dt>
+          <dd>
+            {formatRubShort(debt.total)}
+            <span className="small muted">
+              {' '}
+              (другие банки {formatRubShort(debt.bureau)}, у нас {formatRubShort(debt.bank)}, заявка {formatRubShort(debt.requested)})
+            </span>
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 /** Что аналитик чаще всего просит у клиента — кнопкой в комментарий */
 const DOCUMENT_PRESETS = [
   'Выписка по счёту в другом банке за 6 месяцев (1С или CSV)',
@@ -117,13 +153,18 @@ export function BackofficeCard() {
   const app = store.applications.find((a) => a.id === id);
   // Данные источников — снимок конвейера с сервера: на нём принято решение, копия персоны во фронте не нужна
   const [snapshot, setSnapshot] = useState<EnrichmentSnapshotDto | null>(null);
+  const [debt, setDebt] = useState<ClientDebtDto | null>(null);
   const hasSnapshot = app?.checks.length !== 0;
   useEffect(() => {
     if (!id || !hasSnapshot) return;
     let alive = true;
     api
       .backofficeApplication(id)
-      .then((r) => alive && setSnapshot(r.snapshot))
+      .then((r) => {
+        if (!alive) return;
+        setSnapshot(r.snapshot);
+        setDebt(r.debt);
+      })
       .catch(() => alive && setSnapshot(null));
     return () => {
       alive = false;
@@ -183,6 +224,7 @@ export function BackofficeCard() {
           {d && (
             <div className="card">
               <h3 style={{ marginBottom: 12 }}>Скоринг и политика</h3>
+              <LimitSummary decision={d} pledge={app.pledge} debt={debt} />
               <DecisionPassport decision={d} showTech />
             </div>
           )}

@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Applications;
@@ -243,7 +244,8 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
 }
 
 /// <summary>Для бэк-офиса — плюс снимок данных из источников (на каких данных принято решение).</summary>
-public sealed record BackofficeApplicationDto(ApplicationDto Application, EnrichmentSnapshot? Snapshot);
+/// <summary>Карточка аналитика: заявка целиком, снимок источников и совокупный долг клиента для сводки.</summary>
+public sealed record BackofficeApplicationDto(ApplicationDto Application, EnrichmentSnapshot? Snapshot, ClientDebt? Debt = null);
 
 /// <summary>Statement — итоги разобранной выписки: период, обороты, регулярные расходы (у других документов пусто).</summary>
 public sealed record DocumentDto(Guid Id, string FileName, DocumentKind Kind, long SizeBytes, DateTimeOffset UploadedAt, StatementSummary? Statement);
