@@ -32,12 +32,13 @@ INN = {
 }
 
 
-CLIENT = {}  # токены кабинета компании по ИНН: POST /companies/{inn}/session
+CLIENT = {}  # токены кабинета компании по ИНН: POST /companies/{inn}/session с паролем
+CLIENT_PASSWORD = os.environ.get("CLIENT_DEMO_PASSWORD", "alfa-demo")  # пароль кабинета демо-компаний
 
 
 def client_token(inn):
     if inn not in CLIENT:
-        status, token = call("POST", f"/companies/{inn}/session")
+        status, token = call("POST", f"/companies/{inn}/session", {"password": CLIENT_PASSWORD})
         assert status == 200, (status, token)
         CLIENT[inn] = token["accessToken"]
     return CLIENT[inn]
@@ -294,8 +295,13 @@ def four_eyes():
 
 @scenario("Негативные проверки: невалидный ИНН, подмена файла, чужая заявка, битый JSON, подпись без одобрения")
 def negatives():
-    status, problem = call("POST", "/companies/1234567890/session")
+    status, problem = call("POST", "/companies/1234567890/session", {"password": CLIENT_PASSWORD})
     assert status == 422 and problem["title"], (status, problem)
+    # ИНН публичен: без верного пароля кабинет не открыть, демо-кабинет не перехватить регистрацией
+    status, _ = call("POST", f"/companies/{INN['coffee']}/session", {"password": "guess-1234"})
+    assert status == 401, f"вход в кабинет с неверным паролем: {status}"
+    status, _ = call("POST", f"/companies/{INN['coffee']}/registration", {"password": "takeover-2026"})
+    assert status == 409, f"повторная регистрация демо-компании: {status}"
     app = submit("retail", "GROWTH", 1_000_000, 12, "Ремонт")
     wait_for(app, {"NEED_INFO"})
     body, ctype = multipart("statement.pdf", "application/pdf", b"MZ\x00\x01 not a pdf")

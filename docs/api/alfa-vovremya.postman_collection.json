@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "fdb423ea-42da-5245-a0f1-d97a8c6595b8",
     "name": "Альфа Вовремя — сквозной сценарий",
-    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — по токену сессии компании (папка 0, POST /companies/{inn}/session), бэк-офис — вход аналитика (analyst / alfa-demo).",
+    "description": "Запускайте папки по порядку (Runner). Стек: docker compose up. Первый запрос сбрасывает демо-данные. Кабинет клиента — по токену сессии компании (папка 0, POST /companies/{inn}/session с паролем clientPassword), бэк-офис — вход аналитика (analyst / alfa-demo).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -37,6 +37,10 @@
     {
       "key": "marketingToken",
       "value": ""
+    },
+    {
+      "key": "clientPassword",
+      "value": "alfa-demo"
     },
     {
       "key": "tokenCoffee",
@@ -151,9 +155,18 @@
           "name": "Вход в кабинет: кофейня",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/session",
-            "description": ""
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{clientPassword}}\"\n}"
+            }
           },
           "event": [
             {
@@ -173,9 +186,18 @@
           "name": "Вход в кабинет: логистика",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/session",
-            "description": ""
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{clientPassword}}\"\n}"
+            }
           },
           "event": [
             {
@@ -195,9 +217,18 @@
           "name": "Вход в кабинет: ИП Ковалёв",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/session",
-            "description": ""
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{clientPassword}}\"\n}"
+            }
           },
           "event": [
             {
@@ -217,9 +248,18 @@
           "name": "Вход в кабинет: завод",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/{{innFactory}}/session",
-            "description": ""
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{clientPassword}}\"\n}"
+            }
           },
           "event": [
             {
@@ -1762,9 +1802,18 @@
           "name": "Невалидный ИНН → 422",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/companies/1234567890/session",
-            "description": ""
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{clientPassword}}\"\n}"
+            }
           },
           "event": [
             {
@@ -1773,6 +1822,68 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Неверный пароль кабинета → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/session",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"guess-1234\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Регистрация занятого ИНН → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/registration",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"takeover-2026\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));"
                 ]
               }
             }

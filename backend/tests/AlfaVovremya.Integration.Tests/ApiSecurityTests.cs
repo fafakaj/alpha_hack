@@ -99,7 +99,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         using var client = api.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies/7700000000/session");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies/7700000000/session") { Content = JsonContent.Create(new { password = "x" }) };
         request.Headers.Add("X-Request-Id", "nginx-4f2a9c");
 
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -116,7 +116,7 @@ public class ApiSecurityTests(PostgresFixture postgres)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         using var client = api.CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies/7700000000/session");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/companies/7700000000/session") { Content = JsonContent.Create(new { password = "x" }) };
         request.Headers.TryAddWithoutValidation("X-Request-Id", "<script>alert(1)</script>");
 
         var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -194,13 +194,14 @@ public class ApiSecurityTests(PostgresFixture postgres)
         new(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?>
         {
             ["RateLimits:ReadsPerMinute"] = "2",
+            ["RateLimits:LoginPerMinute"] = "2",
             ["ForwardedHeaders:KnownNetworks:0"] = "172.31.250.0/24",
         }) { RemoteIp = System.Net.IPAddress.Parse(remoteIp) };
 
     /// <summary>Анонимный запрос по ИНН — выдача сессии кабинета: у неё тот же лимит чтения, что у профиля.</summary>
     private static async Task<HttpStatusCode> ReadProfileAsync(HttpClient client, string forwardedFor)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/companies/{CoffeeInn}/session");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/companies/{CoffeeInn}/session") { Content = JsonContent.Create(new { password = ApiFactory.DemoPassword }) };
         request.Headers.Add("X-Forwarded-For", forwardedFor);
         return (await client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode;
     }

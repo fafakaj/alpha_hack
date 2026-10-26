@@ -25,6 +25,7 @@ ForwardedHeaders:KnownNetworks). Запрос с хоста на опублик�
 import argparse
 import copy
 import json
+import os
 import pathlib
 import re
 import statistics
@@ -93,14 +94,15 @@ class Api:
         self.base = base.rstrip("/") + "/api/v1"
         self.rate_limited = 0
         self.lock = threading.Lock()
-        self.tokens = {}  # токен кабинета по ИНН: POST /companies/{inn}/session
+        self.tokens = {}  # токен кабинета по ИНН: POST /companies/{inn}/session с паролем демо-компаний
+        self.password = os.environ.get("CLIENT_DEMO_PASSWORD", "alfa-demo")
 
     def token(self, inn, headers):
         with self.lock:
             if inn in self.tokens:
                 return self.tokens[inn]
         forwarded = {k: v for k, v in (headers or {}).items() if k == "X-Forwarded-For"}
-        status, body, _ = self.call("POST", f"/companies/{inn}/session", headers=forwarded)
+        status, body, _ = self.call("POST", f"/companies/{inn}/session", {"password": self.password}, headers=forwarded)
         assert status == 200, (inn, status, body)
         with self.lock:
             self.tokens[inn] = body["accessToken"]

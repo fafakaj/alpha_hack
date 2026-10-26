@@ -256,6 +256,24 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.ToTable("loan_applications", (string)null);
                 });
 
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.ClientCredential", b =>
+                {
+                    b.Property<string>("Inn")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Inn");
+
+                    b.ToTable("client_credentials", (string)null);
+                });
+
             modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.DataProtectionKeyRecord", b =>
                 {
                     b.Property<int>("Id")

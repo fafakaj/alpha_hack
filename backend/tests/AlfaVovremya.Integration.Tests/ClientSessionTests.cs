@@ -73,15 +73,61 @@ public class ClientSessionTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await analyst.GetAsync($"/api/v1/companies/{CoffeeInn}/applications", Ct)).StatusCode);
     }
 
+    private static Task<HttpResponseMessage> PostPasswordAsync(HttpClient client, string inn, string action, string? password) =>
+        client.PostAsJsonAsync($"/api/v1/companies/{inn}/{action}", new { password }, Ct);
+
     [Theory]
     [InlineData("1234567890", HttpStatusCode.UnprocessableEntity)] // контрольная сумма не сходится
-    [InlineData("7707083893", HttpStatusCode.NotFound)] // ИНН верный, но такой компании у источников нет
-    public async Task Session_is_issued_only_for_existing_company(string inn, HttpStatusCode expected)
+    [InlineData("7707083893", HttpStatusCode.Unauthorized)] // ИНН верный, но кабинета нет — как неверный пароль
+    public async Task Session_needs_valid_inn_and_existing_cabinet(string inn, HttpStatusCode expected)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         using var client = api.CreateClient();
 
-        Assert.Equal(expected, (await client.PostAsync($"/api/v1/companies/{inn}/session", null, Ct)).StatusCode);
+        Assert.Equal(expected, (await PostPasswordAsync(client, inn, "session", ApiFactory.DemoPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Knowing_inn_is_not_enough_wrong_or_missing_password_gives_401()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+
+        var wrong = await PostPasswordAsync(client, CoffeeInn, "session", "guess-123");
+        Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
+        Assert.Equal("application/problem+json", wrong.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostPasswordAsync(client, CoffeeInn, "session", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostPasswordAsync(client, CoffeeInn, "session", ApiFactory.DemoPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task New_company_registers_once_and_then_signs_in_only_with_its_password()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        var inn = SeedPersonas.Get("construction").Inn;
+        api.Gateway.NotInDemoList.Add(inn); // есть в реестре, но не демо — как клиент из онбординга
+        using var client = api.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostPasswordAsync(client, inn, "session", ApiFactory.DemoPassword)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostPasswordAsync(client, inn, "registration", "short")).StatusCode);
+        var registered = await PostPasswordAsync(client, inn, "registration", "stroy-2026!");
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        Assert.False(string.IsNullOrEmpty((await registered.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString()));
+
+        // Занятый ИНН второй раз не регистрируется: иначе кто угодно перехватил бы кабинет новым паролем
+        Assert.Equal(HttpStatusCode.Conflict, (await PostPasswordAsync(client, inn, "registration", "other-pass-1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostPasswordAsync(client, inn, "session", "other-pass-1")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostPasswordAsync(client, inn, "session", "stroy-2026!")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Demo_company_cannot_be_registered_and_unknown_company_is_404()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        using var client = api.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await PostPasswordAsync(client, CoffeeInn, "registration", "my-own-pass")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostPasswordAsync(client, "7707083893", "registration", "my-own-pass")).StatusCode);
     }
 
     [Fact]
@@ -95,7 +141,7 @@ public class ClientSessionTests(PostgresFixture postgres)
 
         // Новый метод по ИНН без токена клиента — тест красный: так метод не останется открытым по ошибке
         var open = endpoints
-            .Where(e => !e.RoutePattern.RawText!.EndsWith("/session", StringComparison.Ordinal))
+            .Where(e => !e.RoutePattern.RawText!.EndsWith("/session", StringComparison.Ordinal) && !e.RoutePattern.RawText.EndsWith("/registration", StringComparison.Ordinal))
             .Where(e => e.Metadata.GetOrderedMetadata<IAuthorizeData>().All(a => a.Policy != "Client"))
             .Select(e => e.RoutePattern.RawText)
             .ToList();

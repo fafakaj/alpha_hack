@@ -45,8 +45,11 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
     /// <summary>Сколько раз источник запрашивали при сборе снимка.</summary>
     public int Calls(string source) => _calls.GetValueOrDefault(source);
 
+    /// <summary>Компании, которые есть в реестре, но не в списке демо-компаний (как новый клиент из онбординга).</summary>
+    public HashSet<string> NotInDemoList { get; } = [];
+
     public Task<IReadOnlyList<CompanySummary>> ListDemoCompaniesAsync(CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<CompanySummary>>(SeedPersonas.All.Select(p => new CompanySummary(p.Inn, p.Registration.Name, p.Id, p.UserName, "")).ToList());
+        Task.FromResult<IReadOnlyList<CompanySummary>>(SeedPersonas.All.Where(p => !NotInDemoList.Contains(p.Inn)).Select(p => new CompanySummary(p.Inn, p.Registration.Name, p.Id, p.UserName, "")).ToList());
 
     public Task<CompanyRegistration?> FindRegistrationAsync(string inn, CancellationToken ct) =>
         Task.FromResult(SeedPersonas.All.FirstOrDefault(p => p.Inn == inn)?.Registration);
