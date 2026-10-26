@@ -594,6 +594,9 @@ export const api = {
 
   decide: async (id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment, ...terms })),
+  /** Второй аналитик не подтверждает крупное решение: снимает его с причиной, заявка остаётся у аналитика */
+  returnForRework: async (id: string, comment: string) =>
+    toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: 'RETURN_FOR_REWORK', comment })),
   /** Повторить задержанный шаг конвейера (dead letter); 422 — заявка не задержана */
   retryPipeline: async (id: string) => toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/retry`)),
 

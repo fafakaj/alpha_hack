@@ -298,30 +298,48 @@ export function BackofficeCard() {
                 </span>
                 {pending.comment && <span className="muted">«{pending.comment}»</span>}
                 {ownProposal ? (
-                  <span className="small muted">Вы предложили это решение. Подтвердить его должен другой аналитик (демо: analyst2 / alfa-demo).</span>
+                  <span className="small muted">Вы предложили это решение. Подтвердить его или вернуть на доработку должен другой аналитик (демо: analyst2 / alfa-demo).</span>
                 ) : (
-                  <Button
-                    view="accent"
-                    size={48}
-                    block
-                    onClick={() =>
-                      void store
-                        // Одобрение — только на запрошенных условиях, его подтверждаем без условий; контроферту — с теми же условиями
-                        .underwriterDecide(
-                          app.id,
-                          pending.verdict === 'APPROVE' ? 'APPROVED' : 'COUNTER_OFFER',
-                          comment || pending.comment || '',
-                          pending.verdict === 'APPROVE' ? undefined : { amount: pending.amount, termMonths: pending.termMonths, rate: pending.rate },
-                        )
-                        .catch(() => undefined)
-                    }
-                  >
-                    Подтвердить решение
-                  </Button>
+                  // Второй аналитик решает только одно: подписать это решение или вернуть его первому с причиной
+                  <div className="stack" style={{ gap: 8, marginTop: 4 }}>
+                    <label className="uw-label" htmlFor="uw-comment">
+                      Комментарий — для возврата обязателен, виден в истории заявки
+                    </label>
+                    <textarea id="uw-comment" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+                    <Button
+                      view="accent"
+                      size={48}
+                      block
+                      onClick={() =>
+                        void store
+                          // Одобрение — только на запрошенных условиях, его подтверждаем без условий; контроферту — с теми же условиями
+                          .underwriterDecide(
+                            app.id,
+                            pending.verdict === 'APPROVE' ? 'APPROVED' : 'COUNTER_OFFER',
+                            comment || pending.comment || '',
+                            pending.verdict === 'APPROVE' ? undefined : { amount: pending.amount, termMonths: pending.termMonths, rate: pending.rate },
+                          )
+                          .catch(() => undefined)
+                      }
+                    >
+                      Подтвердить решение
+                    </Button>
+                    <Button
+                      view="secondary"
+                      size={48}
+                      block
+                      disabled={!comment.trim()}
+                      title={comment.trim() ? undefined : 'Напишите в комментарии, что доработать'}
+                      onClick={() => void store.returnForRework(app.id, comment.trim()).catch(() => undefined)}
+                    >
+                      Вернуть на доработку
+                    </Button>
+                  </div>
                 )}
               </div>
             )}
-            {canDecide ? (
+            {/* Пока решение ждёт второй подписи, других действий нет: ни у первого аналитика, ни у второго */}
+            {canDecide && !pending ? (
               <>
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
                 <label className="uw-label" htmlFor="uw-comment">
@@ -376,9 +394,11 @@ export function BackofficeCard() {
                 </p>
               </>
             ) : (
-              <p className="muted">
-                Сейчас заявка в статусе «{STATUS_LABEL[app.status]}» — действия аналитика не требуются.
-              </p>
+              !canDecide && (
+                <p className="muted">
+                  Сейчас заявка в статусе «{STATUS_LABEL[app.status]}» — действия аналитика не требуются.
+                </p>
+              )
             )}
           </div>
 
