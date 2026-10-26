@@ -1,6 +1,9 @@
 # Единый запуск прототипа: docker compose up --build
 # С ИИ-ассистентом (локальная open-weights LLM, ~2,5 ГБ модель, CPU): docker compose --profile ai up --build
 # web: http://localhost:3000 · API и Swagger (Scalar): http://localhost:8088/docs
+# Порты открыты только на localhost. Показать стенд в сети: WEB_BIND=0.0.0.0 docker compose up —
+# демо-методы (/demo/reset, /demo/faults) анонимны, поэтому так — только в доверенной сети на время показа.
+# Память ограничена (mem_limit): весь стенд без профиля ai укладывается в ~1,7 ГБ.
 name: alfa-vovremya
 
 services:
@@ -12,6 +15,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alfa_local_dev}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U alfa -d alfa"]
       interval: 3s
@@ -24,6 +28,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: mock-external
+    mem_limit: 256m
     read_only: true
     security_opt: ["no-new-privileges:true"]
 
@@ -37,6 +42,8 @@ services:
       External__BaseUrl: http://mock-external:5080/
       Pipeline__RunWorker: "true"
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
+      # X-Forwarded-For принимаем только от nginx — из подсети этой compose-сети
+      ForwardedHeaders__KnownNetworks__0: ${COMPOSE_SUBNET:-172.31.250.0/24}
       # Демо-стенд: кнопка «Сбросить данные». На проде не включать
       Demo__AllowReset: "true"
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
@@ -58,6 +65,7 @@ services:
     ports:
       # Только localhost: снаружи API доступен через nginx веб-контейнера
       - "127.0.0.1:${API_PORT:-8088}:8080"
+    mem_limit: 768m
     healthcheck:
       test: ["CMD", "dotnet", "AlfaVovremya.Api.dll", "--healthcheck", "http://localhost:8080/health/ready"]
       interval: 10s
@@ -78,11 +86,16 @@ services:
     build:
       context: ./frontend
     ports:
-      - "${WEB_PORT:-3000}:80"
+      # По умолчанию — только localhost; WEB_BIND=0.0.0.0 — показ в сети (см. предупреждение в шапке)
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:8080"
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
+    mem_limit: 64m
+    # nginx без root (uid 101), файловая система только для чтения: pid и временные файлы — в /tmp
+    read_only: true
+    tmpfs: ["/tmp"]
     security_opt: ["no-new-privileges:true"]
 
   # Профиль ai: локальная LLM с открытыми весами. Данные клиентов не покидают контур.
@@ -93,6 +106,8 @@ services:
       - ollama:/root/.ollama
     environment:
       OLLAMA_KEEP_ALIVE: 30m
+    # Модель ~2,5 ГБ + контекст
+    mem_limit: 4g
     security_opt: ["no-new-privileges:true"]
 
   # Одноразово скачивает модель в volume (повторный запуск — мгновенный)
@@ -103,9 +118,18 @@ services:
     environment:
       OLLAMA_HOST: ollama:11434
     entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${AI_MODEL:-qwen3:4b-instruct}"]
+    mem_limit: 256m
     volumes:
       - ollama:/root/.ollama
     restart: "no"
+
+# Подсеть задана явно: API доверяет X-Forwarded-For только из неё (nginx). Второй стенд на той же машине —
+# с другой подсетью: COMPOSE_SUBNET=172.31.251.0/24 docker compose -p other up
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-172.31.250.0/24}
 
 volumes:
   pgdata:

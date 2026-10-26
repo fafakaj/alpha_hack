@@ -13,9 +13,11 @@ public static class DebtCapacity
     /// <summary>
     /// CFADS по счёту: средние поступления минус все регулярные расходы, кроме платежей по кредитам из бюро
     /// (их учитывает знаменатель DSCR). Вывод собственнику у ИП — тоже расход.
+    /// По выписке другого банка — поток самой выписки: в ней свои платежи по кредитам, и они уже вычтены обратно.
     /// </summary>
     public static decimal MonthlyCfadsByAccount(Borrowers.AccountProfile account, decimal bureauPayments)
     {
+        if (account.MonthlyCfads is { } byStatement) return byStatement;
         var income = account.AvgDailyIncome * 30.4m * account.Seasonality.Average();
         var outflows = account.Recurring.Sum(p => p.Amount * (p.Months?.Count ?? 12) / 12m);
         return Math.Round(income - outflows + bureauPayments, 2);
@@ -35,18 +37,25 @@ public static class DebtCapacity
 /// <summary>
 /// Кредитная политика — отдельно от модели риска (research/02 §A.0): модель даёт PD, решение принимает политика.
 /// Аппетит к риску — по ожидаемым потерям EL = PD × LGD: обеспечение и поручительство уменьшают потери (LGD),
-/// но не вероятность дефолта и не поток бизнеса, поэтому порог PD и порог DSCR от них не зависят.
+/// но не вероятность дефолта и не поток бизнеса, поэтому порог PD и порог DSCR 1,25 от них не зависят.
+/// Платёж в DSCR они всё же меняют: стрессовая ставка — цена риска, а она зависит от LGD. С залогом или
+/// поручительством ставка ниже, платёж меньше и потолок по DSCR немного выше — клиент и правда платит меньше.
 /// Залог ограничивает сумму: не больше LTV × оценочная стоимость (2026.10.4).
 /// Текущие кредиты с плавающей ставкой проверяются на тот же рост ставки, что и новый (2026.10.5).
 /// Ставки не ниже безубыточной по бизнес-модели, комиссия за лимит овердрафта; контрпредложение без человека —
 /// только в пределах лимита авторешения и аппетита по EL, иначе его проверяет аналитик (2026.10.6).
+/// Выписка другого банка: месяцы вне выписки — по худшему месяцу, поток — из выписки за год; поступления выше
+/// выручки по отчётности в 1,3 раза — к аналитику (2026.10.7).
 /// Версия политики попадает в паспорт решения.
 /// </summary>
 public static class CreditPolicy
 {
-    public const string Version = "policy-2026.10.6";
+    public const string Version = "policy-2026.10.7";
 
-    /// <summary>Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.</summary>
+    /// <summary>
+    /// Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.
+    /// Платёж в DSCR считается по <see cref="StressRate"/>, а она от обеспечения зависит (через LGD).
+    /// </summary>
     public const decimal MinDscr = 1.25m;
 
     /// <summary>LGD без обеспечения — 45%, под залог недвижимости или оборудования — 35% (базовый IRB-подход, Basel II).</summary>
@@ -99,7 +108,8 @@ public static class CreditPolicy
 
     /// <summary>
     /// Стрессовая ставка для DSCR и лимита — самая высокая, которую может получить одобренный клиент продукта
-    /// (PD на пороге рассмотрения при том же обеспечении), плюс 1 п. п. на рост ставок.
+    /// (PD на пороге рассмотрения при том же обеспечении), плюс 1 п. п. на рост ставок. Обеспечение снижает LGD,
+    /// значит и надбавку за риск: у заявки с залогом или поручительством стрессовая ставка ниже, потолок по DSCR выше.
     /// </summary>
     public static decimal StressRate(CreditProduct product, LoanRequest request) =>
         RateFor(product, product.MaxPdManual, request) + RateShock;
@@ -179,7 +189,7 @@ public static class CreditPolicy
     }
 
     /// <summary>Лимит по обороту: овердрафт — до 30% месячного оборота, кредиты — кратно обороту. Обеспечение лимит не расширяет.</summary>
-    public static decimal TurnoverCap(CreditProduct product, decimal monthlyTurnover, bool umbrella) =>
+    public static decimal TurnoverCap(CreditProduct product, decimal monthlyTurnover) =>
         monthlyTurnover * product.TurnoverMultiplier;
 
     /// <summary>Лимит по залогу: не больше LTV × оценочная стоимость. Без залога или без его оценки — не ограничивает.</summary>

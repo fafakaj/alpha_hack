@@ -41,6 +41,10 @@
     {
       "key": "statementText",
       "value": ""
+    },
+    {
+      "key": "coffeeKey",
+      "value": ""
     }
   ],
   "item": [
@@ -305,7 +309,8 @@
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const d = pm.response.json();",
                   "pm.test('Одобрение', () => pm.expect(d.outcome).to.eql('APPROVED'));",
-                  "pm.test('Паспорт: PD, DSCR, версия модели', () => { pm.expect(d.pd).to.be.below(0.06); pm.expect(d.dscr).to.be.above(1.25); pm.expect(d.modelVersion).to.include('scorecard'); });"
+                  "pm.test('Паспорт: PD, DSCR, версия модели', () => { pm.expect(d.pd).to.be.below(0.06); pm.expect(d.dscr).to.be.above(1.25); pm.expect(d.modelVersion).to.include('scorecard'); });",
+                  "pm.collectionVariables.set('coffeeKey', pm.variables.replaceIn('{{$guid}}'));"
                 ]
               }
             }
@@ -318,7 +323,7 @@
             "header": [
               {
                 "key": "Idempotency-Key",
-                "value": "{{$guid}}"
+                "value": "{{coffeeKey}}"
               },
               {
                 "key": "X-Demo-User",
@@ -344,6 +349,44 @@
                 "exec": [
                   "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('coffeeApp', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Повтор с тем же Idempotency-Key → 200, та же заявка",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{coffeeKey}}"
+              },
+              {
+                "key": "X-Demo-User",
+                "value": "%D0%90%D0%BD%D0%BD%D0%B0"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"OVERDRAFT\",\n  \"amount\": \"{{radarAmount}}\",\n  \"termMonths\": 12,\n  \"purpose\": \"Кассовый разрыв\",\n  \"collateral\": false,\n  \"umbrella\": false,\n  \"source\": \"RADAR\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Та же заявка', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('coffeeApp')));"
                 ]
               }
             }
@@ -918,7 +961,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"verdict\": \"COUNTER_OFFER\",\n  \"comment\": \"45 млн на 8 лет\",\n  \"amount\": 45000000,\n  \"termMonths\": 96,\n  \"rate\": 0.175\n}"
+              "raw": "{\n  \"verdict\": \"COUNTER_OFFER\",\n  \"comment\": \"45 млн на 8 лет\",\n  \"amount\": 45000000,\n  \"termMonths\": 96,\n  \"rate\": 0.21\n}"
             }
           },
           "event": [
@@ -1440,7 +1483,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"product\": \"SECURED\",\n  \"amount\": 60000000,\n  \"termMonths\": 120,\n  \"collateral\": true,\n  \"umbrella\": false,\n  \"collateralType\": \"EQUIPMENT\",\n  \"collateralValue\": 80000000\n}"
+              "raw": "{\n  \"product\": \"SECURED\",\n  \"amount\": 55000000,\n  \"termMonths\": 120,\n  \"collateral\": true,\n  \"umbrella\": false,\n  \"collateralType\": \"EQUIPMENT\",\n  \"collateralValue\": 80000000\n}"
             }
           },
           "event": [
@@ -1493,6 +1536,36 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Калькулятор: сумма ниже минимума продукта → 422, как у заявки",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/simulations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"GROWTH\",\n  \"amount\": 500000,\n  \"termMonths\": 24,\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Названы границы суммы', () => pm.expect(pm.response.json().detail).to.match(/^Сумма для продукта/));"
                 ]
               }
             }

@@ -11,22 +11,29 @@ public sealed record DayPoint(DateOnly Date, decimal Balance, decimal Income, IR
 /// </summary>
 public sealed record CashGap(DateOnly Date, int DaysAhead, decimal Amount, IReadOnlyList<RecurringPayment> Causes, decimal SuggestedLimit, bool Structural = false, DateOnly? RecoveryDate = null);
 
+/// <param name="ObservedTurnover">Обороты только фактических месяцев (выписка другого банка): по ним считается вариация.</param>
 public sealed record CashflowForecast(
     IReadOnlyList<DayPoint> History,
     IReadOnlyList<DayPoint> Forecast,
     CashGap? Gap,
-    IReadOnlyList<decimal> MonthlyTurnover)
+    IReadOnlyList<decimal> MonthlyTurnover,
+    IReadOnlyList<decimal>? ObservedTurnover = null)
 {
     public decimal AverageMonthlyTurnover => MonthlyTurnover.Count == 0 ? 0 : MonthlyTurnover.Average();
 
-    /// <summary>Коэффициент вариации помесячных поступлений — мера стабильности выручки.</summary>
+    /// <summary>
+    /// Коэффициент вариации помесячных поступлений — мера стабильности выручки. По выписке — только по фактическим
+    /// месяцам: месяцы вне выписки заполнены оценкой, и их разброс выдуман.
+    /// </summary>
     public double TurnoverVariation
     {
         get
         {
-            var avg = (double)AverageMonthlyTurnover;
+            var basis = ObservedTurnover is { Count: > 1 } observed ? observed : MonthlyTurnover;
+            if (basis.Count == 0) return 0;
+            var avg = (double)basis.Average();
             if (avg == 0) return 0;
-            var variance = MonthlyTurnover.Average(v => Math.Pow((double)v - avg, 2));
+            var variance = basis.Average(v => Math.Pow((double)v - avg, 2));
             return Math.Sqrt(variance) / avg;
         }
     }
@@ -72,14 +79,17 @@ public sealed class CashflowForecaster
         }
 
         var monthly = new List<decimal>(12);
+        var observed = new List<decimal>();
         for (var k = 0; k < 12; k++)
         {
             var month = new DateOnly(today.Year, today.Month, 15).AddMonths(k - 12);
             var baseTurnover = account.AvgDailyIncome * 30.4m * account.Seasonality[month.Month - 1];
-            monthly.Add(baseTurnover * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise * 0.5m));
+            var turnover = baseTurnover * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise * 0.5m);
+            monthly.Add(turnover);
+            if (account.ObservedMonths?.Contains(month.Month) == true) observed.Add(turnover);
         }
 
-        return new CashflowForecast(history, forecast, DetectGap(forecast, today), monthly);
+        return new CashflowForecast(history, forecast, DetectGap(forecast, today), monthly, account.ObservedMonths is null ? null : observed);
     }
 
     private static CashGap? DetectGap(List<DayPoint> forecast, DateOnly today)

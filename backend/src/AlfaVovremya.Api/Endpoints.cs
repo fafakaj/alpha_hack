@@ -42,7 +42,8 @@ public static class Endpoints
             .WithSummary("Демо-компании (синтетические персоны)");
         companies.MapGet("/{inn}", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
-            .Problems(NotFound, Unprocessable, Unavailable)
+            .RequireRateLimiting("reads")
+            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
         companies.MapGet("/{inn}/cashflow", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
@@ -61,7 +62,8 @@ public static class Endpoints
 
         companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.ForClient))
-            .Problems(Unprocessable)
+            .RequireRateLimiting("reads")
+            .Problems(Unprocessable, TooManyRequests)
             .WithTags("Заявки").WithSummary("Заявки компании");
         companies.MapPost("/{inn}/applications", async (
                 string inn,
@@ -74,11 +76,15 @@ public static class Endpoints
                 var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose, r.Collateral, r.Umbrella,
                     new ConsentSet(r.Consents.CreditBureau, r.Consents.PersonalData, r.Consents.TaxData), r.Source,
                     PledgeInput.From(r.CollateralType, r.CollateralValue));
-                var application = await s.SubmitAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
-                return Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.ForClient(application));
+                var (application, replayed) = await s.SubmitOrReplayAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
+                // Повтор с тем же ключом ничего не создал — 200 с той же заявкой
+                return replayed
+                    ? Results.Ok(ApplicationDto.ForClient(application))
+                    : Results.Created($"/api/v1/companies/{application.CompanyInn}/applications/{application.Id}", ApplicationDto.ForClient(application));
             })
             .RequireRateLimiting("submissions")
             .Produces<ApplicationDto>(StatusCodes.Status201Created)
+            .Produces<ApplicationDto>()
             .Problems(BadRequest, NotFound, Conflict, Unprocessable, TooManyRequests, Unavailable)
             .WithTags("Заявки").WithSummary("Отправить заявку (поддерживает заголовок Idempotency-Key)");
 
@@ -200,16 +206,19 @@ public static class Endpoints
             .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
 
-        api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, TimeProvider clock, CancellationToken ct) =>
+        api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
-                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать
+                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать.
+                // Как и остальные демо-методы — только на демо-стенде
+                if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 var company = await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
                 var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
                 var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
                 return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
             })
             .Produces(StatusCodes.Status200OK, typeof(string), "text/plain")
-            .Problems(NotFound, Unprocessable, Unavailable)
+            .RequireRateLimiting("reads")
+            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, SoftCheckCache softChecks, CancellationToken ct) =>
@@ -234,15 +243,13 @@ public static class Endpoints
     private static readonly HashSet<string> DemoFaultSources = new(StringComparer.OrdinalIgnoreCase) { "bki", "egrul", "pb", "girbo", "rko" };
     private static readonly HashSet<string> DemoFaultModes = new(StringComparer.OrdinalIgnoreCase) { "ok", "down", "slow" };
 
-    /// <summary>Только для аналитика. Без токена — 401 от схемы bearer, без тела.</summary>
+    /// <summary>Только для аналитика. Без токена — 401, токен другой роли (маркетинг) — 403; оба problem+json.</summary>
     internal static TBuilder RequiresAnalyst<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
-        builder.RequireAuthorization(BackofficeAuth.Policy).WithMetadata(new ProducesResponseTypeAttribute(StatusCodes.Status401Unauthorized));
+        builder.RequiresStaff(BackofficeAuth.Policy);
 
-    /// <summary>Сотрудник банка с политикой policy (аналитик, маркетинг). Без токена — 401, чужая роль — 403; оба без тела.</summary>
+    /// <summary>Сотрудник банка с политикой policy (аналитик, маркетинг). Без токена — 401, чужая роль — 403; оба problem+json.</summary>
     internal static TBuilder RequiresStaff<TBuilder>(this TBuilder builder, string policy) where TBuilder : IEndpointConventionBuilder =>
-        builder.RequireAuthorization(policy)
-            .WithMetadata(new ProducesResponseTypeAttribute(StatusCodes.Status401Unauthorized))
-            .WithMetadata(new ProducesResponseTypeAttribute(StatusCodes.Status403Forbidden));
+        builder.RequireAuthorization(policy).Problems(StatusCodes.Status401Unauthorized, StatusCodes.Status403Forbidden);
 
     /// <summary>Описывает в OpenAPI ответы problem+json (RFC 9457) с перечисленными кодами.</summary>
     internal static TBuilder Problems<TBuilder>(this TBuilder builder, params int[] statusCodes) where TBuilder : IEndpointConventionBuilder
@@ -259,7 +266,7 @@ public static class Endpoints
     /// <summary>Имя в заголовке передаётся URL-кодированным: значения HTTP-заголовков — только ASCII.</summary>
     private static string Actor(string? header)
     {
-        if (string.IsNullOrWhiteSpace(header)) return "Клиент";
+        if (string.IsNullOrWhiteSpace(header)) return ClientActor;
         string decoded;
         try
         {
@@ -269,9 +276,13 @@ public static class Endpoints
         {
             decoded = header.Trim();
         }
-        var clean = new string(decoded.Where(c => !char.IsControl(c)).ToArray());
-        return Limit(clean, 100) is { Length: > 0 } name ? name : "Клиент";
+        var clean = new string(decoded.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        // Входа клиента в прототипе нет — заголовок задаёт кто угодно. Поэтому в журнале автор всегда «Клиент»,
+        // а имя из заголовка — только подпись: выдать себя за аналитика или конвейер нельзя
+        return Limit(clean, 80) is { Length: > 0 } name && name != ClientActor ? $"{ClientActor} (назвался: {name})" : ClientActor;
     }
+
+    private const string ClientActor = "Клиент";
 
     private static string? Limit(string? value, int max) => value is null ? null : value.Length > max ? value[..max] : value;
 }

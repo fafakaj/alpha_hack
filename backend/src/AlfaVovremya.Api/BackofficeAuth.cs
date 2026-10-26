@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using AlfaVovremya.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 
 namespace AlfaVovremya.Api;
 
@@ -29,6 +32,11 @@ public static class BackofficeAuth
 
     public static void AddBackofficeAuth(this IServiceCollection services)
     {
+        // Токен подписан ключами Data Protection. Ключи — в PostgreSQL: токен переживает перезапуск API
+        // и подходит любому экземпляру (в контейнере файловая система только для чтения)
+        services.AddDataProtection().SetApplicationName("alfa-vovremya");
+        services.AddOptions<KeyManagementOptions>()
+            .Configure<IServiceScopeFactory>((o, scopes) => o.XmlRepository = new DbXmlRepository(scopes));
         services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme)
             .AddBearerToken(o => o.BearerTokenExpiration = TimeSpan.FromHours(8));
         services.AddAuthorizationBuilder()

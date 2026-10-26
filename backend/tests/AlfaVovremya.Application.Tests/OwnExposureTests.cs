@@ -84,6 +84,61 @@ public class OwnExposureTests
     }
 
     [Fact]
+    public async Task Application_in_progress_for_another_product_is_counted_before_its_decision()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("coffee").Inn;
+        var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
+        var alone = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        // Экспресс подан, но конвейер его ещё не прошёл: решения нет, а платёж по нему уже возможен
+        var express = await SubmitAsync("coffee", ProductCode.Express, 1_000_000, 24);
+        Assert.Equal(ApplicationStatus.Submitted, express.Status);
+        var together = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        Assert.True(together.Dscr < alone.Dscr, $"DSCR {together.Dscr} при заявке в работе, {alone.Dscr} без неё");
+        Assert.True(together.MaxAmountByDscr < alone.MaxAmountByDscr);
+    }
+
+    [Fact]
+    public async Task Calculator_does_not_count_open_application_for_the_same_product()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var inn = SeedPersonas.Get("factory").Inn;
+        var request = new LoanRequest(ProductCode.Secured, 55_000_000, 120, true, false, SeedPersonas.FactoryPledge);
+        var before = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        // Заявка завода у аналитика — тот же продукт: калькулятор считает ту же сделку, а не вторую
+        await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        var after = await insights.SimulateAsync(inn, request, CancellationToken.None);
+
+        Assert.Equal(before.Dscr, after.Dscr);
+        Assert.Equal(before.Outcome, after.Outcome);
+        Assert.Equal(before.MaxAmountByDscr, after.MaxAmountByDscr);
+        Assert.Equal(before.Limit, after.Limit);
+        // Сюжет завода: залоговая сделка — к аналитику, DSCR пропускает всю сумму (а не 1,3 млн, как при «самой себе» в долгах)
+        Assert.Equal(Outcome.ManualReview, after.Outcome);
+        Assert.True(after.MaxAmountByDscr >= 55_000_000, $"лимит по DSCR {after.MaxAmountByDscr:N0}");
+    }
+
+    [Fact]
+    public async Task Two_parallel_applications_for_different_products_do_not_exceed_dscr_together()
+    {
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var standalone = await insights.SimulateAsync(SeedPersonas.Get("coffee").Inn, new LoanRequest(ProductCode.Growth, 6_000_000, 36, false, false), CancellationToken.None);
+
+        // Обе заявки поданы до решения по любой из них; конвейер решает «На развитие», пока экспресс ещё в работе
+        var express = await SubmitAsync("coffee", ProductCode.Express, 4_000_000, 36);
+        var growth = await SubmitAsync("coffee", ProductCode.Growth, 6_000_000, 36);
+        await RunPipelineAsync(growth.Id);
+        Assert.Equal(ApplicationStatus.Submitted, express.Status);
+
+        Assert.True(growth.Decision!.MaxAmountByDscr < standalone.MaxAmountByDscr,
+            $"лимит по DSCR {growth.Decision.MaxAmountByDscr:N0} при заявке в работе, {standalone.MaxAmountByDscr:N0} без неё");
+        Assert.True(growth.Decision.Limit <= standalone.Limit);
+    }
+
+    [Fact]
     public async Task Radar_does_not_offer_a_second_overdraft_and_reports_the_active_one()
     {
         var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
@@ -102,6 +157,44 @@ public class OwnExposureTests
     {
         await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12, key: "k-2");
         await Assert.ThrowsAsync<DomainException>(() => SubmitAsync("coffee", ProductCode.Express, 4_000_000, 36, key: "k-2"));
+    }
+
+    [Fact]
+    public async Task Underwriter_counter_offer_is_rechecked_by_engine_for_dscr()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        await RunPipelineAsync(app.Id);
+
+        // Та же сумма на 5 лет вместо 10: платёж почти вдвое выше — поток завода его не покрывает
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null,
+            CancellationToken.None, new UnderwriterTerms(55_000_000, 60, null)));
+        Assert.Contains("DSCR", error.Message);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+    }
+
+    [Fact]
+    public async Task Underwriter_approval_sees_obligations_that_appeared_after_automatic_assessment()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        await RunPipelineAsync(app.Id);
+        // Пока заявка ждала аналитика, завод подал ещё одну — на развитие
+        await SubmitAsync("factory", ProductCode.Growth, 20_000_000, 60);
+
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер", null, CancellationToken.None));
+        Assert.Contains("лимит", error.Message);
+    }
+
+    [Fact]
+    public async Task Underwriter_rate_is_not_below_risk_price()
+    {
+        var app = await SubmitAsync("factory", ProductCode.Secured, 55_000_000, 120);
+        await RunPipelineAsync(app.Id);
+
+        // 19% — в старом коридоре (база 20% − 2 п. п.), но ниже цены риска завода (база + надбавка по EL)
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Андеррайтер", null,
+            CancellationToken.None, new UnderwriterTerms(40_000_000, 120, 0.19m)));
+        Assert.Contains("цены риска", error.Message);
     }
 
     [Fact]

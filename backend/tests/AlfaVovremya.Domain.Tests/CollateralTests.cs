@@ -45,7 +45,7 @@ public class CollateralTests
         Assert.Equal(40_000_000m, decision.Offer!.Amount);
         Assert.Equal(40_000_000m, decision.Limit);
         Assert.All(decision.Alternatives!, a => Assert.True(a.Offer.Amount <= 40_000_000m));
-        Assert.Contains(decision.Advice, a => a.StartsWith("Сумму ограничивает залог: под оборудования банк даёт до 50", StringComparison.Ordinal));
+        Assert.Contains(decision.Advice, a => a.StartsWith("Сумму ограничивает залог: под оборудование банк даёт до 50", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -55,7 +55,21 @@ public class CollateralTests
         var decision = DecideFactory(10_000_000, new Pledge(CollateralType.Equipment, 8_000_000));
 
         Assert.Equal(Outcome.Rejected, decision.Outcome);
-        Assert.Contains(decision.StopFactors, s => s.StartsWith("Залога не хватает", StringComparison.Ordinal));
+        Assert.Contains(decision.StopFactors, s => s.StartsWith("Залога не хватает: под оборудование стоимостью 8 млн", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(CollateralType.RealEstate, "под недвижимость")]
+    [InlineData(CollateralType.Equipment, "под оборудование")]
+    public void Pledge_texts_use_accusative_after_pod(CollateralType type, string expected)
+    {
+        // Падеж после «под» — винительный: «под оборудование», а не «под оборудования»
+        var capped = DecideFactory(150_000_000, new Pledge(type, 100_000_000));
+        var short_ = DecideFactory(10_000_000, new Pledge(type, 2_000_000));
+        var texts = capped.Advice.Concat(short_.StopFactors).Where(t => t.Contains("залог", StringComparison.OrdinalIgnoreCase)).ToList();
+
+        Assert.Contains(texts, t => t.Contains(expected, StringComparison.Ordinal));
+        Assert.DoesNotContain(texts, t => t.Contains("под недвижимости", StringComparison.Ordinal) || t.Contains("под оборудования", StringComparison.Ordinal));
     }
 
     [Fact]

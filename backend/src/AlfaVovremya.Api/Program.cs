@@ -5,7 +5,9 @@ using AlfaVovremya.Api;
 using AlfaVovremya.Application;
 using AlfaVovremya.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 
 // Тексты для клиента (причины решения, факты из источников) — по-русски: «46 000 ₽», «22,4 млн».
@@ -43,13 +45,35 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = RequestIdMid
 // Ошибки привязки запроса (битый JSON, неверный enum) тоже уходят в problem+json, а не пустым 400
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
-builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
+builder.Services.AddOpenApi(o =>
 {
-    doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
-    doc.Info.Version = "v1";
-    doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
-    return Task.CompletedTask;
-}));
+    o.AddDocumentTransformer((doc, _, _) =>
+    {
+        doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
+        doc.Info.Version = "v1";
+        doc.Info.Description = "Прототип для Альфа Хак 2026. Кабинет клиента — без входа (ИНН в пути), бэк-офис — bearer-токен аналитика (POST /api/v1/backoffice/login). Внешние системы — mock-external.";
+        doc.Components ??= new OpenApiComponents();
+        doc.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        doc.Components.SecuritySchemes[OpenApiBearer] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            Description = "Токен сотрудника банка из POST /api/v1/backoffice/login (accessToken), 8 часов",
+        };
+        return Task.CompletedTask;
+    });
+    // Методы бэк-офиса (RequireAuthorization) требуют токен — в контракте это видно по security
+    o.AddOperationTransformer((operation, context, _) =>
+    {
+        var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+        if (metadata.OfType<IAuthorizeData>().Any() && !metadata.OfType<IAllowAnonymous>().Any())
+        {
+            operation.Security ??= [];
+            operation.Security.Add(new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(OpenApiBearer, context.Document)] = [] });
+        }
+        return Task.CompletedTask;
+    });
+});
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
@@ -81,6 +105,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+    // Чтение по ИНН без входа: перебор ИНН и выгрузка чужих данных ограничены
+    var reads = builder.Configuration.GetValue("RateLimits:ReadsPerMinute", 120);
+    o.AddPolicy("reads", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = reads, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
@@ -91,15 +120,16 @@ builder.Services.AddRateLimiter(o =>
 });
 
 // За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом).
-// Заголовку верим только от прокси во внутренней сети compose; берём одно (последнее) значение — его дописал nginx.
-// Порт API наружу опубликован только на 127.0.0.1, поэтому подставить заголовок извне нельзя.
+// Заголовку верим только от прокси из ForwardedHeaders:KnownNetworks — в compose это подсеть сети стенда, где живёт nginx.
+// Любой другой адрес (в том числе соседние частные сети) заголовок подставить не может. Берём одно (последнее) значение.
+var trustedNetworks = builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     o.ForwardLimit = 1;
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
-    foreach (var network in new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" })
+    foreach (var network in trustedNetworks)
         o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
 });
 
@@ -108,14 +138,21 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseMiddleware<RequestIdMiddleware>();
 app.UseExceptionHandler();
+// Пустые ответы с ошибкой (401 и 403 схемы bearer, 404 без тела) — тоже problem+json
+app.UseStatusCodePages();
 app.Use(async (context, next) =>
 {
-    var headers = context.Response.Headers;
-    headers["X-Content-Type-Options"] = "nosniff";
-    headers["X-Frame-Options"] = "DENY";
-    headers["Referrer-Policy"] = "no-referrer";
-    if (!context.Request.Path.StartsWithSegments("/docs"))
-        headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+    // Перед отправкой, а не сразу: обработчик ошибок очищает заголовки, а ответы с ошибкой тоже должны их нести
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        if (!context.Request.Path.StartsWithSegments("/docs"))
+            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+        return Task.CompletedTask;
+    });
     await next();
 });
 app.UseCors();
@@ -132,4 +169,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 app.Run();
 return 0;
 
-public partial class Program;
+public partial class Program
+{
+    private const string OpenApiBearer = "Bearer";
+}

@@ -6,10 +6,12 @@
   <ItemGroup>
     <ProjectReference Include="..\AlfaVovremya.TestKit\AlfaVovremya.TestKit.csproj" />
     <ProjectReference Include="..\..\src\AlfaVovremya.Infrastructure\AlfaVovremya.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\AlfaVovremya.Api\AlfaVovremya.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

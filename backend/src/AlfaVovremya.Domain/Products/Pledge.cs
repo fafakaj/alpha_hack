@@ -25,8 +25,8 @@ public sealed record Pledge(CollateralType Type, decimal Value)
     /// <summary>Сколько можно дать под этот залог.</summary>
     public decimal MaxLoan => Value * MaxLtv;
 
-    /// <summary>«недвижимости» / «оборудования» — для советов клиенту.</summary>
-    public string NameGenitive => Type == CollateralType.RealEstate ? "недвижимости" : "оборудования";
+    /// <summary>Винительный падеж — «под недвижимость», «под оборудование» — для советов клиенту.</summary>
+    public string NameAccusative => Type == CollateralType.RealEstate ? "недвижимость" : "оборудование";
 
     public static Pledge Create(CollateralType type, decimal value) =>
         value is > 0 and <= MaxValue

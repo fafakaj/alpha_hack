@@ -43,7 +43,9 @@ public sealed record Reason(string Code, string Text, int Points)
 }
 
 /// <summary>Оферта. LimitFeePerYear / LimitFeePerMonth — комиссия за лимит (у овердрафта), она входит в платёж и переплату.</summary>
-public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment, decimal LimitFeePerYear = 0, decimal LimitFeePerMonth = 0);
+/// <param name="ValidUntil">До какого момента клиент может принять оферту; у расчёта калькулятора — нет срока.</param>
+public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment, decimal LimitFeePerYear = 0, decimal LimitFeePerMonth = 0,
+    DateTimeOffset? ValidUntil = null);
 
 /// <summary>Pledge — вид и оценочная стоимость залога; без неё залог не оценён и лимит по LTV не считается (расчёт предварительный).</summary>
 public sealed record LoanRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella, Pledge? Pledge = null);
@@ -76,4 +78,5 @@ public sealed record Decision(
     decimal? MaxAmountByCollateral = null);
 
 /// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
-public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number);
+/// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте.</summary>
+public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number, bool InProgress = false);

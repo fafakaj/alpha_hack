@@ -5,8 +5,10 @@ using AlfaVovremya.Domain.Scoring;
 namespace AlfaVovremya.Application.Applications;
 
 /// <summary>
-/// Собственные обязательства клиента в нашем банке: одобренные и выданные продукты. В бюро их ещё нет,
-/// поэтому без этого учёта лимиты складывались бы, а DSCR по новой заявке был бы завышен.
+/// Собственные обязательства клиента в нашем банке: одобренные и выданные продукты, а также заявки в работе.
+/// В бюро их ещё нет, поэтому без этого учёта лимиты складывались бы, а DSCR по новой заявке был бы завышен.
+/// Заявки в работе на другие продукты учитываются консервативно: две параллельные заявки не должны вместе превысить
+/// DSCR и совокупный лимит, даже если решения по ним принимаются почти одновременно.
 /// </summary>
 public static class OwnExposures
 {
@@ -27,10 +29,21 @@ public static class OwnExposures
         From(await repository.ListByCompanyAsync(inn, ct), except);
 
     public static IReadOnlyList<BankExposure> From(IEnumerable<LoanApplication> applications, Guid? except = null) =>
-        applications
-            .Where(a => a.Id != except && Committed.Contains(a.Status) && a.Decision?.Offer is not null)
-            .Select(a => new BankExposure(a.Product, a.Decision!.Offer!.Amount, a.Decision.Offer.MonthlyPayment, "A-" + a.Number))
-            .ToList();
+        applications.Where(a => a.Id != except).Select(Exposure).OfType<BankExposure>().ToList();
+
+    private static BankExposure? Exposure(LoanApplication a)
+    {
+        if (Committed.Contains(a.Status))
+            return a.Decision?.Offer is { } offer ? new BankExposure(a.Product, offer.Amount, offer.MonthlyPayment, "A-" + a.Number) : null;
+        if (!IsOpen(a)) return null;
+        // Решения ещё нет или клиент его не принял: контроферта — по её условиям, иначе по запросу;
+        // платёж — по стрессовой ставке, как у новой заявки в DSCR
+        var (amount, term) = a is { Status: ApplicationStatus.CounterOffer, Decision.Offer: { } counter }
+            ? (counter.Amount, counter.TermMonths)
+            : (a.Amount, a.TermMonths);
+        var payment = CreditPolicy.DebtService(ProductCatalog.Get(a.Product), a.Request, amount, term);
+        return new BankExposure(a.Product, amount, payment, "A-" + a.Number, InProgress: true);
+    }
 
     /// <summary>Повторная заявка: открытая на тот же продукт или второй овердрафт при действующем.</summary>
     public static LoanApplication? Duplicate(IEnumerable<LoanApplication> applications, ProductCode product) =>

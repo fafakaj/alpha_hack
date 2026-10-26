@@ -31,7 +31,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
         var migrations = db.Database.GetMigrations().ToList();
 
         // База до индекса: у кофейни две открытые заявки на овердрафт (так было возможно при одновременной подаче)
-        await migrator.MigrateAsync(migrations[^2], ct);
+        await migrator.MigrateAsync(migrations[migrations.FindIndex(m => m.EndsWith("_OneOpenApplicationPerProduct", StringComparison.Ordinal)) - 1], ct);
         var older = Submit();
         _clock.Now += TimeSpan.FromMinutes(1);
         var newer = Submit();

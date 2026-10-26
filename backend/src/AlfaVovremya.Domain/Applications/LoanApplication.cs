@@ -216,7 +216,7 @@ public sealed class LoanApplication : AggregateRoot
     public void ApplyAutomaticDecision(Decision decision, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Scoring);
-        Decision = decision;
+        Decision = WithValidity(decision, ToStatus(decision.Outcome), now);
         var note = decision.Outcome == Outcome.ManualReview
             ? "Нужен взгляд аналитика"
             : $"Балл {decision.Score}, PD {Text.Percent(decision.Pd)}, грейд {decision.RiskClass}";
@@ -274,11 +274,22 @@ public sealed class LoanApplication : AggregateRoot
             _history.Add(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
     }
 
+    /// <summary>Срок действия оферты: дальше поток и долги клиента могли измениться, условия считаются заново.</summary>
+    public const int OfferValidDays = 30;
+
     public void AcceptOffer(string actor, DateTimeOffset now)
     {
-        if (Decision?.Offer is null) throw new DomainException("По заявке нет оферты");
+        if (Decision?.Offer is not { } offer) throw new DomainException("По заявке нет оферты");
+        if (offer.ValidUntil < now)
+            throw new DomainException($"Условия устарели: оферта действовала до {offer.ValidUntil.Value.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}. Подайте заявку заново — условия рассчитаем по свежим данным");
         MoveTo(ApplicationStatus.OfferAccepted, actor, null, now);
     }
+
+    /// <summary>Оферту, которую клиент может принять (одобрение или контроферта), ограничиваем сроком.</summary>
+    private static Decision WithValidity(Decision decision, ApplicationStatus next, DateTimeOffset now) =>
+        next is ApplicationStatus.Approved or ApplicationStatus.CounterOffer && decision.Offer is { } offer
+            ? decision with { Offer = offer with { ValidUntil = now.AddDays(OfferValidDays) } }
+            : decision;
 
     public void Sign(string actor, DateTimeOffset now) =>
         MoveTo(ApplicationStatus.Signing, actor, "Оферта подписана (в целевом решении — с подтверждением)", now);
@@ -287,41 +298,60 @@ public sealed class LoanApplication : AggregateRoot
 
     // ---------- Действия андеррайтера ----------
 
-    /// <summary>Коридор ставки андеррайтера: от скидки за поручительство до максимальной надбавки за риск.</summary>
-    public const decimal MaxRateDiscount = 0.02m, MaxRiskPremium = 0.08m;
+    /// <summary>Коридор ставки андеррайтера: от цены риска заёмщика (CreditPolicy.RateFor) до базы продукта + 8 п. п.</summary>
+    public const decimal MaxRiskPremium = 0.08m;
 
     /// <summary>Одобрение или контроферта от этой суммы — две подписи разных сотрудников (принцип четырёх глаз).</summary>
     public const decimal FourEyesThreshold = 50_000_000m;
 
-    public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now, UnderwriterTerms? terms = null)
+    /// <param name="reassess">Пересчёт движком на условиях аналитика с текущими обязательствами клиента; без него — автооценка заявки.</param>
+    public void DecideManually(UnderwriterVerdict verdict, string underwriter, string? comment, DateTimeOffset now, UnderwriterTerms? terms = null,
+        Func<LoanRequest, Decision>? reassess = null)
     {
         EnsureStatus(ApplicationStatus.ManualReview);
         // Сначала проверяем условия: на вторую подпись не должно уйти решение, которое политика не пропустит
-        var (decision, next) = PlanManual(verdict, terms);
-        if (decision.Offer is { Amount: >= FourEyesThreshold } offer
+        var (decision, next) = PlanManual(verdict, terms, reassess);
+        // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
+        if (verdict is UnderwriterVerdict.Approve or UnderwriterVerdict.CounterOffer
+            && decision.Offer is { Amount: >= FourEyesThreshold } offer
             && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, comment, now))
             return;
         PendingDecision = null;
-        Decision = decision;
+        Decision = WithValidity(decision, next, now);
         MoveTo(next, underwriter, next == ApplicationStatus.NeedInfo ? comment ?? "Нужны дополнительные документы" : comment, now);
     }
 
     /// <summary>Решение андеррайтера без изменения заявки: проверки политики и итоговые условия.</summary>
-    private (Decision Decision, ApplicationStatus Next) PlanManual(UnderwriterVerdict verdict, UnderwriterTerms? terms)
+    private (Decision Decision, ApplicationStatus Next) PlanManual(UnderwriterVerdict verdict, UnderwriterTerms? terms, Func<LoanRequest, Decision>? reassess)
     {
         var auto = Decision ?? throw new DomainException("Нет автоматической оценки для ручного решения");
         var product = ProductCatalog.Get(Product);
-        var rate = terms?.Rate ?? auto.Offer?.Rate ?? product.BaseRate;
-        if (terms?.Rate is { } manual && (manual < product.BaseRate - MaxRateDiscount || manual > product.BaseRate + MaxRiskPremium))
-            throw new DomainException($"Ставка по продукту «{product.Name}» — от {product.BaseRate - MaxRateDiscount:P1} до {product.BaseRate + MaxRiskPremium:P1}");
+        if (terms?.Rate is { } manual && manual > product.BaseRate + MaxRiskPremium)
+            throw new DomainException($"Ставка по продукту «{product.Name}» — не выше {product.BaseRate + MaxRiskPremium:P1}");
+
+        // Движок на условиях аналитика: DSCR и совокупный лимит — с обязательствами клиента на сейчас; ставка — не ниже цены риска
+        decimal PolicyRate(decimal amount, int term, out Decision assessed)
+        {
+            var request = Request with { Amount = amount, TermMonths = term };
+            assessed = reassess?.Invoke(request) ?? auto;
+            if (assessed.StopFactors.Count > 0)
+                throw new DomainException($"Не проходит по стоп-фактору: {assessed.StopFactors[0]}");
+            if (amount > assessed.Limit)
+                throw new DomainException(
+                    $"Сумма {amount:N0} ₽ на {term} мес. выше лимита по политике ({assessed.Limit:N0} ₽; по DSCR — до {assessed.MaxAmountByDscr:N0} ₽, DSCR {assessed.Dscr:0.00} при пороге {CreditPolicy.MinDscr:0.00}): уменьшите сумму, увеличьте срок или передайте на кредитный комитет");
+            var riskPrice = CreditPolicy.RateFor(product, assessed.Pd, request);
+            if (terms?.Rate is { } underwriterRate && underwriterRate < riskPrice)
+                throw new DomainException($"Ставка {underwriterRate:P2} ниже цены риска {riskPrice:P2} (база продукта и надбавка за ожидаемые потери при PD {assessed.Pd:P1})");
+            return terms?.Rate ?? riskPrice;
+        }
+
         switch (verdict)
         {
             case UnderwriterVerdict.Approve:
                 // Одобрение — ровно на запрошенных сумме и сроке; другие условия оформляются контрофертой, чтобы клиент их увидел и принял
                 if ((terms?.Amount is { } approveAmount && approveAmount != Amount) || (terms?.TermMonths is { } approveTerm && approveTerm != TermMonths))
                     throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
-                if (Amount > auto.Limit)
-                    throw new DomainException($"Сумма {Amount:N0} ₽ выше лимита по политике ({auto.Limit:N0} ₽): нужна контроферта или решение кредитного комитета");
+                var rate = PolicyRate(Amount, TermMonths, out _);
                 return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
             case UnderwriterVerdict.CounterOffer:
                 // По умолчанию — 70% запроса в пределах лимита модели; андеррайтер может задать свои сумму, срок и ставку
@@ -333,10 +363,9 @@ public sealed class LoanApplication : AggregateRoot
                     throw new DomainException("Контроферта должна отличаться от запроса: меньше сумма, другой срок или ставка — иначе это одобрение");
                 if (amount > Amount)
                     throw new DomainException($"Сумма контроферты не может быть больше запрошенной ({Amount:N0} ₽)");
-                if (amount > auto.Limit)
-                    throw new DomainException($"Сумма {amount:N0} ₽ выше лимита по политике ({auto.Limit:N0} ₽): такое решение принимает кредитный комитет");
                 product.EnsureTermsAllowed(amount, term);
-                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
+                var counterRate = PolicyRate(amount, term, out _);
+                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
             case UnderwriterVerdict.RequestInfo:
                 return (auto, ApplicationStatus.NeedInfo);
             case UnderwriterVerdict.Reject:
@@ -363,9 +392,17 @@ public sealed class LoanApplication : AggregateRoot
         }
         PendingDecision = proposal;
         UpdatedAt = now;
-        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{(verdict == UnderwriterVerdict.Approve ? "одобрить" : "контроферта")}» — нужна вторая подпись (от 50 млн ₽)"));
+        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{VerdictName(verdict)}» — нужна вторая подпись (от 50 млн ₽)"));
         return false;
     }
+
+    private static string VerdictName(UnderwriterVerdict verdict) => verdict switch
+    {
+        UnderwriterVerdict.Approve => "одобрить",
+        UnderwriterVerdict.CounterOffer => "контроферта",
+        UnderwriterVerdict.RequestInfo => "запросить документы",
+        _ => "отказать",
+    };
 
     private void MoveTo(ApplicationStatus next, string actor, string? note, DateTimeOffset now)
     {

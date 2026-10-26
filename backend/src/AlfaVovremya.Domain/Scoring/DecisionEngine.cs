@@ -83,7 +83,7 @@ public sealed class CollateralCoverageRule : IStopRule
 {
     public string? Check(ScoringContext ctx) =>
         ctx.Request is { Collateral: true, Pledge: { } pledge } && CreditPolicy.CollateralCap(ctx.Request) < ctx.Product.MinAmount
-            ? $"Залога не хватает: под {pledge.NameGenitive} стоимостью {Text.RubShort(pledge.Value)} банк даёт до {Text.RubShort(CreditPolicy.CollateralCap(ctx.Request))}, а минимальная сумма продукта — {Text.RubShort(ctx.Product.MinAmount)}"
+            ? $"Залога не хватает: под {pledge.NameAccusative} стоимостью {Text.RubShort(pledge.Value)} банк даёт до {Text.RubShort(CreditPolicy.CollateralCap(ctx.Request))}, а минимальная сумма продукта — {Text.RubShort(ctx.Product.MinAmount)}"
             : null;
 }
 
@@ -116,10 +116,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
 
     public ScorecardModel Model => scorecard.Model;
 
-    /// <param name="ownExposures">Уже одобренные и выданные продукты нашего банка: их платежи входят в долговую нагрузку.</param>
+    /// <param name="ownExposures">
+    /// Продукты нашего банка: одобренные, выданные и заявки в работе — их платежи входят в долговую нагрузку.
+    /// Заявка в работе на тот же продукт не учитывается: открытая заявка на продукт одна, и расчёт — это она же
+    /// (или новая будет отклонена как дубль).
+    /// </param>
     public Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures = null)
     {
-        var exposures = ownExposures ?? [];
+        var exposures = (ownExposures ?? []).Where(e => !(e.InProgress && e.Product == request.Product)).ToList();
         var product = ProductCatalog.Get(request.Product);
         var cashflow = forecaster.Build(borrower.Registration.Inn, borrower.Registration.Industry, borrower.Account, today);
         var umbrellaAvailable = CreditPolicy.UmbrellaAvailable(borrower.Registration, product);
@@ -171,6 +175,12 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             outcome = main is null ? Outcome.Rejected : manualReason is null ? Outcome.CounterOffer : Outcome.ManualReview;
             alternatives = (manualReason is null ? variants.Where(v => v.Reason is null) : variants).Select(v => v.Alternative).ToList();
         }
+        // Выписка другого банка, которая не сходится с отчётностью, — повод для аналитика, а не для автоматической выдачи
+        if (outcome is Outcome.Approved or Outcome.CounterOffer && StatementMismatch(borrower) is { } mismatch)
+        {
+            outcome = Outcome.ManualReview;
+            manualReason = mismatch;
+        }
 
         return new Decision(
             outcome,
@@ -216,6 +226,22 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     private sealed record ManualReason(string Text, bool Guarantee = false, bool CounterOffer = false);
 
     private sealed record Variant(Alternative Alternative, ManualReason? Reason);
+
+    /// <summary>Во сколько раз поступления по выписке могут превышать выручку по отчётности, пока это правдоподобно.</summary>
+    public const decimal MaxStatementToRevenue = 1.3m;
+
+    /// <summary>
+    /// Поступления по выписке другого банка за год больше выручки по ГИР БО или декларации ИП в 1,3 раза и больше:
+    /// выписку могли собрать из транзитных или своих же денег. Без отчётности (молодой бизнес) сверять не с чем.
+    /// </summary>
+    private static ManualReason? StatementMismatch(EnrichmentSnapshot borrower)
+    {
+        if (borrower.Account.MonthlyCfads is null || borrower.Statements.RevenueLastYear <= 0) return null;
+        var annual = borrower.Account.AnnualIncome();
+        if (annual <= borrower.Statements.RevenueLastYear * MaxStatementToRevenue) return null;
+        var source = borrower.Registration.Form == "ИП" ? "по декларации" : "по отчётности ГИР БО";
+        return new($"поступления по выписке за год ({Text.RubShort(annual)}) больше выручки {source} ({Text.RubShort(borrower.Statements.RevenueLastYear)}) больше чем на 30% — аналитик сверит выписку");
+    }
 
     /// <summary>Решение без человека невозможно: сумма выше лимита авторешения, EL выше аппетита или нужно подтвердить поручительство.</summary>
     private static ManualReason? ManualReasonFor(CreditProduct product, LoanRequest request, double pd)
@@ -263,7 +289,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(new[]
         {
             product.MaxAmount,
-            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover, request.Umbrella),
+            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover),
             MaxAmountByDscr(request),
             CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures),
             CreditPolicy.CollateralCap(request),
@@ -334,7 +360,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         if (asked.Score.Reasons.Any(r => r.Code is "DSCR_LOW" or "DSCR_THIN"))
             advice.Add("Платёж съедает почти весь свободный поток бизнеса: возьмите меньше, на более долгий срок или снизьте текущие долги.");
         if (request is { Collateral: true, Pledge: { } pledge } && request.Amount > CreditPolicy.CollateralCap(request) && stopFactors.Count == 0)
-            advice.Add($"Сумму ограничивает залог: под {pledge.NameGenitive} банк даёт до {pledge.MaxLtv:P0} оценочной стоимости — {Text.RubShort(CreditPolicy.CollateralCap(request))}. Чтобы получить больше, добавьте залог.");
+            advice.Add($"Сумму ограничивает залог: под {pledge.NameAccusative} банк даёт до {pledge.MaxLtv:P0} оценочной стоимости — {Text.RubShort(CreditPolicy.CollateralCap(request))}. Чтобы получить больше, добавьте залог.");
         if (request is { Collateral: true, Pledge: null })
             advice.Add($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}. Пока расчёт без учёта залога предварительный.");
         if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))

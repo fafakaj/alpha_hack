@@ -46,7 +46,7 @@ public sealed class CompanyInsightsService(
         var account = await gateway.GetAccountProfileAsync(registration.Inn, ct);
         var forecast = forecaster.Build(registration.Inn, registration.Industry, account, Today());
         var exposures = await ExposuresAsync(registration.Inn, ct);
-        var activeOverdraft = exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft);
+        var activeOverdraft = exposures.FirstOrDefault(e => e.Product == ProductCode.Overdraft && !e.InProgress);
         // Структурный отток овердрафтом не лечится, а при действующем лимите второй не предлагаем
         if (forecast.Gap is not { DaysAhead: <= RadarHorizonDays, Structural: false } gap || activeOverdraft is not null)
             return new CashflowInsight(forecast, null, activeOverdraft);
@@ -82,6 +82,8 @@ public sealed class CompanyInsightsService(
     /// <summary>Симулятор «а что если»: тот же движок решений, мягкий запрос в БКИ, ничего не сохраняется.</summary>
     public async Task<Decision> SimulateAsync(string inn, LoanRequest request, CancellationToken ct)
     {
+        // Калькулятор принимает те же сумму и срок, что заявка: иначе показал бы одобрение, которое нельзя подать
+        ProductCatalog.Get(request.Product).EnsureTermsAllowed(request.Amount, request.TermMonths);
         var registration = await FindAsync(inn, ct);
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var decision = engine.Decide(snapshot, request, Today(), await ExposuresAsync(registration.Inn, ct));

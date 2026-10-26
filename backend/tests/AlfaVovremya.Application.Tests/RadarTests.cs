@@ -1,3 +1,4 @@
+using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Products;
@@ -44,5 +45,18 @@ public class SimulatorConsistencyTests
         Assert.True(retail.NeedsStatement);
         Assert.Equal(CompanyInsightsService.StatementAdvice, retail.Advice[0]);
         Assert.False(coffee.NeedsStatement);
+    }
+
+    [Theory]
+    [InlineData(ProductCode.Growth, 500_000, 24, "Сумма")] // минимум «На развитие» — 1 млн
+    [InlineData(ProductCode.Express, 1_000_000, 120, "Срок")]
+    public async Task Simulator_refuses_terms_the_product_does_not_allow_like_the_application(ProductCode product, decimal amount, int term, string field)
+    {
+        var clock = new FixedTimeProvider();
+        var service = new CompanyInsightsService(new FakeBorrowerGateway(clock), new CashflowForecaster(), new DecisionEngine(), clock);
+
+        var error = await Assert.ThrowsAsync<DomainException>(() =>
+            service.SimulateAsync(SeedPersonas.Get("coffee").Inn, new LoanRequest(product, amount, term, false, false), CancellationToken.None));
+        Assert.StartsWith(field, error.Message);
     }
 }

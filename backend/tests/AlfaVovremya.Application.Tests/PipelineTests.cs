@@ -210,6 +210,50 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Offer_is_valid_for_30_days_after_decision()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+        Assert.Equal(_clock.GetUtcNow().AddDays(LoanApplication.OfferValidDays), app.Decision!.Offer!.ValidUntil);
+
+        // Через 31 день поток и долги клиента могли измениться — старые условия принять нельзя
+        _clock.Now = _clock.Now.AddDays(31);
+        var error = await Assert.ThrowsAsync<DomainException>(() => _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None));
+        Assert.Contains("Условия устарели", error.Message);
+        Assert.Equal(ApplicationStatus.Approved, app.Status);
+    }
+
+    [Fact]
+    public async Task Offer_can_be_accepted_on_its_last_day()
+    {
+        var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
+        await RunPipelineAsync(app.Id);
+
+        _clock.Now = _clock.Now.AddDays(LoanApplication.OfferValidDays);
+        await _service.AcceptOfferAsync(app.Id, "Клиент", CancellationToken.None);
+        Assert.Equal(ApplicationStatus.OfferAccepted, app.Status);
+    }
+
+    [Fact]
+    public async Task Request_for_documents_on_large_application_needs_one_signature()
+    {
+        var factory = SeedPersonas.Get("factory");
+        var app = await _service.SubmitAsync(
+            factory.Inn,
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            "Клиент", null, CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+
+        // «Четыре глаза» — для решений о деньгах; запрос документов денег не выдаёт
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.RequestInfo, "Андеррайтер Е. Волкова", "Нужна оценка залога", CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
+        Assert.Null(app.PendingDecision);
+        Assert.DoesNotContain(app.History, h => h.Note?.Contains("вторая подпись", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    [Fact]
     public async Task Underwriter_decides_large_secured_loan()
     {
         var factory = SeedPersonas.Get("factory");

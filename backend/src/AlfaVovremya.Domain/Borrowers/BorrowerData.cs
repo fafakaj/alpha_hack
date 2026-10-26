@@ -59,14 +59,23 @@ public sealed record RecurringPayment(string Name, decimal Amount, int DayOfMont
     public bool DueOn(DateOnly date) => date.Day == DayOfMonth && (Months is null || Months.Contains(date.Month - 1));
 }
 
-/// <summary>Профиль денежного потока по расчётному счёту (РКО).</summary>
+/// <summary>
+/// Профиль денежного потока по расчётному счёту (РКО). У профиля из выписки другого банка MonthlyCfads — поток
+/// по выписке (платежи по кредитам — те, что в выписке), ObservedMonths — фактические месяцы выписки (1..12).
+/// </summary>
 public sealed record AccountProfile(
     decimal BalanceToday,
     decimal AvgDailyIncome,
     IReadOnlyList<decimal> Seasonality,
     IReadOnlyList<RecurringPayment> Recurring,
     decimal Noise,
-    bool HasStatements);
+    bool HasStatements,
+    decimal? MonthlyCfads = null,
+    IReadOnlyList<int>? ObservedMonths = null)
+{
+    /// <summary>Поступления за год по профилю: средний день × сезонность каждого месяца.</summary>
+    public decimal AnnualIncome() => Math.Round(AvgDailyIncome * 30.4m * Seasonality.Sum(), 2);
+}
 
 /// <summary>Всё, что конвейер собрал о заёмщике на этапе обогащения.</summary>
 public sealed record EnrichmentSnapshot(

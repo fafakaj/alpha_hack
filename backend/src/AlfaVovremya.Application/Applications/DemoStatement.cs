@@ -38,8 +38,9 @@ public static class DemoStatement
             }
         }
 
-        var closing = profile.BalanceToday;
-        var opening = closing - inflow + outflow;
+        // Остаток на начало — остаток профиля, на конец — он же плюс обороты: у живой выписки начальный остаток не отрицательный
+        var opening = Math.Max(0, profile.BalanceToday);
+        var closing = opening + inflow - outflow;
         var text = new StringBuilder()
             .Append("1CClientBankExchange\r\nВерсияФормата=1.03\r\nКодировка=Windows\r\nОтправитель=Бухгалтерия предприятия\r\nПолучатель=\r\n")
             .Append($"ДатаСоздания={today:dd.MM.yyyy}\r\nДатаНачала={from:dd.MM.yyyy}\r\nДатаКонца={to:dd.MM.yyyy}\r\nРасчСчет={account}\r\n")

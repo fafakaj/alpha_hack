@@ -95,6 +95,20 @@ public class DebtCapacityTests
     }
 
     [Fact]
+    public void Guarantee_keeps_dscr_threshold_but_lowers_stress_rate_and_raises_dscr_cap()
+    {
+        // Порог DSCR один для всех, но платёж считается по стрессовой ставке — цене риска, а она зависит от LGD
+        var p = SeedPersonas.Get("logistics").Snapshot(FixedTimeProvider.Default);
+        var growth = ProductCatalog.Get(ProductCode.Growth);
+        var plain = new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false);
+        var guaranteed = plain with { Umbrella = true };
+
+        Assert.Equal(CreditPolicy.MinDscrFor(plain), CreditPolicy.MinDscrFor(guaranteed));
+        Assert.True(CreditPolicy.StressRate(growth, guaranteed) < CreditPolicy.StressRate(growth, plain));
+        Assert.True(_engine.Decide(p, guaranteed, Today).MaxAmountByDscr > _engine.Decide(p, plain, Today).MaxAmountByDscr);
+    }
+
+    [Fact]
     public void Umbrella_is_not_offered_to_retail_okved_47()
     {
         var p = SeedPersonas.Get("retail").Snapshot(FixedTimeProvider.Default);
