@@ -328,6 +328,11 @@ public sealed class LoanApplication : AggregateRoot
         Func<LoanRequest, Decision>? reassess = null, decimal ownDebt = 0)
     {
         EnsureStatus(ApplicationStatus.ManualReview);
+        if (verdict == UnderwriterVerdict.ReturnForRework)
+        {
+            ReturnForRework(underwriter, comment, now);
+            return;
+        }
         // Клиент увидит этот текст в карточке заявки и в ленте: шаблон «нужны документы» не говорит, что загрузить
         if (verdict == UnderwriterVerdict.RequestInfo && string.IsNullOrWhiteSpace(comment))
             throw new DomainException("Напишите клиенту, какие документы нужны");
@@ -418,6 +423,23 @@ public sealed class LoanApplication : AggregateRoot
         return false;
     }
 
+    /// <summary>
+    /// Вторая подпись не ставится: решение, ждущее подтверждения, снимается, заявка остаётся у аналитика.
+    /// Возвращает другой сотрудник и обязательно с причиной — первый увидит её в журнале и примет новое решение.
+    /// </summary>
+    private void ReturnForRework(string underwriter, string? comment, DateTimeOffset now)
+    {
+        if (PendingDecision is not { } pending)
+            throw new DomainException("Нет решения, которое ждёт второй подписи");
+        if (pending.ProposedBy == underwriter)
+            throw new DomainException("Вернуть на доработку может только второй аналитик");
+        if (string.IsNullOrWhiteSpace(comment))
+            throw new DomainException("Напишите, что доработать");
+        PendingDecision = null;
+        UpdatedAt = now;
+        _history.Add(new ApplicationEvent(now, Status, Status, underwriter, $"Вернул на доработку решение «{VerdictName(pending.Verdict)}», предложенное {pending.ProposedBy}: {comment}"));
+    }
+
     private static string VerdictName(UnderwriterVerdict verdict) => verdict switch
     {
         UnderwriterVerdict.Approve => "одобрить",
@@ -468,4 +490,7 @@ public enum UnderwriterVerdict
     CounterOffer,
     RequestInfo,
     Reject,
+
+    /// <summary>Второй аналитик не подтверждает крупное решение и возвращает его первому с причиной.</summary>
+    ReturnForRework,
 }

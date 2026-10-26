@@ -115,6 +115,28 @@ public class PipelineTests
         Assert.Contains(app.History, h => h.To == ApplicationStatus.ManualReview && h.Note == "Загружен документ: ЕГРН.jpg");
     }
 
+    /// <summary>Второй аналитик не согласен с крупным решением: возвращает его первому с причиной, заявка остаётся у аналитика.</summary>
+    [Fact]
+    public async Task Second_analyst_returns_large_decision_for_rework()
+    {
+        var app = await SubmitSecuredAsync();
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.Approve, "Андеррайтер Е. Волкова", null, CancellationToken.None);
+        Assert.NotNull(app.PendingDecision);
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.ReturnForRework, "Андеррайтер Е. Волкова", "Сам себе", CancellationToken.None));
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.ReturnForRework, "Андеррайтер И. Петров", " ", CancellationToken.None));
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.ReturnForRework, "Андеррайтер И. Петров", "Проверьте оценку залога", CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        Assert.Null(app.PendingDecision);
+        Assert.Contains(app.History, h => h.Actor == "Андеррайтер И. Петров" && h.Note == "Вернул на доработку решение «одобрить», предложенное Андеррайтер Е. Волкова: Проверьте оценку залога");
+        // Вернуть нечего — второй раз нельзя
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.ReturnForRework, "Андеррайтер И. Петров", "Ещё раз", CancellationToken.None));
+    }
+
     [Fact]
     public async Task Analyst_must_say_which_documents_are_needed()
     {
