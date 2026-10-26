@@ -130,7 +130,8 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
           ))}
         </ul>
       </div>
-      {decision.advice.length > 0 && (
+      {/* Советы движка обращены к клиенту («Обычно это занимает…») — аналитику не показываем; его же решение — показываем */}
+      {decision.advice.length > 0 && (!showTech || byUnderwriter) && (
         <div>
           <div className="label">{byUnderwriter ? 'Решение аналитика' : 'Что можно сделать'}</div>
           <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.5 }}>

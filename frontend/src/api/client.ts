@@ -378,6 +378,14 @@ export interface AiPoints {
 }
 
 /** Снимок данных источников, на котором конвейер принял решение (бэк-офис) */
+/** Долг клиента для сводки аналитика: в других банках (БКИ), в нашем банке (выдачи и заявки в работе), эта заявка */
+export interface ClientDebtDto {
+  bureau: number;
+  bank: number;
+  requested: number;
+  total: number;
+}
+
 export interface EnrichmentSnapshotDto {
   registration: { inn: string; name: string; form: string; okved: string; region: string; registeredAt: string; status: 'ACTIVE' | 'LIQUIDATING' };
   flags: { massAddress: boolean; taxDebt: boolean; bankrupt?: boolean; accountsSuspended?: boolean; enforcementDebt?: number };
@@ -510,8 +518,8 @@ export const api = {
   },
   /** Карточка заявки для аналитика: заявка + снимок источников */
   backofficeApplication: async (id: string) => {
-    const r = await request<{ application: ApplicationDto; snapshot?: EnrichmentSnapshotDto }>('GET', `/backoffice/applications/${id}`);
-    return { application: toApplication(r.application), snapshot: r.snapshot ?? null };
+    const r = await request<{ application: ApplicationDto; snapshot?: EnrichmentSnapshotDto; debt?: ClientDebtDto }>('GET', `/backoffice/applications/${id}`);
+    return { application: toApplication(r.application), snapshot: r.snapshot ?? null, debt: r.debt ?? null };
   },
   bankMe: () => request<{ name: string; role: string; roles: string[] }>('GET', '/backoffice/me'),
   /** Заявки одной компании — кабинет клиента не видит чужие */
