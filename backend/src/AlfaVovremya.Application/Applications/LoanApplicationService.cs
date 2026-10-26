@@ -129,7 +129,7 @@ public sealed class LoanApplicationService(
         // Выписку разбираем сразу: битый, чужой или подправленный файл клиент видит в ответе, а не через день у аналитика
         var statement = kind == DocumentKind.BankStatement
             ? StatementParser.LooksLikeStatement(file.Content)
-                ? _statementParser.Parse(file.Content, application.CompanyInn)
+                ? _statementParser.Parse(file.Content, application.CompanyInn, DateOnly.FromDateTime(clock.GetLocalNow().DateTime))
                 : throw new DomainException("Выписку нужно загрузить выгрузкой из банк-клиента: формат 1С (.txt, 1CClientBankExchange) или CSV. PDF не разобрать автоматически")
             : null;
         var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);

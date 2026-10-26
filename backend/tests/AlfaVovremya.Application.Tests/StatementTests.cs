@@ -172,6 +172,53 @@ public class StatementTests
     }
 
     [Fact]
+    public void Own_account_transfers_and_loans_are_not_revenue()
+    {
+        var inn = SeedPersonas.Get("retail").Inn;
+        var (lines, net) = CsvOperations();
+        // «Накачать» выписку: перевести себе деньги с другого своего счёта и взять кредит
+        lines.Add($"10.06.2026;2000000,00;;ИП Ковалёв, счёт в другом банке;{inn};Перевод собственных средств");
+        lines.Add("15.06.2026;3000000,00;;ПАО Банк;7707083893;Выдача кредита по договору №12");
+        var summary = _parser.Parse(Encoding.UTF8.GetBytes(CsvHead(inn, 0, net + 5_000_000) + string.Join("\r\n", lines)), inn);
+
+        Assert.Equal(183 * 40_000m, summary.TotalInflow);
+        Assert.Equal(5_000_000m, summary.NonRevenueInflow);
+        Assert.Equal(net + 5_000_000, summary.ClosingBalance); // остатки сверены по всем операциям
+    }
+
+    [Fact]
+    public void Transfer_from_loan_account_is_not_revenue_in_1c_statement()
+    {
+        var inn = SeedPersonas.Get("retail").Inn;
+        var original = _parser.Parse(RetailStatement(), inn);
+        var text = Win1251(RetailStatement());
+        // Деньги пришли со ссудного счёта 45207… — это выдача кредита, даже если в назначении нет слова «кредит»
+        var document = "СекцияДокумент=Платежное поручение\r\nНомер=9001\r\nДата=15.06.2026\r\nСумма=1500000.00\r\n"
+            + "ПлательщикСчет=45207810900000000001\r\nПлательщикИНН=7707083893\r\nПлательщик1=ПАО Банк\r\n"
+            + $"ПолучательСчет={original.Account}\r\nПолучательИНН={inn}\r\nПолучатель1=ИП Ковалёв\r\nДатаПоступило=15.06.2026\r\n"
+            + "НазначениеПлатежа=Перечисление денежных средств по договору\r\nКонецДокумента\r\n";
+        text = text.Replace("КонецФайла", document + "КонецФайла")
+            .Replace($"ВсегоПоступило={original.TotalInflow:0.00}".Replace(',', '.'), $"ВсегоПоступило={original.TotalInflow + 1_500_000:0.00}".Replace(',', '.'))
+            .Replace($"КонечныйОстаток={original.ClosingBalance:0.00}".Replace(',', '.'), $"КонечныйОстаток={original.ClosingBalance + 1_500_000:0.00}".Replace(',', '.'));
+
+        var summary = _parser.Parse(ToWin1251(text), inn);
+
+        Assert.Equal(original.TotalInflow, summary.TotalInflow);
+        Assert.Equal(1_500_000m, summary.NonRevenueInflow);
+    }
+
+    [Fact]
+    public void Statement_older_than_45_days_is_refused()
+    {
+        var inn = SeedPersonas.Get("retail").Inn;
+        var to = _parser.Parse(RetailStatement(), inn).To;
+
+        Assert.Equal(to, _parser.Parse(RetailStatement(), inn, to.AddDays(StatementParser.MaxAgeDays)).To);
+        var error = Assert.Throws<DomainException>(() => _parser.Parse(RetailStatement(), inn, to.AddDays(StatementParser.MaxAgeDays + 1)));
+        Assert.Contains("нужна свежая", error.Message);
+    }
+
+    [Fact]
     public void Homemade_csv_without_bank_header_is_refused()
     {
         var (lines, _) = CsvOperations();

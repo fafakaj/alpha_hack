@@ -1,12 +1,26 @@
 namespace AlfaVovremya.Domain.Borrowers;
 
-/// <summary>Операция из выписки: Inflow — поступление на счёт клиента, иначе списание.</summary>
-public sealed record StatementOperation(DateOnly Date, decimal Amount, bool Inflow, string CounterpartyInn, string Counterparty, string Purpose)
+/// <summary>Операция из выписки: Inflow — поступление на счёт клиента, иначе списание. CounterpartyAccount — счёт контрагента (есть в 1С).</summary>
+public sealed record StatementOperation(DateOnly Date, decimal Amount, bool Inflow, string CounterpartyInn, string Counterparty, string Purpose, string CounterpartyAccount = "")
 {
     private static readonly string[] LoanMarkers = ["кредит", "займ", "процент", "лизинг"];
+    private static readonly string[] BorrowedMarkers = ["кредит", "займ"];
+
+    /// <summary>Балансовые счета ссудной задолженности (452 — кредиты юрлицам, 455 — физлицам): с них выдают кредит.</summary>
+    private static readonly string[] LoanAccounts = ["452", "455"];
 
     /// <summary>Платёж по кредиту или лизингу: у банка он уже есть в бюро, в DSCR учитывается в знаменателе.</summary>
     public bool IsDebtService => !Inflow && LoanMarkers.Any(m => Purpose.Contains(m, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Поступление — выручка, а не перевод со своего же счёта (тот же ИНН) и не выдача кредита или займа
+    /// (назначение «кредит»/«займ» или ссудный счёт 452/455): иначе выписку легко «накачать» чужими деньгами.
+    /// </summary>
+    public bool IsRevenue(string ownerInn) =>
+        Inflow
+        && CounterpartyInn != ownerInn
+        && !BorrowedMarkers.Any(m => Purpose.Contains(m, StringComparison.OrdinalIgnoreCase))
+        && !LoanAccounts.Any(a => CounterpartyAccount.StartsWith(a, StringComparison.Ordinal));
 }
 
 public enum StatementFormat
@@ -20,6 +34,7 @@ public sealed record StatementOutflow(string Name, decimal MonthlyAmount, int Da
 
 /// <summary>
 /// Итоги разобранной выписки: период, обороты, помесячные поступления, регулярные расходы.
+/// TotalInflow — только выручка; переводы со своих счетов и выдачи кредитов — в NonRevenueInflow (остатки сверяются по всем).
 /// Хранится в заявке — по ней конвейер считает поток счёта и DSCR для клиента другого банка.
 /// </summary>
 public sealed record StatementSummary(
@@ -36,7 +51,8 @@ public sealed record StatementSummary(
     decimal DebtServiceOutflow,
     IReadOnlyList<decimal> MonthlyInflow,
     IReadOnlyList<StatementOutflow> Recurring,
-    string Sha256)
+    string Sha256,
+    decimal NonRevenueInflow = 0)
 {
     public const int MinDays = 90;
 

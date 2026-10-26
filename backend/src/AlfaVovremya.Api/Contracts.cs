@@ -157,7 +157,8 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
                     ? new("Выписка другого банка",
                         $"{statement.Operations} операций за {Math.Round(statement.Months)} мес.: поступления {statement.AvgMonthlyInflow / 1000m:N0} тыс. ₽ в месяц, "
                         + $"за год с учётом сезона ≈ {statement.AnnualInflow / 1_000_000m:0.#} млн ₽ (месяцы вне выписки — по худшему месяцу); "
-                        + $"остаётся после расходов {statement.AnnualMonthlyCfads / 1000m:N0} тыс. ₽ в месяц в среднем за год",
+                        + $"остаётся после расходов {statement.AnnualMonthlyCfads / 1000m:N0} тыс. ₽ в месяц в среднем за год"
+                        + (statement.NonRevenueInflow > 0 ? $"; не выручка (свои счета, кредиты и займы): {statement.NonRevenueInflow / 1000m:N0} тыс. ₽" : ""),
                         statement.AnnualMonthlyCfads > 0)
                     : new("Обороты по счёту", "Счёт в другом банке — нужна выписка", false),
         ];

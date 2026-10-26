@@ -10,7 +10,8 @@ namespace AlfaVovremya.Application.Applications;
 /// Разбор выписки по расчётному счёту. Форматы: 1CClientBankExchange (выгрузка любого банк-клиента для 1С,
 /// версия 1.02/1.03, кодировка Windows-1251 или UTF-8) и CSV «Дата;Приход;Расход;Контрагент;ИНН;Назначение».
 /// У CSV перед таблицей — шапка банка, как в 1С: «ИНН;…», «Счёт;…», «Входящий остаток;…», «Исходящий остаток;…».
-/// Проверки: выписка этой компании, период не меньше 3 месяцев, итоги и остатки выписки сходятся с операциями.
+/// Проверки: выписка этой компании, период не меньше 3 месяцев и не старше 45 дней, итоги и остатки выписки сходятся
+/// с операциями. Выручка — без переводов со своих счетов и выдач кредитов.
 /// </summary>
 public sealed class StatementParser
 {
@@ -31,7 +32,11 @@ public sealed class StatementParser
         return head.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal) || CsvTable(head) is not null;
     }
 
-    public StatementSummary Parse(byte[] content, string companyInn)
+    /// <summary>Конец периода выписки не старше стольких дней: по старой выписке не видно, что с бизнесом сейчас.</summary>
+    public const int MaxAgeDays = 45;
+
+    /// <param name="today">Сегодня — для проверки свежести; без него свежесть не проверяется (разбор архивной выписки).</param>
+    public StatementSummary Parse(byte[] content, string companyInn, DateOnly? today = null)
     {
         var text = Decode(content);
         var (format, account, operations, totals) = text.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal)
@@ -43,6 +48,8 @@ public sealed class StatementParser
         var to = totals.To ?? operations.Max(o => o.Date);
         if (to.DayNumber - from.DayNumber + 1 < StatementSummary.MinDays)
             throw new DomainException("Нужна выписка минимум за 3 месяца — по короткому периоду не видно, как бизнес проходит сезон");
+        if (today is { } now && now.DayNumber - to.DayNumber > MaxAgeDays)
+            throw new DomainException($"Выписка заканчивается {to:dd.MM.yyyy} — нужна свежая, с концом периода не раньше чем {MaxAgeDays} дней назад. Выгрузите её заново из банк-клиента");
 
         var inflow = operations.Where(o => o.Inflow).Sum(o => o.Amount);
         var outflow = operations.Where(o => !o.Inflow).Sum(o => o.Amount);
@@ -55,6 +62,10 @@ public sealed class StatementParser
         if (totals.Opening is not null && totals.Closing is not null && Math.Abs(opening + inflow - outflow - closing) > 1m)
             throw new DomainException("Остатки выписки не сходятся с оборотами — загрузите исходную выгрузку из банк-клиента");
 
+        // Остатки сверены по всем операциям; дальше считаем только выручку
+        var revenue = operations.Where(o => o.IsRevenue(companyInn)).ToList();
+        var revenueInflow = revenue.Sum(o => o.Amount);
+
         return new StatementSummary(
             format,
             account,
@@ -64,12 +75,13 @@ public sealed class StatementParser
             operations.Count,
             opening,
             closing,
-            inflow,
+            revenueInflow,
             outflow,
             operations.Where(o => o.IsDebtService).Sum(o => o.Amount),
-            MonthlyInflow(operations, from, to),
+            MonthlyInflow(revenue, from, to),
             RecurringOutflows(operations, from, to),
-            Convert.ToHexStringLower(SHA256.HashData(content)));
+            Convert.ToHexStringLower(SHA256.HashData(content)),
+            inflow - revenueInflow);
     }
 
     private sealed record Totals(DateOnly? From, DateOnly? To, decimal? Opening, decimal? Closing, decimal? Inflow, decimal? Outflow);
@@ -119,7 +131,8 @@ public sealed class StatementParser
                 incoming && !outgoing,
                 (outgoing ? d.GetValueOrDefault("ПолучательИНН") : d.GetValueOrDefault("ПлательщикИНН")) ?? "",
                 (outgoing ? d.GetValueOrDefault("Получатель1") ?? d.GetValueOrDefault("Получатель") : d.GetValueOrDefault("Плательщик1") ?? d.GetValueOrDefault("Плательщик")) ?? "",
-                d.GetValueOrDefault("НазначениеПлатежа") ?? ""));
+                d.GetValueOrDefault("НазначениеПлатежа") ?? "",
+                (outgoing ? d.GetValueOrDefault("ПолучательСчет") : d.GetValueOrDefault("ПлательщикСчет")) ?? ""));
         }
         // Счёт компании в операциях должен принадлежать ей: выписку чужого счёта не принимаем
         if (operations.Count > 0 && ownSideInn * 2 < operations.Count)
