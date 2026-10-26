@@ -256,6 +256,7 @@ stateDiagram-v2
   MANUAL_REVIEW --> APPROVED: андеррайтер
   MANUAL_REVIEW --> COUNTER_OFFER: андеррайтер
   MANUAL_REVIEW --> NEED_INFO: андеррайтер запросил документы
+  NEED_INFO --> MANUAL_REVIEW: клиент загрузил документ по запросу аналитика
   MANUAL_REVIEW --> REJECTED: андеррайтер
   APPROVED --> OFFER_ACCEPTED: клиент принял
   COUNTER_OFFER --> OFFER_ACCEPTED: клиент принял

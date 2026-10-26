@@ -5,7 +5,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../domain/money';
 import { personaById } from '../domain/personas';
 import { productById } from '../domain/products';
-import { TRACKER_STAGES, stageIndex } from '../domain/status';
+import { TRACKER_STAGES, stageOf } from '../domain/status';
 import { useStore } from '../state/store';
 import { CompanyIcon } from '../components/Glyph';
 
@@ -25,7 +25,7 @@ export function Backoffice() {
     { label: 'Решено без человека', value: decided.length ? Math.round((auto / decided.length) * 100) : null, suffix: '%' },
   ];
   // Воронка: сколько заявок сейчас на каждом этапе конвейера
-  const funnel = TRACKER_STAGES.map((stage, i) => ({ stage, count: applications.filter((a) => stageIndex(a.status) === i).length }));
+  const funnel = TRACKER_STAGES.map((stage, i) => ({ stage, count: applications.filter((a) => stageOf(a) === i).length }));
   const maxCount = Math.max(1, ...funnel.map((f) => f.count));
   const bodyRef = useFlip<HTMLTableSectionElement>([sorted.map((a) => a.id + a.status).join()]);
   const now = Date.now();

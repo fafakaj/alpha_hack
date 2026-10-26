@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { outcomeTitle, paymentCushion, reliability } from './DecisionPassport';
-import { TRACKER_STAGES, stageIndex } from '../domain/status';
+import { TRACKER_STAGES, stageOf } from '../domain/status';
 import type { AppStatus, LoanApplication } from '../domain/types';
 import { Confetti } from './Confetti';
 
@@ -28,11 +28,11 @@ export function useReplayedStage(actual: number, freshSince: number) {
 
 /** Статус, который видит клиент: пока трекер догоняет конвейер — статус проигрываемого этапа */
 export function shownStatus(app: LoanApplication, shown: number): AppStatus {
-  return shown < stageIndex(app.status) ? TRACKER_STAGES[Math.max(0, shown)].statuses[0] : app.status;
+  return shown < stageOf(app) ? TRACKER_STAGES[Math.max(0, shown)].statuses[0] : app.status;
 }
 
 export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; shown: number; bkiDown: boolean }) {
-  const actual = stageIndex(app.status);
+  const actual = stageOf(app);
   const finished = app.status === 'DISBURSED';
   const catchingUp = shown < actual;
   const target = finished && !catchingUp ? TRACKER_STAGES.length - 1 : Math.max(0, shown);
@@ -60,7 +60,10 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
           const warn = real && (app.status === 'NEED_INFO' || app.status === 'COUNTER_OFFER' || (app.status === 'ENRICHMENT' && bkiDown) || app.delay !== undefined);
           const bad = real && app.status === 'REJECTED';
           let hint = s.hint;
-          if (real && app.status === 'NEED_INFO') hint = 'Нужна выписка по счёту — загрузите её в блоке «Нужна выписка по расчётному счёту»';
+          if (real && app.status === 'NEED_INFO')
+            hint = app.infoRequest?.byAnalyst
+              ? `Аналитик просит: ${app.infoRequest.what}`
+              : 'Нужна выписка по счёту — загрузите её в блоке «Нужна выписка по расчётному счёту»';
           if (real && app.status === 'ENRICHMENT' && bkiDown) hint = `Кредитное бюро не отвечает, повторяем запрос (попытка ${app.enrichmentRetries + 1}). Заявка не потеряется.`;
           // Конвейер исчерпал повторы: текст для клиента — с сервера, банк уже видит заявку в «Требуют внимания»
           if (real && app.delay) hint = app.delay.message;

@@ -23,6 +23,9 @@ public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From
 /// <summary>Statement — итоги разобранной выписки (только у выписки 1С/CSV); сам файл лежит в хранилище документов.</summary>
 public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null);
 
+/// <summary>Что банк просит у клиента, пока заявка ждёт документы: текст аналитика (ByAnalyst) или проверки полноты.</summary>
+public sealed record InfoRequest(string What, bool ByAnalyst, DateTimeOffset At);
+
 public enum DocumentKind
 {
     BankStatement,
@@ -98,6 +101,16 @@ public sealed class LoanApplication : AggregateRoot
 
     public bool IsInPipeline => StatusTransitions.Automatic.Contains(Status);
     public bool IsStalled => StalledAt is not null && IsInPipeline;
+    /// <summary>
+    /// Запрос документов, на который клиент ещё не ответил. Хранится в журнале: переход в NEED_INFO с текстом,
+    /// что нужно, и тем, кто просит, — отдельная колонка не нужна.
+    /// </summary>
+    public InfoRequest? InfoRequest =>
+        Status == ApplicationStatus.NeedInfo
+        && _history.Where(h => h.To == ApplicationStatus.NeedInfo && h.From != ApplicationStatus.NeedInfo).MaxBy(h => h.At) is { } asked
+            ? new InfoRequest(asked.Note ?? "Нужны дополнительные документы", asked.Actor != PipelineActor, asked.At)
+            : null;
+
     public bool HasBankStatement => _documents.Any(d => d.Kind == DocumentKind.BankStatement);
 
     /// <summary>Последняя разобранная выписка: по ней считаем поток, если банк не видит счёт клиента.</summary>
@@ -266,10 +279,12 @@ public sealed class LoanApplication : AggregateRoot
             throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
         if (_documents.Count >= 20)
             throw new DomainException("Слишком много документов в заявке");
+        // Документы просил аналитик — заявка возвращается к нему; просила проверка полноты — снова на конвейер
+        var backTo = InfoRequest is { ByAnalyst: true } ? ApplicationStatus.ManualReview : ApplicationStatus.Validation;
         _documents.Add(document);
         UpdatedAt = now;
         if (Status == ApplicationStatus.NeedInfo)
-            MoveTo(ApplicationStatus.Validation, actor, $"Загружен документ: {document.FileName}", now);
+            MoveTo(backTo, actor, $"Загружен документ: {document.FileName}", now);
         else
             _history.Add(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
     }
@@ -309,6 +324,9 @@ public sealed class LoanApplication : AggregateRoot
         Func<LoanRequest, Decision>? reassess = null)
     {
         EnsureStatus(ApplicationStatus.ManualReview);
+        // Клиент увидит этот текст в карточке заявки и в ленте: шаблон «нужны документы» не говорит, что загрузить
+        if (verdict == UnderwriterVerdict.RequestInfo && string.IsNullOrWhiteSpace(comment))
+            throw new DomainException("Напишите клиенту, какие документы нужны");
         // Сначала проверяем условия: на вторую подпись не должно уйти решение, которое политика не пропустит
         var (decision, next) = PlanManual(verdict, terms, reassess);
         // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
@@ -318,7 +336,7 @@ public sealed class LoanApplication : AggregateRoot
             return;
         PendingDecision = null;
         Decision = WithValidity(decision, next, now);
-        MoveTo(next, underwriter, next == ApplicationStatus.NeedInfo ? comment ?? "Нужны дополнительные документы" : comment, now);
+        MoveTo(next, underwriter, comment, now);
     }
 
     /// <summary>Решение андеррайтера без изменения заявки: проверки политики и итоговые условия.</summary>

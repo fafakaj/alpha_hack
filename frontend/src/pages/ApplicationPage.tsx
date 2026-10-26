@@ -9,7 +9,7 @@ import { LiveTracker, shownStatus, useReplayedStage } from '../components/LiveTr
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
-import { STATUS_LABEL, stageIndex } from '../domain/status';
+import { STATUS_LABEL, stageOf } from '../domain/status';
 import type { LoanApplication, Offer } from '../domain/types';
 import { useStore } from '../state/store';
 
@@ -33,7 +33,7 @@ function ApplicationView({ app: actualApp }: { app: LoanApplication }) {
   const store = useStore();
   const product = productById(actualApp.productId);
   // Свежая заявка: бейдж и панель действий показывают тот же этап, что проигрывает трекер, — решение появляется вместе с ним
-  const shown = useReplayedStage(stageIndex(actualApp.status), actualApp.createdAt);
+  const shown = useReplayedStage(stageOf(actualApp), actualApp.createdAt);
   const status = shownStatus(actualApp, shown);
   const app = status === actualApp.status ? actualApp : { ...actualApp, status };
 
@@ -181,6 +181,51 @@ function Explain({ applicationId, inn }: { applicationId: string; inn: string })
   );
 }
 
+/** Типы и размер — как проверяет сервер (DocumentPolicy): отказ видно сразу, без загрузки */
+const DOCUMENT_TYPES = /\.(pdf|jpe?g|png|txt|csv)$/i;
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+/** Аналитик просит документы: его текст — что загрузить, файлы — сканы, фото или выписка */
+function AnalystRequest({ app }: { app: LoanApplication }) {
+  const store = useStore();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const upload = (file: File) => {
+    if (!DOCUMENT_TYPES.test(file.name)) return setProblem(`«${file.name}»: подойдёт PDF, JPG или PNG, выписка — выгрузкой 1С (.txt) или CSV`);
+    if (file.size > MAX_DOCUMENT_BYTES) return setProblem(`«${file.name}» больше 5 МБ — сожмите скан или разделите на части`);
+    setProblem(null);
+    void store.uploadDocument(app.id, file).catch(() => undefined);
+  };
+  return (
+    <div className="card">
+      <h3>Аналитик просит документы</h3>
+      <blockquote className="analyst-request">{app.infoRequest!.what}</blockquote>
+      <p className="muted">
+        Загрузите скан или фото — PDF, JPG или PNG до 5 МБ, выписку по счёту — выгрузкой из банк-клиента (1С или CSV). После загрузки заявка вернётся к аналитику.
+      </p>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,.txt,.csv"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) upload(f);
+          e.target.value = '';
+        }}
+      />
+      <Button view="accent" size={48} onClick={() => fileRef.current?.click()}>
+        Выбрать файл
+      </Button>
+      {problem && (
+        <p className="small doc-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ActionPanel({ app }: { app: LoanApplication }) {
   const store = useStore();
   const navigate = useNavigate();
@@ -195,6 +240,10 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         <p className="muted">Ничего делать не нужно — статус обновится сам. Обычно решение по этому продукту приходит {productById(app.productId).decisionTime}.</p>
       </div>
     );
+  }
+
+  if (app.status === 'NEED_INFO' && app.infoRequest?.byAnalyst) {
+    return <AnalystRequest app={app} />;
   }
 
   if (app.status === 'NEED_INFO') {

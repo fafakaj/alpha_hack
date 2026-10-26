@@ -1,11 +1,11 @@
-import type { AppStatus } from './types';
+import type { AppStatus, LoanApplication } from './types';
 
 /** Таблица допустимых переходов — та же, что в диаграмме состояний (docs/architecture.md §2.4) */
 const TRANSITIONS: Record<AppStatus, AppStatus[]> = {
   DRAFT: ['SUBMITTED', 'CANCELLED'],
   SUBMITTED: ['VALIDATION', 'CANCELLED'],
   VALIDATION: ['NEED_INFO', 'ENRICHMENT', 'CANCELLED'],
-  NEED_INFO: ['VALIDATION', 'CANCELLED'],
+  NEED_INFO: ['VALIDATION', 'MANUAL_REVIEW', 'CANCELLED'],
   ENRICHMENT: ['SCORING', 'CANCELLED'],
   SCORING: ['APPROVED', 'COUNTER_OFFER', 'MANUAL_REVIEW', 'REJECTED'],
   MANUAL_REVIEW: ['APPROVED', 'COUNTER_OFFER', 'NEED_INFO', 'REJECTED'],
@@ -83,6 +83,11 @@ export const TRACKER_STAGES: TrackerStage[] = [
 export function stageIndex(status: AppStatus): number {
   if (status === 'DRAFT' || status === 'CANCELLED') return -1;
   return TRACKER_STAGES.findIndex((s) => s.statuses.includes(status));
+}
+
+/** Этап заявки: документы, которые попросил аналитик, — на этапе аналитика, а не проверки анкеты */
+export function stageOf(app: Pick<LoanApplication, 'status' | 'infoRequest'>): number {
+  return stageIndex(app.status === 'NEED_INFO' && app.infoRequest?.byAnalyst ? 'MANUAL_REVIEW' : app.status);
 }
 
 export const IN_PROGRESS: AppStatus[] = ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'SIGNING'];
