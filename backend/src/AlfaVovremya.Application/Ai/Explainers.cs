@@ -3,6 +3,7 @@ using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace AlfaVovremya.Application.Ai;
@@ -15,9 +16,20 @@ public sealed record AiPoints(IReadOnlyList<string> Points, string Mode, string?
 /// «Объясни простыми словами»: LLM пересказывает паспорт решения. На вход — только reason codes,
 /// советы и условия (без ПДн и сырого текста документов), поэтому выдумать причину ей не из чего.
 /// </summary>
-public sealed class DecisionExplainer(ILlmClient llm, ILogger<DecisionExplainer> logger)
+public sealed class DecisionExplainer(ILlmClient llm, IMemoryCache cache, ILogger<DecisionExplainer> logger)
 {
-    public async Task<AiText> ExplainAsync(LoanApplication application, CancellationToken ct)
+    /// <summary>
+    /// Объяснение — одно на состояние заявки: открытие карточки не вызывает модель каждый раз (на CPU это секунды),
+    /// а изменение заявки (решение аналитика, принятие оферты) даёт новое объяснение.
+    /// </summary>
+    public Task<AiText> ExplainAsync(LoanApplication application, CancellationToken ct) =>
+        cache.GetOrCreateAsync(("explanation", application.Id, application.UpdatedAt), entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
+            return ExplainNowAsync(application, ct);
+        })!;
+
+    private async Task<AiText> ExplainNowAsync(LoanApplication application, CancellationToken ct)
     {
         var decision = application.Decision ?? throw new NotFoundException("По заявке ещё нет решения");
         var facts = JsonSerializer.Serialize(new

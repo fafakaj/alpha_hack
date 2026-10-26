@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AlfaVovremya.TestKit;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -146,5 +147,19 @@ public class ClientSessionTests(PostgresFixture postgres)
             .Select(e => e.RoutePattern.RawText)
             .ToList();
         Assert.Empty(open);
+    }
+
+    [Fact]
+    public async Task Every_anonymous_and_client_method_has_rate_limit()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        // Методы сотрудников банка — за входом аналитика; всё остальное (без входа и кабинет клиента) — с лимитом запросов
+        var unlimited = api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/api/v1/", StringComparison.Ordinal) == true)
+            .Where(e => e.Metadata.GetOrderedMetadata<IAuthorizeData>().All(a => a.Policy is null or "Client") || e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+            .Where(e => e.Metadata.GetMetadata<EnableRateLimitingAttribute>() is null)
+            .Select(e => $"{e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.FirstOrDefault()} {e.RoutePattern.RawText}")
+            .ToList();
+        Assert.Empty(unlimited);
     }
 }
