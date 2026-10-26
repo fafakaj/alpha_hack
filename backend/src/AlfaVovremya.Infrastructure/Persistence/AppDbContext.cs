@@ -80,7 +80,7 @@ file static class ClosedStatuses
     public static readonly string SqlList = string.Join(", ", new[] { ApplicationStatus.Rejected, ApplicationStatus.Cancelled, ApplicationStatus.Disbursed }.Select(s => $"'{s}'"));
 }
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline, TimeProvider clock) : DbContext(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline) : DbContext(options)
 {
     /// <summary>
     /// Одна открытая заявка компании на продукт — атомарно, на уровне БД: проверка в сервисе не спасает от двух
@@ -190,25 +190,30 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     /// <summary>
     /// Transactional outbox: если заявка перешла в автоматический статус, в той же транзакции
     /// пишем сообщение для worker-а. Потерять шаг конвейера при падении процесса нельзя.
+    /// Срок шага — по <c>now()</c> БД, как аренда и паузы worker-а: часы экземпляра, принявшего заявку, могут спешить или отставать.
     /// </summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        var now = clock.GetUtcNow();
+        var steps = new List<OutboxMessage>();
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
             foreach (var step in application.DomainEvents.Select(PipelineStep))
             {
                 if (step is not { } status || !StatusTransitions.Automatic.Contains(status)) continue;
-                Outbox.Add(new OutboxMessage
-                {
-                    ApplicationId = application.Id,
-                    Step = status.ToString(),
-                    CreatedAt = now,
-                    AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs),
-                });
+                steps.Add(new OutboxMessage { ApplicationId = application.Id, Step = status.ToString() });
             }
             application.ClearDomainEvents();
+        }
+        if (steps.Count > 0)
+        {
+            var now = await Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(cancellationToken);
+            foreach (var message in steps)
+            {
+                message.CreatedAt = now;
+                message.AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs);
+            }
+            Outbox.AddRange(steps);
         }
         return await base.SaveChangesAsync(cancellationToken);
     }
@@ -243,7 +248,7 @@ public sealed class DesignTimeDbContextFactory : Microsoft.EntityFrameworkCore.D
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=alfa;Username=alfa;Password=design-time-only")
             .Options;
-        return new AppDbContext(options, Options.Create(new PipelineOptions()), TimeProvider.System);
+        return new AppDbContext(options, Options.Create(new PipelineOptions()));
     }
 }
 

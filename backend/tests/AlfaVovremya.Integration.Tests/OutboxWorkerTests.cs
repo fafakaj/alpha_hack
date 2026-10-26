@@ -70,6 +70,19 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task New_step_is_available_by_database_clock_not_by_instance_clock()
+    {
+        // Часы экземпляра, который принял заявку, спешат на час: шаг всё равно доступен worker-у сразу
+        _clock.Now = DateTimeOffset.UtcNow.AddHours(1);
+        await using var services = postgres.CreateServices(_clock);
+        await SubmitAsync(services, "coffee", ProductCode.Overdraft, 450_000, 12);
+
+        var leased = Assert.Single(await PostgresFixture.CreateWorker(services).LeaseAsync(CancellationToken.None));
+
+        Assert.True(leased.AvailableAt < DateTimeOffset.UtcNow.AddMinutes(1), $"AvailableAt {leased.AvailableAt:O} — по часам экземпляра");
+    }
+
+    [Fact]
     public async Task Worker_moves_application_from_submit_to_decision_on_real_database()
     {
         await using var services = postgres.CreateServices(_clock, o => o.Concurrency = 2);
