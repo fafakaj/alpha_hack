@@ -1,0 +1,10 @@
+# Нагрузочный стенд (scripts/load_test.py): mock-external с 200 синтетическими компаниями.
+# Файл персон создаёт `python scripts/load_test.py seed`. Пауза между шагами — как на проде (0),
+# демо-пауза 1200 мс включается LOAD_STEP_DELAY_MS=1200.
+services:
+  mock-external:
+    volumes:
+      - ./scripts/load/personas.load.json:/app/seed/personas.json:ro
+  api:
+    environment:
+      Pipeline__StepDelayMs: ${LOAD_STEP_DELAY_MS:-0}
