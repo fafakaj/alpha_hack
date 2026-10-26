@@ -7,13 +7,19 @@
 
 Шаги (отдельный стенд, не демо-стенд: в БД остаются 200 синтетических заявок):
   python scripts/load_test.py seed                      # scripts/load/personas.load.json: 5 демо-персон + 200 клонов
-  WEB_PORT=3100 API_PORT=8100 docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build
+  COMPOSE_SUBNET=172.31.252.0/24 WEB_PORT=3100 API_PORT=8100 \
+    docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build
   python scripts/load_test.py run http://127.0.0.1:8100 --reset [--count 200] [--parallel 20]
   docker compose -p alfa-c3 down -v
 
 Rate limit: отправка заявок — 20 в минуту с одного IP. 200 разных компаний — это 200 разных клиентов, поэтому
-скрипт идёт в API напрямую (порт API опубликован только на 127.0.0.1, запрос приходит из сети docker — доверенный прокси)
-и передаёт каждому клиенту свой X-Forwarded-For. Если лимит всё же сработал (429), скрипт ждёт Retry-After и повторяет.
+скрипт идёт в API напрямую и передаёт каждому клиенту свой X-Forwarded-For. Если лимит всё же сработал (429),
+скрипт ждёт Retry-After и повторяет.
+
+Доверенные прокси. API верит X-Forwarded-For только от подсети compose-сети (COMPOSE_SUBNET, она же
+ForwardedHeaders:KnownNetworks). Запрос с хоста на опубликованный порт API (только 127.0.0.1) приходит в контейнер
+с адреса шлюза этой сети (.1) — он в подсети, поэтому заголовок скрипта учитывается. Подсеть у нагрузочного
+стенда своя: compose-сеть с явной подсетью не создаётся, если такая уже есть у демо-стенда (172.31.250.0/24).
 """
 
 import argparse
