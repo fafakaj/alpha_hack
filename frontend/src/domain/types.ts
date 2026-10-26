@@ -64,7 +64,10 @@ export interface CreditProduct {
   maxPdAuto: number;
   /** Выше этой PD заявку не рассматриваем */
   maxPdManual: number;
+  /** Срок решения на витрине («за 2 минуты», «3–5 рабочих дней») */
   decisionTime: string;
+  /** Сколько заявку смотрит аналитик — для залогового продукта совпадает с decisionTime (считает сервер) */
+  reviewTime: string;
   purposes: string[];
   /** Возобновляемый лимит (овердрафт): проценты за дни в минусе, не аннуитет */
   isRevolving?: boolean;

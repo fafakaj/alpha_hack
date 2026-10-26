@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { outcomeTitle, paymentCushion, reliability } from './DecisionPassport';
 import { TRACKER_STAGES, stageOf } from '../domain/status';
+import { productById } from '../domain/products';
 import type { AppStatus, LoanApplication } from '../domain/types';
 import { Confetti } from './Confetti';
 
@@ -67,7 +68,7 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
           if (real && app.status === 'ENRICHMENT' && bkiDown) hint = `Кредитное бюро не отвечает, повторяем запрос (попытка ${app.enrichmentRetries + 1}). Заявка не потеряется.`;
           // Конвейер исчерпал повторы: текст для клиента — с сервера, банк уже видит заявку в «Требуют внимания»
           if (real && app.delay) hint = app.delay.message;
-          if (real && app.status === 'MANUAL_REVIEW') hint = 'Заявку смотрит кредитный аналитик, обычно до 1 рабочего дня';
+          if (real && app.status === 'MANUAL_REVIEW') hint = `Заявку смотрит кредитный аналитик, обычно ${productById(app.productId).reviewTime}`;
           if (real && ['APPROVED', 'COUNTER_OFFER', 'REJECTED'].includes(app.status)) hint = outcomeTitle(app.status as 'APPROVED');
           const working = isCurrent && (catchingUp || ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'MANUAL_REVIEW', 'SIGNING'].includes(app.status));
           const state = done ? 'done' : isCurrent ? 'current' : 'todo';

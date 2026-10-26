@@ -3563,6 +3563,12 @@
             "format": "double",
             "default": 0
           },
+          "reviewTime": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "isRevolving": {
             "type": "boolean"
           }

@@ -365,13 +365,15 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             advice.Add($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}. Пока расчёт без учёта залога предварительный.");
         if (asked.Score.Reasons.Any(r => r.Code == "MASS_ADDRESS"))
             advice.Add("Подтвердите фактический адрес: договор аренды снимет флаг ФНС.");
+        // Срок — из продукта: залоговый аналитик смотрит дольше (проверка залога), чем остальные
+        var reviewTime = ProductCatalog.Get(request.Product).ReviewTime;
         if (outcome == Outcome.ManualReview && manual is not null)
             advice.Add(manual switch
             {
-                { Guarantee: true } => "Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно до 1 рабочего дня.",
+                { Guarantee: true } => $"Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно {reviewTime}.",
                 { CounterOffer: true } when offer is not null =>
-                    $"На запрошенных условиях не проходит. Можно {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес., но такое решение принимает кредитный аналитик: {manual.Text}. Обычно это занимает до 1 рабочего дня.",
-                _ => $"Заявку смотрит кредитный аналитик: {manual.Text}. Обычно это занимает до 1 рабочего дня.",
+                    $"На запрошенных условиях не проходит. Можно {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес., но такое решение принимает кредитный аналитик: {manual.Text}. Обычно это занимает {reviewTime}.",
+                _ => $"Заявку смотрит кредитный аналитик: {manual.Text}. Обычно это занимает {reviewTime}.",
             });
         if (umbrellaAsked && !umbrellaAvailable)
             advice.Add("Поручительство Корпорации МСП недоступно для этого продукта или при основном ОКВЭД 47 — посчитали без него.");
