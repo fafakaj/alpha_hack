@@ -33,7 +33,8 @@ public static class Endpoints
         var api = app.MapGroup("/api/v1");
 
         api.MapGet("/products", () => ProductCatalog.All)
-            .RequireRateLimiting("reads")
+            .RequireRateLimiting("catalog")
+            .CachedFor(60)
             .Produces<IReadOnlyList<CreditProduct>>()
             .WithTags("Каталог").WithSummary("Кредитные продукты для МСБ");
 
@@ -44,7 +45,7 @@ public static class Endpoints
             .WithSummary("Демо-компании (синтетические персоны)");
         companies.MapGet("/{inn}", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
-            .RequireRateLimiting("reads")
+            .RequireRateLimiting("client")
             .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .RequiresClient()
             .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
@@ -69,7 +70,7 @@ public static class Endpoints
 
         companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.ForClient))
-            .RequireRateLimiting("reads")
+            .RequireRateLimiting("client")
             .Problems(Unprocessable, TooManyRequests)
             .RequiresClient()
             .WithTags("Заявки").WithSummary("Заявки компании");
@@ -189,7 +190,8 @@ public static class Endpoints
                 var available = await llm.IsAvailableAsync(ct);
                 return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
             })
-            .RequireRateLimiting("reads")
+            .RequireRateLimiting("catalog")
+            .CachedFor(60)
             .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
         ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, CreditAssistant assistant, CancellationToken ct) =>
                 assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
@@ -267,6 +269,14 @@ public static class Endpoints
         builder.RequireAuthorization(policy).Problems(StatusCodes.Status401Unauthorized, StatusCodes.Status403Forbidden);
 
     /// <summary>Описывает в OpenAPI ответы problem+json (RFC 9457) с перечисленными кодами.</summary>
+    /// <summary>Ответ без персональных данных, одинаковый для всех: браузер берёт его из кэша, а не спрашивает на каждой странице.</summary>
+    private static RouteHandlerBuilder CachedFor(this RouteHandlerBuilder builder, int seconds) =>
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            context.HttpContext.Response.Headers.CacheControl = $"public, max-age={seconds}";
+            return await next(context);
+        });
+
     internal static TBuilder Problems<TBuilder>(this TBuilder builder, params int[] statusCodes) where TBuilder : IEndpointConventionBuilder
     {
         foreach (var status in statusCodes)

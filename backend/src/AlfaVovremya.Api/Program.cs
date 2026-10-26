@@ -106,13 +106,18 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
-    // Чтение по ИНН без входа: перебор ИНН и выгрузка чужих данных ограничены
-    var reads = builder.Configuration.GetValue("RateLimits:ReadsPerMinute", 120);
+    // Методы без входа на адрес. Эксперты на общем стенде приходят с одного адреса (127.0.0.1 за nginx), поэтому запас большой
+    var reads = builder.Configuration.GetValue("RateLimits:ReadsPerMinute", 600);
     o.AddPolicy("reads", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = reads, Window = TimeSpan.FromMinutes(1) }));
-    o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
+    // Каталог и статус ИИ спрашивает каждая страница; ответ дешёвый и кэшируется браузером на минуту
+    var catalog = builder.Configuration.GetValue("RateLimits:CatalogPerMinute", 1200);
+    o.AddPolicy("catalog", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = catalog, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        $"{ctx.Connection.RemoteIpAddress}|{ctx.Request.RouteValues["inn"]}",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
     // Кабинет компании: лимит на адрес и ИНН — кабинеты разных компаний демо не делят один лимит (RateLimits:ClientPerMinute)
     var client = builder.Configuration.GetValue("RateLimits:ClientPerMinute", 300);
