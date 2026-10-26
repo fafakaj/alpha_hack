@@ -4989,6 +4989,10 @@
               "string"
             ],
             "format": "double"
+          },
+          "vatPayer": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

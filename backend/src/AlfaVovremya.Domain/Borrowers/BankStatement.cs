@@ -3,13 +3,16 @@ namespace AlfaVovremya.Domain.Borrowers;
 /// <summary>Операция из выписки: Inflow — поступление на счёт клиента, иначе списание. CounterpartyAccount — счёт контрагента (есть в 1С).</summary>
 public sealed record StatementOperation(DateOnly Date, decimal Amount, bool Inflow, string CounterpartyInn, string Counterparty, string Purpose, string CounterpartyAccount = "")
 {
-    private static readonly string[] LoanMarkers = ["кредит", "займ", "процент", "лизинг"];
+    private static readonly string[] LoanMarkers = ["кредит", "займ", "процент"];
     private static readonly string[] BorrowedMarkers = ["кредит", "займ"];
 
     /// <summary>Балансовые счета ссудной задолженности (452 — кредиты юрлицам, 455 — физлицам): с них выдают кредит.</summary>
     private static readonly string[] LoanAccounts = ["452", "455"];
 
-    /// <summary>Платёж по кредиту или лизингу: у банка он уже есть в бюро, в DSCR учитывается в знаменателе.</summary>
+    /// <summary>
+    /// Платёж по кредиту: у банка он уже есть в бюро, в DSCR учитывается в знаменателе — поэтому в поток выписки он возвращается.
+    /// Лизинг не возвращается: лизинговой компании может не быть в БКИ, и тогда долг пропал бы из расчёта; он остаётся расходом.
+    /// </summary>
     public bool IsDebtService => !Inflow && LoanMarkers.Any(m => Purpose.Contains(m, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>

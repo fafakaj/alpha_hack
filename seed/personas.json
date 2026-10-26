@@ -19,7 +19,8 @@
       "director": "Смирнова А. В.",
       "revenueLastYear": 22400000,
       "revenuePrevYear": 18900000,
-      "employees": 14
+      "employees": 14,
+      "vatPayer": false
     },
     "bureau": {
       "loans": [
@@ -133,7 +134,8 @@
       "director": "Белов И. С.",
       "revenueLastYear": 74000000,
       "revenuePrevYear": 69500000,
-      "employees": 38
+      "employees": 38,
+      "vatPayer": true
     },
     "bureau": {
       "loans": [
@@ -231,7 +233,8 @@
       "director": "Орлов Д. А.",
       "revenueLastYear": 0,
       "revenuePrevYear": 0,
-      "employees": 9
+      "employees": 9,
+      "vatPayer": true
     },
     "bureau": {
       "loans": [],
@@ -313,7 +316,8 @@
       "director": "Ковалёв С. П.",
       "revenueLastYear": 15600000,
       "revenuePrevYear": 11200000,
-      "employees": 6
+      "employees": 6,
+      "vatPayer": false
     },
     "bureau": {
       "loans": [],
@@ -395,7 +399,8 @@
       "director": "Гусев П. Н.",
       "revenueLastYear": 182000000,
       "revenuePrevYear": 171000000,
-      "employees": 120
+      "employees": 120,
+      "vatPayer": true
     },
     "bureau": {
       "loans": [

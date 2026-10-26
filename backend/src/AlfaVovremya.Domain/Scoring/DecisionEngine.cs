@@ -248,12 +248,20 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     /// </summary>
     private static ManualReason? StatementMismatch(EnrichmentSnapshot borrower)
     {
-        if (borrower.Account.MonthlyCfads is null || borrower.Statements.RevenueLastYear <= 0) return null;
-        var annual = borrower.Account.AnnualIncome();
+        if (borrower.Account.MonthlyCfads is null) return null;
+        // Молодой бизнес без ГИР БО и декларации: поток держится только на выписке, сверить её не с чем
+        if (borrower.Statements.RevenueLastYear <= 0)
+            return new("нет отчётности для сверки выписки — аналитик проверит выписку по первичным документам");
+        // Выручка в отчётности — без НДС, поступления на счёт у плательщика НДС — с НДС; на УСН — как есть
+        var annual = Math.Round(borrower.Account.AnnualIncome() / (borrower.Statements.VatPayer ? 1 + VatRate : 1), 2);
         if (annual <= borrower.Statements.RevenueLastYear * MaxStatementToRevenue) return null;
         var source = borrower.Registration.Form == "ИП" ? "по декларации" : "по отчётности ГИР БО";
-        return new($"поступления по выписке за год ({Text.RubShort(annual)}) больше выручки {source} ({Text.RubShort(borrower.Statements.RevenueLastYear)}) больше чем на 30% — аналитик сверит выписку");
+        var vat = borrower.Statements.VatPayer ? " без НДС" : "";
+        return new($"поступления по выписке за год{vat} ({Text.RubShort(annual)}) больше выручки {source} ({Text.RubShort(borrower.Statements.RevenueLastYear)}) больше чем на 30% — аналитик сверит выписку");
     }
+
+    /// <summary>НДС с 2026 года — 22%.</summary>
+    private const decimal VatRate = 0.22m;
 
     /// <summary>
     /// От чего из неподтверждённого обеспечения зависит решение: тот же расчёт без поручительства и без необязательного
