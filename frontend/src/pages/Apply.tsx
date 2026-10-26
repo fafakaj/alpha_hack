@@ -13,7 +13,6 @@ import { CollateralFields, completePledge, pledgeFromParams, type PledgeDraft } 
 import { Consent } from '../components/Consent';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
-const TOTAL_FIELDS = 38;
 
 export function Apply() {
   const { productId = 'express' } = useParams();
@@ -48,14 +47,17 @@ export function Apply() {
   const [typed, setTyped] = useState(0);
 
   const c = persona.company;
+  // У ИП реестр — ЕГРИП, номер — ОГРНИП, выручка — из декларации в ФНС (бухотчётность в ГИР БО ИП не сдают)
+  const ip = c.form === 'ИП';
+  const registry = ip ? 'ЕГРИП' : 'ЕГРЮЛ';
   const autofilled: Array<[string, string, string]> = [
-    ['Наименование', c.name, 'ЕГРЮЛ/ЕГРИП'],
-    ['ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, 'ЕГРЮЛ/ЕГРИП'],
-    ['Руководитель', c.director, 'ЕГРЮЛ/ЕГРИП'],
-    ['Основной ОКВЭД', c.okved, 'ЕГРЮЛ/ЕГРИП'],
-    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, 'ЕГРЮЛ/ЕГРИП'],
-    ['Регион', c.region, 'ЕГРЮЛ/ЕГРИП'],
-    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', 'ГИР БО (бухотчётность ФНС)'],
+    ['Наименование', c.name, registry],
+    [ip ? 'ИНН / ОГРНИП' : 'ИНН / ОГРН', `${c.inn} / ${c.ogrn}`, registry],
+    ['Руководитель', c.director, registry],
+    ['Основной ОКВЭД', c.okved, registry],
+    ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, registry],
+    ['Регион', c.region, registry],
+    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', ip ? 'ФНС: декларация ИП' : 'ГИР БО (бухотчётность ФНС)'],
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
@@ -63,6 +65,8 @@ export function Apply() {
       bankSeesTurnover ? 'Выписка по счёту в банке' : '—',
     ],
   ];
+  // Что банк действительно заполнил сам: поле с источником (обороты клиента другого банка придут только с выпиской)
+  const filledByBank = autofilled.filter(([, , src]) => src !== '—');
   const allConsents = consents.bki && consents.pd && consents.fns;
 
   const send = async () => {
@@ -94,8 +98,18 @@ export function Apply() {
         </Typography.Title>
         <p>
           {source === 'radar' && 'Заявка из радара: сумма уже рассчитана по прогнозу разрыва. '}
-          Из {TOTAL_FIELDS} полей заявки <b>{TOTAL_FIELDS - 4}</b> мы заполнили сами — по реестрам, ФНС и выписке. Вам осталось выбрать сумму, срок и цель и дать согласия{typed > 0 ? ` (готово: ${Math.min(typed, 4)} из 4)` : ''}.
+          Данные о бизнесе мы заполнили сами — по реестрам и ФНС{bankSeesTurnover ? ', обороты — по выписке счёта' : ''}. Вам осталось выбрать сумму, срок и цель и дать согласия{typed > 0 ? ` (готово: ${Math.min(typed, 4)} из 4)` : ''}.
         </p>
+        <details className="why apply-autofilled">
+          <summary>Что мы заполнили сами ▾</summary>
+          <ul>
+            {filledByBank.map(([label, value, src]) => (
+              <li key={label}>
+                {label}: {value} <span className="muted">— {src}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
 
       <ol className="apply-steps" aria-label="Шаги заявки">

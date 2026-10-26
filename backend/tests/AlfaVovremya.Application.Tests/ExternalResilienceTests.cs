@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Net;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Infrastructure;
+using AlfaVovremya.Infrastructure.External;
 using Microsoft.Extensions.DependencyInjection;
+using Polly.CircuitBreaker;
 
 namespace AlfaVovremya.Application.Tests;
 
@@ -46,7 +48,8 @@ public sealed class ExternalResilienceTests
     public async Task Broken_registry_does_not_open_circuit_for_other_sources()
     {
         var stub = new StubSources { ["egrul"] = HttpStatusCode.ServiceUnavailable };
-        var gateway = Build(stub).GetRequiredService<IBorrowerDataGateway>();
+        var services = Build(stub);
+        var gateway = services.GetRequiredService<IBorrowerDataGateway>();
         var ct = TestContext.Current.CancellationToken;
 
         // Ответы ЕГРЮЛ с ошибкой размыкают его предохранитель: следующий вызов до источника не доходит
@@ -59,6 +62,12 @@ public sealed class ExternalResilienceTests
         // РКО на том же хосте отвечает дальше: его предохранитель свой
         await Assert.ThrowsAsync<ExternalSourceUnavailableException>(() => gateway.GetAccountProfileAsync(Inn, ct));
         Assert.Equal(1, stub.Calls("rko"));
+
+        // Состояния для /metrics: разомкнут только ЕГРЮЛ
+        var states = services.GetRequiredService<ExternalCircuits>().Snapshot().ToDictionary();
+        Assert.Equal(CircuitState.Open, states["egrul"]);
+        Assert.Equal(CircuitState.Closed, states["rko"]);
+        Assert.Equal(CircuitState.Closed, states["bki"]);
     }
 
     private static ServiceProvider Build(StubSources stub)

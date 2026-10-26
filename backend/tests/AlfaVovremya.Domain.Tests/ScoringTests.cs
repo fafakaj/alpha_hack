@@ -108,6 +108,37 @@ public class DebtCapacityTests
         Assert.True(_engine.Decide(p, guaranteed, Today).MaxAmountByDscr > _engine.Decide(p, plain, Today).MaxAmountByDscr);
     }
 
+    [Theory]
+    [InlineData("coffee", ProductCode.Overdraft, 3_000_000, 12)] // потолок — 30% оборота, PD низкий: поручительство ничего не меняет
+    [InlineData("coffee", ProductCode.Express, 5_000_000, 36)]
+    [InlineData("logistics", ProductCode.Growth, 25_000_000, 36)] // потолок по потоку: поручительство снижает стрессовую ставку
+    [InlineData("logistics", ProductCode.Express, 5_000_000, 24)]
+    [InlineData("construction", ProductCode.Overdraft, 2_000_000, 12)]
+    public void Umbrella_advice_only_when_guarantee_lowers_rate_or_raises_limit(string persona, ProductCode product, int amount, int term)
+    {
+        var p = SeedPersonas.Get(persona).Snapshot(FixedTimeProvider.Default);
+        var plain = new LoanRequest(product, amount, term, false, false);
+        var guaranteed = plain with { Umbrella = true };
+        var decision = _engine.Decide(p, plain, Today);
+        var withGuarantee = _engine.Decide(p, guaranteed, Today);
+
+        var catalog = ProductCatalog.Get(product);
+        var lowerRate = CreditPolicy.RateFor(catalog, decision.Pd, guaranteed) < CreditPolicy.RateFor(catalog, decision.Pd, plain);
+        var moreAmount = decision.Limit < amount && withGuarantee.Limit > decision.Limit;
+        var expected = decision.Outcome is Outcome.CounterOffer or Outcome.ManualReview
+            && CreditPolicy.UmbrellaAvailable(p.Registration, catalog) && (lowerRate || moreAmount);
+        var advice = decision.Advice.Where(a => a.Contains("поручительств", StringComparison.Ordinal) && !a.Contains("недоступно", StringComparison.Ordinal)).ToList();
+
+        Assert.True(expected == (advice.Count > 0), $"{decision.Outcome}, ставка ниже: {lowerRate}, сумма больше: {moreAmount}; советы: {string.Join(" | ", decision.Advice)}");
+        // Совет называет то, что поручительство действительно даёт, а не обещает его в общем виде
+        foreach (var a in advice)
+        {
+            Assert.DoesNotContain("госпрограммы", a);
+            Assert.Equal(lowerRate, a.Contains("ставка", StringComparison.Ordinal));
+            Assert.Equal(moreAmount, a.Contains("можно взять до", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void Umbrella_is_not_offered_to_retail_okved_47()
     {

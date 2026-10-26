@@ -75,7 +75,8 @@ public sealed record Decision(
     string ModelVersion = "",
     IReadOnlyList<Alternative>? Alternatives = null,
     bool NeedsStatement = false,
-    decimal? MaxAmountByCollateral = null);
+    decimal? MaxAmountByCollateral = null,
+    bool UmbrellaHelps = false);
 
 /// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
 /// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте.</summary>

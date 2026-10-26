@@ -95,6 +95,25 @@ public static class EnrichmentSources
     public const string Statements = "ГИР БО";
     public const string Bureau = "БКИ";
     public const string Account = "РКО";
+
+    /// <summary>
+    /// Имя источника для клиента и аналитика: у ИП (ИНН из 12 цифр) реестр — ЕГРИП, а вместо бухотчётности ГИР БО —
+    /// декларация в ФНС; у юрлица — ЕГРЮЛ и ГИР БО. Форму знаем по ИНН ещё до ответа реестра.
+    /// </summary>
+    public static string NameFor(string source, string inn)
+    {
+        var soleProprietor = inn.Length == 12;
+        return source switch
+        {
+            Registry => soleProprietor ? "ЕГРИП" : "ЕГРЮЛ",
+            Statements when soleProprietor => "ФНС: декларация ИП",
+            _ => source,
+        };
+    }
+
+    /// <summary>«ГИР БО не отвечает», «ЕГРИП, БКИ не отвечают» — с именами источников по форме клиента.</summary>
+    public static string NotResponding(IReadOnlyList<string> sources, string inn) =>
+        $"{string.Join(", ", sources.Select(s => NameFor(s, inn)))} {(sources.Count == 1 ? "не отвечает" : "не отвечают")}";
 }
 
 /// <summary>

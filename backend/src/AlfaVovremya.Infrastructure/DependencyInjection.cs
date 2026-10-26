@@ -2,14 +2,17 @@ using AlfaVovremya.Application;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Infrastructure.Ai;
 using AlfaVovremya.Infrastructure.External;
+using AlfaVovremya.Infrastructure.Observability;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.Infrastructure.Pipeline;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
+using Polly.CircuitBreaker;
 
 namespace AlfaVovremya.Infrastructure;
 
@@ -53,7 +56,12 @@ public static class DependencyInjection
             services.AddHostedService<OutboxCleaner>();
         }
 
-        services.AddHealthChecks().AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"]);
+        services.AddScoped<OpsMetricsCollector>();
+        // Готовность: база обязательна; недоступные внешние системы — Degraded (ответ 200): конвейер переживает их сбой
+        // сам (повторы, dead letter), и вывод экземпляра из балансировки только усугубил бы отказ
+        services.AddHealthChecks()
+            .AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"])
+            .AddCheck<ExternalSourcesHealthCheck>("mock-external", HealthStatus.Degraded, ["ready"]);
         return services;
     }
 
@@ -63,6 +71,14 @@ public static class DependencyInjection
     /// </summary>
     public static IHttpClientBuilder AddExternalSources(this IServiceCollection services, string baseUrl)
     {
+        var circuits = new ExternalCircuits();
+        services.AddSingleton(circuits);
+        // Проверка готовности: без повторов и предохранителей — нужен честный ответ «доступен ли сервис сейчас»
+        services.AddHttpClient(ExternalSourcesHealthCheck.Client, c =>
+        {
+            c.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+            c.Timeout = TimeSpan.FromSeconds(2);
+        });
         var client = services.AddHttpClient<IBorrowerDataGateway, MockExternalGateway>(c =>
         {
             c.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
@@ -83,6 +99,9 @@ public static class DependencyInjection
                 o.CircuitBreaker.MinimumThroughput = 5;
                 o.CircuitBreaker.FailureRatio = 0.5;
                 o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(5);
+                o.CircuitBreaker.OnOpened = args => Track(circuits, args.Context, CircuitState.Open);
+                o.CircuitBreaker.OnHalfOpened = args => Track(circuits, args.Context, CircuitState.HalfOpen);
+                o.CircuitBreaker.OnClosed = args => Track(circuits, args.Context, CircuitState.Closed);
             })
             // Ключ — источник (первый сегмент пути: egrul, pb, girbo, bki, rko), без ИНН: ключ попадает в метрики и логи
             .SelectPipelineBy(_ => request => SourceOf(request));
@@ -97,6 +116,13 @@ public static class DependencyInjection
     /// </summary>
     internal static bool CanRepeat(HttpRequestMessage request) =>
         request.Method == HttpMethod.Get || request.Method == HttpMethod.Head || request.Headers.Contains(IdempotencyKeyHeader);
+
+    /// <summary>Состояние предохранителя — для /metrics: источник берём из запроса, на котором оно сменилось.</summary>
+    private static ValueTask Track(ExternalCircuits circuits, ResilienceContext context, CircuitState state)
+    {
+        if (context.GetRequestMessage() is { } request) circuits.Set(SourceOf(request), state);
+        return ValueTask.CompletedTask;
+    }
 
     internal static string SourceOf(HttpRequestMessage request) =>
         request.RequestUri?.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "unknown";

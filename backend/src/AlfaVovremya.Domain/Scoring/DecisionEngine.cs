@@ -194,6 +194,19 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             manualReason = dependence;
         }
 
+        // Совет про поручительство — только с тем, что оно правда даёт этой заявке: ставку ниже или сумму больше
+        UmbrellaGain? umbrellaGain = null;
+        if (!effective.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)
+        {
+            var guaranteed = effective with { Umbrella = true };
+            var rate = CreditPolicy.RateFor(product, asked.Score.Pd, effective);
+            var rateWith = CreditPolicy.RateFor(product, asked.Score.Pd, guaranteed);
+            var capWith = assessment.Cap(guaranteed);
+            umbrellaGain = new UmbrellaGain(
+                rateWith < rate ? (rate, rateWith) : null,
+                effective.Amount > limit && capWith > limit ? Math.Min(capWith, effective.Amount) : null);
+        }
+
         return new Decision(
             outcome,
             asked.Score.Score,
@@ -202,7 +215,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella),
+            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella, umbrellaGain),
             PolicyVersion,
             DecisionMaker.Auto,
             Math.Round(asked.Score.Pd, 4),
@@ -210,7 +223,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             maxByDscr,
             scorecard.Model.Version,
             alternatives,
-            MaxAmountByCollateral: maxByCollateral);
+            MaxAmountByCollateral: maxByCollateral,
+            UmbrellaHelps: umbrellaGain is { Rate: not null } or { Amount: not null });
     }
 
     /// <summary>
@@ -399,9 +413,14 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
     }
 
+    /// <summary>Что даёт поручительство: ставка без и с ним (если ниже) и сумма, до которой с ним можно взять (если больше лимита).</summary>
+    private sealed record UmbrellaGain((decimal Without, decimal With)? Rate, decimal? Amount);
+
     /// <param name="request">Заявка с учётом доступности поручительства.</param>
     /// <param name="umbrellaAsked">Клиент просил поручительство (даже если для продукта его нет).</param>
-    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, ManualReason? manual, bool umbrellaAsked)
+    /// <param name="umbrellaGain">Что даст поручительство, которого в заявке нет: ставка ниже и (или) сумма больше.</param>
+    private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, ManualReason? manual, bool umbrellaAsked,
+        UmbrellaGain? umbrellaGain)
     {
         var ctx = asked.Context;
         var advice = new List<string>();
@@ -436,8 +455,13 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             });
         if (umbrellaAsked && !umbrellaAvailable)
             advice.Add("Поручительство Корпорации МСП недоступно для этого продукта или при основном ОКВЭД 47 — посчитали без него.");
-        else if (!request.Umbrella && umbrellaAvailable && outcome is Outcome.CounterOffer or Outcome.ManualReview)
-            advice.Add("Проверьте госпрограммы: зонтичное поручительство закрывает половину риска банка и снижает ставку.");
+        else if (umbrellaGain is { Rate: var rate, Amount: var amount } && (rate is not null || amount is not null))
+        {
+            var gains = new List<string>();
+            if (amount is { } more) gains.Add($"можно взять до {Text.RubShort(more)}");
+            if (rate is var (without, with)) gains.Add($"ставка {Text.Percent((double)with)} вместо {Text.Percent((double)without)}");
+            advice.Add($"Зонтичное поручительство Корпорации МСП закрывает половину риска банка: с ним {string.Join(", ", gains)}.");
+        }
         return advice;
     }
 }

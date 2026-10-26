@@ -319,11 +319,18 @@ export function Simulator() {
                   <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
                   <dd className="calc-metric-note">Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</dd>
                 </div>
-                <div>
-                  <dt>Можно взять до</dt>
-                  <dd>{formatRubShort(decision.maxAmountByDscr)}</dd>
-                  <dd className="calc-metric-note">Наибольшая сумма на этот срок, при которой платежи не съедят запас</dd>
-                </div>
+                {decision.outcome !== 'REJECTED' && (
+                  // Лимит политики, а не только расчёт по потоку: у овердрафта его чаще ограничивает оборот
+                  <div>
+                    <dt>Можно взять до</dt>
+                    <dd>{formatRubShort(decision.limit)}</dd>
+                    <dd className="calc-metric-note">
+                      Меньшее из: сколько выдерживает поток бизнеса на этот срок ({formatRubShort(decision.maxAmountByDscr)}),{' '}
+                      {product.id === 'overdraft' ? `${Math.round(product.turnoverMultiplier * 100)}% месячного оборота` : `оборот за ${product.turnoverMultiplier} мес.`} и{' '}
+                      максимум продукта
+                    </dd>
+                  </div>
+                )}
                 {decision.maxAmountByCollateral !== undefined && (
                   <div>
                     <dt>Под залог до</dt>

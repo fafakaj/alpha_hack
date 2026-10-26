@@ -208,7 +208,7 @@ public sealed class LoanApplication : AggregateRoot
         UpdatedAt = now;
         if (EnrichmentAttempts == 1)
             _history.Add(new ApplicationEvent(now, Status, Status, PipelineActor,
-                $"{string.Join(", ", unavailable)} {(unavailable.Count == 1 ? "не отвечает" : "не отвечают")} — повторяем запрос"));
+                $"{EnrichmentSources.NotResponding(unavailable, CompanyInn)} — повторяем запрос"));
     }
 
     public void CompleteEnrichment(EnrichmentSnapshot snapshot, DateTimeOffset now)
@@ -218,7 +218,8 @@ public sealed class LoanApplication : AggregateRoot
         PartialSnapshot = null;
         var note = EnrichmentAttempts > 0
             ? $"Данные получены после {EnrichmentAttempts} повторов"
-            : "ЕГРЮЛ, ГИР БО, «Прозрачный бизнес», БКИ, обороты";
+            : $"{EnrichmentSources.NameFor(EnrichmentSources.Registry, CompanyInn)}, {EnrichmentSources.NameFor(EnrichmentSources.Statements, CompanyInn)}, "
+              + $"{EnrichmentSources.RiskFlags}, {EnrichmentSources.Bureau}, обороты";
         MoveTo(ApplicationStatus.Scoring, PipelineActor, note, now);
     }
 

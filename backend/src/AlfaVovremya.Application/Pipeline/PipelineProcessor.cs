@@ -105,7 +105,7 @@ public sealed class PipelineProcessor(
             ? (application.PartialSnapshot ?? PartialSnapshot.Empty).Missing
             : [EnrichmentSources.Account];
         var reason = sourceUnavailable
-            ? $"{string.Join(", ", unavailable)} {(unavailable.Count == 1 ? "не отвечает" : "не отвечают")}"
+            ? EnrichmentSources.NotResponding(unavailable, application.CompanyInn)
             : "техническая ошибка при обработке";
         application.MarkStalled(reason, clock.GetUtcNow());
         await repository.SaveChangesAsync(ct);
