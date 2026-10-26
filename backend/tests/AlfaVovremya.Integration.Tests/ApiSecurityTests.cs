@@ -187,4 +187,43 @@ public class ApiSecurityTests(PostgresFixture postgres)
         // Тот же ключ с другой целью — это другой запрос, а не повтор
         Assert.Equal(HttpStatusCode.UnprocessableEntity, otherPurpose.StatusCode);
     }
+
+    private async Task<ApiFactory> ApiBehindAsync(string remoteIp) =>
+        new(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?>
+        {
+            ["RateLimits:ReadsPerMinute"] = "2",
+            ["ForwardedHeaders:KnownNetworks:0"] = "172.31.250.0/24",
+        }) { RemoteIp = System.Net.IPAddress.Parse(remoteIp) };
+
+    private static async Task<HttpStatusCode> ReadProfileAsync(HttpClient client, string forwardedFor)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/companies/{CoffeeInn}");
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        return (await client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode;
+    }
+
+    [Fact]
+    public async Task Company_profile_reads_are_rate_limited_per_client_behind_trusted_proxy()
+    {
+        // nginx в сети compose: X-Forwarded-For — настоящий адрес клиента, у каждого клиента свой лимит
+        await using var api = await ApiBehindAsync("172.31.250.5");
+        using var client = api.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(client, "203.0.113.1"));
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(client, "203.0.113.1"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await ReadProfileAsync(client, "203.0.113.1"));
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(client, "203.0.113.2"));
+    }
+
+    [Fact]
+    public async Task Forwarded_for_from_untrusted_network_is_ignored()
+    {
+        // Соседняя частная сеть — не наш прокси: подменой X-Forwarded-For лимит не обойти
+        await using var api = await ApiBehindAsync("10.0.0.7");
+        using var client = api.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(client, "203.0.113.1"));
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(client, "203.0.113.2"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await ReadProfileAsync(client, "203.0.113.3"));
+    }
 }

@@ -42,6 +42,8 @@ services:
       External__BaseUrl: http://mock-external:5080/
       Pipeline__RunWorker: "true"
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
+      # X-Forwarded-For принимаем только от nginx — из подсети этой compose-сети
+      ForwardedHeaders__KnownNetworks__0: ${COMPOSE_SUBNET:-172.31.250.0/24}
       # Демо-стенд: кнопка «Сбросить данные». На проде не включать
       Demo__AllowReset: "true"
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
@@ -120,6 +122,14 @@ services:
     volumes:
       - ollama:/root/.ollama
     restart: "no"
+
+# Подсеть задана явно: API доверяет X-Forwarded-For только из неё (nginx). Второй стенд на той же машине —
+# с другой подсетью: COMPOSE_SUBNET=172.31.251.0/24 docker compose -p other up
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-172.31.250.0/24}
 
 volumes:
   pgdata:

@@ -107,6 +107,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+    // Чтение по ИНН без входа: перебор ИНН и выгрузка чужих данных ограничены
+    var reads = builder.Configuration.GetValue("RateLimits:ReadsPerMinute", 120);
+    o.AddPolicy("reads", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = reads, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
@@ -117,15 +122,16 @@ builder.Services.AddRateLimiter(o =>
 });
 
 // За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом).
-// Заголовку верим только от прокси во внутренней сети compose; берём одно (последнее) значение — его дописал nginx.
-// Порт API наружу опубликован только на 127.0.0.1, поэтому подставить заголовок извне нельзя.
+// Заголовку верим только от прокси из ForwardedHeaders:KnownNetworks — в compose это подсеть сети стенда, где живёт nginx.
+// Любой другой адрес (в том числе соседние частные сети) заголовок подставить не может. Берём одно (последнее) значение.
+var trustedNetworks = builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     o.ForwardLimit = 1;
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
-    foreach (var network in new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" })
+    foreach (var network in trustedNetworks)
         o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
 });
 

@@ -42,7 +42,8 @@ public static class Endpoints
             .WithSummary("Демо-компании (синтетические персоны)");
         companies.MapGet("/{inn}", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CompanyProfileDto.From(await s.GetProfileAsync(inn, ct)))
-            .Problems(NotFound, Unprocessable, Unavailable)
+            .RequireRateLimiting("reads")
+            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithSummary("Профиль компании для автозаполнения: ЕГРЮЛ + обороты");
         companies.MapGet("/{inn}/cashflow", async (string inn, CompanyInsightsService s, CancellationToken ct) =>
                 CashflowDto.From(await s.GetCashflowAsync(inn, ct)))
@@ -61,7 +62,8 @@ public static class Endpoints
 
         companies.MapGet("/{inn}/applications", async (string inn, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListByCompanyAsync(inn, ct)).Select(ApplicationDto.ForClient))
-            .Problems(Unprocessable)
+            .RequireRateLimiting("reads")
+            .Problems(Unprocessable, TooManyRequests)
             .WithTags("Заявки").WithSummary("Заявки компании");
         companies.MapPost("/{inn}/applications", async (
                 string inn,
@@ -215,7 +217,8 @@ public static class Endpoints
                 return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
             })
             .Produces(StatusCodes.Status200OK, typeof(string), "text/plain")
-            .Problems(NotFound, Unprocessable, Unavailable)
+            .RequireRateLimiting("reads")
+            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, SoftCheckCache softChecks, CancellationToken ct) =>

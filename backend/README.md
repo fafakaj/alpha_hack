@@ -88,6 +88,8 @@ dotnet test --solution AlfaVovremya.slnx                    # 278 тестов, 
 | `Demo:Seed` | `true` | положить в очередь бэк-офиса демо-заявку завода |
 | `Demo:AllowReset` | `false` | демо-методы `POST /demo/reset`, `POST /demo/faults`, `GET /demo/statements/{inn}`; без флага — 404 (в compose включено для демо-стенда) |
 | `Ai:BaseUrl` / `Ai:Model` | `localhost:11434` / `qwen3:4b-instruct` | локальная LLM (Ollama); пусто — режим правил |
+| `ForwardedHeaders:KnownNetworks` | — | подсети прокси, которым API верит `X-Forwarded-For` (в compose — подсеть сети стенда `COMPOSE_SUBNET`, по умолчанию `172.31.250.0/24`); без настройки заголовок не принимается |
+| `RateLimits:ReadsPerMinute` | `120` | лимит чтения по ИНН без входа (`GET /companies/{inn}`, `/companies/{inn}/applications`, `/demo/statements/{inn}`) на адрес клиента |
 | `Cors:Origins` | `localhost:5173`, `localhost:3000` | разрешённые источники |
 
 ## Миграции

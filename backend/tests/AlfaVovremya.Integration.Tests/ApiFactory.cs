@@ -1,5 +1,6 @@
 using AlfaVovremya.Application;
 using AlfaVovremya.TestKit;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,22 @@ namespace AlfaVovremya.Integration.Tests;
 public sealed class ApiFactory(string connectionString, IDictionary<string, string?>? settings = null) : WebApplicationFactory<Program>
 {
     public FixedTimeProvider Clock { get; } = new();
+
+    /// <summary>Адрес, с которого «пришёл» запрос (TestServer его не задаёт): например, прокси в сети compose.</summary>
+    public System.Net.IPAddress? RemoteIp { get; init; }
+
+    private sealed class RemoteIpFilter(System.Net.IPAddress ip) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, call) =>
+            {
+                context.Connection.RemoteIpAddress = ip;
+                await call(context);
+            });
+            next(app);
+        };
+    }
 
     /// <summary>Новая пустая база в контейнере фикстуры: миграции применит сам API при старте.</summary>
     public static async Task<string> CreateDatabaseAsync(PostgresFixture postgres)
@@ -44,6 +61,8 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
             builder.UseSetting(key, value);
         builder.ConfigureServices(services =>
         {
+            if (RemoteIp is { } ip)
+                services.AddSingleton<IStartupFilter>(new RemoteIpFilter(ip));
             services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
             services.Replace(ServiceDescriptor.Singleton<IBorrowerDataGateway>(new FakeBorrowerGateway(Clock)));
         });
