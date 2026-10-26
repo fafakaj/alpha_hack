@@ -59,4 +59,24 @@ public class SimulatorConsistencyTests
             service.SimulateAsync(SeedPersonas.Get("coffee").Inn, new LoanRequest(product, amount, term, false, false), CancellationToken.None));
         Assert.StartsWith(field, error.Message);
     }
+
+    public static TheoryData<LoanRequest, string> CollateralRequests() => new()
+    {
+        // Экспресс без залога: калькулятор не может показать ставку «под залог», которую нельзя подать
+        { new LoanRequest(ProductCode.Express, 1_000_000, 24, true, false, new Pledge(CollateralType.Equipment, 3_000_000)), "выдаётся без залога" },
+        // Залог без вида и оценки: лимит по LTV не посчитать — как в заявке
+        { new LoanRequest(ProductCode.Growth, 5_000_000, 36, true, false), "Укажите вид и оценочную стоимость залога" },
+        { new LoanRequest(ProductCode.Secured, 20_000_000, 60, false, false), "Укажите вид и оценочную стоимость залога" },
+    };
+
+    [Theory]
+    [MemberData(nameof(CollateralRequests))]
+    public async Task Simulator_checks_collateral_like_the_application(LoanRequest request, string error)
+    {
+        var clock = new FixedTimeProvider();
+        var service = new CompanyInsightsService(new FakeBorrowerGateway(clock), new CashflowForecaster(), new DecisionEngine(), clock);
+
+        var refused = await Assert.ThrowsAsync<DomainException>(() => service.SimulateAsync(SeedPersonas.Get("coffee").Inn, request, CancellationToken.None));
+        Assert.Contains(error, refused.Message);
+    }
 }

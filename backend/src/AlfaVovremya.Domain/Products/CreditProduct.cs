@@ -1,4 +1,5 @@
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Scoring;
 
 namespace AlfaVovremya.Domain.Products;
 
@@ -56,6 +57,16 @@ public sealed record CreditProduct(
 
     /// <summary>Возобновляемый лимит: гасится с поступлений, а не аннуитетом.</summary>
     public bool IsRevolving => Code == ProductCode.Overdraft;
+
+    /// <summary>Залог для продукта без залога — ошибка; залог (заявленный или обязательный) — с видом и оценкой: без неё лимит по LTV не посчитать.</summary>
+    public void EnsureCollateralAllowed(bool collateral, Pledge? pledge)
+    {
+        if (Collateral == CollateralPolicy.None && collateral)
+            throw new DomainException($"Продукт «{Name}» выдаётся без залога");
+        // Банк даёт под залог только долю его стоимости
+        if ((collateral || Collateral == CollateralPolicy.Required) && pledge is null)
+            throw new DomainException($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}");
+    }
 
     public void EnsureTermsAllowed(decimal amount, int termMonths)
     {

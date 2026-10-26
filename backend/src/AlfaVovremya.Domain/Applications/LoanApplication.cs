@@ -148,12 +148,8 @@ public sealed class LoanApplication : AggregateRoot
             throw new DomainException("Для отправки заявки нужны согласия на запрос в БКИ, обработку ПДн и получение данных ФНС");
         if (string.IsNullOrWhiteSpace(purpose) || purpose.Length > 200)
             throw new DomainException("Укажите цель кредита (до 200 символов)");
-        if (catalogProduct.Collateral == CollateralPolicy.None && collateral)
-            throw new DomainException($"Продукт «{catalogProduct.Name}» выдаётся без залога");
+        catalogProduct.EnsureCollateralAllowed(collateral, pledge);
         var withCollateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required;
-        // Без оценки залога лимит по LTV не посчитать: банк даёт под залог только долю его стоимости
-        if (withCollateral && pledge is null)
-            throw new DomainException($"Укажите вид и оценочную стоимость залога: под недвижимость банк даёт до {Pledge.MaxLtvRealEstate:P0} стоимости, под оборудование — до {Pledge.MaxLtvEquipment:P0}");
 
         var application = new LoanApplication
         {
@@ -294,10 +290,16 @@ public sealed class LoanApplication : AggregateRoot
 
     public void AcceptOffer(string actor, DateTimeOffset now)
     {
+        EnsureOfferValid(now);
+        MoveTo(ApplicationStatus.OfferAccepted, actor, null, now);
+    }
+
+    /// <summary>Принять и подписать можно только действующую оферту: за 30 дней поток и долги клиента могли измениться.</summary>
+    private void EnsureOfferValid(DateTimeOffset now)
+    {
         if (Decision?.Offer is not { } offer) throw new DomainException("По заявке нет оферты");
         if (offer.ValidUntil < now)
             throw new DomainException($"Условия устарели: оферта действовала до {offer.ValidUntil.Value.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}. Подайте заявку заново — условия рассчитаем по свежим данным");
-        MoveTo(ApplicationStatus.OfferAccepted, actor, null, now);
     }
 
     /// <summary>Оферту, которую клиент может принять (одобрение или контроферта), ограничиваем сроком.</summary>
@@ -306,8 +308,13 @@ public sealed class LoanApplication : AggregateRoot
             ? decision with { Offer = offer with { ValidUntil = now.AddDays(OfferValidDays) } }
             : decision;
 
-    public void Sign(string actor, DateTimeOffset now) =>
+    public void Sign(string actor, DateTimeOffset now)
+    {
+        // Сначала статус (подпись не в том статусе — 409, как раньше), потом срок оферты
+        StatusTransitions.EnsureAllowed(Status, ApplicationStatus.Signing);
+        EnsureOfferValid(now);
         MoveTo(ApplicationStatus.Signing, actor, "Оферта подписана (в целевом решении — с подтверждением)", now);
+    }
 
     public void Cancel(string actor, DateTimeOffset now) => MoveTo(ApplicationStatus.Cancelled, actor, null, now);
 
