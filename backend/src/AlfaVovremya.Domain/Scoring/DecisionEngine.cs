@@ -127,7 +127,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     /// <param name="checkSecurity">Сверить решение с тем же расчётом без залога и поручительства (они со слов клиента).</param>
     private Decision Decide(EnrichmentSnapshot borrower, LoanRequest request, DateOnly today, IReadOnlyList<BankExposure>? ownExposures, bool checkSecurity)
     {
-        var exposures = (ownExposures ?? []).Where(e => !(e.InProgress && e.Product == request.Product)).ToList();
+        var exposures = Counted(ownExposures, request.Product);
         var product = ProductCatalog.Get(request.Product);
         var cashflow = forecaster.Build(borrower.Registration.Inn, borrower.Registration.Industry, borrower.Account, today);
         var umbrellaAvailable = CreditPolicy.UmbrellaAvailable(borrower.Registration, product);
@@ -161,7 +161,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
         else if (effective.Amount <= cap && asked.Score.Pd <= CreditPolicy.MaxPdManual(product, effective))
         {
-            manualReason = ManualReasonFor(product, effective, asked.Score.Pd);
+            manualReason = ManualReasonFor(product, effective, asked.Score.Pd, exposures.Sum(e => e.Amount));
             outcome = manualReason is null ? Outcome.Approved : Outcome.ManualReview;
             offer = MakeOffer(product, effective.Amount, effective.TermMonths, CreditPolicy.RateFor(product, asked.Score.Pd, effective));
         }
@@ -281,13 +281,26 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         return what is null ? null : new ManualReason($"решение зависит от {what} — нужна проверка", Guarantee: guarantee && !pledge);
     }
 
-    /// <summary>Решение без человека невозможно: сумма выше лимита авторешения, EL выше аппетита или нужно подтвердить поручительство.</summary>
-    private static ManualReason? ManualReasonFor(CreditProduct product, LoanRequest request, double pd)
+    /// <summary>
+    /// Обязательства клиента в банке, которые учитывает решение по продукту: одобренные и выданные продукты и заявки
+    /// в работе на другие продукты. Заявка в работе на тот же продукт — та же сделка, её не считаем.
+    /// </summary>
+    public static IReadOnlyList<BankExposure> Counted(IEnumerable<BankExposure>? own, ProductCode product) =>
+        (own ?? []).Where(e => !(e.InProgress && e.Product == product)).ToList();
+
+    /// <summary>
+    /// Решение без человека невозможно: сумма выше лимита авторешения (вместе с обязательствами клиента в банке —
+    /// лимит на клиента, а не на заявку), EL выше аппетита или нужно подтвердить поручительство.
+    /// </summary>
+    private static ManualReason? ManualReasonFor(CreditProduct product, LoanRequest request, double pd, decimal ownDebt)
     {
         if (request.Amount > product.AutoDecisionLimit)
             return new(product.AutoDecisionLimit == 0
                 ? $"по продукту «{product.Name}» каждую сделку смотрит аналитик"
                 : $"сумма {Text.RubShort(request.Amount)} выше лимита автоматического решения по продукту — {Text.RubShort(product.AutoDecisionLimit)}");
+        if (ownDebt + request.Amount > product.AutoDecisionLimit)
+            return new($"вместе с текущими обязательствами клиента в банке ({Text.RubShort(ownDebt)}) — {Text.RubShort(ownDebt + request.Amount)}, "
+                + $"это выше лимита автоматического решения по продукту — {Text.RubShort(product.AutoDecisionLimit)}");
         if (CreditPolicy.NeedsGuaranteeCheck(product, request, pd))
             return new("решение зависит от поручительства Корпорации МСП", Guarantee: true);
         if (!CreditPolicy.AutoAllowed(product, request, pd))
@@ -358,7 +371,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
                 var rate = CreditPolicy.RateFor(product, e.Score.Pd, r);
                 found.Add(new Variant(
                     new Alternative(title(r.Amount), MakeOffer(product, r.Amount, r.TermMonths, rate), r.Umbrella, Math.Round(e.Score.Pd, 4), Math.Round(e.Context.Dscr, 2)),
-                    ManualReasonFor(product, r, e.Score.Pd)));
+                    ManualReasonFor(product, r, e.Score.Pd, exposures.Sum(x => x.Amount))));
             }
 
             Try(request, a => $"{Text.RubShort(a)} на {request.TermMonths} мес.");

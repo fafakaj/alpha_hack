@@ -38,6 +38,23 @@ public class AutoDecisionBoundaryTests
         Assert.DoesNotContain(decision.Alternatives ?? [], a => decision.Outcome == Outcome.CounterOffer && a.Offer.Amount > 10_000_000);
     }
 
+    [Fact]
+    public void Auto_limit_counts_client_obligations_in_the_bank()
+    {
+        // Экспресс 2 млн сам по себе в лимите авторешения (5 млн), но у клиента уже овердрафт 4 млн:
+        // вместе 6 млн — без человека столько не выдаём. Платёж по овердрафту мал, DSCR не мешает
+        var request = new LoanRequest(ProductCode.Express, 2_000_000, 36, false, false);
+        var overdraft = new BankExposure(ProductCode.Overdraft, 4_000_000, 5_000, "A-1");
+        var borrower = SeedPersonas.Get("coffee").Snapshot(FixedTimeProvider.Default);
+
+        var alone = _engine.Decide(borrower, request, Today);
+        var together = _engine.Decide(borrower, request, Today, [overdraft]);
+
+        Assert.Equal(Outcome.Approved, alone.Outcome);
+        Assert.Equal(Outcome.ManualReview, together.Outcome);
+        Assert.Contains(together.Advice, a => a.Contains("вместе с текущими обязательствами клиента в банке (4 млн ₽) — 6 млн ₽", StringComparison.Ordinal));
+    }
+
     public static TheoryData<string, ProductCode, decimal, int> Requests()
     {
         var data = new TheoryData<string, ProductCode, decimal, int>();
