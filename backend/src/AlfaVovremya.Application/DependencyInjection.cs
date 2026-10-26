@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<IAssistantTool, ApplicationsTool>();
         services.AddScoped<IAssistantTool, PrepareApplicationTool>();
         services.AddScoped<CreditAssistant>();
+        services.AddMemoryCache();
         services.AddScoped<DecisionExplainer>();
         services.AddScoped<UnderwriterCopilot>();
         return services;

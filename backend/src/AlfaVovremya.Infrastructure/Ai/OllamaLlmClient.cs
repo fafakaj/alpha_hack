@@ -15,7 +15,8 @@ public sealed class AiOptions
     public string? BaseUrl { get; set; }
 
     public string Model { get; set; } = "qwen3:4b-instruct";
-    public int TimeoutSeconds { get; set; } = 90;
+    /// <summary>Дольше ответа клиент не ждёт: после таймаута — ответ по правилам.</summary>
+    public int TimeoutSeconds { get; set; } = 30;
     public int ContextTokens { get; set; } = 4096;
     public double Temperature { get; set; } = 0.05;
 
