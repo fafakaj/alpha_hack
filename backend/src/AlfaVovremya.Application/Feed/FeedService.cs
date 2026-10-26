@@ -192,6 +192,9 @@ public sealed partial class FeedService(
         IReadOnlyList<string> why = [$"Ваша заявка A-{app.Number}"];
         return app.Status switch
         {
+            // Тот же текст, что в карточке заявки: что именно просит аналитик
+            ApplicationStatus.NeedInfo when app.InfoRequest is { ByAnalyst: true } asked => new FeedItem(id, FeedKind.Status, "Аналитик просит документы",
+                $"{asked.What.TrimEnd('.')}. Загрузите в заявке «{what}» — PDF, JPG или PNG.", null, new FeedAction("Загрузить", to), why, 95),
             ApplicationStatus.NeedInfo => new FeedItem(id, FeedKind.Status, "Банку нужна выписка по счёту",
                 "Загрузите выписку из другого банка за 6 месяцев — после этого продолжим рассмотрение.", null, new FeedAction("Загрузить", to), why, 95),
             ApplicationStatus.Approved => new FeedItem(id, FeedKind.Status, $"{what}: одобрено — осталось подписать",

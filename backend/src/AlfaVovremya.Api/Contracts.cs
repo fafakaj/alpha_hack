@@ -78,7 +78,8 @@ public sealed record ApplicationDto(
     IReadOnlyList<ApplicationEvent> History,
     IReadOnlyList<DocumentDto> Documents,
     IReadOnlyList<SourceCheckDto> Checks,
-    PendingDecisionDto? PendingDecision = null)
+    PendingDecisionDto? PendingDecision = null,
+    InfoRequest? InfoRequest = null)
 {
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
@@ -103,7 +104,8 @@ public sealed record ApplicationDto(
         a.History.OrderBy(h => h.At).ToList(),
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
-        a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null);
+        a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null,
+        a.InfoRequest);
 
     /// <summary>Заявка в кабинете клиента: в журнале вместо балла, PD и грейда — человеческий текст (<see cref="ClientHistory"/>).</summary>
     public static ApplicationDto ForClient(LoanApplication a) => From(a) with { History = ClientHistory.Of(a) };

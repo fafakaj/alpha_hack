@@ -2558,6 +2558,16 @@
                 "$ref": "#/components/schemas/PendingDecisionDto"
               }
             ]
+          },
+          "infoRequest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InfoRequest"
+              }
+            ]
           }
         }
       },
@@ -4390,6 +4400,26 @@
           "RETAIL",
           "MANUFACTURING"
         ]
+      },
+      "InfoRequest": {
+        "required": [
+          "what",
+          "byAnalyst",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "what": {
+            "type": "string"
+          },
+          "byAnalyst": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "LoanPurpose": {
         "enum": [

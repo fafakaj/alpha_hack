@@ -45,6 +45,25 @@ public class FeedTests
         return app;
     }
 
+    /// <summary>Лента говорит то же, что карточка заявки: что просит аналитик, а не шаблон про выписку.</summary>
+    [Fact]
+    public async Task Status_card_repeats_what_analyst_asked_for()
+    {
+        var app = await _service.SubmitAsync(Inn("factory"),
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            "Клиент", null, CancellationToken.None);
+        for (var i = 0; i < 10 && await _pipeline.AdvanceAsync(app.Id, CancellationToken.None) is StepResult.Advanced; i++)
+        {
+        }
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.RequestInfo, "Андеррайтер", "Отчёт об оценке залога", CancellationToken.None);
+
+        var card = (await _sut.BuildAsync(Inn("factory"), CancellationToken.None)).Items.Single(i => i.Id == $"status-{app.Id}");
+
+        Assert.Equal("Аналитик просит документы", card.Title);
+        Assert.Contains("Отчёт об оценке залога", card.Body);
+        Assert.DoesNotContain("выписк", card.Body);
+    }
+
     [Fact]
     public async Task Feed_survives_bureau_outage_without_radar_card()
     {

@@ -28,7 +28,7 @@ public static class StatusTransitions
         [ApplicationStatus.Draft] = [ApplicationStatus.Submitted, ApplicationStatus.Cancelled],
         [ApplicationStatus.Submitted] = [ApplicationStatus.Validation, ApplicationStatus.Cancelled],
         [ApplicationStatus.Validation] = [ApplicationStatus.NeedInfo, ApplicationStatus.Enrichment, ApplicationStatus.Cancelled],
-        [ApplicationStatus.NeedInfo] = [ApplicationStatus.Validation, ApplicationStatus.Cancelled],
+        [ApplicationStatus.NeedInfo] = [ApplicationStatus.Validation, ApplicationStatus.ManualReview, ApplicationStatus.Cancelled],
         [ApplicationStatus.Enrichment] = [ApplicationStatus.Scoring, ApplicationStatus.Cancelled],
         [ApplicationStatus.Scoring] = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.ManualReview, ApplicationStatus.Rejected],
         [ApplicationStatus.ManualReview] = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.NeedInfo, ApplicationStatus.Rejected],

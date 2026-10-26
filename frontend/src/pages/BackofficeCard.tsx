@@ -100,6 +100,14 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
   );
 }
 
+/** Что аналитик чаще всего просит у клиента — кнопкой в комментарий */
+const DOCUMENT_PRESETS = [
+  'Выписка по счёту в другом банке за 6 месяцев (1С или CSV)',
+  'Отчёт об оценке залога',
+  'Выписка из ЕГРН на объект залога',
+  'Договоры с ключевыми покупателями',
+];
+
 export function BackofficeCard() {
   const { id } = useParams();
   const store = useStore();
@@ -278,12 +286,27 @@ export function BackofficeCard() {
                   Комментарий — виден в истории заявки
                 </label>
                 <textarea id="uw-comment" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+                {/* Частые запросы документов: клиент увидит этот текст в карточке заявки и в ленте */}
+                <div className="chips" style={{ margin: '8px 0' }} aria-label="Добавить в комментарий">
+                  {DOCUMENT_PRESETS.map((p) => (
+                    <Button key={p} size={32} view="secondary" onClick={() => setComment((c) => (c.trim() ? `${c.trim().replace(/[.;]$/, '')}; ${p}` : p))}>
+                      {p}
+                    </Button>
+                  ))}
+                </div>
                 <div className="stack" style={{ gap: 8, marginTop: 12 }}>
                   <Button view="accent" size={48} block onClick={() => void store.underwriterDecide(app.id, 'APPROVED', comment).catch(() => undefined)}>
                     Одобрить запрошенную сумму
                   </Button>
                   <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
-                  <Button view="secondary" size={48} block onClick={() => void store.underwriterDecide(app.id, 'NEED_INFO', comment || 'Нужны дополнительные документы').catch(() => undefined)}>
+                  <Button
+                    view="secondary"
+                    size={48}
+                    block
+                    disabled={!comment.trim()}
+                    title={comment.trim() ? undefined : 'Напишите в комментарии, какие документы нужны клиенту'}
+                    onClick={() => void store.underwriterDecide(app.id, 'NEED_INFO', comment.trim()).catch(() => undefined)}
+                  >
                     Запросить документы
                   </Button>
                   <Button view="outlined" size={48} block onClick={() => setConfirmReject(true)} aria-haspopup="dialog">

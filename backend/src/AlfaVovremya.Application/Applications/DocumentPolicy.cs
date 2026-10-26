@@ -5,6 +5,7 @@ namespace AlfaVovremya.Application.Applications;
 
 /// <summary>
 /// Проверка загружаемых файлов: белый список расширений и MIME, лимит размера, сигнатура (magic bytes).
+/// Выписка — выгрузка 1С или CSV; остальные документы по запросу аналитика — PDF, сканы и фото (JPG, PNG).
 /// Имя файла очищается — в хранилище и логи не попадают пути и управляющие символы.
 /// </summary>
 public sealed class DocumentPolicy
@@ -16,9 +17,19 @@ public sealed class DocumentPolicy
         [".pdf"] = ["application/pdf"],
         [".csv"] = ["text/csv", "application/vnd.ms-excel", "text/plain"],
         [".txt"] = ["text/plain"],
+        [".jpg"] = ["image/jpeg"],
+        [".jpeg"] = ["image/jpeg"],
+        [".png"] = ["image/png"],
     };
 
-    private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
+    /// <summary>Двоичные форматы и их сигнатуры; остальные допустимые — текст.</summary>
+    private static readonly Dictionary<string, (byte[] Signature, string Name)> BinaryTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".pdf"] = ("%PDF-"u8.ToArray(), "PDF"),
+        [".jpg"] = ([0xFF, 0xD8, 0xFF], "JPG"),
+        [".jpeg"] = ([0xFF, 0xD8, 0xFF], "JPG"),
+        [".png"] = ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], "PNG"),
+    };
 
     public DocumentKind Validate(UploadedFile file)
     {
@@ -27,15 +38,20 @@ public sealed class DocumentPolicy
 
         var extension = Path.GetExtension(file.FileName);
         if (!AllowedTypes.TryGetValue(extension, out var mimeTypes) || !mimeTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
-            throw new DomainException("Допустимы только PDF, CSV или TXT (выгрузка 1С)");
+            throw new DomainException("Допустимы PDF, JPG, PNG (сканы и фото документов) или выписка 1С (.txt) и CSV");
 
-        if (extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && !file.Content.AsSpan().StartsWith(PdfSignature))
-            throw new DomainException("Содержимое файла не похоже на PDF");
-        if (!extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && file.Content.Take(4096).Any(b => b == 0))
-            throw new DomainException("Текстовый файл содержит двоичные данные");
-
-        if (!extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) && StatementParser.LooksLikeStatement(file.Content))
-            return DocumentKind.BankStatement;
+        if (BinaryTypes.TryGetValue(extension, out var binary))
+        {
+            if (!file.Content.AsSpan().StartsWith(binary.Signature))
+                throw new DomainException($"Содержимое файла не похоже на {binary.Name}");
+        }
+        else
+        {
+            if (file.Content.Take(4096).Any(b => b == 0))
+                throw new DomainException("Текстовый файл содержит двоичные данные");
+            if (StatementParser.LooksLikeStatement(file.Content))
+                return DocumentKind.BankStatement;
+        }
         var name = SafeName(file.FileName).ToLowerInvariant();
         return name.Contains("выписк") || name.Contains("statement") || name.Contains("1c") || name.Contains("1с")
             ? DocumentKind.BankStatement

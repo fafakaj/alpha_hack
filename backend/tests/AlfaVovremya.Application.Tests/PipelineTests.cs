@@ -87,6 +87,63 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task Pipeline_request_for_statement_is_not_from_analyst()
+    {
+        var app = await SubmitAsync("retail", ProductCode.Express, 1_000_000, 24);
+        await RunPipelineAsync(app.Id);
+
+        Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
+        Assert.False(app.InfoRequest!.ByAnalyst);
+        Assert.Contains("оборотах", app.InfoRequest.What);
+    }
+
+    /// <summary>Аналитик просит документы: клиент видит, что именно нужно, а загруженный скан возвращает заявку аналитику, а не на автооценку.</summary>
+    [Fact]
+    public async Task Analyst_request_for_documents_reaches_client_and_upload_returns_application_to_analyst()
+    {
+        var app = await SubmitSecuredAsync();
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.RequestInfo, "Андеррайтер Е. Волкова", "Отчёт об оценке залога и выписка из ЕГРН", CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.NeedInfo, app.Status);
+        Assert.Equal(new InfoRequest("Отчёт об оценке залога и выписка из ЕГРН", true, _clock.GetUtcNow()), app.InfoRequest);
+
+        await _service.UploadDocumentAsync(app.Id, new UploadedFile("ЕГРН.jpg", "image/jpeg", [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]), "Клиент", CancellationToken.None);
+
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        Assert.Null(app.InfoRequest);
+        Assert.Contains(app.Documents, d => d.FileName == "ЕГРН.jpg" && d.Kind == DocumentKind.Other);
+        Assert.Contains(app.History, h => h.To == ApplicationStatus.ManualReview && h.Note == "Загружен документ: ЕГРН.jpg");
+    }
+
+    [Fact]
+    public async Task Analyst_must_say_which_documents_are_needed()
+    {
+        var app = await SubmitSecuredAsync();
+
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _service.DecideAsync(app.Id, UnderwriterVerdict.RequestInfo, "Андеррайтер", "  ", CancellationToken.None));
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+    }
+
+    [Theory]
+    [InlineData("скан.png", "image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 })]
+    [InlineData("фото.jpeg", "image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE1, 0x00 })]
+    [InlineData("договор.pdf", "application/pdf", new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D, 0x31 })]
+    public void Scans_and_photos_are_accepted_as_other_documents(string name, string contentType, byte[] content) =>
+        Assert.Equal(DocumentKind.Other, new DocumentPolicy().Validate(new UploadedFile(name, contentType, content)));
+
+    private async Task<LoanApplication> SubmitSecuredAsync()
+    {
+        var app = await _service.SubmitAsync(
+            SeedPersonas.Get("factory").Inn,
+            new SubmitApplicationCommand(ProductCode.Secured, 55_000_000, 120, "Модернизация", true, false, new ConsentSet(true, true, true), ApplicationSource.Manual, SeedPersonas.FactoryPledge),
+            "Клиент", null, CancellationToken.None);
+        await RunPipelineAsync(app.Id);
+        Assert.Equal(ApplicationStatus.ManualReview, app.Status);
+        return app;
+    }
+
+    [Fact]
     public async Task Bureau_outage_keeps_application_waiting_instead_of_failing()
     {
         var app = await SubmitAsync("coffee", ProductCode.Overdraft, 450_000, 12);
@@ -364,6 +421,8 @@ public class PipelineTests
     [Theory]
     [InlineData("virus.exe", "application/octet-stream")]
     [InlineData("fake.pdf", "application/pdf")]
+    [InlineData("fake.png", "image/png")]
+    [InlineData("fake.jpg", "image/jpeg")]
     public async Task Unsafe_documents_are_rejected(string name, string contentType)
     {
         var app = await SubmitAsync("retail", ProductCode.Express, 1_000_000, 24);

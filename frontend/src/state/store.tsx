@@ -36,6 +36,7 @@ interface Store {
 
   submit(input: SubmitInput): Promise<string>;
   uploadStatement(id: string, file: File): Promise<void>;
+  uploadDocument(id: string, file: File): Promise<void>;
   acceptOffer(id: string): Promise<void>;
   sign(id: string): Promise<void>;
   cancel(id: string): Promise<void>;
@@ -185,6 +186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return id;
       },
       uploadStatement: (id, file) => run(() => api.uploadStatement(inn, id, file)),
+      uploadDocument: (id, file) => run(() => api.uploadDocument(inn, id, file)),
       acceptOffer: (id) => run(() => api.acceptOffer(inn, id)),
       sign: (id) => run(() => api.sign(inn, id)),
       cancel: (id) => run(() => api.cancel(inn, id)),

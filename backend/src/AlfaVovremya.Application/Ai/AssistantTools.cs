@@ -194,7 +194,7 @@ public sealed class ApplicationsTool(LoanApplicationService applications) : IAss
             amount = a.Amount,
             status = StatusText(a.Status),
             decision = a.Decision is null ? null : ToolJson.DecisionBrief(a.Decision),
-            nextStep = NextStep(a.Status),
+            nextStep = a.InfoRequest is { ByAnalyst: true } asked ? $"загрузить в карточке заявки документы, которые просит аналитик: {asked.What}" : NextStep(a.Status),
         }));
         var latest = list.FirstOrDefault();
         var action = latest is null ? null : new AssistantAction("application", $"Открыть заявку A-{latest.Number}", new Dictionary<string, string> { ["id"] = latest.Id.ToString() });

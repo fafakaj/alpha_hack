@@ -164,6 +164,7 @@ export interface ApplicationDto {
   documents: Array<{ id: string; fileName: string; kind: string }>;
   checks?: SourceCheck[];
   pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
+  infoRequest?: { what: string; byAnalyst: boolean; at: string } | null;
 }
 
 export function toDecision(d: DecisionDto): Decision {
@@ -202,6 +203,7 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     pendingDecision: a.pendingDecision
       ? { ...a.pendingDecision, rate: a.pendingDecision.rate ?? undefined, comment: a.pendingDecision.comment ?? undefined, at: Date.parse(a.pendingDecision.at) }
       : undefined,
+    infoRequest: a.infoRequest ? { ...a.infoRequest, at: Date.parse(a.infoRequest.at) } : undefined,
   };
 }
 
@@ -464,6 +466,14 @@ export const api = {
   uploadStatement: async (inn: string, id: string, file: File) => {
     const form = new FormData();
     form.append('kind', 'BANK_STATEMENT');
+    form.append('file', file);
+    return toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/documents`, form));
+  },
+
+  /** Документ по запросу аналитика: скан или фото — «прочее», выгрузку 1С/CSV сервер узнает и разберёт как выписку */
+  uploadDocument: async (inn: string, id: string, file: File) => {
+    const form = new FormData();
+    if (/\.(pdf|jpe?g|png)$/i.test(file.name)) form.append('kind', 'OTHER');
     form.append('file', file);
     return toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/documents`, form));
   },

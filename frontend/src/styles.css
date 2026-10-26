@@ -733,6 +733,19 @@ a {
   margin: 6px 0 0;
   padding-left: 18px;
 }
+/* Запрос документов: текст аналитика клиенту — цитатой, отдельно от пояснений банка */
+.analyst-request {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--attention);
+  border-radius: 0 12px 12px 0;
+  background: var(--chip);
+  font-weight: 500;
+}
+.doc-problem {
+  color: var(--accent-text);
+  margin: 8px 0 0;
+}
 .uw-label {
   display: block;
   font-size: 14px;

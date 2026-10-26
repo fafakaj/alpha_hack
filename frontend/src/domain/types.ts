@@ -175,6 +175,14 @@ export interface LoanApplication {
   delay?: { since: number; reason: string; message: string };
   /** Решение от 50 млн ₽ предложено одним аналитиком и ждёт второй подписи (принцип четырёх глаз) */
   pendingDecision?: PendingDecision;
+  /** Что банк просит загрузить, пока заявка в NEED_INFO: текст аналитика или проверки полноты (нужна выписка) */
+  infoRequest?: InfoRequest;
+}
+
+export interface InfoRequest {
+  what: string;
+  byAnalyst: boolean;
+  at: number;
 }
 
 export type CollateralType = 'REAL_ESTATE' | 'EQUIPMENT';
