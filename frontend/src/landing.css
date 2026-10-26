@@ -3,6 +3,10 @@
 
 .landing {
   --red: #ef3124;
+  /* Кнопка с белой подписью — тот же красный, что у кнопок кабинета: #ef3124 с белым даёт 4,1:1, ниже AA */
+  --cta: #d42a1e;
+  --cta-hover: #c2241a;
+  --cta-active: #b01f16;
   --ink: #0b0b0c;
   --muted: rgba(11, 11, 12, 0.6);
   --soft: #f3f4f6;
@@ -34,11 +38,12 @@
 }
 
 /* ---------- Кнопки ---------- */
+/* Форма — как у кнопок кабинета (Alfa Button): скругление 12 px, а не «таблетка» */
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  border-radius: 999px;
+  border-radius: 12px;
   padding: 12px 22px;
   font-weight: 600;
   font-size: 15px;
@@ -52,13 +57,17 @@
   font-size: 17px;
 }
 .btn.red {
-  background: var(--red);
+  background: var(--cta);
   color: #fff;
-  box-shadow: 0 10px 30px rgba(239, 49, 36, 0.28);
+  box-shadow: 0 10px 30px rgba(212, 42, 30, 0.28);
 }
 .btn.red:hover {
+  background: var(--cta-hover);
   transform: translateY(-2px);
-  box-shadow: 0 16px 40px rgba(239, 49, 36, 0.36);
+  box-shadow: 0 16px 40px rgba(212, 42, 30, 0.36);
+}
+.btn.red:active {
+  background: var(--cta-active);
 }
 .btn.ghost {
   background: var(--soft);
