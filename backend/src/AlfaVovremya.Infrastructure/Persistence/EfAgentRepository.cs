@@ -22,8 +22,8 @@ public sealed class EfAgentRepository(AppDbContext db) : IAgentRepository
 
     public void AddMandate(AgentMandate mandate) => db.AgentMandates.Add(mandate);
 
-    public async Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string agentId, CancellationToken ct) =>
-        await db.AgentCommissions.AsNoTracking().Where(c => c.AgentId == agentId).OrderByDescending(c => c.AccruedAt).ToListAsync(ct);
+    public async Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string? agentId, CancellationToken ct) =>
+        await db.AgentCommissions.AsNoTracking().Where(c => agentId == null || c.AgentId == agentId).OrderByDescending(c => c.AccruedAt).ToListAsync(ct);
 
     public async Task SaveChangesAsync(CancellationToken ct)
     {

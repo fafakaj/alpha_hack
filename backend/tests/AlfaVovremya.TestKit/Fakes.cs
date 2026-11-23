@@ -108,6 +108,9 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
     public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.SubmittedAt is not null && (status is null || a.Status == status)).Take(limit).ToList());
 
+    public Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.Channel == ApplicationChannel.Agent && a.VisibleToClient).Take(limit).ToList());
+
     public Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.AgentId == agentId).ToList());
 
@@ -153,7 +156,7 @@ public sealed class InMemoryAgentRepository : IAgentRepository
 
     public void AddMandate(AgentMandate mandate) => _mandates.Add(mandate);
 
-    public Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string agentId, CancellationToken ct) =>
+    public Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string? agentId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<AgentCommission>>([]);
 
     public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;

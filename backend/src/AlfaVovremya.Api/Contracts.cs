@@ -146,8 +146,10 @@ public sealed record ApplicationDto(
     InfoRequest? InfoRequest = null,
     ApplicationChannel Channel = ApplicationChannel.Direct,
     ApplicationAgentDto? Agent = null,
-    DateTimeOffset? SubmittedAt = null)
+    DateTimeOffset? SubmittedAt = null,
+    NextStep? NextStep = null)
 {
+    /// <summary>Заявка глазами банка.</summary>
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
         $"A-{a.Number}",
@@ -175,7 +177,11 @@ public sealed record ApplicationDto(
         a.InfoRequest,
         a.Channel,
         ApplicationAgentDto.From(a),
-        a.SubmittedAt);
+        a.SubmittedAt,
+        StepFor(a, ActorRole.Underwriter));
+
+    /// <summary>Просрочка оферты — по текущему времени сервера: шаг показывает то, что доступно сейчас.</summary>
+    private static NextStep StepFor(LoanApplication a, ActorRole viewer) => NextSteps.For(a, viewer, DateTimeOffset.UtcNow);
 
     /// <summary>
     /// Заявка в кабинете клиента: без внутренней оценки банка — в паспорте решения нет балла, PD и грейда,
@@ -189,6 +195,24 @@ public sealed record ApplicationDto(
             Decision = a.Decision is null ? null : DecisionDto.ForClient(a.Decision),
             History = ClientHistory.Of(a),
             PendingDecision = dto.PendingDecision is { } p ? p with { ProposedBy = null, Comment = null } : null,
+            NextStep = StepFor(a, ActorRole.Client),
+        };
+    }
+
+    /// <summary>
+    /// Заявка в кабинете агента: статус, шаг, условия оферты. Без внутренней оценки банка, без причин решения, разбора выписки
+    /// и сведений источников — это данные о клиенте. Файлы агент скачать не может, видит только список.
+    /// </summary>
+    public static ApplicationDto ForAgent(LoanApplication a)
+    {
+        var dto = ForClient(a);
+        return dto with
+        {
+            Checks = [],
+            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0 } : null,
+            History = dto.History.Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
+            Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
+            NextStep = StepFor(a, ActorRole.Agent),
         };
     }
 }

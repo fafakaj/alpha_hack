@@ -3870,6 +3870,176 @@
           null
         ]
       },
+      "AgentChannelStats": {
+        "required": [
+          "total",
+          "agents"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "$ref": "#/components/schemas/AgentStats"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentStats"
+            }
+          }
+        }
+      },
+      "AgentStats": {
+        "required": [
+          "agentId",
+          "agent",
+          "organization",
+          "sent",
+          "confirmed",
+          "returned",
+          "declined",
+          "waiting",
+          "decided",
+          "approved",
+          "rejected",
+          "disbursed",
+          "disbursedVolume",
+          "commission",
+          "conversion",
+          "returnRate",
+          "rejectionRate",
+          "toConfirm"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "sent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "confirmed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "returned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "declined": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "waiting": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "decided": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "approved": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rejected": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "disbursed": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "disbursedVolume": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "commission": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "conversion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "returnRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "rejectionRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "toConfirm": {
+            "$ref": "#/components/schemas/DecisionTiming"
+          }
+        }
+      },
       "AiPoints": {
         "required": [
           "points",
@@ -4197,6 +4367,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "nextStep": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NextStep"
+              }
+            ]
           }
         }
       },
@@ -6422,6 +6602,33 @@
           }
         }
       },
+      "NextStep": {
+        "required": [
+          "turn",
+          "yours",
+          "action",
+          "title",
+          "hint"
+        ],
+        "type": "object",
+        "properties": {
+          "turn": {
+            "$ref": "#/components/schemas/Turn"
+          },
+          "yours": {
+            "type": "boolean"
+          },
+          "action": {
+            "$ref": "#/components/schemas/StepAction"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        }
+      },
       "NotificationDto": {
         "required": [
           "id",
@@ -6784,7 +6991,8 @@
           "attention",
           "model",
           "money",
-          "controlGroup"
+          "controlGroup",
+          "agentChannel"
         ],
         "type": "object",
         "properties": {
@@ -6829,6 +7037,9 @@
           },
           "controlGroup": {
             "$ref": "#/components/schemas/ControlGroupStats"
+          },
+          "agentChannel": {
+            "$ref": "#/components/schemas/AgentChannelStats"
           }
         }
       },
@@ -7679,6 +7890,21 @@
           }
         }
       },
+      "StepAction": {
+        "enum": [
+          "NONE",
+          "SEND_DRAFT",
+          "FIX_DRAFT",
+          "CONFIRM_DRAFT",
+          "UPLOAD_DOCUMENTS",
+          "ACCEPT_OFFER",
+          "SIGN_CONTRACT",
+          "APPLY_AGAIN",
+          "DECIDE",
+          "SECOND_SIGNATURE",
+          "RETRY_PIPELINE"
+        ]
+      },
       "SubmitApplicationRequest": {
         "required": [
           "product",
@@ -7755,6 +7981,14 @@
             "format": "double"
           }
         }
+      },
+      "Turn": {
+        "enum": [
+          "AGENT",
+          "CLIENT",
+          "BANK",
+          "NOBODY"
+        ]
       },
       "UnderwriterDecisionRequest": {
         "required": [

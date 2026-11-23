@@ -8,11 +8,12 @@ namespace AlfaVovremya.Api;
 ///   clients/{inn}/applications (POST)       → AgentDraftService.CreateAsync
 ///   clients/{inn}/applications/{id}         → AgentDraftService.GetAsync / UpdateAsync
 ///   …/send, …/cancel, …/documents           → AgentDraftService.SendAsync / DeleteAsync / UploadDocumentAsync
-///   applications, commissions               → AgentDraftService.ListAsync / CommissionsAsync
+///   applications, tasks, commissions        → AgentDraftService.ListAsync / TasksAsync / CommissionsAsync
+///   …/hint                                  → AgentCopilot.HintAsync (подсказка, что подготовить)
 ///   notifications                           → NotificationService с Recipient.Agent(agentId)
 ///   recommendations, simulations            → ProductRecommender / CompanyInsightsService после AgentMandateService.EnsureAsync
 ///
-/// Ответы агенту — без PD, балла и грейда (DecisionDto.ForClient) и без скачивания документов. Для PUT добавить метод в CORS (Program.cs).
+/// Ответы агенту — ApplicationDto.ForAgent: без PD, балла и грейда, без разбора выписки; скачивания документов нет. Для PUT добавить метод в CORS (Program.cs).
 /// </summary>
 public static class AgentEndpoints
 {
@@ -35,6 +36,7 @@ public static class AgentEndpoints
         client.MapPost("/applications", NotReady);
         client.MapGet("/applications/{id:guid}", NotReady);
         client.MapPut("/applications/{id:guid}", NotReady);
+        client.MapGet("/applications/{id:guid}/hint", NotReady);
         client.MapPost("/applications/{id:guid}/send", NotReady);
         client.MapPost("/applications/{id:guid}/documents", NotReady);
         client.MapPost("/applications/{id:guid}/cancel", NotReady);

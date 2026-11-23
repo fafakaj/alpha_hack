@@ -19,7 +19,8 @@ public interface IAgentRepository
     Task<IReadOnlyList<AgentMandate>> ListMandatesByCompanyAsync(string companyInn, CancellationToken ct);
     Task<IReadOnlyList<AgentMandate>> ListMandatesByAgentAsync(string agentId, CancellationToken ct);
     void AddMandate(AgentMandate mandate);
-    Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string agentId, CancellationToken ct);
+    /// <param name="agentId">null — вознаграждения всех агентов (метрики банка).</param>
+    Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string? agentId, CancellationToken ct);
 
     /// <summary>Сохраняет всё изменённое в этом запросе, включая заявки: контекст общий.</summary>
     Task SaveChangesAsync(CancellationToken ct);

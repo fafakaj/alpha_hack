@@ -80,7 +80,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     [
         ("GET", "me"), ("GET", "tasks"), ("GET", "clients"), ("POST", "mandates"), ("GET", "applications"), ("GET", "commissions"), ("GET", "notifications"),
         ("POST", "clients/{1}/recommendations"), ("POST", "clients/{1}/simulations"), ("POST", "clients/{1}/applications"),
-        ("GET", "clients/{1}/applications/{0}"), ("PUT", "clients/{1}/applications/{0}"), ("POST", "clients/{1}/applications/{0}/send"),
+        ("GET", "clients/{1}/applications/{0}"), ("PUT", "clients/{1}/applications/{0}"), ("GET", "clients/{1}/applications/{0}/hint"), ("POST", "clients/{1}/applications/{0}/send"),
         ("POST", "clients/{1}/applications/{0}/documents"), ("POST", "clients/{1}/applications/{0}/cancel"),
     ];
 
@@ -185,7 +185,11 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         var submitted = await JsonAsync(await ConfirmAsync(client, Coffee, id));
         Assert.Equal("SUBMITTED", submitted.GetProperty("status").GetString());
 
+        Assert.Equal("CONFIRM_DRAFT", sent.GetProperty("nextStep").GetProperty("action").GetString());
+        Assert.Equal("BANK", submitted.GetProperty("nextStep").GetProperty("turn").GetString());
         Assert.Equal(1, (await JsonAsync(await analyst.GetAsync("/api/v1/backoffice/applications", Ct))).GetArrayLength());
+        var channel = (await JsonAsync(await analyst.GetAsync("/api/v1/backoffice/metrics", Ct))).GetProperty("agentChannel");
+        Assert.Equal((1, 1), (channel.GetProperty("total").GetProperty("sent").GetInt32(), channel.GetProperty("agents")[0].GetProperty("confirmed").GetInt32()));
         var card = (await JsonAsync(await analyst.GetAsync($"/api/v1/backoffice/applications/{id}", Ct))).GetProperty("application");
         Assert.Equal("AGENT", card.GetProperty("channel").GetString());
         Assert.Equal(Agent.Name, card.GetProperty("agent").GetProperty("name").GetString());
@@ -247,6 +251,28 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
 
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Agent_view_hides_client_data()
+    {
+        await using var services = postgres.CreateServices(new FixedTimeProvider());
+        await postgres.ResetAsync();
+        var id = await OutboxWorkerTests.SubmitAsync(services, "construction", ProductCode.Express, 3_000_000, 24);
+        var worker = PostgresFixture.CreateWorker(services);
+        for (var i = 0; i < 20; i++)
+            foreach (var message in await worker.LeaseAsync(Ct)) await worker.ProcessAsync(message, Ct);
+        var application = await OutboxWorkerTests.LoadAsync(services, id);
+        Assert.Equal(ApplicationStatus.Rejected, application.Status);
+
+        var dto = ApplicationDto.ForAgent(application);
+        Assert.Empty(dto.Checks);
+        Assert.Equal((0, 0, 0), (dto.Decision!.Reasons.Count, dto.Decision.StopFactors.Count, dto.Decision.Advice.Count));
+        Assert.Null(dto.Decision.Score);
+        Assert.Null(dto.Decision.Pd);
+        Assert.All(dto.History, h => Assert.Null(h.ActorId));
+        Assert.Null(dto.History.Single(h => h.To == ApplicationStatus.Rejected).Note);
+        Assert.NotEmpty(ApplicationDto.ForClient(application).Decision!.StopFactors); // клиент причины видит
     }
 
     // ---------- Вознаграждение и уведомления ----------

@@ -392,6 +392,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) => inner.FindAsync(id, ct);
         public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) => inner.FindByIdempotencyKeyAsync(companyInn, key, ct);
         public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct) => inner.ListByCompanyAsync(companyInn, ct);
+        public Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) => inner.ListAgentChannelAsync(limit, ct);
         public Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) => inner.ListByAgentAsync(agentId, ct);
         public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) => inner.ListAsync(status, limit, ct);
         public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) => inner.ListStalledAsync(limit, ct);

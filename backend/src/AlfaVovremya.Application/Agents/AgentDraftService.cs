@@ -80,6 +80,17 @@ public sealed class AgentDraftService(
         return (await applications.ListByAgentAsync(agent.Id, ct)).Where(a => clients.Contains(a.CompanyInn)).ToList();
     }
 
+    /// <summary>Что требует действий агента сейчас: самые давние — первыми.</summary>
+    public async Task<IReadOnlyList<(LoanApplication Application, NextStep Step)>> TasksAsync(AgentRef agent, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return (await ListAsync(agent, ct))
+            .Select(a => (Application: a, Step: NextSteps.For(a, ActorRole.Agent, now)))
+            .Where(t => t.Step.Yours)
+            .OrderBy(t => t.Application.UpdatedAt)
+            .ToList();
+    }
+
     public Task<IReadOnlyList<AgentCommission>> CommissionsAsync(AgentRef agent, CancellationToken ct) => agents.ListCommissionsAsync(agent.Id, ct);
 
     private async Task<LoanApplication> MutateAsync(AgentRef agent, string inn, Guid id, Action<LoanApplication> action, CancellationToken ct)

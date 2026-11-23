@@ -18,6 +18,13 @@ public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicat
     public async Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) =>
         await db.Applications.Where(a => a.AgentId == agentId).OrderByDescending(a => a.UpdatedAt).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) =>
+        await db.Applications
+            .Where(a => a.Channel == ApplicationChannel.Agent && a.History.Any(h => h.To == ApplicationStatus.AwaitingClient))
+            .OrderByDescending(a => a.UpdatedAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
         await db.Applications
             .Where(a => a.SubmittedAt != null && (status == null || a.Status == status))

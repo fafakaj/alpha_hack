@@ -11,6 +11,9 @@ public interface ILoanApplicationRepository
     Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct);
     Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct);
 
+    /// <summary>Заявки всех агентов, которые клиент уже видел, — для метрик канала.</summary>
+    Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct);
+
     /// <summary>Заявки банка: только подтверждённые клиентом. Черновики агентов (и отменённые до отправки) сюда не попадают.</summary>
     Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct);
 

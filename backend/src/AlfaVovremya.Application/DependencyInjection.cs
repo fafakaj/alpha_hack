@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddScoped<DecisionExplainer>();
         services.AddScoped<UnderwriterCopilot>();
+        services.AddScoped<AgentCopilot>();
         return services;
     }
 }

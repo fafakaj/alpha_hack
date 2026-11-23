@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
@@ -110,7 +111,8 @@ public sealed record PilotMetrics(
     AttentionStats Attention,
     ModelStability Model,
     MoneyStats Money,
-    ControlGroupStats ControlGroup);
+    ControlGroupStats ControlGroup,
+    AgentChannelStats AgentChannel);
 
 /// <summary>
 /// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
@@ -122,7 +124,8 @@ public sealed class PilotMetricsService(
     TimeProvider clock,
     IBorrowerDataGateway? gateway = null,
     CashflowForecaster? forecaster = null,
-    RadarControlGroup? control = null)
+    RadarControlGroup? control = null,
+    IAgentRepository? agents = null)
 {
     /// <summary>Сколько заявок берём в расчёт. Для пилота достаточно; на проде — витрина в DWH.</summary>
     public const int MaxApplications = 10_000;
@@ -168,7 +171,8 @@ public sealed class PilotMetricsService(
             Attention(apps, now),
             Stability(apps, now, ScorecardModel.Embedded),
             Money(apps, await OverdraftForecastsAsync(apps, ct)),
-            ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent));
+            ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent),
+            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)));
     }
 
     /// <summary>Статусы после того, как клиент принял оферту: «взял» кредит.</summary>
@@ -393,7 +397,12 @@ public sealed class PilotMetricsService(
 
     private static DecisionTiming Timing(IReadOnlyList<(LoanApplication App, DateTimeOffset? At)> decided)
     {
-        var seconds = decided.Select(x => (x.At!.Value - SentAt(x.App)).TotalSeconds).Order().ToList();
+        return TimingOf(decided.Select(x => (x.At!.Value - SentAt(x.App)).TotalSeconds));
+    }
+
+    internal static DecisionTiming TimingOf(IEnumerable<double> durations)
+    {
+        var seconds = durations.Order().ToList();
         return new DecisionTiming(seconds.Count, Percentile(seconds, 0.5), Percentile(seconds, 0.9));
     }
 
@@ -407,7 +416,7 @@ public sealed class PilotMetricsService(
         return Math.Round(sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo), 1);
     }
 
-    private static double? Share(int part, int total) => total == 0 ? null : Math.Round((double)part / total, 4);
+    internal static double? Share(int part, int total) => total == 0 ? null : Math.Round((double)part / total, 4);
 
     private static int UniqueDaily(IReadOnlyList<FeedEvent> events, FeedEventKind kind, string? cardId) =>
         events

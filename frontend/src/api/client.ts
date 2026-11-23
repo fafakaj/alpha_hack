@@ -451,6 +451,28 @@ export interface DecisionTimingDto {
   p90Seconds?: number;
 }
 
+/** Показатели агента: sent — заявки, которые видел клиент; доли пустые, пока считать не из чего */
+export interface AgentStatsDto {
+  agentId: string;
+  agent: string;
+  organization: string;
+  sent: number;
+  confirmed: number;
+  returned: number;
+  declined: number;
+  waiting: number;
+  decided: number;
+  approved: number;
+  rejected: number;
+  disbursed: number;
+  disbursedVolume: number;
+  commission: number;
+  conversion?: number;
+  returnRate?: number;
+  rejectionRate?: number;
+  toConfirm: DecisionTimingDto;
+}
+
 export interface PilotMetricsDto {
   generatedAt: string;
   applications: number;
@@ -503,6 +525,7 @@ export interface PilotMetricsDto {
     holdoutRate?: number;
     uplift?: number;
   };
+  agentChannel: { total: AgentStatsDto; agents: AgentStatsDto[] };
 }
 
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;

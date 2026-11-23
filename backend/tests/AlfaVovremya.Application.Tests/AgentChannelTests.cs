@@ -1,6 +1,8 @@
 using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Metrics;
 using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Agents;
@@ -290,5 +292,109 @@ public class AgentChannelTests
         var draft = await _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct);
         await _drafts.DeleteAsync(Agent, Inn("coffee"), draft.Id, Ct);
         Assert.Empty(NotificationRules.For(draft, new ApplicationStatusChanged(draft.Id, ApplicationStatus.Draft, ApplicationStatus.Cancelled, _clock.GetUtcNow())));
+    }
+
+    // ---------- Задачи, метрики, подсказка ----------
+
+    [Fact]
+    public async Task Tasks_show_only_what_waits_for_this_agent()
+    {
+        await GrantAsync(Agent, "coffee");
+        var draft = await _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct);
+        var sent = await SentAsync("coffee", new DraftTerms(ProductCode.Growth, 1_500_000, 36, "Ремонт", false, false));
+        Assert.Equal([draft.Id], (await _drafts.TasksAsync(Agent, Ct)).Select(t => t.Application.Id));
+        await _loans.ReturnDraftAsync(Inn("coffee"), sent.Id, "Дорого", 1, "Клиент", Ct);
+        Assert.Equal([StepAction.SendDraft, StepAction.FixDraft], (await _drafts.TasksAsync(Agent, Ct)).Select(t => t.Step.Action).Order());
+        Assert.Empty(await _drafts.TasksAsync(Rival, Ct));
+    }
+
+    [Fact]
+    public async Task Metrics_count_conversion_returns_and_time_to_confirm()
+    {
+        await GrantAsync(Agent, "coffee");
+        await GrantAsync(Agent, "logistics");
+        await GrantAsync(Rival, "coffee");
+        await _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct); // не отправлен: банку о нём знать рано
+
+        var returned = await SentAsync("coffee", Express);
+        _clock.Now += TimeSpan.FromMinutes(5);
+        await _loans.ReturnDraftAsync(Inn("coffee"), returned.Id, "Срок", 1, "Клиент", Ct);
+        _clock.Now += TimeSpan.FromMinutes(5);
+        await _drafts.SendAsync(Agent, Inn("coffee"), returned.Id, Ct);
+        _clock.Now += TimeSpan.FromMinutes(10);
+        await _loans.ConfirmDraftAsync(Inn("coffee"), returned.Id, Consents, 1, "Клиент", Ct);
+
+        var declined = await SentAsync("logistics", Express);
+        await _loans.CancelAsync(declined.Id, "Клиент", Ct);
+        await SentAsync("logistics", Express); // ждёт клиента
+        await SubmitAsync("logistics", ProductCode.Express, 500_000, 12); // своя заявка клиента в канал не входит
+
+        var stats = AgentChannelMetrics.Of(await _repository.ListAgentChannelAsync(100, Ct), []);
+        var agent = Assert.Single(stats.Agents);
+        Assert.Equal((3, 1, 1, 1, 1), (agent.Sent, agent.Confirmed, agent.Returned, agent.Declined, agent.Waiting));
+        Assert.Equal((0.3333, 0.3333), (agent.Conversion, agent.ReturnRate));
+        Assert.Equal(20 * 60, agent.ToConfirm.MedianSeconds); // от первой отправки, с доработкой
+        Assert.Null(agent.RejectionRate); // решений ещё нет — не ноль
+        Assert.Equal(agent.Sent, stats.Total.Sent);
+    }
+
+    [Fact]
+    public void Empty_channel_has_no_rates()
+    {
+        var stats = AgentChannelMetrics.Of([], []);
+        Assert.Empty(stats.Agents);
+        Assert.Null(stats.Total.Conversion);
+    }
+
+    private AgentCopilot Copilot(ILlmClient llm) => new(_drafts,
+        new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository), llm, _clock, NullLogger<AgentCopilot>.Instance);
+
+    [Fact]
+    public async Task Hint_works_without_llm_and_respects_access()
+    {
+        await GrantAsync(Agent, "coffee");
+        var draft = await _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct);
+        var hint = await Copilot(new DisabledLlmClient()).HintAsync(Agent, Inn("coffee"), draft.Id, Ct);
+        Assert.Equal("rules", hint.Mode);
+        Assert.Contains(hint.Points, p => p.StartsWith("Предварительный расчёт"));
+        Assert.Contains(hint.Points, p => p.Contains("только клиент"));
+        await Assert.ThrowsAsync<NotFoundException>(() => Copilot(new DisabledLlmClient()).HintAsync(Rival, Inn("coffee"), draft.Id, Ct));
+    }
+
+    [Theory]
+    [InlineData("construction")] // отказ по стоп-фактору
+    [InlineData("logistics")]
+    public async Task Hint_hides_client_data_and_internal_scores(string persona)
+    {
+        await GrantAsync(Agent, persona);
+        var draft = await _drafts.CreateAsync(Agent, Inn(persona), new DraftTerms(ProductCode.Express, 3_000_000, 24, "Оборудование", false, false), null, Ct);
+        var hint = string.Join(' ', (await Copilot(new DisabledLlmClient()).HintAsync(Agent, Inn(persona), draft.Id, Ct)).Points);
+        Assert.DoesNotMatch(@"\bPD\b|балл|грейд|DSCR|просроч|ФССП|банкрот|долг", hint);
+    }
+
+    [Fact]
+    public async Task Hint_from_llm_with_invented_numbers_or_lost_points_is_replaced_by_rules()
+    {
+        await GrantAsync(Agent, "coffee");
+        var draft = await _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct);
+        var rules = (await Copilot(new DisabledLlmClient()).HintAsync(Agent, Inn("coffee"), draft.Id, Ct)).Points;
+
+        var honest = await Copilot(new ScriptedLlm(ScriptedLlm.Say(string.Join('\n', rules.Select(r => "- " + r))))).HintAsync(Agent, Inn("coffee"), draft.Id, Ct);
+        Assert.Equal("llm", honest.Mode);
+        var invented = await Copilot(new ScriptedLlm(ScriptedLlm.Say(string.Join('\n', rules.Select(r => "- " + r + " Одобрят 9 900 000 ₽"))))).HintAsync(Agent, Inn("coffee"), draft.Id, Ct);
+        Assert.Equal("rules", invented.Mode);
+        var lost = await Copilot(new ScriptedLlm(ScriptedLlm.Say("- Всё хорошо"))).HintAsync(Agent, Inn("coffee"), draft.Id, Ct);
+        Assert.Equal("rules", lost.Mode);
+        var failed = await Copilot(new ScriptedLlm { Fail = true }).HintAsync(Agent, Inn("coffee"), draft.Id, Ct);
+        Assert.Equal(rules, failed.Points);
+    }
+
+    [Fact]
+    public async Task Hint_survives_source_outage()
+    {
+        await GrantAsync(Agent, "coffee");
+        var draft = await _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct);
+        _gateway.BureauDown = true;
+        Assert.Contains((await Copilot(new DisabledLlmClient()).HintAsync(Agent, Inn("coffee"), draft.Id, Ct)).Points, p => p.Contains("недоступен"));
     }
 }
