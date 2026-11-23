@@ -2028,6 +2028,370 @@
           ]
         }
       ]
+    },
+    {
+      "name": "6. Агент: ответ клиента и уведомления",
+      "item": [
+        {
+          "name": "Доступы агентов",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/mandates",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json()[0];",
+                  "pm.test('Агент активен, клиент знает о вознаграждении', () => { pm.expect(m.status).to.eql('ACTIVE'); pm.expect(m.agentReceivesCommission).to.eql(true); });",
+                  "pm.collectionVariables.set('mandate', m.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подтвердить уже действующий доступ → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/mandates/{{mandate}}/confirm",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Заявка агента ждёт клиента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json().find(x => x.status === 'AWAITING_CLIENT');",
+                  "pm.test('Есть заявка на подтверждение', () => pm.expect(a).to.exist);",
+                  "pm.collectionVariables.set('agentApp', a.id); pm.collectionVariables.set('agentRevision', a.agent.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вернуть устаревшую редакцию → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{agentApp}}/return",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Другой срок\",\n  \"revision\": 999\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подтвердить без согласий → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{agentApp}}/confirm",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": \"{{agentRevision}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подтвердить заявку агента",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/applications/{{agentApp}}/confirm",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": \"{{agentRevision}}\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ушла в банк', () => pm.expect(pm.response.json().status).to.eql('SUBMITTED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отозвать доступ агента",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/mandates/{{mandate}}/revoke",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Отозван', () => pm.expect(pm.response.json().status).to.eql('REVOKED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Уведомления клиента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/notifications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('notification', pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прочитать уведомление",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/notifications/{{notification}}/read",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прочитать все уведомления",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenLogistics}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innLogistics}}/notifications/read",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Уведомления аналитиков",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/notifications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bankNotification', pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Аналитик прочитал уведомление",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/notifications/{{bankNotification}}/read",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Аналитик прочитал все",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/notifications/read",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -21,9 +21,13 @@ public static class OwnExposures
         ApplicationStatus.Disbursed,
     };
 
-    /// <summary>Заявка ещё не завершена: повторная заявка на тот же продукт была бы дублем.</summary>
+    /// <summary>
+    /// Заявка в банке и ещё не завершена: повторная заявка на тот же продукт была бы дублем.
+    /// Черновик агента — не заявка: он не занимает ни продукт, ни лимит клиента.
+    /// </summary>
     public static bool IsOpen(LoanApplication a) =>
-        a.Status is not (ApplicationStatus.Rejected or ApplicationStatus.Cancelled or ApplicationStatus.Disbursed);
+        !StatusTransitions.NotSent.Contains(a.Status)
+        && a.Status is not (ApplicationStatus.Rejected or ApplicationStatus.Cancelled or ApplicationStatus.Disbursed);
 
     public static async Task<IReadOnlyList<BankExposure>> LoadAsync(ILoanApplicationRepository repository, string inn, Guid? except, DateTimeOffset now, CancellationToken ct) =>
         From(await repository.ListByCompanyAsync(inn, ct), now, except);

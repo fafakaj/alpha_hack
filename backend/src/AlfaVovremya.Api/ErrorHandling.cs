@@ -12,6 +12,7 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
     {
         var (status, title) = exception switch
         {
+            StaleVersionException => (StatusCodes.Status409Conflict, "Данные изменились — обновите страницу"),
             DomainException => (StatusCodes.Status422UnprocessableEntity, "Нарушено бизнес-правило"),
             NotFoundException => (StatusCodes.Status404NotFound, "Не найдено"),
             ExternalSourceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Внешний источник временно недоступен"),

@@ -4,7 +4,11 @@ namespace AlfaVovremya.Domain.Applications;
 
 public enum ApplicationStatus
 {
+    /// <summary>Черновик агента: клиент и банк его ещё не получили.</summary>
     Draft,
+
+    /// <summary>Агент отправил заявку клиенту: в банк она уйдёт только после подтверждения и согласий клиента.</summary>
+    AwaitingClient,
     Submitted,
     Validation,
     NeedInfo,
@@ -25,7 +29,8 @@ public static class StatusTransitions
 {
     private static readonly Dictionary<ApplicationStatus, ApplicationStatus[]> Allowed = new()
     {
-        [ApplicationStatus.Draft] = [ApplicationStatus.Submitted, ApplicationStatus.Cancelled],
+        [ApplicationStatus.Draft] = [ApplicationStatus.AwaitingClient, ApplicationStatus.Cancelled],
+        [ApplicationStatus.AwaitingClient] = [ApplicationStatus.Draft, ApplicationStatus.Submitted, ApplicationStatus.Cancelled],
         [ApplicationStatus.Submitted] = [ApplicationStatus.Validation, ApplicationStatus.Cancelled],
         [ApplicationStatus.Validation] = [ApplicationStatus.NeedInfo, ApplicationStatus.Enrichment, ApplicationStatus.Cancelled],
         [ApplicationStatus.NeedInfo] = [ApplicationStatus.Validation, ApplicationStatus.ManualReview, ApplicationStatus.Cancelled],
@@ -40,6 +45,13 @@ public static class StatusTransitions
         [ApplicationStatus.Rejected] = [],
         [ApplicationStatus.Disbursed] = [],
         [ApplicationStatus.Cancelled] = [],
+    };
+
+    /// <summary>Заявка агента до подтверждения клиентом: в банк не ушла, на лимиты и очередь не влияет.</summary>
+    public static IReadOnlySet<ApplicationStatus> NotSent { get; } = new HashSet<ApplicationStatus>
+    {
+        ApplicationStatus.Draft,
+        ApplicationStatus.AwaitingClient,
     };
 
     /// <summary>Статусы, в которых заявку двигает конвейер (worker), а не человек.</summary>

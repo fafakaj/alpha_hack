@@ -207,6 +207,8 @@ public sealed class ApplicationsTool(LoanApplicationService applications) : IAss
 
     internal static string StatusText(ApplicationStatus s) => s switch
     {
+        ApplicationStatus.Draft => "агент готовит заявку, в банк она не отправлена",
+        ApplicationStatus.AwaitingClient => "ждёт подтверждения клиента, в банк не отправлена",
         ApplicationStatus.Submitted or ApplicationStatus.Validation => "проверяем данные",
         ApplicationStatus.NeedInfo => "нужна информация от клиента",
         ApplicationStatus.Enrichment => "собираем сведения из ФНС и бюро кредитных историй",
@@ -224,6 +226,7 @@ public sealed class ApplicationsTool(LoanApplicationService applications) : IAss
 
     internal static string? NextStep(ApplicationStatus s) => s switch
     {
+        ApplicationStatus.AwaitingClient => "проверить условия, которые подготовил агент, и подтвердить или вернуть заявку",
         ApplicationStatus.NeedInfo => "загрузить выписку по счёту за 6 месяцев в карточке заявки",
         ApplicationStatus.Approved or ApplicationStatus.CounterOffer => "посмотреть условия и принять или отказаться",
         ApplicationStatus.OfferAccepted => "подписать договор в карточке заявки",

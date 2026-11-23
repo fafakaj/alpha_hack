@@ -151,6 +151,8 @@ public static class Endpoints
 
         api.MapBackofficeAuth();
         api.MapClientSession();
+        api.MapClientAgentApi();
+        api.MapAgentApi();
         api.MapFeedApi();
         api.MapMetricsApi();
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequiresAnalyst();
@@ -161,7 +163,7 @@ public static class Endpoints
                 (await s.ListStalledAsync(ct)).Select(ApplicationDto.From))
             .WithSummary("Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска");
         backoffice.MapPost("/applications/{id:guid}/retry", async (Guid id, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct)))
+                ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct, BackofficeAuth.Login(user))))
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля");
         backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
@@ -207,22 +209,24 @@ public static class Endpoints
             .Problems(NotFound)
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
 
-        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, SoftCheckCache softChecks, CancellationToken ct) =>
+        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, DemoData demo, SoftCheckCache softChecks, CancellationToken ct) =>
             {
                 // Только для демо-стенда: на проде выключается Demo:AllowReset=false
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 softChecks.Clear();
                 await db.Outbox.ExecuteDeleteAsync(ct);
                 await db.DocumentContents.ExecuteDeleteAsync(ct);
-                await db.Applications.ExecuteDeleteAsync(ct);
+                await db.Notifications.ExecuteDeleteAsync(ct);
+                await db.AgentMandates.ExecuteDeleteAsync(ct);
+                await db.Applications.ExecuteDeleteAsync(ct); // вместе с журналом и вознаграждениями (каскад)
                 await FeedSeeder.ResetAsync(db, ct);
-                await DemoSeeder.SeedFactoryAsync(s, ct);
+                await demo.SeedAsync(ct);
                 return Results.NoContent();
             })
             .RequireRateLimiting("reads")
             .Produces(StatusCodes.Status204NoContent)
             .Produces(NotFound)
-            .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
+            .WithTags("Демо").WithSummary("Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах");
 
         api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {

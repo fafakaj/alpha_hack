@@ -9,6 +9,9 @@ public interface ILoanApplicationRepository
     Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct);
     Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct);
     Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct);
+    Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct);
+
+    /// <summary>Заявки банка: только подтверждённые клиентом. Черновики агентов (и отменённые до отправки) сюда не попадают.</summary>
     Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct);
 
     /// <summary>Заявки, которые конвейер не смог продвинуть сам (dead letter): ждут аналитика, самые старые — первыми.</summary>

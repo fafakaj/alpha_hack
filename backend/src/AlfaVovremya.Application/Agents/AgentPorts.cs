@@ -1,0 +1,26 @@
+using AlfaVovremya.Domain.Agents;
+
+namespace AlfaVovremya.Application.Agents;
+
+/// <summary>Каталог агентов: кто такой агент с этим ID. Откуда берутся учётки — забота реализации (задача A4).</summary>
+public interface IAgentDirectory
+{
+    Task<AgentRef?> FindAsync(string agentId, CancellationToken ct);
+    Task<IReadOnlyList<AgentRef>> ListAsync(CancellationToken ct);
+}
+
+/// <summary>Доступы и вознаграждения агентов. Хранятся в той же БД, что заявки.</summary>
+public interface IAgentRepository
+{
+    Task<AgentMandate?> FindMandateAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Незакрытый доступ (Pending или Active по записи; срок мог уже выйти) — не больше одного на пару агент–клиент.</summary>
+    Task<AgentMandate?> FindOpenMandateAsync(string agentId, string companyInn, CancellationToken ct);
+    Task<IReadOnlyList<AgentMandate>> ListMandatesByCompanyAsync(string companyInn, CancellationToken ct);
+    Task<IReadOnlyList<AgentMandate>> ListMandatesByAgentAsync(string agentId, CancellationToken ct);
+    void AddMandate(AgentMandate mandate);
+    Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string agentId, CancellationToken ct);
+
+    /// <summary>Сохраняет всё изменённое в этом запросе, включая заявки: контекст общий.</summary>
+    Task SaveChangesAsync(CancellationToken ct);
+}

@@ -344,6 +344,46 @@ def differences(live, saved, path="$"):
         yield f"{path}: API {json.dumps(live, ensure_ascii=False)[:60]} ≠ файл {json.dumps(saved, ensure_ascii=False)[:60]}"
 
 
+@scenario("Агент: клиент отвечает на доступ, подтверждает свою редакцию заявки, отзывает доступ (действия агента — из демо-данных)")
+def agent_channel():
+    # Вход агента — заглушка (задача A4): без токена 401, токеном клиента 403, вход 501
+    status, _ = call("GET", "/agent/applications")
+    assert status == 401, status
+    status, _ = call("GET", "/agent/applications", headers={"Authorization": f"Bearer {client_token(INN['coffee'])}"})
+    assert status == 403, status
+    # Стройка: запрос доступа ждёт ответа
+    mandates = f"/companies/{INN['construction']}/mandates"
+    _, pending = call("GET", mandates)
+    assert pending[0]["status"] == "PENDING", pending
+    status, _ = call("POST", f"/companies/{INN['coffee']}/mandates/{pending[0]['id']}/confirm")
+    assert status == 404, f"чужой запрос доступа: {status}"
+    status, active = call("POST", f"{mandates}/{pending[0]['id']}/confirm")
+    assert status == 200 and active["status"] == "ACTIVE", (status, active)
+    # Логистика: заявка агента ждёт клиента; черновик, который агент не отправлял, клиенту не виден
+    _, apps = call("GET", f"/companies/{INN['logistics']}/applications")
+    assert not any(a["status"] == "DRAFT" for a in apps), apps
+    app = next(a for a in apps if a["status"] == "AWAITING_CLIENT")
+    _, queue = call("GET", "/backoffice/applications", headers=BANK)
+    assert all(a["id"] != app["id"] for a in queue), "банк видит неподтверждённую заявку"
+    confirm = path(app) + "/confirm"
+    status, _ = call("POST", confirm, {"revision": app["agent"]["revision"] + 1, "consents": CONSENTS})
+    assert status == 409, f"подтверждение не той редакции: {status}"
+    status, _ = call("POST", confirm, {"revision": app["agent"]["revision"], "consents": {**CONSENTS, "taxData": False}})
+    assert status == 422, f"подтверждение без согласия: {status}"
+    status, sent = call("POST", confirm, {"revision": app["agent"]["revision"], "consents": CONSENTS})
+    assert status == 200 and sent["status"] == "SUBMITTED" and sent["channel"] == "AGENT", (status, sent)
+    done = wait_for(sent, {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"})
+    roles = [h.get("role") for h in done["history"]]
+    assert roles[:2] == ["AGENT", "AGENT"] and "CLIENT" in roles and "SYSTEM" in roles, roles
+    # Отзыв: неподтверждённый черновик агента закрывается, отправленная в банк заявка — нет
+    _, granted = call("GET", f"/companies/{INN['logistics']}/mandates")
+    status, revoked = call("POST", f"/companies/{INN['logistics']}/mandates/{granted[0]['id']}/revoke")
+    assert status == 200 and revoked["status"] == "REVOKED", (status, revoked)
+    status, notes = call("GET", f"/companies/{INN['logistics']}/notifications")
+    assert status == 200 and notes["unread"] > 0, notes
+    print(f"    {done['number']}: {done['status']}, уведомлений у клиента: {notes['unread']}")
+
+
 @scenario("Контракт: живой OpenAPI совпадает с docs/api/openapi.json, Postman покрывает каждый метод")
 def contract():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -378,6 +418,6 @@ if __name__ == "__main__":
     reset, _ = call("POST", "/demo/reset")
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, recommendations, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, negatives, contract):
+    for run in (coffee, retail, recommendations, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, negatives, agent_channel, contract):
         run()
     print("Все сценарии пройдены")

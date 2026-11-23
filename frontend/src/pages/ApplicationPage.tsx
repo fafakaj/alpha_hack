@@ -242,7 +242,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Заявку готовит агент. Кнопки «Подтвердить» и «Вернуть» — с задачей B6, когда появится API подтверждения (A6)
+  // Заявку готовит агент. Кнопки «Подтвердить» и «Вернуть» — задача B6: POST …/confirm и …/return уже есть в API
   if (app.status === 'DRAFT') {
     return (
       <div className="card">

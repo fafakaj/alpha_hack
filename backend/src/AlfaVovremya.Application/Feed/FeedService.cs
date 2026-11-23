@@ -56,7 +56,7 @@ public sealed partial class FeedService(
         var profile = await insights.GetProfileAsync(inn, ct);
         var company = profile.Registration;
         var cashflow = await insights.GetCashflowAsync(company.Inn, ct);
-        var mine = await applications.ListByCompanyAsync(company.Inn, ct);
+        var mine = (await applications.ListByCompanyAsync(company.Inn, ct)).Where(a => a.VisibleToClient).ToList();
         var dismissed = await feed.DismissedAsync(company.Inn, ct);
         var today = Today();
         var gap = cashflow.Forecast.Gap;
@@ -195,6 +195,8 @@ public sealed partial class FeedService(
         IReadOnlyList<string> why = [$"Ваша заявка A-{app.Number}"];
         return app.Status switch
         {
+            ApplicationStatus.AwaitingClient => new FeedItem(id, FeedKind.Status, $"{what}: агент подготовил заявку",
+                $"{app.AgentName} ({app.AgentOrganization}) просит проверить условия. В банк заявка уйдёт только после вашего подтверждения.", null, new FeedAction("Проверить", to), why, 96),
             // Тот же текст, что в карточке заявки: что именно просит аналитик
             ApplicationStatus.NeedInfo when app.InfoRequest is { ByAnalyst: true } asked => new FeedItem(id, FeedKind.Status, "Аналитик просит документы",
                 $"{asked.What.TrimEnd('.')}. Загрузите в заявке «{what}» — PDF, JPG или PNG.", null, new FeedAction("Загрузить", to), why, 95),

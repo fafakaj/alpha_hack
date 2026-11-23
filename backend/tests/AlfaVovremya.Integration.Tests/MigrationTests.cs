@@ -1,3 +1,4 @@
+using AlfaVovremya.Application;
 using System.Collections.Concurrent;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
@@ -32,18 +33,55 @@ public sealed class MigrationTests(PostgresFixture postgres)
 
         // База до индекса: у кофейни две открытые заявки на овердрафт (так было возможно при одновременной подаче)
         await migrator.MigrateAsync(migrations[migrations.FindIndex(m => m.EndsWith("_OneOpenApplicationPerProduct", StringComparison.Ordinal)) - 1], ct);
-        var older = Submit();
-        _clock.Now += TimeSpan.FromMinutes(1);
-        var newer = Submit();
-        db.Applications.AddRange(older, newer);
-        await db.SaveChangesAsync(ct);
+        var older = await InsertOldAsync(db, "Submitted", _clock.GetUtcNow());
+        var newer = await InsertOldAsync(db, "Submitted", _clock.GetUtcNow().AddMinutes(1));
 
         await migrator.MigrateAsync(cancellationToken: ct);
 
         var applications = await db.Applications.AsNoTracking().ToListAsync(ct);
-        Assert.Equal(ApplicationStatus.Cancelled, applications.Single(a => a.Id == older.Id).Status);
-        Assert.Equal(ApplicationStatus.Submitted, applications.Single(a => a.Id == newer.Id).Status);
-        Assert.Contains(applications.Single(a => a.Id == older.Id).History, h => h.Actor == "Миграция" && h.To == ApplicationStatus.Cancelled);
+        Assert.Equal(ApplicationStatus.Cancelled, applications.Single(a => a.Id == older).Status);
+        Assert.Equal(ApplicationStatus.Submitted, applications.Single(a => a.Id == newer).Status);
+        Assert.Contains(applications.Single(a => a.Id == older).History, h => h.Actor == "Миграция" && h.To == ApplicationStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task Agent_channel_migration_keeps_applications_of_previous_version()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = postgres.CreateServices(_clock, database: "migration_" + Guid.NewGuid().ToString("N")[..8]);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        var migrations = db.Database.GetMigrations().ToList();
+
+        // База отбора: заявка есть, агентского канала ещё нет
+        await migrator.MigrateAsync(migrations[migrations.FindIndex(m => m.EndsWith("_AgentChannel", StringComparison.Ordinal)) - 1], ct);
+        var id = await InsertOldAsync(db, "ManualReview", _clock.GetUtcNow());
+        foreach (var actor in new[] { "Клиент (назвался: Анна)", "Конвейер", "Андеррайтер Е. Волкова" })
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO application_history ("ApplicationId", "At", "To", "Actor") VALUES ({id}, {_clock.GetUtcNow()}, 'ManualReview', {actor})""", ct);
+
+        await migrator.MigrateAsync(cancellationToken: ct);
+
+        var application = await db.Applications.AsNoTracking().SingleAsync(a => a.Id == id, ct);
+        Assert.Equal(ApplicationChannel.Direct, application.Channel);
+        Assert.Equal(application.CreatedAt, application.SubmittedAt);
+        Assert.Equal([ActorRole.Client, ActorRole.Underwriter, ActorRole.System], application.History.Select(h => h.Role!.Value).Order());
+        Assert.Single(await scope.ServiceProvider.GetRequiredService<ILoanApplicationRepository>().ListAsync(null, 10, ct));
+
+        // Откат к прежней версии тоже проходит
+        await migrator.MigrateAsync(migrations[migrations.FindIndex(m => m.EndsWith("_AgentChannel", StringComparison.Ordinal)) - 1], ct);
+    }
+
+    /// <summary>Заявка в схеме прежней версии — SQL, а не моделью: новых колонок там ещё нет.</summary>
+    private static async Task<Guid> InsertOldAsync(AppDbContext db, string status, DateTimeOffset at)
+    {
+        var id = Guid.CreateVersion7(at);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO loan_applications ("Id", "CompanyInn", "Product", "Amount", "TermMonths", "Purpose", "Collateral", "Umbrella", "Source", "Status", "CreatedAt", "UpdatedAt", "EnrichmentAttempts",
+                "Consents_CreditBureau", "Consents_PersonalData", "Consents_TaxData")
+            VALUES ({id}, {SeedPersonas.Get("coffee").Inn}, 'Overdraft', 450000, 12, 'Тест', false, false, 'Manual', {status}, {at}, {at}, 0, true, true, true)
+            """);
+        return id;
     }
 
     [Fact]
@@ -89,8 +127,4 @@ public sealed class MigrationTests(PostgresFixture postgres)
             }
         }
     }
-
-    private LoanApplication Submit() => LoanApplication.Submit(
-        new Inn(SeedPersonas.Get("coffee").Inn), ProductCode.Overdraft, 450_000, 12, "Тест", false, false,
-        new ConsentSet(true, true, true), ApplicationSource.Manual, "Клиент", null, _clock.GetUtcNow());
 }

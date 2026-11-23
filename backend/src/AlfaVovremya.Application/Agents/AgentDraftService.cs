@@ -1,0 +1,95 @@
+using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Domain.Agents;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Common;
+
+namespace AlfaVovremya.Application.Agents;
+
+/// <summary>
+/// Заявки глазами агента. Каждый метод сам проверяет действующий доступ к клиенту, поэтому HTTP-методам агента (A5)
+/// остаётся передать сюда агента из токена. Подтвердить заявку, принять оферту и подписать агент не может: таких методов нет.
+/// </summary>
+public sealed class AgentDraftService(
+    ILoanApplicationRepository applications,
+    AgentMandateService mandates,
+    LoanApplicationService loans,
+    IAgentRepository agents,
+    TimeProvider clock)
+{
+    private const int MaxKeyLength = 50;
+
+    public async Task<LoanApplication> CreateAsync(AgentRef agent, string inn, DraftTerms terms, string? idempotencyKey, CancellationToken ct)
+    {
+        await mandates.EnsureAsync(agent, inn, MandateRights.PrepareApplications, ct);
+        var company = new Inn(inn);
+        terms = Rounded(terms);
+        if (idempotencyKey is { Length: > MaxKeyLength }) throw new DomainException($"Idempotency-Key — до {MaxKeyLength} символов");
+        // Ключи агентов и клиента не пересекаются
+        var key = idempotencyKey is null ? null : $"{agent.Id}:{idempotencyKey}";
+        if (key is not null && await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) is { } existing) return existing;
+        var draft = LoanApplication.CreateDraft(company, agent, terms, key, clock.GetUtcNow());
+        applications.Add(draft);
+        try
+        {
+            await applications.SaveChangesAsync(ct);
+        }
+        catch (DuplicateRequestException) when (key is not null)
+        {
+            // Двойной клик: параллельный запрос с тем же ключом сохранил черновик раньше
+            return await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) ?? throw new DomainException("Повторите запрос");
+        }
+        return draft;
+    }
+
+    public Task<LoanApplication> UpdateAsync(AgentRef agent, string inn, Guid id, DraftTerms terms, CancellationToken ct) =>
+        MutateAsync(agent, inn, id, a => a.UpdateDraft(agent, Rounded(terms), clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> SendAsync(AgentRef agent, string inn, Guid id, CancellationToken ct) =>
+        MutateAsync(agent, inn, id, a => a.SendToClient(agent, clock.GetUtcNow()), ct);
+
+    public Task<LoanApplication> DeleteAsync(AgentRef agent, string inn, Guid id, CancellationToken ct) =>
+        MutateAsync(agent, inn, id, a => a.DeleteDraft(agent, clock.GetUtcNow()), ct);
+
+    /// <summary>Документ по запросу банка. Скачать документы клиента агент не может.</summary>
+    public async Task<LoanApplication> UploadDocumentAsync(AgentRef agent, string inn, Guid id, UploadedFile file, CancellationToken ct)
+    {
+        var application = await GetAsync(agent, inn, id, ct, MandateRights.UploadDocuments);
+        if (application.Status != ApplicationStatus.NeedInfo)
+            throw new DomainException("Банк сейчас не запрашивает документы по этой заявке");
+        return await loans.UploadDocumentAsync(id, file, Author.Of(agent), ct);
+    }
+
+    public async Task<LoanApplication> GetAsync(AgentRef agent, string inn, Guid id, CancellationToken ct, MandateRights right = MandateRights.ViewApplications)
+    {
+        await mandates.EnsureAsync(agent, inn, right, ct);
+        var application = await applications.FindAsync(id, ct);
+        // Заявки самого клиента и других агентов этому агенту не видны
+        return application is not null && application.AgentId == agent.Id && application.CompanyInn == new Inn(inn).Value
+            ? application
+            : throw new NotFoundException($"Заявка {id} не найдена");
+    }
+
+    /// <summary>Свои заявки — только по клиентам с действующим доступом.</summary>
+    public async Task<IReadOnlyList<LoanApplication>> ListAsync(AgentRef agent, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var clients = (await agents.ListMandatesByAgentAsync(agent.Id, ct))
+            .Where(m => m.Allows(MandateRights.ViewApplications, now))
+            .Select(m => m.CompanyInn)
+            .ToHashSet();
+        return (await applications.ListByAgentAsync(agent.Id, ct)).Where(a => clients.Contains(a.CompanyInn)).ToList();
+    }
+
+    public Task<IReadOnlyList<AgentCommission>> CommissionsAsync(AgentRef agent, CancellationToken ct) => agents.ListCommissionsAsync(agent.Id, ct);
+
+    private async Task<LoanApplication> MutateAsync(AgentRef agent, string inn, Guid id, Action<LoanApplication> action, CancellationToken ct)
+    {
+        var application = await GetAsync(agent, inn, id, ct, MandateRights.PrepareApplications);
+        action(application);
+        await applications.SaveChangesAsync(ct);
+        return application;
+    }
+
+    /// <summary>Деньги — до копейки, как в БД: иначе клиент увидел бы не ту сумму, что сохранена.</summary>
+    private static DraftTerms Rounded(DraftTerms terms) => terms with { Amount = Math.Round(terms.Amount, 2, MidpointRounding.AwayFromZero) };
+}

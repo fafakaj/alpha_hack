@@ -277,6 +277,39 @@ folders = [
                 tests=status_is(422, ["pm.test('Названа открытая заявка', () => pm.expect(pm.response.json().detail).to.match(/A-\\d+/));"])),
         ],
     },
+    {
+        "name": "6. Агент: ответ клиента и уведомления",
+        "item": [
+            req("Доступы агентов", "GET", "/companies/{{innLogistics}}/mandates", tests=status_is(200, [
+                "const m = pm.response.json()[0];",
+                "pm.test('Агент активен, клиент знает о вознаграждении', () => { pm.expect(m.status).to.eql('ACTIVE'); pm.expect(m.agentReceivesCommission).to.eql(true); });",
+                "pm.collectionVariables.set('mandate', m.id);",
+            ])),
+            req("Подтвердить уже действующий доступ → 422", "POST", "/companies/{{innLogistics}}/mandates/{{mandate}}/confirm", tests=status_is(422)),
+            req("Заявка агента ждёт клиента", "GET", "/companies/{{innLogistics}}/applications", tests=status_is(200, [
+                "const a = pm.response.json().find(x => x.status === 'AWAITING_CLIENT');",
+                "pm.test('Есть заявка на подтверждение', () => pm.expect(a).to.exist);",
+                "pm.collectionVariables.set('agentApp', a.id); pm.collectionVariables.set('agentRevision', a.agent.revision);",
+            ])),
+            req("Вернуть устаревшую редакцию → 409", "POST", "/companies/{{innLogistics}}/applications/{{agentApp}}/return",
+                {"comment": "Другой срок", "revision": 999}, tests=status_is(409)),
+            req("Подтвердить без согласий → 422", "POST", "/companies/{{innLogistics}}/applications/{{agentApp}}/confirm",
+                {"revision": "{{agentRevision}}"}, tests=status_is(422)),
+            req("Подтвердить заявку агента", "POST", "/companies/{{innLogistics}}/applications/{{agentApp}}/confirm",
+                {"revision": "{{agentRevision}}", "consents": CONSENTS},
+                tests=status_is(200, ["pm.test('Ушла в банк', () => pm.expect(pm.response.json().status).to.eql('SUBMITTED'));"])),
+            req("Отозвать доступ агента", "POST", "/companies/{{innLogistics}}/mandates/{{mandate}}/revoke",
+                tests=status_is(200, ["pm.test('Отозван', () => pm.expect(pm.response.json().status).to.eql('REVOKED'));"])),
+            req("Уведомления клиента", "GET", "/companies/{{innLogistics}}/notifications", tests=status_is(200, [
+                "pm.collectionVariables.set('notification', pm.response.json().items[0].id);"])),
+            req("Прочитать уведомление", "POST", "/companies/{{innLogistics}}/notifications/{{notification}}/read", tests=status_is(204)),
+            req("Прочитать все уведомления", "POST", "/companies/{{innLogistics}}/notifications/read", tests=status_is(204)),
+            req("Уведомления аналитиков", "GET", "/backoffice/notifications", tests=status_is(200, [
+                "pm.collectionVariables.set('bankNotification', pm.response.json().items[0].id);"])),
+            req("Аналитик прочитал уведомление", "POST", "/backoffice/notifications/{{bankNotification}}/read", tests=status_is(204)),
+            req("Аналитик прочитал все", "POST", "/backoffice/notifications/read", tests=status_is(204)),
+        ],
+    },
 ]
 
 collection = {

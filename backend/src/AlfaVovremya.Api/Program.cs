@@ -37,6 +37,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationLayer();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<DemoData>();
 builder.Services.AddHostedService<DemoSeeder>();
 builder.Services.AddHostedService<FeedSeeder>();
 builder.Services.AddHttpClient();
@@ -90,6 +91,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 builder.Services.AddBackofficeAuth();
 builder.Services.AddClientAuth();
+builder.Services.AddAgentAuth();
 
 // Защита от перебора и автоматизации: отправка заявок и симулятор
 builder.Services.AddRateLimiter(o =>

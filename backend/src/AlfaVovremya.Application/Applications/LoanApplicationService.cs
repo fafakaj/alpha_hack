@@ -56,13 +56,7 @@ public sealed class LoanApplicationService(
         _ = await gateway.FindRegistrationAsync(companyInn.Value, ct)
             ?? throw new NotFoundException($"Компания с ИНН {companyInn} не найдена в реестре");
 
-        // Просроченные неподписанные оферты закрываем: иначе они вечно держали бы продукт («уже есть заявка»)
-        var company = await repository.ListByCompanyAsync(companyInn.Value, ct);
-        var now = clock.GetUtcNow();
-        var expired = company.Where(a => a.OfferExpired(now)).ToList();
-        foreach (var stale in expired) stale.Expire(now);
-        if (expired.Count > 0) await repository.SaveChangesAsync(ct);
-
+        var company = await CloseExpiredOffersAsync(companyInn.Value, ct);
         if (OwnExposures.Duplicate(company, command.Product) is { } duplicate)
         {
             // Параллельный запрос с тем же ключом успел сохраниться между двумя проверками: это та же заявка, а не дубль
@@ -102,6 +96,48 @@ public sealed class LoanApplicationService(
         return (application, false);
     }
 
+    /// <summary>Просроченные неподписанные оферты закрываем: иначе они вечно держали бы продукт («уже есть заявка»).</summary>
+    private async Task<IReadOnlyList<LoanApplication>> CloseExpiredOffersAsync(string inn, CancellationToken ct)
+    {
+        var company = await repository.ListByCompanyAsync(inn, ct);
+        var now = clock.GetUtcNow();
+        var expired = company.Where(a => a.OfferExpired(now)).ToList();
+        foreach (var stale in expired) stale.Expire(now);
+        if (expired.Count > 0) await repository.SaveChangesAsync(ct);
+        return company;
+    }
+
+    /// <summary>
+    /// Клиент подтверждает заявку агента: ту редакцию, которую видел, со своими согласиями. Дубль по продукту проверяется здесь,
+    /// а не при создании черновика. Повторное подтверждение той же редакции (двойной клик) возвращает ту же заявку.
+    /// </summary>
+    public async Task<LoanApplication> ConfirmDraftAsync(string inn, Guid id, ConsentSet consents, int revision, string actor, CancellationToken ct)
+    {
+        var application = await GetOwnedAsync(inn, id, ct);
+        if (application is { Channel: ApplicationChannel.Agent, SubmittedAt: not null } && application.DraftRevision == revision) return application;
+        var company = await CloseExpiredOffersAsync(application.CompanyInn, ct);
+        if (OwnExposures.Duplicate(company.Where(a => a.Id != id), application.Product) is { } duplicate) throw DuplicateError(duplicate);
+        application.ConfirmByClient(consents, revision, actor, clock.GetUtcNow());
+        try
+        {
+            await repository.SaveChangesAsync(ct);
+        }
+        catch (OpenApplicationExistsException)
+        {
+            // Клиент одновременно подал свою заявку на этот же продукт — БД пропустила только первую
+            throw new DomainException("По этому продукту уже есть открытая заявка — продолжите её, чтобы не получить два кредита");
+        }
+        return application;
+    }
+
+    public async Task<LoanApplication> ReturnDraftAsync(string inn, Guid id, string? comment, int revision, string actor, CancellationToken ct)
+    {
+        var application = await GetOwnedAsync(inn, id, ct);
+        application.ReturnToAgent(comment, revision, actor, clock.GetUtcNow());
+        await repository.SaveChangesAsync(ct);
+        return application;
+    }
+
     private static DomainException DuplicateError(LoanApplication duplicate) =>
         new(duplicate.Status == ApplicationStatus.Disbursed
             ? $"У компании уже есть действующий овердрафт A-{duplicate.Number} — второй лимит не выдаём"
@@ -132,11 +168,19 @@ public sealed class LoanApplicationService(
     public async Task<LoanApplication> GetOwnedAsync(string inn, Guid id, CancellationToken ct)
     {
         var application = await LoadAsync(id, ct);
-        if (application.CompanyInn != new Inn(inn).Value) throw new NotFoundException($"Заявка {id} не найдена");
+        // Черновик, который агент ещё не отправлял, клиенту не виден
+        if (application.CompanyInn != new Inn(inn).Value || !application.VisibleToClient) throw new NotFoundException($"Заявка {id} не найдена");
         return application;
     }
 
-    public async Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, string actor, CancellationToken ct)
+    public Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, string actor, CancellationToken ct) =>
+        UploadDocumentAsync(id, file, null, actor, ct);
+
+    /// <summary>Загружает не клиент, а агент с доступом к нему: автор в журнале — агент.</summary>
+    public Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, Author author, CancellationToken ct) =>
+        UploadDocumentAsync(id, file, author, author.Name, ct);
+
+    private async Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, Author? author, string actor, CancellationToken ct)
     {
         var application = await LoadAsync(id, ct);
         var kind = file.DeclaredKind ?? documentPolicy.Validate(file);
@@ -148,7 +192,8 @@ public sealed class LoanApplicationService(
                 : throw new DomainException("Выписку нужно загрузить выгрузкой из банк-клиента: формат 1С (.txt, 1CClientBankExchange) или CSV. PDF не разобрать автоматически")
             : null;
         var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);
-        application.AttachDocument(document, actor, clock.GetUtcNow());
+        if (author is { } by) application.AttachDocument(document, by, clock.GetUtcNow());
+        else application.AttachDocument(document, actor, clock.GetUtcNow());
         documentStore?.Add(application.Id, document.Id, file.Content);
         await repository.SaveChangesAsync(ct);
         return application;
@@ -169,7 +214,7 @@ public sealed class LoanApplicationService(
     /// </summary>
     public async Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null, string? login = null)
     {
-        var application = await LoadAsync(id, ct);
+        var application = await GetAsync(id, ct);
         var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         Decision Reassess(LoanRequest request) => _engine.Decide(
@@ -181,12 +226,20 @@ public sealed class LoanApplicationService(
     }
 
     /// <summary>Аналитик перезапускает шаг заявки, на которой конвейер исчерпал повторы.</summary>
-    public Task<LoanApplication> RetryPipelineAsync(Guid id, string analyst, CancellationToken ct) =>
-        MutateAsync(id, a => a.ResumePipeline(analyst, clock.GetUtcNow()), ct);
+    public async Task<LoanApplication> RetryPipelineAsync(Guid id, string analyst, CancellationToken ct, string? login = null)
+    {
+        _ = await GetAsync(id, ct);
+        return await MutateAsync(id, a => a.ResumePipeline(analyst, clock.GetUtcNow(), login), ct);
+    }
 
     public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(CancellationToken ct) => repository.ListStalledAsync(200, ct);
 
-    public Task<LoanApplication> GetAsync(Guid id, CancellationToken ct) => LoadAsync(id, ct);
+    /// <summary>Заявка глазами банка. Черновик, который клиент не подтвердил, банку не виден (404).</summary>
+    public async Task<LoanApplication> GetAsync(Guid id, CancellationToken ct)
+    {
+        var application = await LoadAsync(id, ct);
+        return application.SubmittedAt is not null ? application : throw new NotFoundException($"Заявка {id} не найдена");
+    }
 
     /// <summary>
     /// Совокупный долг клиента для сводки аналитика: остаток кредитов из БКИ (на момент снимка), наши выдачи
@@ -198,8 +251,9 @@ public sealed class LoanApplicationService(
         return new ClientDebt(application.Snapshot?.Bureau.TotalDebt ?? 0, bank.Sum(e => e.Amount), application.Amount);
     }
 
-    public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string inn, CancellationToken ct) =>
-        repository.ListByCompanyAsync(new Inn(inn).Value, ct);
+    /// <summary>Заявки глазами клиента: без черновиков, которые агент ещё не отправлял.</summary>
+    public async Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string inn, CancellationToken ct) =>
+        (await repository.ListByCompanyAsync(new Inn(inn).Value, ct)).Where(a => a.VisibleToClient).ToList();
 
     public Task<IReadOnlyList<LoanApplication>> ListForBackofficeAsync(ApplicationStatus? status, CancellationToken ct) =>
         repository.ListAsync(status, 200, ct);

@@ -143,7 +143,10 @@ public sealed record ApplicationDto(
     IReadOnlyList<DocumentDto> Documents,
     IReadOnlyList<SourceCheckDto> Checks,
     PendingDecisionDto? PendingDecision = null,
-    InfoRequest? InfoRequest = null)
+    InfoRequest? InfoRequest = null,
+    ApplicationChannel Channel = ApplicationChannel.Direct,
+    ApplicationAgentDto? Agent = null,
+    DateTimeOffset? SubmittedAt = null)
 {
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
@@ -169,7 +172,10 @@ public sealed record ApplicationDto(
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
         a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null,
-        a.InfoRequest);
+        a.InfoRequest,
+        a.Channel,
+        ApplicationAgentDto.From(a),
+        a.SubmittedAt);
 
     /// <summary>
     /// Заявка в кабинете клиента: без внутренней оценки банка — в паспорте решения нет балла, PD и грейда,

@@ -1,8 +1,10 @@
+using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Application.Metrics;
+using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Cashflow;
@@ -30,6 +32,11 @@ public static class DependencyInjection
         services.AddSingleton<DecisionEngine>();
         services.AddSingleton<DocumentPolicy>();
         services.AddScoped<LoanApplicationService>();
+        // Агентский канал. Каталог агентов — заглушка до задачи A4
+        services.AddSingleton<IAgentDirectory, StubAgentDirectory>();
+        services.AddScoped<AgentMandateService>();
+        services.AddScoped<AgentDraftService>();
+        services.AddScoped<NotificationService>();
         services.AddSingleton<SoftCheckCache>();
         services.AddScoped<CompanyInsightsService>();
         services.AddScoped<NeedParser>();

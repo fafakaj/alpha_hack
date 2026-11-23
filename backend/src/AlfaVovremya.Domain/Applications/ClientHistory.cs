@@ -13,7 +13,8 @@ public static class ClientHistory
         application.History.OrderBy(h => h.At).Select(ForClient).ToList();
 
     public static ApplicationEvent ForClient(ApplicationEvent e) =>
-        e.Actor != LoanApplication.EngineActor
+        // Идентификаторы (логин сотрудника, ID агента) — внутренние: клиенту хватает имени и роли
+        (e.Actor != LoanApplication.EngineActor
             ? e
-            : e with { Note = e.To == ApplicationStatus.ManualReview ? ManualReviewNote : AutomaticDecisionNote };
+            : e with { Note = e.To == ApplicationStatus.ManualReview ? ManualReviewNote : AutomaticDecisionNote }) with { ActorId = null };
 }

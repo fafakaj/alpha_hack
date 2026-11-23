@@ -2,8 +2,8 @@ import type { AppStatus, LoanApplication } from './types';
 
 /** Таблица допустимых переходов — та же, что в диаграмме состояний (docs/architecture.md §2.4) */
 const TRANSITIONS: Record<AppStatus, AppStatus[]> = {
-  // AWAITING_CLIENT — черновик агента ждёт клиента; на сервере статус появится с задачей A1 (docs/final-plan.md)
-  DRAFT: ['AWAITING_CLIENT', 'SUBMITTED', 'CANCELLED'],
+  // Черновик агента: в банк уходит только после подтверждения клиентом
+  DRAFT: ['AWAITING_CLIENT', 'CANCELLED'],
   AWAITING_CLIENT: ['DRAFT', 'SUBMITTED', 'CANCELLED'],
   SUBMITTED: ['VALIDATION', 'CANCELLED'],
   VALIDATION: ['NEED_INFO', 'ENRICHMENT', 'CANCELLED'],

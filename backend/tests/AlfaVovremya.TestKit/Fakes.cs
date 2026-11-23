@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 
@@ -104,7 +106,10 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.CompanyInn == companyInn).ToList());
 
     public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => status is null || a.Status == status).Take(limit).ToList());
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.SubmittedAt is not null && (status is null || a.Status == status)).Take(limit).ToList());
+
+    public Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.AgentId == agentId).ToList());
 
     public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.IsStalled).OrderBy(a => a.StalledAt).Take(limit).ToList());
@@ -128,4 +133,28 @@ public sealed class FakeDocumentStore : IDocumentStore
     public Task<byte[]?> GetAsync(Guid documentId, CancellationToken ct) => Task.FromResult(_files.GetValueOrDefault(documentId));
 
     public bool Contains(Guid documentId) => _files.ContainsKey(documentId);
+}
+
+/// <summary>Доступы агентов в памяти; вознаграждения пишет БД (AppDbContext), здесь их нет.</summary>
+public sealed class InMemoryAgentRepository : IAgentRepository
+{
+    private readonly List<AgentMandate> _mandates = [];
+
+    public Task<AgentMandate?> FindMandateAsync(Guid id, CancellationToken ct) => Task.FromResult(_mandates.FirstOrDefault(m => m.Id == id));
+
+    public Task<AgentMandate?> FindOpenMandateAsync(string agentId, string companyInn, CancellationToken ct) =>
+        Task.FromResult(_mandates.FirstOrDefault(m => m.AgentId == agentId && m.CompanyInn == companyInn && m.Status is (MandateStatus.Pending or MandateStatus.Active)));
+
+    public Task<IReadOnlyList<AgentMandate>> ListMandatesByCompanyAsync(string companyInn, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AgentMandate>>(_mandates.Where(m => m.CompanyInn == companyInn).ToList());
+
+    public Task<IReadOnlyList<AgentMandate>> ListMandatesByAgentAsync(string agentId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AgentMandate>>(_mandates.Where(m => m.AgentId == agentId).ToList());
+
+    public void AddMandate(AgentMandate mandate) => _mandates.Add(mandate);
+
+    public Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string agentId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AgentCommission>>([]);
+
+    public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;
 }
