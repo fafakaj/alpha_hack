@@ -75,6 +75,7 @@ export interface CreditProduct {
 
 export type AppStatus =
   | 'DRAFT'
+  | 'AWAITING_CLIENT'
   | 'SUBMITTED'
   | 'VALIDATION'
   | 'NEED_INFO'

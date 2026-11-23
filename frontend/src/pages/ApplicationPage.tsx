@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Mascot } from '../components/Mascot';
 import { LiveTracker, shownStatus, useReplayedStage } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
@@ -241,9 +242,29 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // Заявку готовит агент. Кнопки «Подтвердить» и «Вернуть» — с задачей B6, когда появится API подтверждения (A6)
+  if (app.status === 'DRAFT') {
+    return (
+      <div className="card">
+        <h3>Агент готовит заявку</h3>
+        <p className="muted">Она ещё не отправлена в банк. Когда черновик будет готов, вы проверите условия и решите, подавать ли заявку.</p>
+      </div>
+    );
+  }
+
+  if (app.status === 'AWAITING_CLIENT') {
+    return (
+      <div className="card">
+        <h3>Заявка ждёт вашего подтверждения</h3>
+        <p className="muted">Её подготовил агент. Проверьте сумму, срок и цель: в банк заявка уйдёт только после вашего подтверждения и согласий.</p>
+      </div>
+    );
+  }
+
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
       <div className="card">
+        <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Работаем над заявкой</h3>
         <p className="muted">Ничего делать не нужно — статус обновится сам. Обычно решение по этому продукту приходит {productById(app.productId).decisionTime}.</p>
       </div>
@@ -289,6 +310,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'MANUAL_REVIEW') {
     return (
       <div className="card">
+        <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Решение примет кредитный аналитик</h3>
         {/* Почему заявка у аналитика и сколько ждать — из совета движка: сумма, поручительство, политика */}
         {(app.decision?.advice ?? []).map((a) => (
@@ -380,6 +402,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'SIGNING') {
     return (
       <div className="card">
+        <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Регистрируем договор</h3>
         <p className="muted">Ещё несколько секунд — и деньги будут на счёте.</p>
       </div>
