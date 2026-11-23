@@ -19,11 +19,25 @@
 
 Лицо продукта — Альфакот. Кампания построена на поговорках о деньгах и времени.
 
-<img src="marketing/billboards/lozhka-k-obedu.webp" alt="Билборд: Дорога ложка к обеду. А деньги — вовремя" width="800">
+<p align="center">
+  <img src="marketing/digital/ne-kot-v-meshke-banner.webp" alt="Баннер для сайта: Не кот в мешке. Все условия сразу и вовремя" width="760">
+</p>
+
+<p align="center">
+  <img src="marketing/billboards/chyorny-den-mediafasad.webp" alt="Медиафасад: Одолжу на чёрный день. И успеешь вовремя" width="760">
+</p>
+
+<p align="center">
+  <img src="marketing/posters/dolg-platezhom-krasen-ostanovka.webp" alt="Остановка: Долг платежом красен. Заплати вовремя" height="330">
+  <img src="marketing/posters/kot-za-hvost-tumba.webp" alt="Афишная тумба: Не тяни кота за хвост. Оплати счета вовремя" height="330">
+  <img src="marketing/digital/deneg-kot-naplakal-stories.webp" alt="Сторис: Денег кот наплакал? Поможем вовремя" height="330">
+</p>
 
 Варианты дизайна карт:
 
-<img src="marketing/cards/card-designs.png" alt="Четыре варианта дизайна карт с Альфакотом" width="606">
+<p align="center">
+  <img src="marketing/cards/card-designs.png" alt="Четыре варианта дизайна карт с Альфакотом" width="606">
+</p>
 
 Все билборды, афиши и баннеры — в папке [`marketing/`](marketing/README.md).
 
