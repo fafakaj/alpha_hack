@@ -29,8 +29,8 @@
 
 <p align="center">
   <img src="marketing/posters/dolg-platezhom-krasen-ostanovka.webp" alt="Остановка: Долг платежом красен. Заплати вовремя" height="330">
-  <img src="marketing/posters/kot-za-hvost-tumba.webp" alt="Афишная тумба: Не тяни кота за хвост. Оплати счета вовремя" height="330">
   <img src="marketing/digital/deneg-kot-naplakal-stories.webp" alt="Сторис: Денег кот наплакал? Поможем вовремя" height="330">
+  <img src="marketing/posters/kot-za-hvost-tumba.webp" alt="Афишная тумба: Не тяни кота за хвост. Оплати счета вовремя" height="330">
 </p>
 
 Варианты дизайна карт:
