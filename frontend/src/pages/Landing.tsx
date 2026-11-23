@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Brand';
-import { ArrowIcon, BriefcaseIcon, ChatIcon, DocIcon, PulseIcon, ShieldIcon, SlidersIcon } from '../components/Icons';
+import { ArrowIcon, BriefcaseIcon, DocIcon, PulseIcon, ShieldIcon, SlidersIcon } from '../components/Icons';
+import { Mascot, MascotFace } from '../components/Mascot';
 import { CountUp, Reveal } from '../components/Motion';
 import { PERSONAS } from '../domain/personas';
 import { useStore } from '../state/store';
@@ -78,9 +79,9 @@ function HeroChart() {
         </div>
       </div>
       <div className="note n2">
-        <ChatIcon size={18} />
+        <MascotFace size={40} />
         <div>
-          <b>Ассистент</b>
+          <b>Альфакот</b>
           <span>{limitText(story)} — проценты только за дни в минусе</span>
         </div>
       </div>
@@ -235,7 +236,7 @@ export function Landing() {
         <div className="marquee-track">
           {Array.from({ length: 2 }).map((_, k) => (
             <span key={k}>
-              Радар кассового разрыва ✦ Симулятор «а что если» ✦ Паспорт решения ✦ Трекер «как у доставки» ✦ ИИ-ассистент на open-weights модели ✦ Бэк-офис
+              Радар кассового разрыва ✦ Симулятор «а что если» ✦ Паспорт решения ✦ Трекер «как у доставки» ✦ ИИ-ассистент Альфакот на open-weights модели ✦ Бэк-офис
               андеррайтера ✦ Конвейер, который не теряет заявки ✦{' '}
             </span>
           ))}
@@ -297,15 +298,10 @@ export function Landing() {
               <span className="plus">+ 3 года бизнесу</span>
             </div>
           </Reveal>
-          <Reveal className="tile" delay={200}>
-            <ChatIcon size={28} />
-            <h3>ИИ-ассистент</h3>
-            <p>Локальная модель с открытыми весами отвечает по данным кабинета и предлагает действия. Ничего не отправляет без вас.</p>
-            <div className="typing-demo" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
+          <Reveal className="tile cat-tile" delay={200}>
+            <Mascot pose="hello" height={150} />
+            <h3>Альфакот, ИИ‑ассистент</h3>
+            <p>Локальная модель с открытыми весами отвечает от лица Альфакота по данным кабинета и предлагает действия. Ничего не отправляет без вас.</p>
           </Reveal>
           <Reveal className="tile dark-tile" delay={250}>
             <ShieldIcon size={28} />

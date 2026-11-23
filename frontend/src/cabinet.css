@@ -334,6 +334,9 @@ body {
     opacity 0.25s;
   animation: fabIn 0.6s 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+.assistant-fab .mascot-face {
+  margin: -8px 0 -8px -10px;
+}
 .assistant-fab:hover {
   background: #2a2a2d;
   transform: translateY(-3px);
@@ -382,8 +385,18 @@ body {
   border-bottom: 1px solid #f0f1f3;
 }
 .assistant header b {
+  display: block;
   font-size: 17px;
-  margin-right: 10px;
+}
+.assistant-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.assistant header .ai-mode {
+  display: inline-block;
+  margin-top: 2px;
 }
 .ai-mode {
   font-size: 12px;
@@ -426,8 +439,9 @@ body {
   color: var(--text-2);
   padding: 10px 6px;
 }
-.assistant-hello svg {
-  color: var(--accent-text);
+.assistant-cat img {
+  transform-origin: 50% 100%;
+  animation: alfakotBreath 2.6s ease-in-out infinite;
 }
 .assistant-hello p {
   line-height: 1.5;
@@ -454,6 +468,14 @@ body {
 .bubble-actions button:hover {
   background: #fff1f0;
   color: var(--accent-text);
+}
+.turn {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.turn.from-user {
+  justify-content: flex-end;
 }
 .bubble {
   max-width: 88%;
@@ -509,17 +531,20 @@ body {
   gap: 5px;
   flex-wrap: wrap;
 }
-.bubble.typing span {
+.typing-cat {
+  flex-basis: 100%;
+}
+.bubble.typing > span {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #9a9ba1;
   animation: typingDot 1.2s infinite;
 }
-.bubble.typing span:nth-child(2) {
+.bubble.typing > span:nth-of-type(2) {
   animation-delay: 0.15s;
 }
-.bubble.typing span:nth-child(3) {
+.bubble.typing > span:nth-of-type(3) {
   animation-delay: 0.3s;
 }
 .bubble.typing em {
@@ -1778,6 +1803,11 @@ body {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   gap: 20px;
   align-items: start;
+}
+/* Кот справа от текста карточки */
+.card-cat {
+  float: right;
+  margin: -6px -4px 4px 16px;
 }
 .apps-empty {
   display: grid;

@@ -2,6 +2,7 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { Link, useNavigate } from 'react-router-dom';
 import { usePersona } from '../state/usePersona';
+import { Mascot } from '../components/Mascot';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
@@ -24,6 +25,7 @@ export function Applications() {
       <div className="card table-scroll">
         {mine.length === 0 ? (
           <div className="apps-empty">
+            <Mascot pose="hello" height={130} />
             <p className="muted">Заявок пока нет. Подберём кредит под задачу бизнеса — это займёт пару минут.</p>
             <Button view="accent" size={48} onClick={() => navigate('/app/products')}>
               Подобрать кредит

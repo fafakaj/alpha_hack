@@ -89,6 +89,17 @@ public class AiTests
     }
 
     [Fact]
+    public async Task Assistant_speaks_as_alfakot_and_does_not_pose_as_human()
+    {
+        var reply = await Assistant(new DisabledLlmClient()).AskAsync(Inn("coffee"), "Кто ты?", [], CancellationToken.None);
+        Assert.StartsWith("Я Альфакот, ИИ-ассистент", reply.Text);
+
+        var llm = new ScriptedLlm(ScriptedLlm.Say("Я Альфакот."));
+        await Assistant(llm).AskAsync(Inn("coffee"), "Кто ты?", [], CancellationToken.None);
+        Assert.Contains(llm.Requests[0], m => m.Role == "system" && m.Content.Contains("Ты — Альфакот, ИИ-ассистент") && m.Content.Contains("Не выдавай себя за человека"));
+    }
+
+    [Fact]
     public async Task Rules_mode_simulates_amount_from_free_text()
     {
         var reply = await Assistant(new DisabledLlmClient()).AskAsync(Inn("logistics"), "сколько дадут на 25 млн на тягачи?", [], CancellationToken.None);

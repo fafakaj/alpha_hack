@@ -13,7 +13,7 @@ public sealed record AssistantStep(string Tool, string Label);
 public sealed record AssistantReply(string Text, string Mode, string? Model, IReadOnlyList<AssistantStep> Steps, IReadOnlyList<AssistantAction> Actions);
 
 /// <summary>
-/// Кредитный ассистент предпринимателя. Гибридная схема, рассчитанная на небольшую локальную модель на CPU:
+/// Кредитный ассистент предпринимателя — Альфакот, отвечает от первого лица. Гибридная схема, рассчитанная на небольшую локальную модель на CPU:
 /// 1) детерминированный роутер выбирает и выполняет инструменты (данные берутся из конвейера и движка решений);
 /// 2) LLM с открытыми весами одним вызовом формулирует ответ строго по этим данным;
 /// 3) если роутер не узнал вопрос — LLM сама выбирает инструменты (tool calling).
@@ -128,7 +128,7 @@ public sealed partial class CreditAssistant(
             Черновик ответа (факты в нём верны):
             {draft}
 
-            Перепиши черновик как ответ живого консультанта: на «вы», дружелюбно, 2–4 предложения.
+            Перепиши черновик как ответ Альфакота: от первого лица, на «вы», дружелюбно, 2–4 предложения.
             Сохрани все числа, суммы и даты без изменений и тот же вывод. Ничего не добавляй от себя:
             никаких новых обещаний, сроков, причин и данных, которых нет в черновике.
             """));
@@ -192,9 +192,12 @@ public sealed partial class CreditAssistant(
     }
 
     private string SystemPrompt(AssistantContext ctx) => $"""
-        Ты — кредитный ассистент Альфа-Банка для малого бизнеса в кабинете «Альфа Вовремя».
+        Ты — Альфакот, ИИ-ассистент Альфа-Банка для малого бизнеса в кабинете «Альфа Вовремя»: белый кот-талисман с красным ошейником.
         Клиент: {ctx.CompanyName}. Сегодня {DateOnly.FromDateTime(clock.GetLocalNow().DateTime).ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("ru-RU"))}.
+        Характер: спокойный, внимательный, доброжелательный. Говоришь о себе от первого лица и в мужском роде: «я посчитал», «я проверил».
+        Лёгкое кошачье словцо вроде «посчитал лапками» — изредка и только к хорошей новости. Про отказ, долг и нехватку денег — серьёзно, без шуток. Не мяукай.
         Правила:
+        - Если спрашивают, кто ты, — ты Альфакот, ИИ-ассистент. Не выдавай себя за человека или сотрудника банка.
         - Отвечай по-русски, на «вы», коротко: 2–4 предложения, простым языком, без жаргона и без markdown.
         - Любые цифры (суммы, ставки, даты, лимиты) бери ТОЛЬКО из данных банка. Не выдумывай. Если данных нет — так и скажи.
         - Не обещай одобрение: решение принимает банк, ты называешь предварительную оценку.
@@ -210,7 +213,7 @@ public sealed partial class CreditAssistant(
         var q = question.ToLowerInvariant();
         var run = runs.FirstOrDefault();
         if (run is null)
-            return "Я помогаю с финансами бизнеса: могу проверить, хватит ли денег в ближайшие два месяца, посчитать условия кредита («сколько дадут на 2 млн?»), рассказать о статусе заявки и объяснить решение банка.";
+            return "Я Альфакот, ИИ-ассистент. Помогаю с финансами бизнеса: могу проверить, хватит ли денег в ближайшие два месяца, посчитать условия кредита («сколько дадут на 2 млн?»), рассказать о статусе заявки и объяснить решение банка.";
         if (run.Result.ValueKind == JsonValueKind.Object && run.Result.TryGetProperty("error", out var err))
             return $"Сейчас не получилось получить данные: {err.GetString()}. Попробуйте через минуту — заявки при этом не теряются.";
 
@@ -228,7 +231,7 @@ public sealed partial class CreditAssistant(
             case "get_my_applications":
                 return run.Result.GetArrayLength() == 0
                     ? "У вас пока нет заявок. Могу посчитать условия или подготовить черновик — назовите цель и сумму."
-                    : string.Join("\n", run.Result.EnumerateArray().Take(3).Select(a =>
+                    : "Вот ваши заявки:\n" + string.Join("\n", run.Result.EnumerateArray().Take(3).Select(a =>
                         $"• {a.GetProperty("number").GetString()} — {a.GetProperty("product").GetString()} на {Rub(a.GetProperty("amount").GetDecimal())}: {a.GetProperty("status").GetString()}" +
                         (a.TryGetProperty("nextStep", out var n) && n.ValueKind == JsonValueKind.String ? $". Что сделать: {n.GetString()}." : ".")));
             case "simulate_loan":
@@ -236,13 +239,13 @@ public sealed partial class CreditAssistant(
             case "get_cashflow_forecast":
             {
                 if (run.Result.GetProperty("gap").ValueKind == JsonValueKind.Null)
-                    return "По прогнозу на 60 дней разрывов не видно: поступлений хватает на все регулярные платежи.";
+                    return "Я проверил прогноз на 60 дней, разрывов не видно: поступлений хватает на все регулярные платежи.";
                 var gap = run.Result.GetProperty("gap");
                 var shortage = gap.GetProperty("shortage").GetDecimal();
                 var worst = gap.TryGetProperty("worstDate", out var w) && w.ValueKind == JsonValueKind.String && w.GetString() != gap.GetProperty("date").GetString()
                     ? $", в худший день ({w.GetString()}) может не хватить около {Rub(shortage)}"
                     : $" — может не хватить около {Rub(shortage)}";
-                var text = $"Через {gap.GetProperty("daysAhead").GetInt32()} дн. ({gap.GetProperty("date").GetString()}) остаток по прогнозу уйдёт в минус{worst}: " +
+                var text = $"Я проверил прогноз: через {gap.GetProperty("daysAhead").GetInt32()} дн. ({gap.GetProperty("date").GetString()}) остаток по прогнозу уйдёт в минус{worst}: " +
                            $"в это время по графику {string.Join(", ", gap.GetProperty("payments").EnumerateArray().Select(p => p.GetString()!))}.";
                 if (run.Result.TryGetProperty("activeOverdraft", out var od) && od.ValueKind == JsonValueKind.Object)
                 {
@@ -270,8 +273,8 @@ public sealed partial class CreditAssistant(
         var advice = d.GetProperty("advice").EnumerateArray().Select(a => a.GetString()).FirstOrDefault();
         return outcome switch
         {
-            "Approved" => $"Предварительно на {Rub(amount)} одобрение вероятно{rate}{payment}. Это оценка симулятора, окончательно решает банк после подачи заявки.",
-            "CounterOffer" => $"На {Rub(amount)} сейчас не хватает лимита — банк может предложить {Rub(d.GetProperty("offeredAmount").GetDecimal())}{rate}{payment}. {advice}",
+            "Approved" => $"Я посчитал: предварительно на {Rub(amount)} одобрение вероятно{rate}{payment}. Это оценка симулятора, окончательно решает банк после подачи заявки.",
+            "CounterOffer" => $"Я посчитал: на {Rub(amount)} сейчас не хватает лимита — банк может предложить {Rub(d.GetProperty("offeredAmount").GetDecimal())}{rate}{payment}. {advice}",
             "ManualReview" => $"Сумма {Rub(amount)} выше автоматического лимита — заявку посмотрит кредитный аналитик{rate}. {advice}",
             _ => $"Сейчас на таких условиях одобрение маловероятно. {advice ?? string.Join(" ", d.GetProperty("stopFactors").EnumerateArray().Select(s => s.GetString()))}",
         };
