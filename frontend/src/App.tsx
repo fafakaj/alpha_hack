@@ -4,6 +4,7 @@ import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } fr
 import { AssistantPanel } from './components/AssistantPanel';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { Logo } from './components/Brand';
+import { MascotLoader } from './components/MascotLoader';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
@@ -102,18 +103,16 @@ function ProductsGate({ children }: { children: ReactNode }) {
   if (products.ready) return <>{children}</>;
   return (
     <main className="page">
-      <div className="card" role={products.error ? 'alert' : 'status'}>
-        {products.error ? (
-          <>
-            <p style={{ marginTop: 0 }}>Нет связи с сервером банка — каталог продуктов не загрузился.</p>
-            <button type="button" className="link-btn" onClick={products.retry}>
-              Повторить
-            </button>
-          </>
-        ) : (
-          'Загружаем продукты банка…'
-        )}
-      </div>
+      {products.error ? (
+        <div className="card" role="alert">
+          <p style={{ marginTop: 0 }}>Нет связи с сервером банка — каталог продуктов не загрузился.</p>
+          <button type="button" className="link-btn" onClick={products.retry}>
+            Повторить
+          </button>
+        </div>
+      ) : (
+        <MascotLoader title="Загружаем продукты банка" />
+      )}
     </main>
   );
 }
