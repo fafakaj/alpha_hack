@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->658<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->64<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->727<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->64<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -106,7 +106,7 @@ sequenceDiagram
 - **Optimistic locking** (`xmin`) на агрегате заявки: два аналитика не перезапишут друг друга, конфликт не тратит попытку outbox.
 - **Correlation-ID** `X-Request-Id` от nginx до ответа, в scope логов и в `traceId` problem+json.
 - **Health/readiness**: `/health/ready` проверяет БД и mock-external (источник недоступен — `Degraded`, 200), `depends_on: condition: service_healthy` в compose.
-- **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter, зависшие заявки, состояние предохранителя по источнику, решения по исходам (`alfa_*`).
+- **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter, зависшие заявки, состояние предохранителя по источнику, решения по исходам, ответы ИИ и срабатывания гейтов ответа (`alfa_*`).
 
 ### Стек (как реализовано)
 
@@ -153,7 +153,7 @@ sequenceDiagram
 | Лента и метрики | Персональная лента, воронка, контрольная группа, PSI | `FeedService`, `FeedCard`, `RadarControlGroup`, `PilotMetricsService` | `Application/Feed`, `Application/Metrics` |
 | Агентский канал | Доступы, черновики, вознаграждение | `AgentMandate`, `AgentCommission`, `AgentMandateService`, `AgentDraftService` | `Domain/Agents`, `Application/Agents` |
 | Уведомления | Кому и что показать внутри продукта | `Notification`, `NotificationRules`, `NotificationService` | `Application/Notifications` |
-| ИИ | Ассистент, объяснения, сводка аналитику, подсказка агенту | `CreditAssistant`, `DecisionExplainer`, `UnderwriterCopilot`, `AgentCopilot`, `ILlmClient`, `FactGuard` | `Application/Ai`, `Infrastructure/Ai` |
+| ИИ | Ассистент, объяснения, сводка аналитику, подсказка агенту | `CreditAssistant`, `DecisionExplainer`, `UnderwriterCopilot`, `AgentCopilot`, `ILlmClient`, `FactGuard`, `AnswerGate`, `ScopedToolRunner` | `Application/Ai`, `Infrastructure/Ai` |
 
 Доменных событий три: `ApplicationStatusChanged`, `PipelineResumed`, `MandateChanged`. Их забирает `AppDbContext` при сохранении: в той же транзакции пишет шаг конвейера в outbox, уведомления и вознаграждение агента. Подписчиков в отдельных процессах нет.
 
@@ -168,7 +168,7 @@ sequenceDiagram
 | Данные вместо ветвлений | Пороги и ставки — поля `CreditProduct`, баллы — файл `scorecard.json` | Продукт или модель меняются без правок движка. Отдельных классов политики на продукт нет |
 | Ports & Adapters | Порты `IBorrowerDataGateway`, `ILoanApplicationRepository`, `IDocumentStore`, `ILlmClient`, `IAgentDirectory` в `Application`; адаптеры `MockExternalGateway`, `EfLoanApplicationRepository`, `EfDocumentStore`, `OllamaLlmClient`, `StubAgentDirectory` | Замена мока на настоящую систему — новый адаптер того же порта |
 | Устойчивость вокруг адаптера | Polly (`AddStandardResilienceHandler`) на HTTP-клиенте, свой предохранитель на источник — `ExternalCircuits` | Повторы и таймауты не вписаны в код источников |
-| Запасной вариант | `DisabledLlmClient` и тексты по правилам, `FactGuard` отбрасывает ответ модели с чужими числами | Основной сценарий не зависит от ИИ |
+| Запасной вариант | `DisabledLlmClient` и тексты по правилам, `FactGuard` и `AnswerGate` отбрасывают ответ модели с чужими числами, обещанием одобрения, чужими данными или выдуманным действием | Основной сценарий не зависит от ИИ |
 | Фабричные методы | `LoanApplication.Submit`, `LoanApplication.CreateDraft`, `DecisionEngine.MakeOffer` | Объект создаётся сразу правильным |
 | Transactional outbox | `AppDbContext` и `OutboxWorker` | Смена статуса и шаг конвейера записаны вместе |
 | Одна правда | Калькулятор, заявка, радар и аналитик вызывают один `DecisionEngine`; экран стоимость не считает — `RevolvingCost` и `CounterOfferPreview` приходят с сервера | Нельзя пообещать одно, а решить другое |
