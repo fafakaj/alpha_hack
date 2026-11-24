@@ -8,7 +8,9 @@ services:
   mock-external:
     volumes:
       - ./scripts/load/personas.load.json:/app/seed/personas.json:ro
-  api:
+  worker:
     environment:
       Pipeline__StepDelayMs: ${LOAD_STEP_DELAY_MS:-0}
+  api:
+    environment:
       ForwardedHeaders__KnownNetworks__1: ${COMPOSE_SUBNET:-172.31.250.0/24}

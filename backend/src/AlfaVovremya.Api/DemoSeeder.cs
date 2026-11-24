@@ -16,7 +16,8 @@ public sealed class DemoSeeder(IServiceScopeFactory scopes, IConfiguration confi
         return Task.CompletedTask;
     }
 
-    private async Task SeedWithRetriesAsync(CancellationToken ct)
+    /// <summary>Сеет с повторами. Не получилось — пишет в журнал, но не падает.</summary>
+    public async Task SeedWithRetriesAsync(CancellationToken ct)
     {
         for (var attempt = 1; attempt <= 15; attempt++)
         {
