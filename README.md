@@ -187,7 +187,7 @@ python ml/train.py
 dotnet test --solution AlfaVovremya.slnx
 ```
 
-Всего тестов бэкенда — <!--f:tests-->658<!--/f-->, фронта — <!--f:tests_frontend-->19<!--/f--> (`npm test` в `frontend/`).
+Всего тестов бэкенда — <!--f:tests-->742<!--/f-->, фронта — <!--f:tests_frontend-->19<!--/f--> (`npm test` в `frontend/`).
 
 Для сквозной проверки работающего API (<!--f:e2e-->11<!--/f--> сценариев; сбрасывает демо-данные):
 

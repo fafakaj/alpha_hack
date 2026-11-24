@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->658<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->64<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->742<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->79<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -55,8 +55,10 @@ flowchart LR
     EP[Api: Minimal API, роли, rate limit,<br/>problem+json, OpenAPI]
     APP[Application: сервисы заявок, ленты,<br/>метрик, подбора, ассистента]
     DOM[Domain: агрегат заявки + state machine,<br/>DecisionEngine, CreditPolicy, скоркарта]
-    INF[Infrastructure: EF Core, outbox,<br/>OutboxWorker, OutboxCleaner, адаптеры]
+    INF[Infrastructure: EF Core, outbox,<br/>адаптеры]
   end
+  WK[worker: тот же образ,<br/>OutboxWorker, OutboxCleaner]
+  MG[migrator: миграции<br/>и демо-данные, одноразовый]
   MK[mock-external<br/>ЕГРЮЛ/ЕГРИП, ГИР БО, ФНС, ЕФРСБ, ФССП,<br/>БКИ, РКО + имитация сбоев]
   AI[ollama, профиль ai<br/>Qwen3-4B-Instruct]
   PG[(PostgreSQL 17<br/>заявки, outbox, документы,<br/>лента, ключи Data Protection)]
@@ -64,6 +66,9 @@ flowchart LR
   EP --> APP --> DOM
   APP --> INF
   INF --> PG
+  WK -- очередь outbox --> PG
+  WK -- HTTP + Polly --> MK
+  MG --> PG
   INF -- HTTP + Polly: retry, timeout,<br/>circuit breaker --> MK
   INF -. JSON-схема, при сбое — правила .-> AI
 ```
@@ -71,13 +76,15 @@ flowchart LR
 | Контейнер | Что внутри и зачем отдельно |
 |---|---|
 | `web` | nginx без root (uid 101), файловая система только для чтения; отдаёт SPA и проксирует `/api` |
-| `api` | API и фоновый `OutboxWorker` в одном процессе (`Pipeline:RunWorker`). Worker можно поднять вторым экземпляром: экземпляры делят очередь через `SKIP LOCKED` |
+| `migrator` | одноразовый (`--migrate`): миграции, лента, демо-данные. Базу готовит один процесс, `api` и `worker` ждут его завершения |
+| `api` | API без фоновой обработки (`Host:Surfaces=api`) |
+| `worker` | тот же образ, `Host:Surfaces=worker`: `OutboxWorker` и `OutboxCleaner`, маршрутов API и портов наружу нет. API остановлен — заявки из очереди доходят до решения. Экземпляры делят очередь через `SKIP LOCKED`: `docker compose up -d --scale worker=2` |
 | `mock-external` | имитация чужих систем с задержками и переключателем сбоев (`/demo/faults`) |
 | `postgres` | все данные, включая файлы документов (`document_contents`) и ключи Data Protection |
 | `ollama` | только `--profile ai`: базовый запуск не требует гигабайтов весов, ассистент работает на правилах |
 | `ollama-pull` | только `--profile ai`, одноразовый: скачивает модель в том `ollama` |
 
-Контейнеров — <!--f:containers-->4<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 1,7 ГБ).
+Контейнеров — <!--f:containers-->6<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
 
 ### Как идёт заявка (последовательность, как реализовано)
 
@@ -106,7 +113,7 @@ sequenceDiagram
 - **Optimistic locking** (`xmin`) на агрегате заявки: два аналитика не перезапишут друг друга, конфликт не тратит попытку outbox.
 - **Correlation-ID** `X-Request-Id` от nginx до ответа, в scope логов и в `traceId` problem+json.
 - **Health/readiness**: `/health/ready` проверяет БД и mock-external (источник недоступен — `Degraded`, 200), `depends_on: condition: service_healthy` в compose.
-- **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter, зависшие заявки, состояние предохранителя по источнику, решения по исходам (`alfa_*`).
+- **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter, зависшие заявки, состояние предохранителя по источнику, решения по исходам, ответы ИИ и срабатывания гейтов ответа (`alfa_*`).
 
 ### Стек (как реализовано)
 
@@ -153,7 +160,7 @@ sequenceDiagram
 | Лента и метрики | Персональная лента, воронка, контрольная группа, PSI | `FeedService`, `FeedCard`, `RadarControlGroup`, `PilotMetricsService` | `Application/Feed`, `Application/Metrics` |
 | Агентский канал | Доступы, черновики, вознаграждение | `AgentMandate`, `AgentCommission`, `AgentMandateService`, `AgentDraftService` | `Domain/Agents`, `Application/Agents` |
 | Уведомления | Кому и что показать внутри продукта | `Notification`, `NotificationRules`, `NotificationService` | `Application/Notifications` |
-| ИИ | Ассистент, объяснения, сводка аналитику, подсказка агенту | `CreditAssistant`, `DecisionExplainer`, `UnderwriterCopilot`, `AgentCopilot`, `ILlmClient`, `FactGuard` | `Application/Ai`, `Infrastructure/Ai` |
+| ИИ | Ассистент, объяснения, сводка аналитику, подсказка агенту | `CreditAssistant`, `DecisionExplainer`, `UnderwriterCopilot`, `AgentCopilot`, `ILlmClient`, `FactGuard`, `AnswerGate`, `ScopedToolRunner` | `Application/Ai`, `Infrastructure/Ai` |
 
 Доменных событий три: `ApplicationStatusChanged`, `PipelineResumed`, `MandateChanged`. Их забирает `AppDbContext` при сохранении: в той же транзакции пишет шаг конвейера в outbox, уведомления и вознаграждение агента. Подписчиков в отдельных процессах нет.
 
@@ -168,7 +175,7 @@ sequenceDiagram
 | Данные вместо ветвлений | Пороги и ставки — поля `CreditProduct`, баллы — файл `scorecard.json` | Продукт или модель меняются без правок движка. Отдельных классов политики на продукт нет |
 | Ports & Adapters | Порты `IBorrowerDataGateway`, `ILoanApplicationRepository`, `IDocumentStore`, `ILlmClient`, `IAgentDirectory` в `Application`; адаптеры `MockExternalGateway`, `EfLoanApplicationRepository`, `EfDocumentStore`, `OllamaLlmClient`, `StubAgentDirectory` | Замена мока на настоящую систему — новый адаптер того же порта |
 | Устойчивость вокруг адаптера | Polly (`AddStandardResilienceHandler`) на HTTP-клиенте, свой предохранитель на источник — `ExternalCircuits` | Повторы и таймауты не вписаны в код источников |
-| Запасной вариант | `DisabledLlmClient` и тексты по правилам, `FactGuard` отбрасывает ответ модели с чужими числами | Основной сценарий не зависит от ИИ |
+| Запасной вариант | `DisabledLlmClient` и тексты по правилам, `FactGuard` и `AnswerGate` отбрасывают ответ модели с чужими числами, обещанием одобрения, чужими данными или выдуманным действием | Основной сценарий не зависит от ИИ |
 | Фабричные методы | `LoanApplication.Submit`, `LoanApplication.CreateDraft`, `DecisionEngine.MakeOffer` | Объект создаётся сразу правильным |
 | Transactional outbox | `AppDbContext` и `OutboxWorker` | Смена статуса и шаг конвейера записаны вместе |
 | Одна правда | Калькулятор, заявка, радар и аналитик вызывают один `DecisionEngine`; экран стоимость не считает — `RevolvingCost` и `CounterOfferPreview` приходят с сервера | Нельзя пообещать одно, а решить другое |

@@ -63,9 +63,11 @@ internal static class ToolJson
         return Serialize(new { type = "object", properties, required = props.Where(p => p.Required).Select(p => p.Name).ToArray() });
     }
 
-    public static object DecisionBrief(Decision d) => new
+    public static object DecisionBrief(Decision d, LoanRequest? request = null) => new
     {
         outcome = d.Outcome.ToString(),
+        requestedAmount = request?.Amount,
+        requestedTermMonths = request?.TermMonths,
         limit = d.Limit,
         rate = d.Offer?.Rate,
         monthlyPayment = d.Offer?.MonthlyPayment,
@@ -142,7 +144,7 @@ public sealed class SimulateTool(CompanyInsightsService insights) : IAssistantTo
             ["term"] = request.TermMonths.ToString(CultureInfo.InvariantCulture),
             ["umbrella"] = request.Umbrella ? "1" : "0",
         });
-        return new ToolResult(ToolJson.Serialize(ToolJson.DecisionBrief(decision)), Label, action);
+        return new ToolResult(ToolJson.Serialize(ToolJson.DecisionBrief(decision, request)), Label, action);
     }
 
     internal static (CreditProduct? Product, LoanRequest? Request, string? Error) ParseRequest(JsonElement args)
@@ -183,7 +185,9 @@ public sealed class ProductsTool : IAssistantTool
 
 public sealed class ApplicationsTool(LoanApplicationService applications) : IAssistantTool
 {
-    public string Name => "get_my_applications";
+    public const string ToolName = "get_my_applications";
+
+    public string Name => ToolName;
     public string Description => "Заявки клиента: номер, продукт, сумма, текущий статус, решение и что нужно сделать клиенту.";
     public string ParametersSchema => ToolJson.Schema();
     public string Label => "Проверяю ваши заявки";

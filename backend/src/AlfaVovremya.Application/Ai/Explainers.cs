@@ -16,7 +16,7 @@ public sealed record AiPoints(IReadOnlyList<string> Points, string Mode, string?
 /// «Объясни простыми словами»: LLM пересказывает паспорт решения. На вход — только reason codes,
 /// советы и условия (без ПДн и сырого текста документов), поэтому выдумать причину ей не из чего.
 /// </summary>
-public sealed class DecisionExplainer(ILlmClient llm, IMemoryCache cache, ILogger<DecisionExplainer> logger)
+public sealed class DecisionExplainer(ILlmClient llm, IMemoryCache cache, AiGateMetrics metrics, ILogger<DecisionExplainer> logger)
 {
     /// <summary>
     /// Объяснение — одно на состояние заявки: открытие карточки не вызывает модель каждый раз (на CPU это секунды),
@@ -57,7 +57,14 @@ public sealed class DecisionExplainer(ILlmClient llm, IMemoryCache cache, ILogge
                     LlmMessage.User(facts),
                 ], [], ct);
                 var text = LlmText.Clean(response.Content, 900);
-                if (text.Length > 0) return new AiText(text, "llm", llm.Model);
+                // Исход здесь известен, поэтому проверяем только числа: их модель могла выдумать
+                var known = AnswerGate.NumbersAreKnown(text, new AnswerFacts().AddJson(JsonDocument.Parse(facts).RootElement));
+                if (text.Length > 0 && known) return new AiText(text, "llm", llm.Model);
+                if (!known)
+                {
+                    metrics.Blocked([AnswerViolation.UnknownNumber]);
+                    logger.LogWarning("Объяснение LLM не прошло проверку чисел, используем шаблон");
+                }
             }
             catch (Exception ex) when (ex is LlmUnavailableException or TaskCanceledException && !ct.IsCancellationRequested)
             {

@@ -18,10 +18,13 @@ public sealed record AssistantReply(string Text, string Mode, string? Model, IRe
 /// 2) LLM с открытыми весами одним вызовом формулирует ответ строго по этим данным;
 /// 3) если роутер не узнал вопрос — LLM сама выбирает инструменты (tool calling).
 /// Без LLM тот же роутер отвечает шаблонами — основной сценарий от ИИ не зависит.
+/// Независимые инструменты выполняются параллельно; любой текст модели проходит <see cref="AnswerGate"/> до показа клиенту.
 /// </summary>
 public sealed partial class CreditAssistant(
     ILlmClient llm,
     IEnumerable<IAssistantTool> tools,
+    IAssistantToolRunner runner,
+    AiGateMetrics metrics,
     Companies.CompanyInsightsService companies,
     TimeProvider clock,
     ILogger<CreditAssistant> logger)
@@ -33,11 +36,18 @@ public sealed partial class CreditAssistant(
 
     private readonly IReadOnlyDictionary<string, IAssistantTool> _tools = tools.ToDictionary(t => t.Name);
 
-    private sealed record ToolRun(string Name, JsonElement Result);
+    private sealed record ToolRun(string Name, JsonElement Result, AssistantStep Step, AssistantAction? Action);
 
     private sealed record PlannedCall(string Tool, object Args);
 
     public async Task<AssistantReply> AskAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct)
+    {
+        var reply = await AnswerAsync(inn, message, history, ct);
+        metrics.Answered(reply.Mode);
+        return reply;
+    }
+
+    private async Task<AssistantReply> AnswerAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct)
     {
         var question = Trim(message);
         if (question.Length == 0) return new AssistantReply("Напишите вопрос — например, «хватит ли денег на зарплату в ноябре?»", "rules", null, [], []);
@@ -48,9 +58,7 @@ public sealed partial class CreditAssistant(
 
         var steps = new List<AssistantStep>();
         var actions = new List<AssistantAction>();
-        var runs = new List<ToolRun>();
-        foreach (var call in plan)
-            runs.Add(await RunToolAsync(ctx, call.Tool, JsonSerializer.SerializeToElement(call.Args), steps, actions, ct));
+        var runs = await RunToolsAsync(ctx, [.. plan.Select(c => (c.Tool, JsonSerializer.SerializeToElement(c.Args)))], steps, actions, ct);
 
         if (await llm.IsAvailableAsync(ct))
         {
@@ -87,27 +95,60 @@ public sealed partial class CreditAssistant(
         return [];
     }
 
-    private async Task<ToolRun> RunToolAsync(AssistantContext ctx, string name, JsonElement args, List<AssistantStep> steps, List<AssistantAction> actions, CancellationToken ct)
+    /// <summary>Вызовы одной группы друг от друга не зависят и идут параллельно; порядок шагов и кнопок — как в плане.</summary>
+    private async Task<List<ToolRun>> RunToolsAsync(
+        AssistantContext ctx, IReadOnlyList<(string Tool, JsonElement Args)> calls, List<AssistantStep> steps, List<AssistantAction> actions, CancellationToken ct)
+    {
+        var runs = await Task.WhenAll(calls.Select(c => RunToolAsync(ctx, c.Tool, c.Args, ct)));
+        foreach (var run in runs)
+        {
+            steps.Add(run.Step);
+            if (run.Action is not null) actions.Add(run.Action);
+        }
+        return [.. runs];
+    }
+
+    private async Task<ToolRun> RunToolAsync(AssistantContext ctx, string name, JsonElement args, CancellationToken ct)
     {
         var tool = _tools[name];
         ToolResult result;
         try
         {
-            result = await tool.ExecuteAsync(ctx, args, ct);
+            result = await runner.RunAsync(name, ctx, args, ct);
         }
         catch (ExternalSourceUnavailableException ex)
         {
             // Сбой внешнего источника не должен ронять ассистента — честно говорим, что данных сейчас нет
-            result = new ToolResult(JsonSerializer.Serialize(new { error = $"{ex.SourceName} временно недоступен, данные получить не удалось" }), tool.Label);
+            result = new ToolResult(ToolJson.Serialize(new { error = $"{ex.SourceName} временно недоступен, данные получить не удалось" }), tool.Label);
         }
         catch (DomainException ex)
         {
             // Условия, которые продукт не принимает (залог без оценки, сумма вне диапазона), — причина для ответа, а не сбой
             result = new ToolResult(ToolJson.Serialize(new { error = ex.Message }), tool.Label);
         }
-        steps.Add(new AssistantStep(tool.Name, result.Label));
-        if (result.Action is not null) actions.Add(result.Action);
-        return new ToolRun(name, JsonDocument.Parse(result.Json).RootElement);
+        return new ToolRun(name, JsonDocument.Parse(result.Json).RootElement, new AssistantStep(tool.Name, result.Label), result.Action);
+    }
+
+    /// <summary>Чему разрешено быть в ответе: данные инструментов этого ответа, их описания и сегодняшняя дата.</summary>
+    private AnswerFacts FactsFrom(AssistantContext ctx, IEnumerable<ToolRun> runs)
+    {
+        var facts = new AnswerFacts().AddInn(ctx.Inn).AddText(ctx.CompanyName).AddDate(DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+        foreach (var run in runs)
+        {
+            facts.AddJson(run.Result).AddText(_tools[run.Name].Description);
+            if (run.Name == ApplicationsTool.ToolName) facts.AddApplications(run.Result);
+        }
+        return facts;
+    }
+
+    private bool PassesGates(string text, AnswerFacts facts)
+    {
+        var violations = AnswerGate.Check(text, facts);
+        if (violations.Count == 0) return true;
+        metrics.Blocked(violations);
+        // Текст ответа в журнал не пишем: в нём могут быть данные клиента
+        logger.LogWarning("Ответ LLM не прошёл гейты: {Gates}", string.Join(", ", violations));
+        return false;
     }
 
     // ---------- 2. LLM формулирует ответ по данным (один вызов) ----------
@@ -135,12 +176,15 @@ public sealed partial class CreditAssistant(
         var response = await llm.ChatAsync(messages, [], ct);
         var text = LlmText.Clean(response.Content);
         if (text.Length == 0) throw new LlmUnavailableException("Пустой ответ модели");
+        // Модель потеряла или исказила цифры либо добавила своё — показываем проверенный черновик, а не убедительную ошибку
         if (!FactGuard.KeepsNumbers(draft, text))
         {
-            // Модель потеряла или исказила цифры — показываем проверенный черновик, а не убедительную ошибку
+            metrics.Blocked([AnswerViolation.UnknownNumber]);
             logger.LogWarning("Ответ LLM не прошёл проверку фактов, используем черновик правил");
             return new AssistantReply(draft, "rules", null, steps, Distinct(actions));
         }
+        if (!PassesGates(text, FactsFrom(ctx, runs).AddText(draft)))
+            return new AssistantReply(draft, "rules", null, steps, Distinct(actions));
         return new AssistantReply(text, "llm", llm.Model, steps, Distinct(actions));
     }
 
@@ -157,6 +201,7 @@ public sealed partial class CreditAssistant(
             .Select(t => new LlmToolDefinition(t.Name, t.Description, JsonDocument.Parse(t.ParametersSchema).RootElement))
             .ToList();
 
+        var runs = new List<ToolRun>();
         for (var round = 0; round < MaxRounds; round++)
         {
             var response = await llm.ChatAsync(messages, definitions, ct);
@@ -164,19 +209,19 @@ public sealed partial class CreditAssistant(
             {
                 var text = LlmText.Clean(response.Content);
                 if (text.Length == 0) throw new LlmUnavailableException("Пустой ответ модели");
+                // Черновика правил здесь нет — сверяем с результатами инструментов, которые модель вызвала сама
+                if (!PassesGates(text, FactsFrom(ctx, runs)))
+                    return new AssistantReply(ComposeWithRules(question, runs), "rules", null, steps, Distinct(actions));
                 return new AssistantReply(text, "llm", llm.Model, steps, Distinct(actions));
             }
             messages.Add(LlmMessage.Assistant(response.Content, response.ToolCalls));
-            foreach (var call in response.ToolCalls.Take(MaxToolCallsPerRound))
-            {
-                if (!_tools.ContainsKey(call.Name))
-                {
-                    messages.Add(LlmMessage.Tool(call.Name, "{\"error\":\"нет такого инструмента\"}"));
-                    continue;
-                }
-                var run = await RunToolAsync(ctx, call.Name, call.Arguments, steps, actions, ct);
-                messages.Add(LlmMessage.Tool(call.Name, run.Result.GetRawText()));
-            }
+            var calls = response.ToolCalls.Take(MaxToolCallsPerRound).ToList();
+            var done = await RunToolsAsync(ctx, [.. calls.Where(c => _tools.ContainsKey(c.Name)).Select(c => (c.Name, c.Arguments))], steps, actions, ct);
+            runs.AddRange(done);
+            // Ответы модели отдаём в порядке её вызовов, неизвестный инструмент — ошибкой на своём месте
+            var next = 0;
+            foreach (var call in calls)
+                messages.Add(LlmMessage.Tool(call.Name, _tools.ContainsKey(call.Name) ? done[next++].Result.GetRawText() : "{\"error\":\"нет такого инструмента\"}"));
         }
         throw new LlmUnavailableException("Модель не завершила ответ за отведённое число шагов");
     }
@@ -235,7 +280,8 @@ public sealed partial class CreditAssistant(
                         $"• {a.GetProperty("number").GetString()} — {a.GetProperty("product").GetString()} на {Rub(a.GetProperty("amount").GetDecimal())}: {a.GetProperty("status").GetString()}" +
                         (a.TryGetProperty("nextStep", out var n) && n.ValueKind == JsonValueKind.String ? $". Что сделать: {n.GetString()}." : ".")));
             case "simulate_loan":
-                return DescribeDecision(run.Result, ExtractAmount(q) ?? 0);
+                // В агентном цикле суммы в вопросе может не быть — берём ту, что посчитал симулятор
+                return DescribeDecision(run.Result, ExtractAmount(q) ?? run.Result.GetProperty("requestedAmount").GetDecimal());
             case "get_cashflow_forecast":
             {
                 if (run.Result.GetProperty("gap").ValueKind == JsonValueKind.Null)

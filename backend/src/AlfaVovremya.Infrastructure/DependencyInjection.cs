@@ -18,7 +18,7 @@ namespace AlfaVovremya.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool runWorker = true)
     {
         var connectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("Не задана строка подключения ConnectionStrings:Postgres");
@@ -52,7 +52,7 @@ public static class DependencyInjection
         // Порядок важен: сначала миграции, затем worker (и сидеры Api, которые регистрируются позже)
         if (configuration.GetValue("Database:MigrateOnStartup", true))
             services.AddHostedService<DatabaseMigrator>();
-        if (configuration.GetValue("Pipeline:RunWorker", true))
+        if (runWorker && configuration.GetValue("Pipeline:RunWorker", true))
         {
             services.AddHostedService<OutboxWorker>();
             services.AddHostedService<OutboxCleaner>();

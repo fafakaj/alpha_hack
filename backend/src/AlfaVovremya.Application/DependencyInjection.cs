@@ -54,6 +54,8 @@ public static class DependencyInjection
         services.AddScoped<IAssistantTool, ProductsTool>();
         services.AddScoped<IAssistantTool, ApplicationsTool>();
         services.AddScoped<IAssistantTool, PrepareApplicationTool>();
+        services.AddSingleton<IAssistantToolRunner, ScopedToolRunner>();
+        services.AddSingleton<AiGateMetrics>();
         services.AddScoped<CreditAssistant>();
         services.AddMemoryCache();
         services.AddScoped<DecisionExplainer>();

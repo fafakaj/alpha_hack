@@ -36,10 +36,15 @@ if (args is ["--healthcheck", var healthUrl])
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationLayer();
-builder.Services.AddInfrastructure(builder.Configuration);
+var surfaces = HostSurfaces.From(builder.Configuration);
+builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker);
 builder.Services.AddScoped<DemoData>();
-builder.Services.AddHostedService<DemoSeeder>();
-builder.Services.AddHostedService<FeedSeeder>();
+// Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
+if (surfaces.Api && builder.Configuration.GetValue("Database:MigrateOnStartup", true))
+{
+    builder.Services.AddHostedService<DemoSeeder>();
+    builder.Services.AddHostedService<FeedSeeder>();
+}
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));
@@ -189,9 +194,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-app.MapOpenApi("/openapi/{documentName}.json");
-app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API").AddDocument("v1"));
-app.MapApi();
+if (surfaces.Api)
+{
+    app.MapOpenApi("/openapi/{documentName}.json");
+    app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API").AddDocument("v1"));
+    app.MapApi();
+}
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 // Метрики для Prometheus: очередь конвейера, dead letter, предохранители источников, решения по исходам.
@@ -199,6 +207,8 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct) =>
         Results.Text(PrometheusText.Write(await metrics.CollectAsync(ct)), PrometheusText.ContentType))
     .ExcludeFromDescription();
+
+if (args is [Migration.Argument]) return await Migration.RunAsync(app.Services);
 
 app.Run();
 return 0;
