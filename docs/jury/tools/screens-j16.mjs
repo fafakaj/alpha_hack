@@ -101,7 +101,7 @@ await step('1-10', async () => {
   L('J16-1 экран аналитика', await flat(p.locator('.uw-terms')));
   await p.locator('.uw-terms').screenshot({ path: `${OUT}J16-1-counteroffer-form-${SFX}.png` });
   await n.nth(2).fill('24'); await p.waitForTimeout(1500);
-  L('J16-10 ставка 24%', await flat(p.locator('.uw-terms .uw-warn')), '· кнопка неактивна', await p.locator('.uw-terms button').isDisabled());
+  L('J16-10 ставка 24%', await flat(p.locator('.uw-terms .gated-reason')), '· кнопка неактивна', await p.locator('.uw-terms button').getAttribute('aria-disabled'));
   await p.locator('.uw-terms').screenshot({ path: `${OUT}J16-10-min-rate-${SFX}.png` });
   const tokens = []; for (const l of ['analyst', 'analyst2']) tokens.push((await j('POST', '/backoffice/login', { login: l, password: 'alfa-demo' }))[1].accessToken);
   const d = { verdict: 'COUNTER_OFFER', comment: 'проверка', amount: 500000, termMonths: 12, rate: 0.25 }; let r;

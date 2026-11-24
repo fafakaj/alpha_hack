@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { GatedButton } from '../components/Gated';
 import { LabeledSlider } from '../components/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
@@ -7,6 +8,7 @@ import { useCompanyProfile, usePersona } from '../state/usePersona';
 import { OverdraftCost } from '../components/OverdraftCost';
 import { clamp, counterOfferHint, sliderStep, sliderTop, validValue } from '../domain/calculator';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
+import { consentsReason, pledgeReason } from '../domain/reasons';
 import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
 import { useStore } from '../state/store';
@@ -77,7 +79,6 @@ export function Apply() {
   ];
   // Что банк действительно заполнил сам: поле с источником (обороты клиента другого банка придут только с выпиской)
   const filledByBank = autofilled.filter(([, , src]) => src !== '—');
-  const allConsents = consents.bki && consents.pd && consents.fns;
 
   const send = async () => {
     setSending(true);
@@ -243,13 +244,13 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <Button view="accent" size={48} disabled={step === 0 && pledgeMissing} onClick={() => setStep(step + 1)}>
+            <GatedButton view="accent" size={48} reason={step === 0 ? pledgeReason(collateral, pledge) : null} onClick={() => setStep(step + 1)}>
               Далее
-            </Button>
+            </GatedButton>
           ) : (
-            <Button view="accent" size={48} disabled={!allConsents || sending} loading={sending} onClick={() => void send()}>
+            <GatedButton view="accent" size={48} reason={consentsReason([consents.bki, consents.pd, consents.fns])} loading={sending} onClick={() => void send()}>
               Отправить заявку
-            </Button>
+            </GatedButton>
           )}
         </div>
       </div>

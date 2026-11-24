@@ -1,5 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
 import { Modal } from '@alfalab/core-components/modal';
+import { GatedButton } from './Gated';
 import type { ReactNode } from 'react';
 
 /**
@@ -11,7 +12,7 @@ export function ConfirmDialog({
   title,
   confirmLabel,
   children,
-  disabled,
+  reason,
   onConfirm,
   onClose,
 }: {
@@ -19,8 +20,8 @@ export function ConfirmDialog({
   title: string;
   confirmLabel: string;
   children?: ReactNode;
-  /** Кнопка подтверждения недоступна, пока не заполнено обязательное поле */
-  disabled?: boolean;
+  /** Почему подтвердить пока нельзя (не заполнено обязательное поле) */
+  reason?: string | null;
   onConfirm(): void;
   onClose(): void;
 }) {
@@ -30,17 +31,17 @@ export function ConfirmDialog({
       <Modal.Content>{children}</Modal.Content>
       <Modal.Footer>
         <div className="row">
-          <Button
+          <GatedButton
             view="accent"
             size={48}
-            disabled={disabled}
+            reason={reason}
             onClick={() => {
               onConfirm();
               onClose();
             }}
           >
             {confirmLabel}
-          </Button>
+          </GatedButton>
           <Button view="secondary" size={48} onClick={onClose}>
             Отмена
           </Button>

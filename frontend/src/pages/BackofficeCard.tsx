@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { api, type AiPoints, type ClientDebtDto, type CounterOfferPreview, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GatedButton } from '../components/Gated';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
 import { OverdraftCost } from '../components/OverdraftCost';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
+import { requiredText } from '../domain/reasons';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
 import { COLLATERAL_LABEL, type Decision, type LoanApplication, type Pledge } from '../domain/types';
@@ -131,14 +133,10 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
         )}
         {p?.offer?.revolving && <OverdraftCost cost={p.offer.revolving} />}
       </div>
-      {blocked && (
-        <p className="uw-warn" id="uw-blocked" role="alert">
-          {blocked}
-        </p>
-      )}
-      <Button view="secondary" size={48} block disabled={!fresh || blocked !== null} aria-describedby={blocked ? 'uw-blocked' : undefined} onClick={() => onSubmit(terms)}>
+      {/* Почему отправить нельзя — у кнопки, а не после отказа сервера */}
+      <GatedButton view="secondary" size={48} block reason={blocked} disabled={!fresh && !blocked} onClick={() => onSubmit(terms)}>
         Отправить контроферту {formatRubShort(amount)} на {term} мес.
-      </Button>
+      </GatedButton>
     </div>
   );
 }
@@ -216,7 +214,9 @@ export function BackofficeCard() {
   if (!app) {
     return (
       <main className="page">
-        <Link to="/backoffice">← К очереди</Link>
+        <p>
+          {store.online === null ? 'Загружаем заявку…' : 'Заявка не найдена: её нет или клиент её ещё не подтвердил.'} <Link to="/backoffice">К очереди</Link>
+        </p>
       </main>
     );
   }
@@ -367,16 +367,15 @@ export function BackofficeCard() {
                     >
                       Подтвердить решение
                     </Button>
-                    <Button
+                    <GatedButton
                       view="secondary"
                       size={48}
                       block
-                      disabled={!comment.trim()}
-                      title={comment.trim() ? undefined : 'Напишите в комментарии, что доработать'}
+                      reason={requiredText(comment, 'Напишите в комментарии, что доработать')}
                       onClick={() => void store.returnForRework(app.id, comment.trim()).catch(() => undefined)}
                     >
                       Вернуть на доработку
-                    </Button>
+                    </GatedButton>
                   </div>
                 )}
               </div>
@@ -402,16 +401,15 @@ export function BackofficeCard() {
                     Одобрить запрошенную сумму
                   </Button>
                   <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
-                  <Button
+                  <GatedButton
                     view="secondary"
                     size={48}
                     block
-                    disabled={!comment.trim()}
-                    title={comment.trim() ? undefined : 'Напишите в комментарии, какие документы нужны клиенту'}
+                    reason={requiredText(comment, 'Напишите в комментарии, какие документы нужны клиенту')}
                     onClick={() => void store.underwriterDecide(app.id, 'NEED_INFO', comment.trim()).catch(() => undefined)}
                   >
                     Запросить документы
-                  </Button>
+                  </GatedButton>
                   <Button view="outlined" size={48} block onClick={() => setConfirmReject(true)} aria-haspopup="dialog">
                     Отказать
                   </Button>
@@ -421,7 +419,7 @@ export function BackofficeCard() {
                   open={confirmReject}
                   title={`Отказать по заявке ${app.number}?`}
                   confirmLabel="Отказать"
-                  disabled={!comment.trim()}
+                  reason={requiredText(comment, 'Напишите причину отказа')}
                   onConfirm={() => void store.underwriterDecide(app.id, 'REJECTED', comment.trim()).catch(() => undefined)}
                   onClose={() => setConfirmReject(false)}
                 >

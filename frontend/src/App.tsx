@@ -1,9 +1,11 @@
 import { Switch } from '@alfalab/core-components/switch';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AssistantPanel } from './components/AssistantPanel';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { Logo } from './components/Brand';
+import { api } from './api/client';
+import { NoAccess } from './components/Gated';
 import { MascotLoader } from './components/MascotLoader';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
@@ -197,13 +199,16 @@ function CabinetLayout() {
 
 function BankLayout() {
   const { setBankView, refresh } = useStore();
+  const navigate = useNavigate();
   const bank = useBankUser();
   useEffect(() => {
     setBankView(true);
     return () => setBankView(false);
   }, [setBankView]);
   const signedIn = bank.name !== null;
-  const atQueue = useLocation().pathname.replace(/\/$/, '') === '/backoffice';
+  const path = useLocation().pathname.replace(/\/$/, '');
+  // Очередь и карточки заявок — аналитику; метрики и лента — всем сотрудникам
+  const analystOnly = path !== '/backoffice/metrics' && path !== '/backoffice/feed';
   const context: BankOutletContext = { bank };
   return (
     <>
@@ -248,9 +253,11 @@ function BankLayout() {
         </aside>
         <div className="content">
           {!bank.checked ? null : signedIn ? (
-            // Очередь и решения — только аналитику; маркетинг сразу попадает в метрики
-            atQueue && !bank.isUnderwriter ? (
-              <Navigate to="/backoffice/metrics" replace />
+            analystOnly && !bank.isUnderwriter ? (
+              <NoAccess what={path === '/backoffice' ? 'Очередь заявок' : 'Карточка заявки'} who="Кредитный аналитик" you={bank.isMarketing ? 'Маркетинг' : bank.name!}>
+                <Link to="/backoffice/metrics" className="link">Метрики пилота</Link>
+                <Link to="/backoffice/feed" className="link">Лента клиентов</Link>
+              </NoAccess>
             ) : (
               <ProductsGate>
                 <Outlet context={context} />
@@ -260,6 +267,9 @@ function BankLayout() {
             <BankLogin
               onLogin={async (login, password) => {
                 await bank.login(login, password);
+                // Вход ведёт на рабочий экран роли; чужой экран по ссылке — «Нет доступа», а не тихая переадресация
+                const { roles, role } = await api.bankMe();
+                if (path === '/backoffice' && !(roles ?? [role]).includes('underwriter')) navigate('/backoffice/metrics', { replace: true });
                 await refresh();
               }}
             />

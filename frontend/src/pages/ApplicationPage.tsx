@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
+import { GatedButton } from '../components/Gated';
 import { OverdraftCost } from '../components/OverdraftCost';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Mascot } from '../components/Mascot';
@@ -492,9 +493,9 @@ function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boole
         Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
         версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
       </p>
-      <Button view="accent" size={48} disabled={!agreed} onClick={onSign}>
+      <GatedButton view="accent" size={48} reason={agreed ? null : 'Подтвердите, что ознакомились с условиями'} onClick={onSign}>
         Подписать договор
-      </Button>
+      </GatedButton>
     </div>
   );
 }

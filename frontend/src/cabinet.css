@@ -2328,16 +2328,47 @@ body {
   font-size: 13px;
   color: var(--text-2);
 }
-/* Причина, по которой контроферту не отправить: во всю ширину формы, читаемым цветом */
-.uw-terms > p.uw-warn {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 14px;
-  color: #a04a00;
-}
 .calc-limit-note {
   margin: 8px 0 0;
   font-size: 13px;
   line-height: 1.4;
   color: var(--text-2);
+}
+
+/* Недоступное действие с причиной (J5) */
+.gated {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+.gated:not(.block) {
+  align-items: flex-start;
+}
+.gated.block {
+  display: flex;
+}
+.uw-terms > .gated {
+  grid-column: 1 / -1;
+}
+.gated [aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.gated-reason {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #a04a00;
+}
+.gated-reason.pressed {
+  font-weight: 600;
+}
+.row.between > .gated,
+.ob-actions > .gated {
+  align-items: flex-end;
+  text-align: right;
+}
+.no-access h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
 }
