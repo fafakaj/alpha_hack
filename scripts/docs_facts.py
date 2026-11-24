@@ -36,9 +36,12 @@ def run(args: list[str], cwd: str) -> str:
 
 
 def backend_tests(project: str) -> int:
-    out = run(["dotnet", "test", "--project", f"tests/AlfaVovremya.{project}.Tests", "--no-build", "--list-tests", *os.environ.get("DOTNET_TEST_ARGS", "").split()], "backend")
-    # «Discovered 339 tests.» / «Test discovery summary: found 339 test(s)» — слова зависят от версии и языка, число последнее
-    return int(re.findall(r"\d+", out.strip().splitlines()[-1].split("duration")[0])[0]) if not (m := re.findall(r"\((\d+)\)|found (\d+) test", out)) else int(next(x for x in m[-1] if x))
+    out = run(["dotnet", "test", "--project", f"tests/AlfaVovremya.{project}.Tests", "--no-build", "--list-tests"], "backend")
+    # Считаем строки с именами тестов: итоговая фраза зависит от языка системы
+    count = len(re.findall(r"^\s+AlfaVovremya\.", out, re.M))
+    if count == 0:
+        sys.exit(f"Не удалось перечислить тесты {project}:\n{out[-1500:]}")
+    return count
 
 
 def facts(with_tests: bool) -> dict[str, str]:
