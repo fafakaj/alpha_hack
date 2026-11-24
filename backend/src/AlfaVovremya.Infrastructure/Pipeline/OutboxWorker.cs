@@ -1,5 +1,4 @@
 using AlfaVovremya.Application.Pipeline;
-using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,10 +9,10 @@ using Microsoft.Extensions.Options;
 namespace AlfaVovremya.Infrastructure.Pipeline;
 
 /// <summary>
-/// Worker конвейера на аренде сообщений:
+/// Worker фоновой работы на аренде сообщений; что делать с сообщением, решает <see cref="IOutboxHandler"/> его вида:
 /// 1) короткая транзакция берёт пачку сообщений в аренду (<c>FOR UPDATE SKIP LOCKED</c>, <c>LockedUntil = now() + lease</c>);
 /// 2) шаги выполняются параллельно (не больше <c>Pipeline:Concurrency</c>), внешние вызовы — без открытой транзакции;
-/// 3) результат шага сохраняется короткой транзакцией с проверкой версии заявки (xmin), отметка сообщения — только владельцем аренды.
+/// 3) результат шага сохраняется короткой транзакцией с проверкой версии объекта (xmin), отметка сообщения — только владельцем аренды.
 /// Если экземпляр упал посреди шага, после истечения аренды сообщение подхватит другой экземпляр.
 /// Время аренды, паузы и отметок — по часам PostgreSQL (<c>now()</c>), а не экземпляра: при расхождении часов
 /// между экземплярами один не заберёт чужую действующую аренду и не пропустит доступное сообщение.
@@ -28,13 +27,21 @@ public sealed class OutboxWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("Конвейер заявок запущен: {Instance}, пачка {BatchSize}, параллельно {Concurrency}",
-            InstanceId, options.Value.BatchSize, options.Value.Concurrency);
+        OutboxKind[] kinds;
+        await using (var scope = scopes.CreateAsyncScope())
+            kinds = [.. scope.ServiceProvider.GetServices<IOutboxHandler>().Select(h => h.Kind)];
+        logger.LogInformation("Фоновая обработка запущена: {Instance}, виды {Kinds}, пачка {BatchSize}", InstanceId, string.Join(", ", kinds), options.Value.BatchSize);
+        // У каждого вида свой цикл: пачка одного вида не ждёт, пока закончится медленная пачка другого
+        await Task.WhenAll(kinds.Select(kind => RunAsync(kind, stoppingToken)));
+    }
+
+    private async Task RunAsync(OutboxKind kind, CancellationToken stoppingToken)
+    {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                var processed = await ProcessBatchAsync(stoppingToken);
+                var processed = await ProcessBatchAsync(stoppingToken, kind);
                 if (processed == 0)
                     await Task.Delay(options.Value.PollIntervalMs, stoppingToken);
             }
@@ -44,18 +51,18 @@ public sealed class OutboxWorker(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Ошибка цикла конвейера");
+                logger.LogError(ex, "Ошибка цикла {Kind}", kind);
                 await Task.Delay(2000, stoppingToken);
             }
         }
     }
 
     /// <summary>Берёт пачку в аренду и обрабатывает её. Возвращает число взятых сообщений.</summary>
-    internal async Task<int> ProcessBatchAsync(CancellationToken ct)
+    internal async Task<int> ProcessBatchAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline)
     {
-        var batch = await LeaseAsync(ct);
+        var batch = await LeaseAsync(ct, kind);
         if (batch.Count == 0) return 0;
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Value.Concurrency), CancellationToken = ct };
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Value.KindConcurrency.GetValueOrDefault(kind, options.Value.Concurrency)), CancellationToken = ct };
         await Parallel.ForEachAsync(batch, parallel, async (message, token) =>
         {
             try
@@ -66,7 +73,7 @@ public sealed class OutboxWorker(
             {
                 // Не записалась отметка (сбой соединения с БД и т. п.): остальные сообщения пачки обрабатываются дальше,
                 // это возьмут снова, когда истечёт аренда, — шаг идемпотентен
-                logger.LogError(ex, "Не удалось отметить сообщение {MessageId} заявки {ApplicationId}", message.Id, message.ApplicationId);
+                logger.LogError(ex, "Не удалось отметить сообщение {MessageId} ({Kind} {SubjectId})", message.Id, message.Kind, message.SubjectId);
             }
         });
         return batch.Count;
@@ -77,12 +84,13 @@ public sealed class OutboxWorker(
     /// аренды нет или она истекла), пропуская строки, которые прямо сейчас берёт другой экземпляр, и записать аренду.
     /// Попытка засчитывается при взятии: сообщение, которое роняет процесс, тоже дойдёт до dead letter.
     /// </summary>
-    internal async Task<IReadOnlyList<OutboxMessage>> LeaseAsync(CancellationToken ct)
+    internal async Task<IReadOnlyList<OutboxMessage>> LeaseAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var lease = TimeSpan.FromSeconds(options.Value.LeaseSeconds);
         var limit = Math.Max(1, options.Value.BatchSize);
+        var name = kind.ToString();
 
         var leased = await db.Outbox
             .FromSql($"""
@@ -90,7 +98,7 @@ public sealed class OutboxWorker(
                 SET "LockedUntil" = now() + {lease}, "LockedBy" = {InstanceId}, "Attempts" = "Attempts" + 1
                 WHERE "Id" IN (
                     SELECT "Id" FROM outbox_messages
-                    WHERE "ProcessedAt" IS NULL AND "AvailableAt" <= now()
+                    WHERE "Kind" = {name} AND "ProcessedAt" IS NULL AND "AvailableAt" <= now()
                       AND ("LockedUntil" IS NULL OR "LockedUntil" <= now())
                     ORDER BY "Id"
                     LIMIT {limit}
@@ -109,19 +117,18 @@ public sealed class OutboxWorker(
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            var processor = scope.ServiceProvider.GetRequiredService<PipelineProcessor>();
-            result = await processor.AdvanceAsync(message.ApplicationId, ct, ParseStep(message.Step));
+            result = await Handler(scope.ServiceProvider, message).HandleAsync(Work(message), ct);
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Заявку в это же время изменил клиент или аналитик: шаг повторим на свежем состоянии
-            logger.LogInformation("Заявка {ApplicationId} изменилась во время шага — повторим", message.ApplicationId);
+            // Объект в это же время изменил клиент или аналитик: шаг повторим на свежем состоянии
+            logger.LogInformation("{Kind} {SubjectId}: объект изменился во время шага — повторим", message.Kind, message.SubjectId);
             await ReleaseAsync(message, ct);
             return;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogError(ex, "Шаг конвейера для заявки {ApplicationId} упал (попытка {Attempt})", message.ApplicationId, message.Attempts);
+            logger.LogError(ex, "{Kind} {SubjectId}: шаг упал (попытка {Attempt})", message.Kind, message.SubjectId, message.Attempts);
             await FailAsync(message, ex.Message, sourceUnavailable: false, ct);
             return;
         }
@@ -172,14 +179,13 @@ public sealed class OutboxWorker(
     }
 
     /// <summary>
-    /// Dead letter: сообщение остаётся в таблице с ошибкой, а заявка в той же транзакции помечается задержанной —
+    /// Dead letter: сообщение остаётся в таблице с ошибкой, а обработчик в той же транзакции отмечает объект. Заявка становится задержанной —
     /// клиент видит причину, аналитик — заявку в списке «требуют внимания» и кнопку «Повторить».
     /// </summary>
     private async Task DeadLetterAsync(OutboxMessage message, string lastError, bool sourceUnavailable, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var processor = scope.ServiceProvider.GetRequiredService<PipelineProcessor>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var updated = await Owned(db, message).ExecuteUpdateAsync(s => s
@@ -191,10 +197,10 @@ public sealed class OutboxWorker(
             logger.LogWarning("Аренда сообщения {MessageId} истекла до отметки — его уже взял другой экземпляр", message.Id);
             return;
         }
-        await processor.MarkStalledAsync(message.ApplicationId, sourceUnavailable, ct);
+        await Handler(scope.ServiceProvider, message).DeadLetteredAsync(Work(message), sourceUnavailable, ct);
         await tx.CommitAsync(ct);
-        logger.LogError("Заявка {ApplicationId}: повторы исчерпаны ({Attempts}), сообщение {MessageId} в dead letter: {Error}",
-            message.ApplicationId, message.Attempts, message.Id, lastError);
+        logger.LogError("{Kind} {SubjectId}: повторы исчерпаны ({Attempts}), сообщение {MessageId} в dead letter: {Error}",
+            message.Kind, message.SubjectId, message.Attempts, message.Id, lastError);
     }
 
     /// <summary>
@@ -216,8 +222,10 @@ public sealed class OutboxWorker(
     private IQueryable<OutboxMessage> Owned(AppDbContext db, OutboxMessage message) =>
         db.Outbox.Where(m => m.Id == message.Id && m.LockedBy == InstanceId && m.Attempts == message.Attempts);
 
-    private static ApplicationStatus? ParseStep(string? step) =>
-        Enum.TryParse<ApplicationStatus>(step, out var status) ? status : null;
+    private static IOutboxHandler Handler(IServiceProvider services, OutboxMessage message) =>
+        services.GetServices<IOutboxHandler>().Single(h => h.Kind == message.Kind);
+
+    private static OutboxWork Work(OutboxMessage message) => new(message.SubjectId, message.Step);
 
     private static TimeSpan Backoff(int attempt) => TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, attempt)));
 }

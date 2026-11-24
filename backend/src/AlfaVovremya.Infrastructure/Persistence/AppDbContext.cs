@@ -1,9 +1,11 @@
 using System.Text.Json;
 using AlfaVovremya.Application.Notifications;
+using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -32,6 +34,12 @@ public sealed class PipelineOptions
     public int Concurrency { get; set; } = 4;
 
     /// <summary>
+    /// Своя параллельность для вида сообщений: <c>Pipeline:KindConcurrency:OfferScan = 1</c>. Не задана — <see cref="Concurrency"/>.
+    /// У каждого вида свой цикл: долгий скан предложений не задерживает заявки.
+    /// </summary>
+    public Dictionary<OutboxKind, int> KindConcurrency { get; set; } = [];
+
+    /// <summary>
     /// Срок аренды сообщения. Если экземпляр упал посреди шага, после этого срока сообщение
     /// подхватит другой экземпляр. Должен быть заметно больше самого долгого шага (обогащение — до 8 с).
     /// </summary>
@@ -44,21 +52,21 @@ public sealed class PipelineOptions
     public int OutboxCleanupIntervalMinutes { get; set; } = 60;
 }
 
-/// <summary>Сообщение transactional outbox: «выполни следующий шаг конвейера для заявки».</summary>
+/// <summary>Сообщение transactional outbox: «выполни работу такого-то вида для такого-то объекта».</summary>
 public sealed class OutboxMessage
 {
-    public const string PipelineStep = "PipelineStep";
-
     public long Id { get; set; }
-    public Guid ApplicationId { get; set; }
-    public string Type { get; set; } = PipelineStep;
+    public OutboxKind Kind { get; set; } = OutboxKind.Pipeline;
+
+    /// <summary>Заявка, кредит или компания — определяет <see cref="Kind"/>, внешнего ключа нет.</summary>
+    public Guid SubjectId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset AvailableAt { get; set; }
     public int Attempts { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public string? LastError { get; set; }
 
-    /// <summary>Статус заявки, для которого записан шаг. Если заявка уже ушла дальше, сообщение пропускается.</summary>
+    /// <summary>Уточнение для обработчика. У конвейера — статус заявки, для которого записан шаг: если она ушла дальше, сообщение пропускается.</summary>
     public string? Step { get; set; }
 
     /// <summary>Аренда: до этого момента сообщение обрабатывает экземпляр <see cref="LockedBy"/>, другие его не берут.</summary>
@@ -101,6 +109,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<AgentMandate> AgentMandates => Set<AgentMandate>();
     public DbSet<AgentCommission> AgentCommissions => Set<AgentCommission>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Loan> Loans => Set<Loan>();
 
     /// <summary>Не больше одного незакрытого доступа на пару агент–клиент.</summary>
     public const string OpenMandateIndex = "ux_agent_mandates_open";
@@ -195,10 +204,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         {
             b.ToTable("outbox_messages");
             b.HasKey(m => m.Id);
-            b.Property(m => m.Type).HasMaxLength(50);
+            b.Property(m => m.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OutboxKind.Pipeline).HasSentinel(OutboxKind.Pipeline);
             b.Property(m => m.Step).HasMaxLength(20);
             b.Property(m => m.LockedBy).HasMaxLength(100);
-            b.HasIndex(m => new { m.ProcessedAt, m.AvailableAt });
+            b.HasIndex(m => new { m.Kind, m.ProcessedAt, m.AvailableAt });
         });
 
         modelBuilder.Entity<AgentMandate>(b =>
@@ -245,6 +254,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(n => new { n.Role, n.RecipientId, n.CreatedAt });
         });
 
+        LoanModelConfiguration.Apply(modelBuilder);
         FeedModelConfiguration.Apply(modelBuilder);
     }
 
@@ -262,7 +272,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             foreach (var step in application.DomainEvents.Select(PipelineStep))
             {
                 if (step is not { } status || !StatusTransitions.Automatic.Contains(status)) continue;
-                steps.Add(new OutboxMessage { ApplicationId = application.Id, Step = status.ToString() });
+                steps.Add(new OutboxMessage { SubjectId = application.Id, Step = status.ToString() });
             }
             foreach (var changed in application.DomainEvents.OfType<ApplicationStatusChanged>())
             {
@@ -270,6 +280,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 // Вознаграждение — в той же транзакции, что и выдача: второй раз заявка в DISBURSED не перейдёт, а индекс подстрахует
                 if (changed.To == ApplicationStatus.Disbursed && AgentCommission.For(application, changed.OccurredAt) is { } commission)
                     AgentCommissions.Add(commission);
+                // Кредит — там же: выданная заявка без кредита или два кредита на заявку невозможны (уникальный индекс)
+                if (changed.To == ApplicationStatus.Disbursed && Loan.For(application, changed.OccurredAt) is { } loan)
+                    Loans.Add(loan);
             }
             application.ClearDomainEvents();
         }

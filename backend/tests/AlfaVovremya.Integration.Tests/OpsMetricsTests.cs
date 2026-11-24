@@ -35,9 +35,9 @@ public sealed class OpsMetricsTests(PostgresFixture postgres) : IAsyncLifetime
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var now = _clock.GetUtcNow();
             var any = db.Applications.Select(a => a.Id).First();
-            db.Outbox.Add(new OutboxMessage { ApplicationId = any, Step = "Validation", CreatedAt = now.AddSeconds(-90), AvailableAt = now });
-            db.Outbox.Add(new OutboxMessage { ApplicationId = any, Step = "Validation", CreatedAt = now.AddSeconds(-5), AvailableAt = now });
-            db.Outbox.Add(new OutboxMessage { ApplicationId = any, Step = "Enrichment", CreatedAt = now.AddMinutes(-10), AvailableAt = now, ProcessedAt = now, LastError = "Внешний источник недоступен" });
+            db.Outbox.Add(new OutboxMessage { SubjectId = any, Step = "Validation", CreatedAt = now.AddSeconds(-90), AvailableAt = now });
+            db.Outbox.Add(new OutboxMessage { SubjectId = any, Step = "Validation", CreatedAt = now.AddSeconds(-5), AvailableAt = now });
+            db.Outbox.Add(new OutboxMessage { SubjectId = any, Step = "Enrichment", CreatedAt = now.AddMinutes(-10), AvailableAt = now, ProcessedAt = now, LastError = "Внешний источник недоступен" });
             await db.SaveChangesAsync(ct);
         }
 
@@ -46,9 +46,9 @@ public sealed class OpsMetricsTests(PostgresFixture postgres) : IAsyncLifetime
             text = PrometheusText.Write(await scope.ServiceProvider.GetRequiredService<OpsMetricsCollector>().CollectAsync(ct));
 
         var lines = text.Split('\n');
-        Assert.Contains("alfa_outbox_pending 2", lines);
-        Assert.Contains("alfa_outbox_oldest_pending_age_seconds 90", lines);
-        Assert.Contains("alfa_outbox_dead_letters 1", lines);
+        Assert.Contains("alfa_outbox_pending{kind=\"pipeline\"} 2", lines);
+        Assert.Contains("alfa_outbox_oldest_pending_age_seconds{kind=\"pipeline\"} 90", lines);
+        Assert.Contains("alfa_outbox_dead_letters{kind=\"pipeline\"} 1", lines);
         Assert.Contains("alfa_applications_stalled 0", lines);
         Assert.Contains("alfa_decisions{outcome=\"APPROVED\",decided_by=\"auto\"} 1", lines);
         Assert.Contains("alfa_decisions{outcome=\"MANUAL_REVIEW\",decided_by=\"auto\"} 1", lines);
