@@ -15,7 +15,22 @@ public sealed record RadarOffer(ProductCode Product, decimal Amount, bool Covers
 /// ActiveOverdraft — уже одобренный или выданный овердрафт: радар учитывает его лимит и не предлагает второй.
 /// RadarNotice — почему предложения нет, хотя разрыв есть (источник для оценки не ответил).
 /// </summary>
-public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null, string? RadarNotice = null);
+public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null, string? RadarNotice = null)
+{
+    /// <summary>
+    /// Сколько разрыва закрывает действующий овердрафт. Пусто, если закрывать нечего: нет лимита, нет разрыва
+    /// или отток структурный — овердрафт его не лечит (J16, баг 2).
+    /// </summary>
+    public GapCoverage? Coverage => ActiveOverdraft is { } active && Forecast.Gap is { Structural: false } gap
+        ? new GapCoverage(gap.Amount, Math.Min(gap.Amount, active.Amount))
+        : null;
+}
+
+/// <summary>Разрыв и его часть, которую закрывает лимит.</summary>
+public sealed record GapCoverage(decimal Gap, decimal Covered)
+{
+    public bool Full => Covered >= Gap;
+}
 
 public sealed record CompanyProfile(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover);
 
@@ -105,17 +120,20 @@ public sealed class CompanyInsightsService(
     public const string StatementAdvice =
         "Расчёт предварительный: счёт компании в другом банке. В заявке попросим выписку за 6 месяцев — решение примем по фактическим оборотам.";
 
-    /// <summary>Выданные кредиты (не овердрафт): деньги уже на счёте, и прогноз остатка должен это показать.</summary>
+    /// <summary>Выданные продукты банка: у кредита деньги уже на счёте и дальше платежи, у овердрафта — плата за лимит и проценты за дни в минусе.</summary>
     private async Task<IReadOnlyList<LoanFlow>> LoansAsync(string inn, CancellationToken ct)
     {
         if (applications is null) return [];
         return (await applications.ListByCompanyAsync(inn, ct))
-            .Where(a => a is { Status: ApplicationStatus.Disbursed, Decision.Offer: not null } && a.Product != ProductCode.Overdraft)
-            .Select(a => new LoanFlow(
-                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.History.Last(e => e.To == ApplicationStatus.Disbursed).At, clock.LocalTimeZone).DateTime),
-                a.Decision!.Offer!.Amount,
-                a.Decision.Offer.MonthlyPayment,
-                "A-" + a.Number))
+            .Where(a => a is { Status: ApplicationStatus.Disbursed, Decision.Offer: not null })
+            .Select(a =>
+            {
+                var on = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.History.Last(e => e.To == ApplicationStatus.Disbursed).At, clock.LocalTimeZone).DateTime);
+                var offer = a.Decision!.Offer!;
+                return ProductCatalog.Get(a.Product).IsRevolving
+                    ? new LoanFlow(on, 0, offer.LimitFeePerMonth, "A-" + a.Number, offer.Amount, offer.Rate)
+                    : new LoanFlow(on, offer.Amount, offer.MonthlyPayment, "A-" + a.Number);
+            })
             .ToList();
     }
 

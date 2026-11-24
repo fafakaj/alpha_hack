@@ -215,14 +215,28 @@ public sealed class LoanApplicationService(
     public async Task<LoanApplication> DecideAsync(Guid id, UnderwriterVerdict verdict, string underwriter, string? comment, CancellationToken ct, UnderwriterTerms? terms = null, string? login = null)
     {
         var application = await GetAsync(id, ct);
-        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        Decision Reassess(LoanRequest request) => _engine.Decide(
-            application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures);
+        var (exposures, reassess) = await ReassessmentAsync(application, ct);
         var ownDebt = DecisionEngine.Counted(exposures, application.Request.Product).Sum(e => e.Amount);
-        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, Reassess, ownDebt, login);
+        application.DecideManually(verdict, underwriter, string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(), clock.GetUtcNow(), terms, reassess, ownDebt, login);
         await repository.SaveChangesAsync(ct);
         return application;
+    }
+
+    /// <summary>Что получится из контроферты на этих условиях: те же расчёт и проверки, что у решения, без изменения заявки.</summary>
+    public async Task<CounterOfferPreview> PreviewCounterOfferAsync(Guid id, UnderwriterTerms terms, CancellationToken ct)
+    {
+        var application = await GetAsync(id, ct);
+        var (_, reassess) = await ReassessmentAsync(application, ct);
+        return application.PreviewCounterOffer(terms, reassess);
+    }
+
+    /// <summary>Пересчёт движком на условиях аналитика: снимок заявки и обязательства клиента на сейчас.</summary>
+    private async Task<(IReadOnlyList<BankExposure> Exposures, Func<LoanRequest, Decision> Reassess)> ReassessmentAsync(LoanApplication application, CancellationToken ct)
+    {
+        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
+        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        return (exposures, request => _engine.Decide(
+            application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures));
     }
 
     /// <summary>Аналитик перезапускает шаг заявки, на которой конвейер исчерпал повторы.</summary>

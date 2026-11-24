@@ -2310,3 +2310,34 @@ body {
 .meter.strong .meter-bar span {
   background: #0b1f35;
 }
+
+/* Стоимость овердрафта: одинаковая на всех экранах (J16, баг 5) */
+.od-cost {
+  margin-top: 12px;
+}
+.od-cost-title {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+.od-cost dd {
+  white-space: nowrap;
+}
+.od-cost-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+/* Причина, по которой контроферту не отправить: во всю ширину формы, читаемым цветом */
+.uw-terms > p.uw-warn {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  color: #a04a00;
+}
+.calc-limit-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+}

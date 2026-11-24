@@ -2,11 +2,12 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { api, type AiPoints, type ClientDebtDto, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
+import { api, type AiPoints, type ClientDebtDto, type CounterOfferPreview, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
-import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
+import { OverdraftCost } from '../components/OverdraftCost';
+import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
 import { COLLATERAL_LABEL, type Decision, type LoanApplication, type Pledge } from '../domain/types';
@@ -56,6 +57,9 @@ function Copilot({ applicationId, version }: { applicationId: string; version: n
   );
 }
 
+/** Ставка с сотыми: минимум 24,75% нельзя округлить до 24,8 */
+const formatRate = (rate: number) => `${(rate * 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%`;
+
 /** Контроферта с условиями аналитика: по умолчанию — 70% запроса в пределах лимита политики (выше сервер не примет) */
 function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (terms: UnderwriterTerms) => void }) {
   const product = productById(app.productId);
@@ -63,7 +67,30 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(() => Math.max(product.minAmount, Math.min(d?.limit ?? app.amount, Math.floor((app.amount * 0.7) / 100_000) * 100_000)));
   const [term, setTerm] = useState(app.termMonths);
-  const [ratePct, setRatePct] = useState(() => +((d?.offer?.rate ?? product.baseRate) * 100).toFixed(1));
+  const [ratePct, setRatePct] = useState(() => +((d?.offer?.rate ?? product.baseRate) * 100).toFixed(2));
+  // Платёж, минимальная ставка и отказ — с сервера: тот же расчёт, что у оферты и у самого решения
+  const [preview, setPreview] = useState<{ key: string; data: CounterOfferPreview } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const terms: UnderwriterTerms = { amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) };
+  const key = `${app.id}|${amount}|${term}|${terms.rate}`;
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    const t = window.setTimeout(() => {
+      api
+        .previewCounterOffer(app.id, terms)
+        .then((data) => {
+          if (!alive) return;
+          setPreview({ key, data });
+          setPreviewError(null);
+        })
+        .catch((e: Error) => alive && setPreviewError(e.message));
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [key, open]);
   if (!open) {
     return (
       <Button view="secondary" size={48} block onClick={() => setOpen(true)}>
@@ -71,10 +98,10 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
       </Button>
     );
   }
-  // Овердрафт — проценты за месяц при полностью занятом лимите, кредит — аннуитет (как считает сервер)
-  const revolving = app.productId === 'overdraft';
-  const payment = revolving ? (amount * ratePct) / 100 / 12 : annuityPayment(amount, ratePct / 100, term);
-  const aboveLimit = d !== undefined && amount > d.limit;
+  const p = preview?.data;
+  const fresh = preview?.key === key;
+  // Почему отправить нельзя — текстом у кнопки, а не после отказа сервера
+  const blocked = previewError ?? (!fresh ? null : (p?.problem ?? null));
   return (
     <div className="uw-terms">
       <label>
@@ -87,13 +114,29 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
       </label>
       <label>
         <span>Ставка, %</span>
-        <input type="number" step={0.5} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
+        <input type="number" step={0.25} min={p ? +(p.minRate * 100).toFixed(2) : undefined} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
       </label>
-      <div className="uw-preview">
-        {revolving ? 'Проценты при полном лимите' : 'Платёж'} <b>{formatRub(Math.round(payment))}</b> в месяц · лимит политики {d ? formatRubShort(d.limit) : '—'}
-        {aboveLimit && <span className="uw-warn"> · выше лимита — нужно решение кредитного комитета</span>}
+      <div className="uw-preview" aria-live="polite">
+        {p ? (
+          <>
+            {p.offer && !p.offer.revolving && (
+              <>
+                Платёж <b>{formatRub(p.offer.monthlyPayment)}</b> в месяц ·{' '}
+              </>
+            )}
+            лимит политики {formatRubShort(p.limit)} · ставка от {formatRate(p.minRate)} до {formatRate(p.maxRate)}
+          </>
+        ) : (
+          'Считаем условия…'
+        )}
+        {p?.offer?.revolving && <OverdraftCost cost={p.offer.revolving} />}
       </div>
-      <Button view="secondary" size={48} block disabled={aboveLimit} onClick={() => onSubmit({ amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) })}>
+      {blocked && (
+        <p className="uw-warn" id="uw-blocked" role="alert">
+          {blocked}
+        </p>
+      )}
+      <Button view="secondary" size={48} block disabled={!fresh || blocked !== null} aria-describedby={blocked ? 'uw-blocked' : undefined} onClick={() => onSubmit(terms)}>
         Отправить контроферту {formatRubShort(amount)} на {term} мес.
       </Button>
     </div>

@@ -45,7 +45,38 @@ public sealed record Reason(string Code, string Text, int Points)
 /// <summary>Оферта. LimitFeePerYear / LimitFeePerMonth — комиссия за лимит (у овердрафта), она входит в платёж и переплату.</summary>
 /// <param name="ValidUntil">До какого момента клиент может принять оферту; у расчёта калькулятора — нет срока.</param>
 public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment, decimal LimitFeePerYear = 0, decimal LimitFeePerMonth = 0,
-    DateTimeOffset? ValidUntil = null);
+    DateTimeOffset? ValidUntil = null)
+{
+    /// <summary>
+    /// Овердрафт: сколько стоит лимит. Считает только сервер, поэтому калькулятор, заявка, оферта, варианты и экран
+    /// аналитика показывают одни и те же числа (J16, баг 5). У кредита — пусто.
+    /// </summary>
+    public RevolvingCost? Revolving => LimitFeePerYear <= 0
+        ? null
+        : new RevolvingCost(
+            Math.Round(Amount * Rate / 365, 2),
+            Math.Round(Amount * Rate * 10 / 365, 2),
+            MonthlyPayment - LimitFeePerMonth,
+            LimitFeePerMonth,
+            MonthlyPayment);
+}
+
+/// <summary>Проценты при полностью занятом лимите за день, 10 дней и месяц; плата за лимит — отдельно; TotalPerMonth — проценты и плата.</summary>
+public sealed record RevolvingCost(decimal InterestPerDay, decimal InterestPer10Days, decimal InterestPerMonth, decimal LimitFeePerMonth, decimal TotalPerMonth);
+
+/// <summary>Что ограничило сумму контрпредложения.</summary>
+public enum LimitedBy
+{
+    Cashflow,
+    Turnover,
+    Collateral,
+    ClientLimit,
+    ProductMax,
+    Risk,
+}
+
+/// <summary>Фактическое ограничение суммы: код и текст для клиента («30% месячного оборота»).</summary>
+public sealed record LimitReason(LimitedBy Code, string Text);
 
 /// <summary>Pledge — вид и оценочная стоимость залога; без неё залог не оценён и лимит по LTV не считается (расчёт предварительный).</summary>
 public sealed record LoanRequest(ProductCode Product, decimal Amount, int TermMonths, bool Collateral, bool Umbrella, Pledge? Pledge = null);
@@ -56,6 +87,7 @@ public sealed record Alternative(string Title, Offer Offer, bool Umbrella, doubl
 /// <summary>
 /// Паспорт решения: исход, балл и PD скоркарты, причины, стоп-факторы, DSCR и лимит, оферта и варианты,
 /// советы, версии модели и политики (по ним решение можно воспроизвести).
+/// LimitReason — почему сумма меньше запрошенной; OfferPd и OfferDscr — оценка предложенных условий (Pd и Dscr — запрошенных).
 /// NeedsStatement — расчёт предварительный: банк не видит счёт клиента, заявка попросит выписку (как в конвейере).
 /// </summary>
 public sealed record Decision(
@@ -76,7 +108,10 @@ public sealed record Decision(
     IReadOnlyList<Alternative>? Alternatives = null,
     bool NeedsStatement = false,
     decimal? MaxAmountByCollateral = null,
-    bool UmbrellaHelps = false);
+    bool UmbrellaHelps = false,
+    LimitReason? LimitReason = null,
+    double? OfferPd = null,
+    double? OfferDscr = null);
 
 /// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
 /// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте.</summary>

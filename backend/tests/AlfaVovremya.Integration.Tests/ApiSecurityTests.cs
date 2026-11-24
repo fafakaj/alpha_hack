@@ -161,6 +161,27 @@ public class ApiSecurityTests(PostgresFixture postgres)
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
+    /// <summary>J16: предпросмотр контроферты закрыт так же, как само решение.</summary>
+    [Fact]
+    public async Task J16_counter_offer_preview_is_for_analyst_only()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
+        var ct = TestContext.Current.CancellationToken;
+        var url = $"/api/v1/backoffice/applications/{Guid.NewGuid()}/decision/preview";
+        var body = new { amount = 500_000, termMonths = 12, rate = 0.25 };
+
+        using var anonymous = api.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(url, body, ct)).StatusCode);
+        using var company = await api.CreateClientForAsync(CoffeeInn);
+        Assert.Equal(HttpStatusCode.Forbidden, (await company.PostAsJsonAsync(url, body, ct)).StatusCode);
+        foreach (var (login, expected) in new[] { ("marketing", HttpStatusCode.Forbidden), ("analyst", HttpStatusCode.NotFound) })
+        {
+            using var staff = api.CreateClient();
+            staff.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", await LoginAsync(staff, login));
+            Assert.Equal(expected, (await staff.PostAsJsonAsync(url, body, ct)).StatusCode);
+        }
+    }
+
     [Fact]
     public async Task Repeat_with_same_idempotency_key_returns_200_with_same_application()
     {

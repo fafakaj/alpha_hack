@@ -42,7 +42,7 @@ jobs:
         run: dotnet test --solution AlfaVovremya.slnx --no-build -c Release
 
   frontend:
-    name: Фронт — npm ci, tsc, vite build
+    name: Фронт — npm ci, vitest, tsc, vite build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -56,6 +56,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build
 
   scorecard:

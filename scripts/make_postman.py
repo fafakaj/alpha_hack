@@ -193,6 +193,12 @@ folders = [
             req("Сводка для аналитика (ИИ или правила)", "GET", "/backoffice/applications/{{factoryApp}}/copilot", tests=status_is(200)),
             req("Ставка вне коридора продукта → 422", "POST", "/backoffice/applications/{{factoryApp}}/decision",
                 {"verdict": "COUNTER_OFFER", "amount": 45000000, "rate": 0.9}, tests=status_is(422)),
+            req("Предпросмотр контроферты: платёж и минимальная ставка", "POST", "/backoffice/applications/{{factoryApp}}/decision/preview",
+                {"amount": 45_000_000, "termMonths": 96, "rate": 0.21},
+                tests=status_is(200, [
+                    "const b = pm.response.json();",
+                    "pm.test('Платёж посчитан, минимальная ставка названа', () => { pm.expect(b.offer.monthlyPayment).to.be.above(0); pm.expect(b.minRate).to.be.above(0); });",
+                ])),
             req("Решение андеррайтера: контроферта на своих условиях", "POST", "/backoffice/applications/{{factoryApp}}/decision",
                 {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45000000, "termMonths": 96, "rate": 0.21},
                 tests=status_is(200, [

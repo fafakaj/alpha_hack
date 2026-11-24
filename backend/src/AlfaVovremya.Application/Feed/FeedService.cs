@@ -213,7 +213,7 @@ public sealed partial class FeedService(
             ApplicationStatus.Disbursed when app.Product == ProductCode.Overdraft => new FeedItem(id, FeedKind.Offer, $"{what}: лимит подключён",
                 "Когда на счёте не хватит денег на платёж, банк доплатит из лимита, долг погасится с ближайших поступлений.", null, new FeedAction("Подробнее", to), why, 60),
             ApplicationStatus.Disbursed => new FeedItem(id, FeedKind.Offer, $"{what}: деньги на счёте",
-                "График платежей — в карточке кредита. Если поступления снизятся, мы предупредим заранее и предложим варианты.", null, new FeedAction("График платежей", to), why, 60),
+                "График платежей — в карточке кредита.", null, new FeedAction("График платежей", to), why, 60),
             ApplicationStatus.ManualReview => new FeedItem(id, FeedKind.Status, $"{what}: заявку смотрит кредитный аналитик",
                 $"Обычно это {ProductCatalog.Get(app.Product).ReviewTime}. Если понадобятся документы — попросим здесь.", null, new FeedAction("Статус", to), why, 70),
             _ => null,

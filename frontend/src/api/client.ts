@@ -1,7 +1,7 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
 import { sessionCached } from './sessionCache';
 import { PERSONAS } from '../domain/personas';
-import type { AppStatus, CollateralType, Decision, LoanApplication, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
+import type { AppStatus, CollateralType, Decision, LoanApplication, Offer, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
 const BASE = '/api/v1';
 
@@ -229,6 +229,15 @@ export interface UnderwriterTerms {
   rate?: number;
 }
 
+/** Предпросмотр контроферты: платёж и минимальная ставка — с сервера, problem — почему такие условия не примут */
+export interface CounterOfferPreview {
+  offer?: Offer;
+  minRate: number;
+  maxRate: number;
+  limit: number;
+  problem?: string;
+}
+
 export interface ApplicationDto {
   id: string;
   number: string;
@@ -342,6 +351,8 @@ export interface CashflowDto {
   activeOverdraft: { product: string; amount: number; monthlyPayment: number; number: string } | null;
   /** Разрыв есть, а предложения нет: источник для оценки не ответил. Прогноз при этом актуален */
   radarNotice?: string;
+  /** Сколько разрыва закрывает действующий овердрафт; нет поля — закрывать нечего */
+  coverage?: { gap: number; covered: number; full: boolean };
   points: Array<{ date: string; balance: number; isForecast: boolean; payments: string[] }>;
 }
 
@@ -619,6 +630,7 @@ export const api = {
 
   decide: async (id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment, ...terms })),
+  previewCounterOffer: (id: string, terms: UnderwriterTerms) => request<CounterOfferPreview>('POST', `/backoffice/applications/${id}/decision/preview`, terms),
   /** Второй аналитик не подтверждает крупное решение: снимает его с причиной, заявка остаётся у аналитика */
   returnForRework: async (id: string, comment: string) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: 'RETURN_FOR_REWORK', comment })),
