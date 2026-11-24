@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using AlfaVovremya.Application.Ai;
+using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Infrastructure.External;
 using AlfaVovremya.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -17,10 +18,11 @@ public sealed class DecisionCount
     public int Count { get; set; }
 }
 
+/// <summary>Очередь одного вида: ждут, возраст самого старого, исчерпали повторы.</summary>
+public sealed record OutboxQueue(OutboxKind Kind, int Pending, double OldestPendingAgeSeconds, int DeadLetters);
+
 public sealed record OpsMetrics(
-    int OutboxPending,
-    double OldestPendingAgeSeconds,
-    int DeadLetters,
+    IReadOnlyList<OutboxQueue> Queues,
     int StalledApplications,
     IReadOnlyList<KeyValuePair<string, int>> ApplicationsByStatus,
     IReadOnlyList<DecisionCount> Decisions,
@@ -36,11 +38,16 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
 {
     public async Task<OpsMetrics> CollectAsync(CancellationToken ct)
     {
-        var pending = db.Outbox.Where(m => m.ProcessedAt == null);
-        var count = await pending.CountAsync(ct);
-        var oldest = await pending.MinAsync(m => (DateTimeOffset?)m.CreatedAt, ct);
+        var pending = await db.Outbox.Where(m => m.ProcessedAt == null)
+            .GroupBy(m => m.Kind).Select(g => new { g.Key, Count = g.Count(), Oldest = g.Min(m => m.CreatedAt) }).ToDictionaryAsync(g => g.Key, ct);
         // Dead letter — обработанное сообщение с ошибкой: повторы исчерпаны (OutboxWorker), очистка его не удаляет
-        var deadLetters = await db.Outbox.CountAsync(m => m.ProcessedAt != null && m.LastError != null, ct);
+        var deadLetters = await db.Outbox.Where(m => m.ProcessedAt != null && m.LastError != null)
+            .GroupBy(m => m.Kind).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var now = clock.GetUtcNow();
+        // Все виды, в том числе с нулём: ряд не должен появляться только вместе с первой проблемой
+        var queues = Enum.GetValues<OutboxKind>().Select(kind => pending.TryGetValue(kind, out var p)
+            ? new OutboxQueue(kind, p.Count, Math.Max(0, (now - p.Oldest).TotalSeconds), deadLetters.GetValueOrDefault(kind))
+            : new OutboxQueue(kind, 0, 0, deadLetters.GetValueOrDefault(kind))).ToList();
         var stalled = await db.Applications.CountAsync(a => a.StalledAt != null, ct);
         var byStatus = await db.Applications.GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         // Исход и автор решения лежат в jsonb паспорта решения (имена и значения — как в Json.Options); статусы пишем так же
@@ -49,9 +56,7 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
             FROM loan_applications WHERE "Decision" IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2
             """).ToListAsync(ct);
         return new OpsMetrics(
-            count,
-            oldest is { } at ? Math.Max(0, (clock.GetUtcNow() - at).TotalSeconds) : 0,
-            deadLetters,
+            queues,
             stalled,
             [.. byStatus.Select(s => KeyValuePair.Create(JsonNamingPolicy.SnakeCaseUpper.ConvertName(s.Key.ToString()), s.Count)).OrderBy(s => s.Key, StringComparer.Ordinal)],
             decisions,
@@ -69,9 +74,9 @@ public static class PrometheusText
     public static string Write(OpsMetrics m)
     {
         var text = new StringBuilder();
-        Gauge(text, "alfa_outbox_pending", "Сообщения outbox, которые ждут обработки (глубина очереди конвейера)", [("", m.OutboxPending)]);
-        Gauge(text, "alfa_outbox_oldest_pending_age_seconds", "Возраст самого старого необработанного сообщения outbox, с", [("", m.OldestPendingAgeSeconds)]);
-        Gauge(text, "alfa_outbox_dead_letters", "Сообщения outbox, у которых исчерпаны повторы (dead letter)", [("", m.DeadLetters)]);
+        Gauge(text, "alfa_outbox_pending", "Сообщения outbox, которые ждут обработки по видам (глубина очереди)", ByKind(m, q => q.Pending));
+        Gauge(text, "alfa_outbox_oldest_pending_age_seconds", "Возраст самого старого необработанного сообщения outbox, с", ByKind(m, q => q.OldestPendingAgeSeconds));
+        Gauge(text, "alfa_outbox_dead_letters", "Сообщения outbox, у которых исчерпаны повторы (dead letter)", ByKind(m, q => q.DeadLetters));
         Gauge(text, "alfa_applications_stalled", "Заявки, задержанные конвейером: ждут аналитика", [("", m.StalledApplications)]);
         Gauge(text, "alfa_applications", "Заявки по текущему статусу", [.. m.ApplicationsByStatus.Select(s => ($"status=\"{s.Key}\"", (double)s.Value))]);
         Gauge(text, "alfa_decisions", "Заявки с решением: исход и кто решил (auto — движок, underwriter — аналитик)",
@@ -84,6 +89,9 @@ public static class PrometheusText
             [.. m.AiBlockedByGate.Select(g => ($"gate=\"{g.Key}\"", (double)g.Value))]);
         return text.ToString();
     }
+
+    private static List<(string Labels, double Value)> ByKind(OpsMetrics m, Func<OutboxQueue, double> value) =>
+        [.. m.Queues.Select(q => ($"kind=\"{JsonNamingPolicy.SnakeCaseLower.ConvertName(q.Kind.ToString())}\"", value(q)))];
 
     private static int StateValue(CircuitState state) => state switch
     {

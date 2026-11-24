@@ -11,7 +11,7 @@
 | `AlfaVovremya.Infrastructure` | EF Core + PostgreSQL (миграции при старте — `DatabaseMigrator` до worker-а, jsonb-снимки, xmin-блокировка, уникальный индекс открытой заявки), transactional outbox, `OutboxWorker` на аренде сообщений (`SKIP LOCKED` + `LockedUntil`, параллельная обработка пачки, экспоненциальный backoff, dead letter), HTTP-адаптер к внешним системам с retry/timeout/circuit breaker | Application |
 | `AlfaVovremya.Api` | Minimal API `/api/v1`, OpenAPI + Scalar (`/docs`), problem+json, rate limiting, CORS, заголовки безопасности, health checks, демо-сидер | Infrastructure |
 | `AlfaVovremya.MockExternal` | Имитация ЕГРЮЛ/ЕГРИП, «Прозрачного бизнеса», ГИР БО, БКИ, РКО по `seed/personas.json` + `POST /admin/faults` для имитации сбоев | — |
-| `tests/*` | xUnit v3, тестов — <!--f:tests-->742<!--/f--> (Domain <!--f:tests_domain-->339<!--/f-->, Application <!--f:tests_application-->324<!--/f-->, Integration <!--f:tests_integration-->79<!--/f-->): домен (ИНН, переходы, исходы по персонам, прогноз), скоркарта (монотонность баллов, шкала PDO), DSCR и варианты контрпредложения, стоп-факторы, сценарии конвейера, устойчивость радара на 70 днях, разбор текста и рекомендатор, ИИ-слой (роутер, проверка фактов, fallback, защита истории). `Integration.Tests` — на настоящем PostgreSQL в Testcontainers: аренда outbox двумя worker-ами, подхват истёкшей аренды, xmin-конфликт, идемпотентная подача, гонка подач без ключа, dead letter и перезапуск, кэш частичного снимка, миграции на базе со старыми данными, старт на пустой базе | TestKit |
+| `tests/*` | xUnit v3, тестов — <!--f:tests-->773<!--/f--> (Domain <!--f:tests_domain-->361<!--/f-->, Application <!--f:tests_application-->324<!--/f-->, Integration <!--f:tests_integration-->88<!--/f-->): домен (ИНН, переходы, исходы по персонам, прогноз), скоркарта (монотонность баллов, шкала PDO), DSCR и варианты контрпредложения, стоп-факторы, сценарии конвейера, устойчивость радара на 70 днях, разбор текста и рекомендатор, ИИ-слой (роутер, проверка фактов, fallback, защита истории). `Integration.Tests` — на настоящем PostgreSQL в Testcontainers: аренда outbox двумя worker-ами, подхват истёкшей аренды, xmin-конфликт, идемпотентная подача, гонка подач без ключа, dead letter и перезапуск, кэш частичного снимка, миграции на базе со старыми данными, старт на пустой базе | TestKit |
 
 ## Как заявка идёт по конвейеру
 
@@ -89,6 +89,7 @@ dotnet test --solution AlfaVovremya.slnx                    # интеграци
 | `Pipeline:MaxAttempts` | `8` | попыток шага (включая недоступность источника), затем dead letter и список «требуют внимания» (≈ 2 мин при backoff до 30 с) |
 | `Pipeline:BatchSize` | `20` | сколько сообщений worker берёт в аренду за один заход |
 | `Pipeline:Concurrency` | `4` | сколько сообщений пачки обрабатываются одновременно |
+| `Pipeline:KindConcurrency:<вид>` | нет | то же для одного вида сообщений, например `OfferScan`; у каждого вида свой цикл, медленный не задерживает заявки |
 | `Pipeline:LeaseSeconds` | `60` | срок аренды по часам БД (`now()`): после него сообщение упавшего экземпляра подхватит другой |
 | `Pipeline:OutboxRetentionDays` | `7` | сколько дней хранить успешно обработанные сообщения outbox (`OutboxCleaner`); dead letter не удаляется |
 | `Pipeline:OutboxCleanupIntervalMinutes` | `60` | как часто запускать очистку outbox |

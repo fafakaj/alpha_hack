@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->742<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->79<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->773<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->88<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -113,7 +113,7 @@ sequenceDiagram
 - **Optimistic locking** (`xmin`) на агрегате заявки: два аналитика не перезапишут друг друга, конфликт не тратит попытку outbox.
 - **Correlation-ID** `X-Request-Id` от nginx до ответа, в scope логов и в `traceId` problem+json.
 - **Health/readiness**: `/health/ready` проверяет БД и mock-external (источник недоступен — `Degraded`, 200), `depends_on: condition: service_healthy` в compose.
-- **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter, зависшие заявки, состояние предохранителя по источнику, решения по исходам, ответы ИИ и срабатывания гейтов ответа (`alfa_*`).
+- **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter — по видам (`kind`), зависшие заявки, состояние предохранителя по источнику, решения по исходам, ответы ИИ и срабатывания гейтов ответа (`alfa_*`).
 
 ### Стек (как реализовано)
 
@@ -155,7 +155,8 @@ sequenceDiagram
 | Заёмщик | Данные источников и их снимок | `EnrichmentSnapshot`, `PartialSnapshot`, `BureauReport`, `AccountProfile`, `StatementSummary` | `Domain/Borrowers` |
 | Денежный поток | Прогноз остатка, разрыв, предложение радара, калькулятор | `CashflowForecaster`, `CashGap`, `LoanFlow`, `CompanyInsightsService`, `GapCoverage` | `Domain/Cashflow`, `Application/Companies` |
 | Выписка и файлы | Проверка файла, разбор 1С и CSV | `DocumentPolicy`, `StatementParser`, `IDocumentStore` | `Application/Applications` |
-| Конвейер | Один шаг заявки, очередь, аренда, повторы | `PipelineProcessor`, `OutboxWorker`, `OutboxCleaner`, `OutboxMessage` | `Application/Pipeline`, `Infrastructure/Pipeline` |
+| Конвейер | Один шаг заявки, очередь, аренда, повторы | `PipelineProcessor`, `IOutboxHandler`, `OutboxWorker`, `OutboxCleaner`, `OutboxMessage` | `Application/Pipeline`, `Infrastructure/Pipeline` |
+| Кредиты | Кредит после выдачи: график, операции, просрочка. API и экранов ещё нет | `Loan`, `AnnuitySchedule`, `LendingPolicy`, `LoanBackfill` | `Domain/Lending`, `Infrastructure/Persistence` |
 | Подбор | Разбор текста и ранжирование продуктов | `NeedParser`, `ProductRecommender` | `Application/Recommendations` |
 | Лента и метрики | Персональная лента, воронка, контрольная группа, PSI | `FeedService`, `FeedCard`, `RadarControlGroup`, `PilotMetricsService` | `Application/Feed`, `Application/Metrics` |
 | Агентский канал | Доступы, черновики, вознаграждение | `AgentMandate`, `AgentCommission`, `AgentMandateService`, `AgentDraftService` | `Domain/Agents`, `Application/Agents` |
@@ -302,13 +303,16 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->12<!--/f-->, миграций — <!--f:migrations-->12<!--/f-->, последняя — <!--f:last_migration-->AgentChannel<!--/f-->.
+Таблиц — <!--f:tables-->15<!--/f-->, миграций — <!--f:migrations-->14<!--/f-->, последняя — <!--f:last_migration-->Loans<!--/f-->.
 
 ```mermaid
 erDiagram
   loan_applications ||--o{ application_history : "история переходов"
   loan_applications ||--o{ application_documents : "документы, метаданные"
-  loan_applications ||--o{ outbox_messages : "шаги конвейера"
+  loan_applications ||--o{ outbox_messages : "шаги конвейера, без внешнего ключа"
+  loan_applications ||--o| loans : "кредит после выдачи, один"
+  loans ||--o{ loan_schedule_items : "график с версиями"
+  loans ||--o{ loan_operations : "журнал, только добавление"
   application_documents ||--o| document_contents : "файл"
   feed_cards ||--o{ feed_events : "показы и клики"
   loan_applications ||--o| agent_commissions : "вознаграждение, одно"
@@ -420,14 +424,62 @@ erDiagram
     text FriendlyName
     text Xml "ключи токенов входа"
   }
+  loans {
+    uuid Id PK
+    bigint Number "номер К-1001"
+    uuid ApplicationId FK "unique"
+    varchar CompanyInn "индекс"
+    varchar Product
+    varchar AgentId
+    numeric ApprovedAmount "у овердрафта — лимит"
+    numeric Rate
+    int TermMonths
+    varchar Status "Active, Overdue, Restructured, Default, Closed"
+    date OpenedOn
+    date BusinessDate "дата кредита, не часы сервера"
+    date ClosedOn
+    numeric PrincipalOutstanding "остатки равны сумме операций"
+    numeric InterestDue
+    numeric FeeDue
+    numeric PenaltyDue
+    numeric AdvanceBalance "заплачено вперёд"
+    int DaysPastDue
+    int ScheduleVersion
+    xid xmin
+  }
+  loan_schedule_items {
+    uuid Id PK
+    uuid LoanId FK
+    int ScheduleVersion "unique вместе с номером"
+    int No
+    date DueOn
+    numeric Principal
+    numeric Interest
+    numeric Fee
+    numeric PaidPrincipal
+    numeric PaidInterest
+    numeric PaidFee
+  }
+  loan_operations {
+    uuid Id PK
+    uuid LoanId FK
+    int No "unique в кредите"
+    date BusinessDate
+    varchar Kind "Disbursement, Accrual, Penalty, Payment, AdvanceApplied"
+    numeric Amount
+    varchar Actor
+    varchar Role
+    varchar IdempotencyKey "unique в кредите"
+  }
   outbox_messages {
     bigint Id PK
-    uuid ApplicationId
+    varchar Kind "Pipeline, LoanDay и другие виды"
+    uuid SubjectId "заявка, кредит или компания"
     timestamptz AvailableAt
     int Attempts
     timestamptz ProcessedAt
     text LastError
-    varchar Step "статус, для которого шаг"
+    varchar Step "у конвейера — статус, для которого шаг"
     varchar LockedBy "аренда"
     timestamptz LockedUntil
   }
