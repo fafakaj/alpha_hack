@@ -1,0 +1,35 @@
+landing loads index-jKma_mjD.css 347388
+landing loads index-_GOOY9jZ.js 677573
+shot J4-landing http://localhost:3100/
+landing links to backoffice: 2
+/agent final URL http://localhost:3100/
+shot J8-agent-redirect http://localhost:3100/
+start buttons Найти | Кофейня «Зерно» | ООО «ВолгаТрансЛогистик» | ООО «СтройМонолит» | ИП Ковалёв «Дом и сад» | ООО «ТехПрофиль»
+shot J16-start http://localhost:3100/start
+shot J6-new-inn-refused http://localhost:3100/start
+new inn text: Не нашли компанию в реестре. В демо-версии доступны 5 синтетических компаний — выберите одну ниже
+shot J1-client-home http://localhost:3100/app
+shot J16-4-5-calc-overdraft http://localhost:3100/app/simulator?product=overdraft&amount=600000&term=12
+shot J2-apply-no-tranches http://localhost:3100/app/apply/growth
+shot J16-6-calc-factory-5m http://localhost:3100/app/simulator?product=overdraft&amount=5000000&term=12
+shot J3-client-applications http://localhost:3100/app/applications
+logistics gap  radar no
+submit 201 SUBMITTED 
+decision APPROVED
+final DISBURSED ["id","number","companyInn","product","productName","amount","termMonths","purpose","collateral","umbrella","source","status","createdAt","updatedAt","enrichmentAttempts","decision","history","documents","checks","channel","submittedAt","nextStep"] {"turn":"NOBODY","yours":false,"action":"NONE","title":"Деньги на счёте","hint":"Заявка завершена."}
+shot J16-2-overdraft-gap-closed http://localhost:3100/app/applications/01a20dfb-0264-78fa-be46-2dbbfc5e36d8
+forecast last before/after overdraft 3557310 3557310
+submit 201 SUBMITTED 
+decision APPROVED
+final DISBURSED ["id","number","companyInn","product","productName","amount","termMonths","purpose","collateral","umbrella","source","status","createdAt","updatedAt","enrichmentAttempts","decision","history","documents","checks","channel","submittedAt","nextStep"] {"turn":"NOBODY","yours":false,"action":"NONE","title":"Деньги на счёте","hint":"Заявка завершена."}
+shot J3-after-disbursement http://localhost:3100/app/applications/01a20dfb-31e5-7bae-b972-547681ee0b69
+GET /companies/6316159084/loans 404
+GET /companies/6316159084/offers 404
+GET /backoffice/loans 404
+GET /backoffice/offers 404
+FAIL analyst Error: locator.fill: Error: Input of type "checkbox" cannot be filled
+FAIL marketing Error: locator.fill: Error: Input of type "checkbox" cannot be filled
+J16-8 overdraft term 12 мес. after switching to growth inputs ["1 000 000","12","",""]
+shot J16-8-term-kept http://localhost:3100/app/simulator?product=overdraft
+growth opened directly ["1 000 000","12","",""]
+overdraft slider max ["20000000.0"]

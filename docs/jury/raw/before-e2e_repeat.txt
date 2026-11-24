@@ -1,0 +1,2 @@
+coffee прогон 1 ok
+coffee прогон 2 УПАЛ KeyError 'radarOffer'

@@ -1,0 +1,2 @@
+contract ok
+agent_channel УПАЛ TypeError string indices must be integers

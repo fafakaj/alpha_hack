@@ -1,0 +1,25 @@
+J16-8 growth напрямую ["25 000 000","36","",""]
+J16-8 overdraft ["20 000 000","",""]
+J16-8 growth после овердрафта ["20 000 000","12","",""]
+shot J16-8-term-kept http://localhost:3100/app/simulator?product=overdraft
+J16-6 ввод 5 000 000,, кнопка Оформить заявку статус Нужен взгляд кредитного аналитика Решение примет кредитный аналитик, обычно до 1 рабочего дня
+J16-6 открылась заявка 
+shot J16-6-apply-amount-changed http://localhost:3100/app/apply/overdraft?amount=1200000&term=12&umbrella=0&collateral=0&source=simulator
+J16-1 overdraft app MANUAL_REVIEW
+shot J1-J8-analyst-queue http://localhost:3100/backoffice
+shot J5-analyst-card http://localhost:3100/backoffice/01a20dfc-9e9b-75ba-876f-d4e01e4bef8d
+J5 disabled: Запросить документы · title: Напишите в комментарии, какие документы нужны клиенту
+J16-1 экран аналитика Проценты при полном лимите 10 000 ₽ в месяц · лимит политики 1,2 млн ₽
+shot J16-1-counteroffer http://localhost:3100/backoffice/01a20dfc-9e9b-75ba-876f-d4e01e4bef8d
+J16-1 сервер 422 "Ставка 24,00 % ниже цены риска 24,75 % (база продукта и надбавка за ожидаемые потери при PD 3,1 %)"
+shot J5-analyst-feed http://localhost:3100/backoffice/feed
+J5 marketing после входа http://localhost:3100/backoffice/metrics
+J5 marketing /backoffice -> http://localhost:3100/backoffice/metrics
+shot J5-marketing-redirect http://localhost:3100/backoffice/metrics
+J5 marketing card -> http://localhost:3100/backoffice/00000000-0000-0000-0000-000000000001 · ← К очереди
+shot J5-marketing-card http://localhost:3100/backoffice/00000000-0000-0000-0000-000000000001
+J5 apply disabled Отправить заявку [title=нет, aria-describedby=нет]
+shot J5-apply-disabled http://localhost:3100/app/apply/express
+shot J8-client-awaiting http://localhost:3100/app/applications
+J8 карточка заявки агента, кнопки: 
+shot J8-client-agent-application http://localhost:3100/app/applications/01a20dfc-403b-74ac-9214-26f474afb8e8
