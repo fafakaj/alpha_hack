@@ -41,7 +41,7 @@
   <img src="marketing/cards/card-designs.png" alt="Четыре варианта дизайна карт с Альфакотом" width="606">
 </p>
 
-Все билборды, афиши и баннеры — в папке [`marketing/`](marketing/README.md).
+Все билборды, афиши и баннеры — в папке [`marketing/`](marketing/README.md). План кампании и её экономика — [`docs/marketing-campaign.md`](docs/marketing-campaign.md).
 
 ## Требования
 
@@ -203,4 +203,5 @@ python scripts/e2e_smoke.py http://localhost:8088
 - `docs/architecture.md` — архитектура, роли и права, модель данных, безопасность;
 - `docs/api/` — контракт OpenAPI и коллекция Postman;
 - `docs/business-model.md` — подробное описание бизнес-модели;
+- `docs/marketing-campaign.md` — план рекламной кампании: каналы, бюджет, макеты, метрики;
 - `docs/presentation/alfa-vovremya.pdf` — презентация решения.
