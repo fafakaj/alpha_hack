@@ -2372,3 +2372,30 @@ body {
   margin: 0 0 8px;
   font-size: 24px;
 }
+.reason-anchor {
+  display: inline-flex;
+  max-width: 100%;
+}
+.reason-anchor.block {
+  display: flex;
+  flex-direction: column;
+}
+.gated-switch label {
+  cursor: not-allowed;
+}
+/* Гасим только сам переключатель: причина под ним должна читаться */
+.gated-switch input + * {
+  opacity: 0.4;
+}
+.reason-tip {
+  position: fixed;
+  z-index: 1100;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #212124;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}

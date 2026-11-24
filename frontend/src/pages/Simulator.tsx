@@ -1,6 +1,7 @@
 import { Button } from '@alfalab/core-components/button';
 import { Segment, SegmentedControl } from '@alfalab/core-components/segmented-control';
 import { LabeledSlider } from '../components/LabeledSlider';
+import { GatedSwitch } from '../components/Gated';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
 import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
@@ -182,14 +183,14 @@ export function Simulator() {
               label="Поручительство Корпорации МСП"
               hint="Госпрограмма закрывает до 50% риска банка: ставка или сумма могут стать лучше. Комиссию берёт Корпорация МСП, решение подтверждает аналитик"
             />
-            <Switch
+            <GatedSwitch
               block
               reversed
               checked={collateral}
-              disabled={product.collateral !== 'optional'}
+              reason={product.collateral === 'required' ? 'Для этого продукта залог обязателен' : product.collateral === 'none' ? 'Для этого продукта залог не нужен' : null}
               onChange={(_, { checked }) => setCollateral(checked)}
               label="Залог"
-              hint={product.collateral === 'required' ? 'Для этого продукта обязателен' : product.collateral === 'none' ? 'Для этого продукта не нужен' : 'Недвижимость или оборудование'}
+              hint="Недвижимость или оборудование"
             />
           </div>
           {collateral && (

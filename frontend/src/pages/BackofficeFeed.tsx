@@ -1,5 +1,5 @@
 import { Input } from '@alfalab/core-components/input';
-import { Switch } from '@alfalab/core-components/switch';
+import { GatedSwitch } from '../components/Gated';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
@@ -171,12 +171,11 @@ export function BackofficeFeed() {
               </dl>
             </div>
             <div className="bo-feed-controls">
-              <Switch
+              <GatedSwitch
                 checked={c.enabled}
-                disabled={!canEdit}
+                reason={canEdit ? null : 'Меняет роль «Маркетинг»'}
                 onChange={(_, { checked }) => void save(c, checked, c.priority)}
                 label={c.enabled ? 'Показываем' : 'Выключена'}
-                hint={canEdit ? undefined : 'Меняет роль «Маркетинг»'}
               />
               {/* Без прав на ленту — приоритет текстом: выключенное поле читается плохо (контраст подписи ниже AA) */}
               {canEdit ? (
