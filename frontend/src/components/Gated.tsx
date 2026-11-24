@@ -1,9 +1,11 @@
 import { Button, type ButtonProps } from '@alfalab/core-components/button';
+import { Switch, type SwitchProps } from '@alfalab/core-components/switch';
 import { useId, useState, type ButtonHTMLAttributes, type MouseEventHandler, type ReactNode } from 'react';
+import { ReasonTip } from './ReasonTip';
 
 /**
- * Кнопка, которая сейчас недоступна, не молчит (J5): причина — текстом под кнопкой, а не в title, который не видно
- * на телефоне. aria-disabled вместо disabled: на кнопку можно встать с клавиатуры, и скринридер прочитает причину.
+ * Кнопка, которая сейчас недоступна, не молчит (J5): причина — текстом под кнопкой, и тултипом (ReasonTip), а не в title,
+ * который не видно на телефоне. aria-disabled вместо disabled: на кнопку можно встать с клавиатуры, и скринридер прочитает причину.
  * Нажатие действия не выполняет и выделяет причину. Доступ всё равно проверяет сервер.
  */
 function useGate(reason: string | null | undefined) {
@@ -43,7 +45,9 @@ export function GatedButton({ reason, block, onClick, ...props }: GatedButtonPro
   const gate = useGate(reason);
   return (
     <span className={`gated ${block ? 'block' : ''}`}>
-      <Button {...props} {...gate.aria} block={block} onClick={gate.guard(onClick)} />
+      <ReasonTip reason={reason} block={block}>
+        <Button {...props} {...gate.aria} block={block} onClick={gate.guard(onClick)} />
+      </ReasonTip>
       {gate.note}
     </span>
   );
@@ -54,9 +58,22 @@ export function GatedNativeButton({ reason, onClick, ...props }: ButtonHTMLAttri
   const gate = useGate(reason);
   return (
     <span className="gated">
-      <button {...props} {...gate.aria} onClick={gate.guard(onClick)} />
+      <ReasonTip reason={reason}>
+        <button {...props} {...gate.aria} onClick={gate.guard(onClick)} />
+      </ReasonTip>
       {gate.note}
     </span>
+  );
+}
+
+/** Переключатель, который этой роли или продукту недоступен: причина — в подсказке под подписью и тултипом, фокус остаётся */
+export function GatedSwitch({ reason, hint, onChange, ...props }: SwitchProps & { reason: string | null | undefined }) {
+  return (
+    <ReasonTip reason={reason} block={props.block}>
+      <span className={reason ? 'gated-switch' : undefined}>
+        <Switch {...props} hint={reason ?? hint} aria-disabled={reason ? true : undefined} onChange={reason ? undefined : onChange} />
+      </span>
+    </ReasonTip>
   );
 }
 
