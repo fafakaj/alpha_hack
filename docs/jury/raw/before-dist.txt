@@ -1,0 +1,9 @@
+ 
+677573 index-_GOOY9jZ.js
+347388 index-jKma_mjD.css
+index-_GOOY9jZ.js gzip 208576
+index-jKma_mjD.css gzip 49950
+"Очередь заявок МСБ" in JS: 1
+"Кредитный калькулятор" in JS: 1
+"Метрики пилота" in JS: 1
+"четыр" in JS: 1

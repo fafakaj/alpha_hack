@@ -1,0 +1,4 @@
+alfa-before-web-1 10.68MiB / 64MiB
+alfa-before-api-1 126.8MiB / 768MiB
+alfa-before-postgres-1 32.52MiB / 512MiB
+alfa-before-mock-external-1 31.53MiB / 256MiB

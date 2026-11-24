@@ -1,0 +1,2 @@
+ждёт второй подписи: None
+J16-1 сервер после второй подписи: 200 COUNTER_OFFER {"amount": 500000, "termMonths": 12, "rate": 0.25, "monthlyPayment": 10833.34, "overpayment": 130000.0, "limitFeePerYear": 5000.0, "limitFeePerMonth": 416.67, "validUntil": "2026-12-24T14:39:42.9108712+00:00"}

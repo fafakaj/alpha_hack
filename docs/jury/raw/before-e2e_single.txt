@@ -1,0 +1,11 @@
+coffee: ok отдельно
+retail: ok отдельно
+recommendations: УПАЛ отдельно — AssertionError: {'product': 'OVERDRAFT', 'name': 'Овердрафт', 'eligible': True, 'score': 0.807, 'approvalChance': 0.984, 'clientValue': 0.82, 'outcome': 'APPROVED', 'offer': {'amount': 4
+logistics_with_outage: ok отдельно
+construction: ok отдельно
+collateral_ltv: ok отдельно
+backoffice: УПАЛ отдельно — AssertionError: (422, {'type': 'https://tools.ietf.org/html/rfc4918#section-11.2', 'title': 'Нарушено бизнес-правило', 'status': 422, 'detail': 'По этому продукту уже есть заявка A-1043 
+four_eyes: УПАЛ отдельно — AssertionError: (401, {'type': 'https://tools.ietf.org/html/rfc9110#section-15.5.2', 'title': 'Unauthorized', 'status': 401, 'traceId': '77ba2e40459249bf96acedf625a069c2'})
+negatives: ok отдельно
+agent_channel: УПАЛ отдельно — TypeError: string indices must be integers
+contract: ok отдельно
