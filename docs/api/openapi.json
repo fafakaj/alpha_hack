@@ -8414,7 +8414,7 @@
     "securitySchemes": {
       "Bearer": {
         "type": "http",
-        "description": "Токен сотрудника банка из POST /api/v1/backoffice/login (accessToken), 8 часов",
+        "description": "Токен на 8 часов (accessToken): сотрудника банка — из POST /api/v1/backoffice/login, компании — из POST /api/v1/companies/{inn}/session",
         "scheme": "bearer"
       }
     }

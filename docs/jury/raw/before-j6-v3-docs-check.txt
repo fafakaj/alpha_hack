@@ -1,0 +1,85 @@
+Документация тега v3.0 против кода того же тега: python scripts/docs_check.py --root <git worktree v3.0>
+[числа] README.md:44: «10 сквозных сценариев» вписано руками
+[числа] README.md:46: «508 тестов» вписано руками
+[числа] README.md:46: «46 интеграционных» вписано руками
+[числа] backend/README.md:67: «303 теста» вписано руками
+[числа] backend/README.md:67: «46 интеграционных» вписано руками
+[числа] backend/README.md:70: «35 методов» вписано руками
+[числа] backend/README.md:70: «66 запросов» вписано руками
+[числа] backend/README.md:70: «10 сценариев» вписано руками
+[числа] docs/architecture.md:19: «508 тестов» вписано руками
+[числа] docs/architecture.md:19: «46 интеграционных» вписано руками
+[числа] docs/architecture.md:19: «10 e2e» вписано руками
+[числа] docs/architecture.md:499: «10 сценариев» вписано руками
+[имена] docs/architecture.md:176: код на языке java, которого в проекте нет
+[имена] docs/architecture.md:141: `Ogrn` — нет в коде: Ogrn
+[имена] docs/architecture.md:141: `Okved` — нет в коде: Okved
+[имена] docs/architecture.md:141: `CompanyMember` — нет в коде: CompanyMember
+[имена] docs/architecture.md:141: `CompanyProfileUpdated` — нет в коде: CompanyProfileUpdated
+[имена] docs/architecture.md:142: `ProductLimits` — нет в коде: ProductLimits
+[имена] docs/architecture.md:142: `ProductPolicyRef` — нет в коде: ProductPolicyRef
+[имена] docs/architecture.md:143: `RequestedTerms` — нет в коде: RequestedTerms
+[имена] docs/architecture.md:143: `ApplicationSubmitted` — нет в коде: ApplicationSubmitted
+[имена] docs/architecture.md:143: `InfoRequested` — нет в коде: InfoRequested
+[имена] docs/architecture.md:144: `EnrichmentStep` — нет в коде: EnrichmentStep
+[имена] docs/architecture.md:144: `CompanyRegistryPort` — нет в коде: CompanyRegistryPort
+[имена] docs/architecture.md:144: `CreditBureauPort` — нет в коде: CreditBureauPort
+[имена] docs/architecture.md:144: `TurnoverPort` — нет в коде: TurnoverPort
+[имена] docs/architecture.md:144: `FinancialStatementsPort` — нет в коде: FinancialStatementsPort
+[имена] docs/architecture.md:144: `EnrichmentCompleted` — нет в коде: EnrichmentCompleted
+[имена] docs/architecture.md:145: `ScoringFactor` — нет в коде: ScoringFactor
+[имена] docs/architecture.md:145: `DecisionPolicy` — нет в коде: DecisionPolicy
+[имена] docs/architecture.md:145: `StopFactorRule` — нет в коде: StopFactorRule
+[имена] docs/architecture.md:145: `ReasonCode` — нет в коде: ReasonCode
+[имена] docs/architecture.md:145: `DecisionMade` — нет в коде: DecisionMade
+[имена] docs/architecture.md:146: `OfferFactory` — нет в коде: OfferFactory
+[имена] docs/architecture.md:146: `RepaymentSchedule` — нет в коде: RepaymentSchedule
+[имена] docs/architecture.md:146: `AnnuityCalculator` — нет в коде: AnnuityCalculator
+[имена] docs/architecture.md:147: `ForecastModel` — нет в коде: ForecastModel
+[имена] docs/architecture.md:147: `CashGapDetected` — нет в коде: CashGapDetected
+[имена] docs/architecture.md:148: `FeedRanker` — нет в коде: FeedRanker
+[имена] docs/architecture.md:148: `RankingSignal` — нет в коде: RankingSignal
+[имена] docs/architecture.md:148: `Explanation` — нет в коде: Explanation
+[имена] docs/architecture.md:149: `Document` — нет в коде: Document
+[имена] docs/architecture.md:149: `DocumentType` — нет в коде: DocumentType
+[имена] docs/architecture.md:149: `FileScanner` — нет в коде: FileScanner
+[имена] docs/architecture.md:149: `DocumentUploaded` — нет в коде: DocumentUploaded
+[имена] docs/architecture.md:150: `AuditRecord` — нет в коде: AuditRecord
+[имена] docs/architecture.md:158: `requestInfo()` — такого метода в коде нет
+[имена] docs/architecture.md:158: `approve()` — такого метода в коде нет
+[имена] docs/architecture.md:159: `Ogrn` — нет в коде: Ogrn
+[имена] docs/architecture.md:159: `Term` — нет в коде: Term
+[имена] docs/architecture.md:159: `InterestRate` — нет в коде: InterestRate
+[имена] docs/architecture.md:161: `DecisionPolicy` — нет в коде: DecisionPolicy
+[имена] docs/architecture.md:161: `ExpressLoanPolicy` — нет в коде: ExpressLoanPolicy
+[имена] docs/architecture.md:161: `OverdraftPolicy` — нет в коде: OverdraftPolicy
+[имена] docs/architecture.md:161: `SecuredLoanPolicy` — нет в коде: SecuredLoanPolicy
+[имена] docs/architecture.md:161: `ForecastModel` — нет в коде: ForecastModel
+[имена] docs/architecture.md:161: `FeedRanker` — нет в коде: FeedRanker
+[имена] docs/architecture.md:162: `ScoringFactor` — нет в коде: ScoringFactor
+[имена] docs/architecture.md:163: `StopFactorRule` — нет в коде: StopFactorRule
+[имена] docs/architecture.md:164: `CreditBureauPort` — нет в коде: CreditBureauPort
+[имена] docs/architecture.md:164: `MockCreditBureauAdapter` — нет в коде: MockCreditBureauAdapter
+[имена] docs/architecture.md:164: `NbkiAdapter` — нет в коде: NbkiAdapter
+[имена] docs/architecture.md:165: `ResilientCreditBureau` — нет в коде: ResilientCreditBureau
+[имена] docs/architecture.md:165: `CachingCompanyRegistry` — нет в коде: CachingCompanyRegistry
+[имена] docs/architecture.md:166: `TemplateExplainer` — нет в коде: TemplateExplainer
+[имена] docs/architecture.md:166: `LlmExplainer` — нет в коде: LlmExplainer
+[имена] docs/architecture.md:167: `OfferFactory` — нет в коде: OfferFactory
+[имена] docs/architecture.md:167: `ApplicationFactory.fromCashGap(...)` — нет в коде: ApplicationFactory, fromCashGap
+[имена] docs/architecture.md:169: `EnrichmentStep.execute()` — нет в коде: EnrichmentStep, execute
+[имена] docs/architecture.md:170: `LoanApplicationRepository` — нет в коде: LoanApplicationRepository
+[имена] docs/architecture.md:171: `CompanyRegistryPort` — нет в коде: CompanyRegistryPort
+[имена] docs/architecture.md:171: `FinancialStatementsPort` — нет в коде: FinancialStatementsPort
+[имена] docs/architecture.md:172: `ScoringFactor` — нет в коде: ScoringFactor
+[имена] docs/architecture.md:172: `FactorResult` — нет в коде: FactorResult
+[маршруты] docs/architecture.md:458: `/bki/report` — нет ни в OpenAPI, ни в маршрутах кода
+[маршруты] docs/architecture.md:459: `/accounts/{inn}/transactions` — нет ни в OpenAPI, ни в маршрутах кода
+[маршруты] docs/architecture.md:461: `/disburse` — нет ни в OpenAPI, ни в маршрутах кода
+[маршруты] docs/architecture.md:462: `/programs` — нет ни в OpenAPI, ни в маршрутах кода
+[статусы] docs/architecture.md:244: нет перехода DRAFT → CANCELLED
+[статусы] docs/architecture.md:244: нет перехода DRAFT → SUBMITTED
+[таблицы] docs/architecture.md:282: таблицы client_credentials нет на диаграмме
+[таблицы] docs/architecture.md:282: таблицы data_protection_keys нет на диаграмме
+[контейнеры] docs/architecture.md:70: в таблице нет сервиса ollama-pull
+Расхождений: 83 — имена: 62, числа: 12, маршруты: 4, статусы: 2, таблицы: 2, контейнеры: 1

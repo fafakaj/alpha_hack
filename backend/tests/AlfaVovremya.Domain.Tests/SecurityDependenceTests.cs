@@ -49,7 +49,7 @@ public class SecurityDependenceTests
         foreach (var persona in SeedPersonas.All.Select(p => p.Id))
         foreach (var product in ProductCatalog.All.Where(p => p.Collateral != CollateralPolicy.Required))
         foreach (var amount in new[] { product.MinAmount * 2, product.MaxAmount / 4, product.MaxAmount / 2, product.MaxAmount })
-        foreach (var term in new[] { product.MinTerm, product.MaxTerm })
+        foreach (var term in new[] { product.MinTerm, product.MaxTerm }.Distinct()) // у овердрафта срок один: без Distinct — 20 одинаковых случаев
         {
             data.Add(persona, product.Code, amount, term, false); // поручительство
             if (product.Collateral == CollateralPolicy.Optional) data.Add(persona, product.Code, amount, term, true); // залог

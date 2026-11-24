@@ -1,5 +1,5 @@
 # Проверки на каждый push и pull request: бэкенд (с интеграционными тестами на PostgreSQL в Testcontainers),
-# фронт, воспроизводимость скоркарты, сборка образов compose и скан уязвимостей зависимостей.
+# фронт, документы против кода, стенд с e2e, воспроизводимость скоркарты, сборка образов и скан уязвимостей зависимостей.
 name: CI
 
 on:
@@ -58,6 +58,55 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  docs:
+    name: Документы — совпадают с кодом
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # тег v3.0 — для проверки самой проверки
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Имена, файлы, маршруты, статусы, таблицы, контейнеры, Postman, ссылки, команды
+        run: python scripts/docs_check.py
+      # Проверка, которая ничего не находит на заведомо неверных документах, бесполезна
+      - name: На документах v3.0 проверка должна быть красной
+        run: |
+          git worktree add -q ../v3 v3.0
+          ! python scripts/docs_check.py --root ../v3 --summary
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: backend/global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: dotnet build AlfaVovremya.slnx
+        working-directory: backend
+      - name: Числа в документах — настоящие
+        run: python scripts/docs_facts.py --check
+
+  stand:
+    name: Стенд — e2e и команды README
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - name: Сценарий из README
+        run: python3 scripts/readme_run.py
+      - name: E2E
+        run: python3 scripts/e2e_smoke.py http://localhost:8088
+      - if: failure()
+        run: docker compose logs --tail 100 api
 
   scorecard:
     name: Скоркарта — Python воспроизводит scorecard.json для .NET

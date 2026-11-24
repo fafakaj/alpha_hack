@@ -1,25 +1,25 @@
-# Архитектура, ООП, безопасность, айдентика
+# Архитектура, модель, безопасность, айдентика
 
 > Состояние на 24.11.2026, финал: агентский канал — раздел 2.8. План работ — [final-plan.md](final-plan.md).
-> **Как читать.** Блок «Реализовано», раздел 1 (кроме таблицы «Целевая архитектура пилота»), разделы 2.4–2.8, 3 (колонка «В прототипе»), 6 и 8 описывают то, что есть в коде. Разделы 2.1–2.3 и 9 — план команды от 20.10.2026, до выбора .NET; там встречаются Spring-названия.
+> **Как читать.** Документ описывает то, что есть в коде. Исключения помечены: таблица «Целевая архитектура пилота» в разделе 1 и колонка «Целевая мера» в разделе 3. Что было неверно в версии v3.0 — [v3-errata.md](v3-errata.md).
+> Имена, пути, маршруты, статусы, таблицы и контейнеры сверяет с кодом `scripts/docs_check.py`, числа вписывает `scripts/docs_facts.py`; оба работают в CI.
 
 ### Реализовано в прототипе
 
 | Слой | Что есть | Где |
 |---|---|---|
-| Фронт | React 18 + TS + `@alfalab/core-components`; лендинг, регистрация по ИНН, кабинет, бэк-офис, ИИ-ассистент. Живой трекер заявки с фактами из каждого источника, лента с анимированной перестройкой под клиента, воронка конвейера в бэк-офисе, форма условий андеррайтера и вторая подпись, «Требуют внимания» с перезапуском шага, экраны «Метрики пилота» (доля без человека, время до решения, конверсия радара, PSI) и «Лента клиентов» для маркетинга; анимации учитывают `prefers-reduced-motion` | `frontend/` |
-| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit (X-Forwarded-For только от внутренней сети), CORS, заголовки безопасности, health checks, проверка владельца заявки. **Бэк-офис — вход сотрудника** (bearer-токен, роли underwriter и marketing), автор решения в журнале — из токена | `backend/src/AlfaVovremya.Api` |
+| Фронт | React 18 + TS + `@alfalab/core-components`; лендинг, вход в одну из пяти демо-компаний, кабинет, бэк-офис, ИИ-ассистент. Живой трекер заявки с фактами из каждого источника, лента с анимированной перестройкой под клиента, воронка конвейера в бэк-офисе, форма условий андеррайтера и вторая подпись, «Требуют внимания» с перезапуском шага, экраны «Метрики пилота» (доля без человека, время до решения, конверсия радара, PSI) и «Лента клиентов» для маркетинга; анимации учитывают `prefers-reduced-motion` | `frontend/` |
+| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit (X-Forwarded-For только от адреса nginx), CORS, заголовки безопасности, health checks, проверка владельца заявки. **Бэк-офис — вход сотрудника** (bearer-токен, роли underwriter и marketing), автор решения в журнале — из токена | `backend/src/AlfaVovremya.Api` |
 | Домен | Агрегат заявки с таблицей переходов, ИНН с контрольной суммой, прогноз денежного потока. Движок решений по слоям (§2.7): стоп-факторы (в т. ч. банкротство, приостановка счетов, ФССП) → **обученная скоркарта** (балл, PD, грейд) → **DSCR** по меньшему из потоков (отраслевая маржа ФНС и фактический поток счёта или разобранной выписки 1С/CSV) с учётом собственных обязательств клиента в банке → кредитная политика продукта (ставка и авторешение по ожидаемым потерям PD × LGD, лимит на клиента, LTV залога, один овердрафт на клиента) → контрпредложение перебором сетки «сумма × срок × поручительство». Решения аналитика от 50 млн ₽ — две подписи | `backend/src/AlfaVovremya.Domain` |
 | ML | Генератор синтетики с известными «истинными» коэффициентами, монотонный WoE-биннинг, логрегрессия, шкала PDO. Gini вне времени 0,50 (потолок 0,57), PSI 0,008, калибровка вне времени с тестом Хосмера–Лемешова и биномиальным тестом по грейдам и хвостам (2+ просрочки, нет кредитной истории), совпадение баллов .NET и Python на 300 контрольных заявках. Та же методика проверена на 700 тыс. реальных кредитов SBA 7(a): утечки найдены и исключены, бустинг не лучше скоркарты, кризис 2008 года показывает необходимость мониторинга PSI | `ml/`, отчёты [`ml/report.md`](../ml/report.md), [`ml/sba_report.md`](../ml/sba_report.md) |
-| Агентский канал | **На сервере готово:** черновик агента и подтверждение клиентом (`LoanApplication`), доступ агента к клиенту (`AgentMandate`), права на каждое действие (`AgentMandateService`), «чей ход» для трёх ролей (`NextSteps`), уведомления, вознаграждение, метрики агентов, подсказка агенту. **Заглушки:** вход агента и методы `/agent` (401/403/501). **Нет:** кабинет агента и экраны клиента для заявок агента | `Domain/Agents`, `Application/Agents`, `Application/Notifications`, раздел 2.8 |
+| Агентский канал | **На сервере готово:** черновик агента и подтверждение клиентом (`LoanApplication`), доступ агента к клиенту (`AgentMandate`), права на каждое действие (`AgentMandateService`), «чей ход» для трёх ролей (`NextSteps`), уведомления, вознаграждение, метрики агентов, подсказка агенту. **Заглушки:** вход агента и маршруты `/agent` (401, 403, 501). **Нет:** кабинет агента и экраны клиента для заявок агента | `Domain/Agents`, `Application/Agents`, `Application/Notifications`, раздел 2.8 |
 | Рекомендатор | Правила допустимости (цель, сумма, залог, госпрограммы) → шанс одобрения тем же движком × ценность для клиента → ранжирование с объяснением и «ничего не подходит». Свободный текст разбирает LLM по JSON-схеме (structured outputs), числа сверяются с правилами | `Application/Recommendations` |
 | Конвейер | Transactional outbox в Postgres; worker берёт сообщения в аренду (`LockedUntil`, `FOR UPDATE SKIP LOCKED`), шаги идут параллельно вне транзакции, результат — короткая транзакция с xmin; повтор с backoff, кэш частичного снимка (повтор зовёт только упавшие источники), dead letter → «Требуют внимания» и перезапуск аналитиком; идемпотентные шаги | `Infrastructure/Pipeline` |
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | 596 тестов (xUnit v3), из них 60 интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; 11 e2e-сценариев, включая сверку живого OpenAPI с файлом и с Postman | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->658<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->64<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->19<!--/f--> тестов фронта (Vitest); <!--f:e2e-->11<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
-> Рабочее название продукта: **«Альфа Вовремя»** (кредит, который приходит вовремя); варианты см. в §7.
 
 ---
 
@@ -37,8 +37,8 @@
 ### Почему не микросервисы
 Нас трое, срок короткий, проверять будут на обычном ПК. Десять микросервисов дадут сетевую сложность, медленный старт и много точек отказа на демо. При этом банк ждёт, что мы понимаем enterprise. Поэтому выбор такой:
 
-- **Модульный монолит**: один деплой ядра. Внутри строгие модули (bounded contexts) с явными публичными API, общаются **доменными событиями через outbox**. Любой модуль потом выносится в отдельный сервис без переписывания логики.
-- **Гексагональная архитектура (ports & adapters)** в каждом модуле: домен не знает о БД, HTTP и моках. Внешний мир подключается адаптерами.
+- **Модульный монолит**: один деплой ядра. Внутри — слои с проверяемым направлением зависимостей и модули по папкам (2.1). Шаги заявки идут через outbox; остальные модули вызывают друг друга напрямую, поэтому вынос модуля в сервис потребует работы — честная оценка в J7.
+- **Гексагональная архитектура (ports & adapters)** на границе приложения: домен не знает о БД, HTTP и моках. Внешний мир подключается адаптерами.
 - **Отдельные процессы только там, где это оправдано**: моки внешних систем (имитируют чужие системы) и локальная LLM (другой рантайм и гигабайты весов, профиль `ai`).
 
 ### Контейнеры (docker compose, как реализовано)
@@ -75,8 +75,9 @@ flowchart LR
 | `mock-external` | имитация чужих систем с задержками и переключателем сбоев (`/demo/faults`) |
 | `postgres` | все данные, включая файлы документов (`document_contents`) и ключи Data Protection |
 | `ollama` | только `--profile ai`: базовый запуск не требует гигабайтов весов, ассистент работает на правилах |
+| `ollama-pull` | только `--profile ai`, одноразовый: скачивает модель в том `ollama` |
 
-Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 1,7 ГБ).
+Контейнеров — <!--f:containers-->4<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 1,7 ГБ).
 
 ### Как идёт заявка (последовательность, как реализовано)
 
@@ -116,12 +117,12 @@ sequenceDiagram
 | Backend | **.NET 10, ASP.NET Core Minimal API**, EF Core + Npgsql, Polly (Microsoft.Extensions.Http.Resilience), Data Protection | Строгая ООП, зрелые библиотеки, быстрый старт в контейнере |
 | Сборка и lock | `packages.lock.json` (NuGet, `RestoreLockedMode`), `package-lock.json`, `requirements.txt` | Требование кейса о фиксации версий |
 | Frontend | **React 18 + TypeScript + Vite + `@alfalab/core-components`** (MIT) | Нативный вид продукта Альфы, см. §7 |
-| БД | PostgreSQL 17 | JSONB для снимков ответов внешних источников, `SKIP LOCKED` для очереди |
+| БД | PostgreSQL <!--f:postgres-->17.11<!--/f--> | JSONB для снимков ответов внешних источников, `SKIP LOCKED` для очереди |
 | Файлы | В PostgreSQL (`document_contents`, SHA-256) | Один сервис данных на демо; в пилоте — S3-совместимое хранилище |
 | Auth | Бэк-офис: вход сотрудника, bearer-токен Data Protection, роли `underwriter`, `marketing`. Кабинет: пароль компании → токен роли `client` с ИНН | Кейс запрещает SMS; подробно — §3 |
 | ИИ | Ollama + Qwen3-4B-Instruct (Apache 2.0), ответ по JSON-схеме; без модели — правила | Только open-weights (ограничение кейса) |
 | ML | Python 3.13, scikit-learn, scipy: WoE + логрегрессия, валидация на SBA | `ml/`, воспроизводится `ml/train.py` |
-| Тесты | xUnit v3, Testcontainers (PostgreSQL), WebApplicationFactory, e2e-скрипт, Postman/newman, Playwright-проверки вручную | См. §6 |
+| Тесты | xUnit v3, Testcontainers (PostgreSQL), WebApplicationFactory, Vitest, e2e-скрипт, коллекция Postman; Playwright — скриптами вручную | См. §6 |
 
 ### Целевая архитектура пилота (ещё не сделано)
 
@@ -131,116 +132,123 @@ sequenceDiagram
 | S3-совместимое хранилище документов, антивирус | Файлы растут, в БД им не место |
 | Kafka вместо outbox-очереди в PostgreSQL | Масштаб выше одного кластера БД |
 | OpenTelemetry, Grafana; алерты по метрикам `/metrics` (глубина outbox, dead letter) | Метрики уже есть, нет трассировки, дашбордов и алертов |
-| CI: gitleaks, SBOM (CycloneDX), e2e и браузерные проверки в CI | Сейчас CI — build, тесты с Testcontainers, фронт, скоркарта, compose, Trivy |
+| CI: gitleaks, SBOM (CycloneDX), браузерные проверки | Сейчас CI — сборка и тесты бэкенда с Testcontainers, тесты и сборка фронта, скоркарта, сверка документов, e2e на поднятом стенде, образы, Trivy |
 
-## 2. Доменная модель и ООП
+## 2. Доменная модель
 
-### 2.1 Модули (bounded contexts) и их ответственность
+### 2.1 Модули и слои
 
-| Модуль | Агрегаты / главные классы | Публикует события |
+Один процесс, четыре проекта. Направление зависимостей держит компилятор: `Domain` не ссылается ни на кого, `Application` — только на `Domain`, `Infrastructure` — на `Application`, `Api` — на `Infrastructure`. Отдельного архитектурного теста на границы модулей внутри слоя пока нет (J7-R5).
+
+| Модуль | Что делает | Главные типы | Папки |
+|---|---|---|---|
+| Заявка | Жизненный цикл от черновика до выдачи, вторая подпись, журнал | `LoanApplication` (корень агрегата), `StatusTransitions`, `ConsentSet`, `PendingDecision`, `ClientHistory`, `NextSteps`, `LoanApplicationService` | `Domain/Applications`, `Application/Applications` |
+| Решение | Стоп-факторы, скоркарта, политика, контрпредложение | `DecisionEngine`, `IStopRule`, `Scorecard`, `IScoringFeature`, `CreditPolicy`, `DebtCapacity`, `Decision`, `Offer`, `LimitReason` | `Domain/Scoring` |
+| Продукты | Параметры и пороги продуктов, залог | `CreditProduct`, `ProductCatalog`, `Pledge` | `Domain/Products` |
+| Заёмщик | Данные источников и их снимок | `EnrichmentSnapshot`, `PartialSnapshot`, `BureauReport`, `AccountProfile`, `StatementSummary` | `Domain/Borrowers` |
+| Денежный поток | Прогноз остатка, разрыв, предложение радара, калькулятор | `CashflowForecaster`, `CashGap`, `LoanFlow`, `CompanyInsightsService`, `GapCoverage` | `Domain/Cashflow`, `Application/Companies` |
+| Выписка и файлы | Проверка файла, разбор 1С и CSV | `DocumentPolicy`, `StatementParser`, `IDocumentStore` | `Application/Applications` |
+| Конвейер | Один шаг заявки, очередь, аренда, повторы | `PipelineProcessor`, `OutboxWorker`, `OutboxCleaner`, `OutboxMessage` | `Application/Pipeline`, `Infrastructure/Pipeline` |
+| Подбор | Разбор текста и ранжирование продуктов | `NeedParser`, `ProductRecommender` | `Application/Recommendations` |
+| Лента и метрики | Персональная лента, воронка, контрольная группа, PSI | `FeedService`, `FeedCard`, `RadarControlGroup`, `PilotMetricsService` | `Application/Feed`, `Application/Metrics` |
+| Агентский канал | Доступы, черновики, вознаграждение | `AgentMandate`, `AgentCommission`, `AgentMandateService`, `AgentDraftService` | `Domain/Agents`, `Application/Agents` |
+| Уведомления | Кому и что показать внутри продукта | `Notification`, `NotificationRules`, `NotificationService` | `Application/Notifications` |
+| ИИ | Ассистент, объяснения, сводка аналитику, подсказка агенту | `CreditAssistant`, `DecisionExplainer`, `UnderwriterCopilot`, `AgentCopilot`, `ILlmClient`, `FactGuard` | `Application/Ai`, `Infrastructure/Ai` |
+
+Доменных событий три: `ApplicationStatusChanged`, `PipelineResumed`, `MandateChanged`. Их забирает `AppDbContext` при сохранении: в той же транзакции пишет шаг конвейера в outbox, уведомления и вознаграждение агента. Подписчиков в отдельных процессах нет.
+
+### 2.2 Принципы и приёмы: где они в коде
+
+| Приём | Где | Что даёт |
 |---|---|---|
-| `company` | `Company`, `Inn`, `Ogrn`, `Okved`, `CompanyMember` (роль и полномочия, МЧД) | `CompanyProfileUpdated` |
-| `product-catalog` | `CreditProduct`, `ProductLimits`, `ProductPolicyRef` | — |
-| `application` | **`LoanApplication`** (корень агрегата), `ApplicationStatus`, `RequestedTerms`, `ConsentSet` | `ApplicationSubmitted`, `ApplicationStatusChanged`, `InfoRequested` |
-| `enrichment` | `EnrichmentStep`, `CompanyRegistryPort`, `CreditBureauPort`, `TurnoverPort`, `FinancialStatementsPort`, `EnrichmentSnapshot` | `EnrichmentCompleted` |
-| `decision-engine` | `Scorecard`, `ScoringFactor`, `DecisionPolicy`, `StopFactorRule`, `Decision`, `ReasonCode`, `PolicyVersion` | `DecisionMade` |
-| `offer` | `Offer`, `OfferFactory`, `RepaymentSchedule`, `AnnuityCalculator` | `OfferAccepted` |
-| `cashflow` | `CashflowForecast`, `ForecastModel`, `CashGap` | `CashGapDetected` |
-| `feed` | `FeedItem`, `FeedRanker`, `RankingSignal`, `Explanation` | — |
-| `documents` | `Document`, `DocumentType`, `FileScanner` | `DocumentUploaded` |
-| `audit` | `AuditRecord` (hash chain) | — |
+| Инкапсуляция | Статус `LoanApplication` меняют только её методы (`ConfirmByClient`, `ApplyAutomaticDecision`, `DecideManually`, `AcceptOffer`, `Sign`); все они проходят через `StatusTransitions` | Недопустимый переход невозможен в коде, а не «по договорённости» |
+| Value object | `Inn` с контрольной суммой, `Pledge` с LTV, `ConsentSet`, `Offer` | Проверка в одном месте, неверное значение не создать |
+| Таблица состояний | `StatusTransitions` — словарь разрешённых переходов | Диаграмма 2.4 сверяется с ней автоматически |
+| Правила как классы | `IStopRule` — <!--f:stop_rules-->10<!--/f--> реализаций; `IScoringFeature` — <!--f:features-->7<!--/f--> | Новое правило или признак — новый класс и строка в списке, движок не меняется |
+| Данные вместо ветвлений | Пороги и ставки — поля `CreditProduct`, баллы — файл `scorecard.json` | Продукт или модель меняются без правок движка. Отдельных классов политики на продукт нет |
+| Ports & Adapters | Порты `IBorrowerDataGateway`, `ILoanApplicationRepository`, `IDocumentStore`, `ILlmClient`, `IAgentDirectory` в `Application`; адаптеры `MockExternalGateway`, `EfLoanApplicationRepository`, `EfDocumentStore`, `OllamaLlmClient`, `StubAgentDirectory` | Замена мока на настоящую систему — новый адаптер того же порта |
+| Устойчивость вокруг адаптера | Polly (`AddStandardResilienceHandler`) на HTTP-клиенте, свой предохранитель на источник — `ExternalCircuits` | Повторы и таймауты не вписаны в код источников |
+| Запасной вариант | `DisabledLlmClient` и тексты по правилам, `FactGuard` отбрасывает ответ модели с чужими числами | Основной сценарий не зависит от ИИ |
+| Фабричные методы | `LoanApplication.Submit`, `LoanApplication.CreateDraft`, `DecisionEngine.MakeOffer` | Объект создаётся сразу правильным |
+| Transactional outbox | `AppDbContext` и `OutboxWorker` | Смена статуса и шаг конвейера записаны вместе |
+| Одна правда | Калькулятор, заявка, радар и аналитик вызывают один `DecisionEngine`; экран стоимость не считает — `RevolvingCost` и `CounterOfferPreview` приходят с сервера | Нельзя пообещать одно, а решить другое |
 
-Модули видят друг друга **только через публичные интерфейсы** (`*.api`-пакеты). В прототипе это соблюдается слоями проектов .NET (Domain не ссылается на Application и Infrastructure — проверяет компилятор); отдельного архитектурного теста (NetArchTest) пока нет — он в плане, см. §6.
+### 2.3 Ключевые классы
 
-### 2.2 Где какие принципы и паттерны (для защиты на питче)
-
-| Принцип или паттерн | Где применяем | Что это даёт |
-|---|---|---|
-| **Инкапсуляция** | `LoanApplication` не имеет сеттера статуса: только методы `submit()`, `requestInfo()`, `approve()`, `reject()`, которые проверяют допустимость перехода | Невалидный переход невозможен на уровне кода, а не «по договорённости» |
-| **Value Objects** (неизменяемые) | `Money`, `Inn` (с проверкой контрольной суммы), `Ogrn`, `Term`, `InterestRate`, `Percent` | Нельзя сложить рубли со сроком; валидация в одном месте |
-| **State** | `ApplicationStatus` + таблица допустимых переходов | Диаграмма состояний из ТЗ = код |
-| **Strategy** | `DecisionPolicy` на продукт (`ExpressLoanPolicy`, `OverdraftPolicy`, `SecuredLoanPolicy`); `ForecastModel`; `FeedRanker` | «Одна оценка риска → разные условия для разных продуктов» (слайд 14) |
-| **Composite** | `Scorecard` = набор `ScoringFactor` | Новый фактор = новый класс, движок не меняется (**OCP**) |
-| **Chain of Responsibility / Specification** | `StopFactorRule` (ликвидация, текущая просрочка, бизнес < N мес.) | Правила независимы, их легко тестировать и включать в конфиг |
-| **Ports & Adapters** | `CreditBureauPort` ← `MockCreditBureauAdapter` / (будущий) `NbkiAdapter` | **DIP**: домен зависит от абстракции; моки заменяются на реальные без правок домена |
-| **Decorator** | `ResilientCreditBureau` (retry/circuit breaker) поверх любого адаптера; `CachingCompanyRegistry` | Надёжность добавляется, а не вшивается |
-| **Null Object / Fallback** | `TemplateExplainer` вместо `LlmExplainer` при недоступности ИИ | Основной сценарий не зависит от ИИ |
-| **Factory** | `OfferFactory` (из `Decision` + `CreditProduct`), `ApplicationFactory.fromCashGap(...)` | Сложное создание в одном месте |
-| **Observer / Domain Events** | `ApplicationStatusChanged` → лента, уведомления, аудит | Модули не связаны напрямую |
-| **Template Method** | `EnrichmentStep.execute()`: общий каркас (таймаут, снимок, аудит) + абстрактный `fetch()` | Одинаковое поведение всех источников |
-| **Repository** | `LoanApplicationRepository` (интерфейс в домене, JPA-реализация в инфраструктуре) | Домен не знает о БД |
-| **SRP / ISP** | Узкие порты: `CompanyRegistryPort` ≠ `FinancialStatementsPort` | Мок реализует только нужное |
-| **LSP** | Любой `ScoringFactor` возвращает `FactorResult` в одном контракте; тест-контракт общий для всех реализаций | Подстановка без сюрпризов |
-
-### 2.3 Набросок ключевых классов
-
-```java
-// Value object: неизменяемый, валидирует себя сам
-public record Inn(String value) {
-    private static final int[] K10 = {2, 4, 10, 3, 5, 9, 4, 6, 8};
-    private static final int[] K11 = {7, 2, 4, 10, 3, 5, 9, 4, 6, 8};
-    private static final int[] K12 = {3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8};
-
-    public Inn {
-        if (value == null || !value.matches("\\d{10}|\\d{12}") || !checksumOk(value))
-            throw new InvalidInnException(value);
-    }
-
-    public boolean isIndividualEntrepreneur() { return value.length() == 12; }
-
-    private static boolean checksumOk(String v) {
-        if (v.length() == 10) return digit(v, K10) == v.charAt(9) - '0';
-        return digit(v, K11) == v.charAt(10) - '0' && digit(v, K12) == v.charAt(11) - '0';
-    }
-
-    private static int digit(String v, int[] k) {
-        int s = 0;
-        for (int i = 0; i < k.length; i++) s += k[i] * (v.charAt(i) - '0');
-        return s % 11 % 10;
-    }
-}
-
-// Корень агрегата: статус меняется только через поведение
-public class LoanApplication {
-    private final ApplicationId id;
-    private final CompanyId companyId;
-    private ApplicationStatus status = ApplicationStatus.DRAFT;
-    private RequestedTerms terms;
-    private final List<DomainEvent> events = new ArrayList<>();
-    @Version private long version;
-
-    public void submit(ConsentSet consents, Clock clock) {
-        if (!consents.covers(Consent.CREDIT_BUREAU, Consent.PERSONAL_DATA))
-            throw new MissingConsentException();
-        moveTo(ApplicationStatus.SUBMITTED, clock);
-    }
-
-    public void applyDecision(Decision decision, Clock clock) {
-        moveTo(decision.outcome().targetStatus(), clock);
-    }
-
-    private void moveTo(ApplicationStatus next, Clock clock) {
-        status.assertCanMoveTo(next);            // таблица переходов в enum
-        var prev = status;
-        status = next;
-        events.add(new ApplicationStatusChanged(id, prev, next, clock.instant()));
-    }
-}
-
-// Strategy + Composite: скоринг расширяется новыми классами, а не if-ами
-public interface ScoringFactor {
-    FactorResult evaluate(ScoringContext ctx);   // баллы + ReasonCode
-}
-
-public interface DecisionPolicy {
-    boolean supports(CreditProduct product);
-    Decision decide(ScoreResult score, ScoringContext ctx, PolicyVersion version);
-}
+```mermaid
+classDiagram
+  class AggregateRoot {
+    +DomainEvents
+  }
+  class LoanApplication {
+    +Status
+    +Submit()
+    +CreateDraft()
+    +ConfirmByClient()
+    +ApplyAutomaticDecision()
+    +DecideManually()
+    +PreviewCounterOffer()
+    +AcceptOffer()
+    +Sign()
+  }
+  class AgentMandate {
+    +Status
+    +Rights
+  }
+  class DecisionEngine {
+    +Decide()
+    +MakeOffer()
+  }
+  class Scorecard {
+    +Evaluate()
+  }
+  class IStopRule {
+    <<interface>>
+    +Check()
+  }
+  class IScoringFeature {
+    <<interface>>
+    +Value()
+    +Explain()
+  }
+  class CreditPolicy {
+    <<static>>
+    +RateFor()
+    +DebtService()
+  }
+  class IBorrowerDataGateway {
+    <<interface>>
+    +CollectAsync()
+    +CollectMissingAsync()
+  }
+  AggregateRoot <|-- LoanApplication
+  AggregateRoot <|-- AgentMandate
+  LoanApplication --> StatusTransitions
+  LoanApplication --> Decision
+  DecisionEngine --> IStopRule
+  DecisionEngine --> Scorecard
+  DecisionEngine --> CreditPolicy
+  Scorecard --> IScoringFeature
+  DecisionEngine ..> Decision
+  Decision --> Offer
+  Decision --> LimitReason
+  IBorrowerDataGateway <|.. MockExternalGateway
 ```
+
+| Класс | Файл | За что отвечает |
+|---|---|---|
+| `LoanApplication` | `LoanApplication.cs` | Агрегат заявки: переходы, черновик агента, ручное решение, вторая подпись, журнал |
+| `DecisionEngine` | `DecisionEngine.cs` | Решение по слоям, варианты, причина ограничения суммы |
+| `CreditPolicy` | `CreditPolicy.cs` | Ставка, стресс, EL, LTV, лимит на клиента; версия <!--f:policy-->policy-2026.10.10<!--/f--> |
+| `Scorecard` | `ScoringFeatures.cs`, `ScorecardModel.cs` | Балл, PD, грейд по обученной модели |
+| `CashflowForecaster` | `CashflowForecaster.cs` | История и прогноз остатка на 60 дней, разрыв, плата и проценты овердрафта |
+| `PipelineProcessor` | `PipelineProcessor.cs` | Один шаг заявки: проверка, сбор данных, решение, выдача |
+| `OutboxWorker` | `OutboxWorker.cs` | Аренда сообщений, параллельные шаги, повторы, dead letter |
+| `AppDbContext` | `AppDbContext.cs` | Модель данных и запись outbox в транзакции |
 
 ### 2.4 Диаграмма состояний заявки (как реализовано)
 
-Строго по таблице `StatusTransitions` (`backend/src/AlfaVovremya.Domain/Applications/ApplicationStatus.cs`). Статусы, которые двигает конвейер (worker через outbox): SUBMITTED, VALIDATION, ENRICHMENT, SCORING, SIGNING. Остальные — действия клиента или андеррайтера.
+Строго по таблице `StatusTransitions` (`backend/src/AlfaVovremya.Domain/Applications/ApplicationStatus.cs`), статусов — <!--f:statuses-->15<!--/f-->. Статусы, которые двигает конвейер (worker через outbox): SUBMITTED, VALIDATION, ENRICHMENT, SCORING, SIGNING. Остальные — действия клиента или андеррайтера.
 
 ```mermaid
 stateDiagram-v2
@@ -285,7 +293,9 @@ stateDiagram-v2
 
 Заявка клиента создаётся сразу отправленной (`SUBMITTED`), заявка агента начинается с `DRAFT`. До подтверждения (`DRAFT`, `AWAITING_CLIENT`) она не занимает лимит и продукт клиента, не видна банку и не идёт в конвейер; после `SUBMITTED` конвейер один для обоих каналов. Просроченная оферта закрывается в `CANCELLED`. **Целевое (не реализовано):** `EXPIRED` для неакцептованной оферты, эскалация в `MANUAL_REVIEW` при долгой недоступности источника.
 
-### 2.5 Модель данных (как реализовано, миграции `Initial` … `AgentChannel`)
+### 2.5 Модель данных (как реализовано)
+
+Таблиц — <!--f:tables-->12<!--/f-->, миграций — <!--f:migrations-->12<!--/f-->, последняя — <!--f:last_migration-->AgentChannel<!--/f-->.
 
 ```mermaid
 erDiagram
@@ -393,6 +403,16 @@ erDiagram
     varchar Kind "показ, клик, заявка"
     uuid ApplicationId
   }
+  client_credentials {
+    varchar Inn PK
+    varchar PasswordHash "PBKDF2"
+    timestamptz CreatedAt
+  }
+  data_protection_keys {
+    int Id PK
+    text FriendlyName
+    text Xml "ключи токенов входа"
+  }
   outbox_messages {
     bigint Id PK
     uuid ApplicationId
@@ -413,33 +433,61 @@ erDiagram
 
 ### 2.6 API (как реализовано, `/api/v1`)
 
-Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (живая — `/openapi/v1.json`, UI — `/docs`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
+Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-| Метод | Путь | Кто |
-|---|---|---|
-| GET | `/products`, `/companies`, `/companies/{inn}` | клиент: каталог, демо-компании, профиль для автозаполнения |
-| GET | `/companies/{inn}/cashflow` | клиент: прогноз остатка 60 дней, разрыв, предложение радара |
-| GET, POST | `/companies/{inn}/feed`, `/feed/events` | клиент: лента «Для вас», собранная на сервере; показы и клики |
-| POST | `/companies/{inn}/simulations` | клиент: симулятор (тот же движок, мягкий запрос БКИ, ничего не сохраняет) |
-| POST | `/companies/{inn}/recommendations` | клиент: подбор продуктов по тексту или цели — разбор LLM по JSON-схеме, ранжирование P(одобрения) × ценность |
-| GET, POST | `/companies/{inn}/applications` | клиент: список своих заявок, подача (`Idempotency-Key`) |
-| GET | `/companies/{inn}/applications/{id}` | клиент: своя заявка; **чужая → 404** |
-| POST | `/companies/{inn}/applications/{id}/documents`, `/offer/accept`, `/sign`, `/cancel` | клиент, с проверкой владельца |
-| GET | `/companies/{inn}/applications/{id}/explanation` | клиент: решение простыми словами (ИИ или правила) |
-| POST | `/companies/{inn}/assistant` | клиент: ИИ-ассистент |
-| GET, POST | `/companies/{inn}/mandates`, `/{id}/confirm`, `/{id}/revoke` | клиент: доступы агентов — список, подтвердить, отклонить или отозвать |
-| POST | `/companies/{inn}/applications/{id}/confirm`, `/return` | клиент: подтвердить заявку агента (редакция и согласия; устаревшая редакция — 409) или вернуть с комментарием |
-| GET, POST | `/companies/{inn}/notifications`, `/{id}/read`, `/read` | клиент: уведомления |
-| GET, POST | `/backoffice/notifications`, `/{id}/read`, `/read` | андеррайтер: уведомления, общая очередь |
-| — | `/agent/…` | **заглушка:** 17 маршрутов закрыты (вход — 501), в OpenAPI не публикуются |
-| GET | `/backoffice/applications`, `/backoffice/applications/{id}`, `/{id}/copilot` | андеррайтер: очередь, карточка со снимком, сводка |
-| POST | `/backoffice/applications/{id}/decision` | андеррайтер: APPROVE / COUNTER_OFFER / REQUEST_INFO / REJECT; от 50 млн — вторая подпись другого сотрудника |
-| GET, POST | `/backoffice/applications/attention`, `/{id}/retry` | андеррайтер: заявки после dead letter, перезапуск шага |
-| GET | `/backoffice/applications/{id}/documents/{documentId}` | андеррайтер: файл выписки |
-| GET | `/backoffice/metrics`, `/backoffice/me` | сотрудник: метрики пилота и PSI; свои роли |
-| GET, POST | `/backoffice/feed/cards`, `/feed/cards/{id}` | маркетинг: карточки ленты |
-| GET | `/ai/status` | состояние локальной LLM |
-| POST, GET | `/demo/faults`, `/demo/reset`, `/demo/statements/{inn}` | только демо-стенд (`Demo:AllowReset`, по умолчанию выключено); демо-выписка 1С |
+Методов — <!--f:api_methods-->47<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты агента — <!--f:agent_stubs-->17<!--/f--> заглушек (вход — 501, остальные без роли агента — 401 и 403), в OpenAPI их нет.
+
+<!--b:api-->
+| Метод | Путь | Вход | Что делает |
+|---|---|---|---|
+| GET | `/ai/status` | без входа | Доступна ли локальная LLM (иначе ассистент работает в режиме правил) |
+| GET | `/backoffice/applications` | сотрудник банка | Очередь заявок: сначала задержанные конвейером и ожидающие аналитика |
+| GET | `/backoffice/applications/attention` | сотрудник банка | Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска |
+| GET | `/backoffice/applications/{id}` | сотрудник банка | Карточка заявки со снимком данных источников |
+| GET | `/backoffice/applications/{id}/copilot` | сотрудник банка | Сводка рисков для андеррайтера. Решение остаётся за человеком |
+| POST | `/backoffice/applications/{id}/decision` | сотрудник банка | Решение андеррайтера по заявке в статусе MANUAL_REVIEW |
+| POST | `/backoffice/applications/{id}/decision/preview` | сотрудник банка | Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет |
+| GET | `/backoffice/applications/{id}/documents/{documentId}` | сотрудник банка | Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора |
+| POST | `/backoffice/applications/{id}/retry` | сотрудник банка | Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля |
+| GET | `/backoffice/feed/cards` | сотрудник банка | Материалы ленты с условиями показа и настройками банка |
+| POST | `/backoffice/feed/cards/{id}` | сотрудник банка | Включить или выключить карточку и задать базовый приоритет 0–100 (роль marketing) |
+| POST | `/backoffice/login` | без входа | Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README) |
+| GET | `/backoffice/me` | сотрудник банка | Кто вошёл в бэк-офис |
+| GET | `/backoffice/metrics` | сотрудник банка | Метрики пилота: воронка по каналам, доля автоматических решений, время до решения, одобрение, отказы по причинам, заявки, требующие внимания |
+| GET | `/backoffice/notifications` | сотрудник банка | Уведомления аналитиков — общая очередь: прочитал один, прочитали все |
+| POST | `/backoffice/notifications/read` | сотрудник банка | Отметить все уведомления прочитанными |
+| POST | `/backoffice/notifications/{id}/read` | сотрудник банка | Отметить уведомление прочитанным |
+| GET | `/companies` | без входа | Демо-компании (синтетические персоны) |
+| GET | `/companies/{inn}` | клиент, своя компания | Профиль компании для автозаполнения: ЕГРЮЛ + обороты |
+| GET | `/companies/{inn}/applications` | клиент, своя компания | Заявки компании |
+| POST | `/companies/{inn}/applications` | клиент, своя компания | Отправить заявку (поддерживает заголовок Idempotency-Key) |
+| GET | `/companies/{inn}/applications/{id}` | клиент, своя компания | Заявка компании: статус, журнал, паспорт решения, проверки источников |
+| POST | `/companies/{inn}/applications/{id}/cancel` | клиент, своя компания | Отменить заявку |
+| POST | `/companies/{inn}/applications/{id}/confirm` | клиент, своя компания | Подтвердить заявку, которую подготовил агент: согласия и редакция (agent.revision), которую видел клиент; редакция устарела — 409 |
+| POST | `/companies/{inn}/applications/{id}/documents` | клиент, своя компания | Загрузить документ (PDF/JPG/PNG/CSV/TXT до 5 МБ); kind: BANK_STATEMENT \| OTHER |
+| GET | `/companies/{inn}/applications/{id}/explanation` | клиент, своя компания | Решение по заявке простыми словами (только по reason codes паспорта решения) |
+| POST | `/companies/{inn}/applications/{id}/offer/accept` | клиент, своя компания | Принять оферту (одобрение или контрпредложение) |
+| POST | `/companies/{inn}/applications/{id}/return` | клиент, своя компания | Вернуть заявку агенту с комментарием. Отклонить совсем — POST …/cancel |
+| POST | `/companies/{inn}/applications/{id}/sign` | клиент, своя компания | Подписать оферту (в прототипе без step-up подтверждения) |
+| POST | `/companies/{inn}/assistant` | клиент, своя компания | Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам |
+| GET | `/companies/{inn}/cashflow` | клиент, своя компания | Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара |
+| GET | `/companies/{inn}/feed` | клиент, своя компания | Персональная лента: сигналы профиля и карточки с причинами «почему я это вижу» |
+| POST | `/companies/{inn}/feed/events` | клиент, своя компания | События ленты: IMPRESSION, CLICK, DISMISS (карточка больше не показывается), APPLY (заявка из карточки, applicationId) |
+| GET | `/companies/{inn}/mandates` | клиент, своя компания | Доступы агентов: запросы, действующие, отозванные и истёкшие |
+| POST | `/companies/{inn}/mandates/{id}/confirm` | клиент, своя компания | Подтвердить доступ агента: срок считается с этого момента |
+| POST | `/companies/{inn}/mandates/{id}/revoke` | клиент, своя компания | Отклонить запрос или отозвать доступ: действует со следующего запроса агента, его неподтверждённые заявки закрываются |
+| GET | `/companies/{inn}/notifications` | клиент, своя компания | Уведомления клиента: последние 50 и число непрочитанных |
+| POST | `/companies/{inn}/notifications/read` | клиент, своя компания | Отметить все уведомления прочитанными |
+| POST | `/companies/{inn}/notifications/{id}/read` | клиент, своя компания | Отметить уведомление прочитанным |
+| POST | `/companies/{inn}/recommendations` | клиент, своя компания | Подбор продуктов: текст разбирает локальная LLM по JSON-схеме (или правила), ранжирование P(одобрения) × ценность для клиента |
+| POST | `/companies/{inn}/registration` | без входа | Регистрация кабинета новой компании: первый вход задаёт пароль (от 8 символов), дальше вход только с ним; занятый ИНН — 409 |
+| POST | `/companies/{inn}/session` | без входа | Вход в кабинет компании по паролю: bearer-токен клиента на 8 часов, привязанный к ИНН (у демо-компаний — пароль стенда) |
+| POST | `/companies/{inn}/simulations` | клиент, своя компания | Симулятор «а что если»: тот же движок решений, ничего не сохраняется |
+| POST | `/demo/faults` | без входа | Имитация сбоя внешнего источника (source: bki\|egrul\|pb\|girbo\|rko; mode: ok\|down\|slow) |
+| POST | `/demo/reset` | без входа | Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах |
+| GET | `/demo/statements/{inn}` | без входа | Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента) |
+| GET | `/products` | без входа | Кредитные продукты для МСБ |
+<!--/b-->
 
 Ошибки — **RFC 9457 `application/problem+json`**, без стектрейсов.
 
@@ -456,17 +504,17 @@ flowchart LR
   D --> P{Политика продукта<br/>PD ≤ порога, EL в аппетите, DSCR ≥ 1,25,<br/>сумма ≤ лимита, LTV, лимит на клиента}
   P -- проходит --> AP[APPROVED / MANUAL_REVIEW]
   P -- нет --> G[Перебор сетки:<br/>сумма × срок × поручительство]
-  G -- есть варианты --> CO[COUNTER_OFFER + до 3 вариантов]
+  G -- есть варианты --> CO[COUNTER_OFFER + варианты]
   G -- нет --> R
 ```
 
 | Слой | Класс | Что важно |
 |---|---|---|
-| Стоп-факторы | `IStopRule` (10 правил) | Ликвидация, банкротство (ЕФРСБ), приостановка счетов, текущая просрочка, налоговый долг, ФССП > 5% выручки, срок бизнеса, нет обязательного залога, залога не хватает на минимум продукта, уже есть овердрафт в банке |
+| Стоп-факторы | `IStopRule` (<!--f:stop_rules-->10<!--/f--> правил) | Ликвидация, банкротство (ЕФРСБ), приостановка счетов, текущая просрочка, налоговый долг, ФССП > 5% выручки, срок бизнеса, нет обязательного залога, залога не хватает на минимум продукта, уже есть овердрафт в банке |
 | Модель | `Scorecard` + `ScorecardModel` (scorecard.json из `ml/train.py`) | Признак = класс `IScoringFeature`: значение и объяснение; баллы — из обученной модели. Версия модели в паспорте решения |
 | Ёмкость | `DebtCapacity`, `CreditPolicy.DebtService` | DSCR и максимальный платёж по стрессовой ставке (ставка на пороге PD продукта + 1 п. п.); у овердрафта — проценты на лимит, без аннуитета |
-| Политика | `CreditPolicy` (`policy-2026.10.10`), поля `MaxPdAuto`/`MaxPdManual` продукта | EL = PD × LGD (45% без залога, 35% с залогом, поручительство МСП закрывает 50%); авторешение — EL в аппетите продукта, одобрение только за счёт поручительства — к аналитику; ставка = база + (EL − 0,9%) × 1,5; DSCR ≥ 1,25 для всех; долг клиента ≤ 4 × годовой поток и ≤ 150 млн ₽; LTV 70% недвижимость, 50% оборудование; плавающие ставки кредитов из БКИ — в стрессе +1 п. п.; контрпредложение без человека — только если вариант прошёл бы авторешение (лимит, EL, поручительство), иначе заявка у аналитика, а варианты — подсказка ему; в долг клиента входят и заявки в работе на другие продукты; выписка другого банка: месяцы вне выписки — по худшему месяцу, без переводов со своих счетов и выдач кредитов, приход без НДС выше 1,3 × выручки — к аналитику, выписка без отчётности для сверки — к аналитику, лизинг из выписки — расход; оферта действует 30 дней; авторешение равно решению без залога и поручительства со слов клиента (иначе — аналитик); лимит авторешения и «четыре глаза» (от 50 млн) — по совокупному долгу клиента в банке |
-| Контрпредложение | `DecisionEngine.Assessment.CounterOffers` | Каждый вариант заново проходит модель и политику; показываются только варианты, которые дают больше денег, чем основной |
+| Политика | `CreditPolicy` (<!--f:policy-->policy-2026.10.10<!--/f-->), поля `MaxPdAuto`/`MaxPdManual` продукта | EL = PD × LGD (45% без залога, 35% с залогом, поручительство МСП закрывает 50%); авторешение — EL в аппетите продукта, одобрение только за счёт поручительства — к аналитику; ставка = база + (EL − 0,9%) × 1,5; DSCR ≥ 1,25 для всех; долг клиента ≤ 4 × годовой поток и ≤ 150 млн ₽; LTV 70% недвижимость, 50% оборудование; плавающие ставки кредитов из БКИ — в стрессе +1 п. п.; контрпредложение без человека — только если вариант прошёл бы авторешение (лимит, EL, поручительство), иначе заявка у аналитика, а варианты — подсказка ему; в долг клиента входят и заявки в работе на другие продукты; выписка другого банка: месяцы вне выписки — по худшему месяцу, без переводов со своих счетов и выдач кредитов, приход без НДС выше 1,3 × выручки — к аналитику, выписка без отчётности для сверки — к аналитику, лизинг из выписки — расход; оферта действует 30 дней; авторешение равно решению без залога и поручительства со слов клиента (иначе — аналитик); лимит авторешения и «четыре глаза» (от 50 млн) — по совокупному долгу клиента в банке |
+| Контрпредложение | `DecisionEngine.Assessment.CounterOffers` | Каждый вариант заново проходит модель и политику. Основной вариант — сама оферта; среди других показываются только те, что дают больше денег. `LimitReason` называет, что ограничило сумму: поток, оборот, залог, лимит клиента, максимум продукта или риск |
 
 ### 2.8 Агентский канал (как реализовано)
 
@@ -575,10 +623,10 @@ sequenceDiagram
 | | Почему это сильно для жюри |
 |---|---|
 | **Проактивность (радар → лента → заявка)** | Закрывает «от возникновения потребности» (слайд 2) и обязательную ленту (слайд 7) одной механикой. На рынке такого связного решения нет, у Альфы это только в планах «Альфа-Интеллекта» |
-| **Один движок для симулятора, конвейера и бэктеста** | Прямо закрывает критерий «согласованность модулей»; невозможно «обещать в калькуляторе одно, а решить другое» |
+| **Один движок для калькулятора, конвейера и радара** | Прямо закрывает критерий «согласованность модулей»; невозможно «обещать в калькуляторе одно, а решить другое» |
 | **Объяснимость** | Банку нужно объяснять отказы; клиенту нужно понимать. Паспорт решения + версия политики + снимки данных |
-| **Enterprise без оверинжиниринга** | Outbox, идемпотентность, retry, аудит, RBAC/BOLA, CI с Trivy, при этом один `docker compose up` |
-| **Чистая ООП-модель** | Расширение через новые классы (факторы, политики, адаптеры), это легко защищать и показывать в коде |
+| **Enterprise без оверинжиниринга** | Outbox, идемпотентность, повторы, журнал действий, роли и проверка владельца, CI с Trivy, при этом один `docker compose up` |
+| **Расширение классами** | Новый стоп-фактор, признак или адаптер — новый класс; параметры продукта — данные |
 | **Нативный вид Альфы** | `@alfalab/core-components`: прототип выглядит как часть их экосистемы |
 | **ИИ там, где он полезен, с fallback** | Не «чат ради чата»; работает и без GPU |
 
@@ -586,11 +634,9 @@ sequenceDiagram
 | Слабость | Риск | Митигация |
 |---|---|---|
 | Скоркарта обучена на синтетике | «Модель ничего не знает о реальных заёмщиках» | Генератор с заданными коэффициентами доказывает, что конвейер обучения их восстанавливает; на реальных данных тот же `ml/train.py` обучается на истории выдач, `ml/report.md` — основа валидации |
-| Синтетические обороты делают прогноз «идеальным» | Радар выглядит подстроенным | Добавляем шум и нерегулярные платежи; показываем доверительный интервал и честно говорим об ограничении |
-| Модульный монолит, а не микросервисы | «Не масштабируется» | Показываем границы модулей (проекты Domain → Application → Infrastructure), события через outbox и план выноса (cashflow и decision-engine первыми) |
-| Широкий скоуп у команды из 3 человек | Не успеть P0 | Жёсткие приоритеты P0 → P1 → P2; фича-флаги, чтобы недоделанное скрывалось, а не ломало демо |
-| LLM тяжёлая для ПК жюри | Медленно или не запускается | `--profile ai`, модель ≤ 8B Q4, шаблонный fallback; демо-видео как запасной вариант |
-| Keycloak утяжеляет запуск | Долгий старт | Realm import, healthcheck; в README точное время старта |
+| Синтетические обороты делают прогноз «идеальным» | Радар выглядит подстроенным | В данных есть шум и нерегулярные платежи; прогноз — точечный, без доверительного интервала, об этом говорим прямо |
+| Модульный монолит, а не микросервисы | «Не масштабируется» | Слои проверяет компилятор, worker можно поднять отдельным экземпляром. Границ между модулями внутри слоя и отдельных процессов пока нет — J7 |
+| LLM тяжёлая для ПК жюри | Медленно или не запускается | Модель — только в профиле `ai` (4B), без неё ответы по правилам |
 | Шрифт и логотип Альфы — их собственность | Юридическая аккуратность | Только MIT-компоненты; фирменный шрифт не встраиваем (fallback-шрифт); пометка «прототип для Альфа Хак» |
 | Нет реальной ЭП и HSM | Безопасность «не до конца» | Явно в README: что симулировано, что в roadmap |
 
@@ -600,10 +646,12 @@ sequenceDiagram
 - **Доменные** (`AlfaVovremya.Domain.Tests`): таблица переходов статусов, стоп-факторы, признаки скоркарты и монотонность, политика (EL, ставка, стресс, LTV, лимит на клиента), совпадение баллов .NET и Python на 300 контрольных заявках.
 - **Прикладные** (`AlfaVovremya.Application.Tests`): конвейер для каждой персоны на фейках, ручное решение, «четыре глаза», выписка, рекомендатор, идемпотентность.
 - **Интеграционные** (`AlfaVovremya.Integration.Tests`, Testcontainers, PostgreSQL 17): outbox в той же транзакции, аренда и два worker-а, xmin, гонки подач, dead letter → retry, миграции на старых данных, старт на пустой базе.
-- **Сквозные** (`scripts/e2e_smoke.py`): 11 сценариев против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
+- **Фронт** (`frontend/tests`, Vitest): правила калькулятора, причины недоступности.
+- **Документы** (`scripts/docs_check.py`, `scripts/docs_facts.py`): имена, пути, маршруты, статусы, таблицы, контейнеры, ссылки, команды и числа.
+- **Сквозные** (`scripts/e2e_smoke.py`): <!--f:e2e-->11<!--/f--> сценариев против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
 - **Коллекция Postman** (`docs/api/`) — генерируется `scripts/make_postman.py`, проверки на каждый запрос.
 - **Нагрузочные** (`scripts/load_test.py`, только стандартная библиотека): 200 компаний подают заявки по 20 параллельно, результат — ниже.
-- **Не сделано:** архитектурные тесты зависимостей слоёв, e2e в браузере в CI (браузерная проверка 390/1440 и axe делались вручную скриптами Playwright).
+- **Не сделано:** архитектурные тесты границ модулей, проверки в браузере в CI (они делались вручную скриптами Playwright: `docs/jury/tools`).
 
 ### Нагрузочный прогон конвейера (26.10.2026)
 
@@ -626,41 +674,39 @@ sequenceDiagram
 
 ```bash
 python scripts/load_test.py seed                                   # scripts/load/personas.load.json: демо + 200 клонов
-WEB_PORT=3100 API_PORT=8100 docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build --wait
+COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.10 WEB_PORT=3100 API_PORT=8100 docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build --wait
 python scripts/load_test.py run http://127.0.0.1:8100 --reset      # LOAD_STEP_DELAY_MS=1200 при up — демо-пауза
 docker compose -p alfa-c3 down -v
 ```
 
-Rate limit (20 заявок в минуту с одного IP) не выключали. 200 компаний — 200 разных клиентов: скрипт идёт в API напрямую (порт только на 127.0.0.1, запрос приходит из сети docker, а это доверенный прокси) и даёт каждому клиенту свой `X-Forwarded-For`. На 429 скрипт ждёт `Retry-After`. В этих прогонах 429 не было.
+Rate limit (20 заявок в минуту с одного IP) не выключали. 200 компаний — 200 разных клиентов: скрипт идёт в API напрямую (порт только на 127.0.0.1) и даёт каждому клиенту свой `X-Forwarded-For`; нагрузочный стенд доверяет своей подсети, обычный — только nginx. На 429 скрипт ждёт `Retry-After`. В этих прогонах 429 не было.
 
 ## 7. Айдентика и UX
 
-### Название (на выбор команды)
-- **«Альфа Вовремя»**: кредит, который приходит вовремя (главная идея радара).
-- **«Альфа Навигатор»**: подбор, симулятор и сопровождение.
-- **«Пульс бизнеса»**: акцент на денежном потоке и ленте.
+Название — **«Альфа Вовремя»**: кредит, который приходит вовремя.
 
 ### Визуальный стиль
-- **Дизайн-система Альфы `@alfalab/core-components`**: открыта под **MIT**, версия 50.36.0 обновлена 19.10.2026, поддерживает React 16–19. Иконки берём из `@alfalab/icons`. Выглядим как «родной» модуль Альфа-Бизнеса, и жюри видит, что мы встроимся в их экосистему без переделки.
+- **Дизайн-система Альфы `@alfalab/core-components`**: открыта под **MIT**, версия <!--f:core_components-->50.34.0<!--/f-->, React <!--f:react-->18.3.1<!--/f-->. Иконки — `@alfalab/icons-glyph`. Выглядим как «родной» модуль Альфа-Бизнеса, и жюри видит, что мы встроимся в их экосистему без переделки.
 - Палитра: белый и графитовый фон, **фирменный красный только как акцент** (главная кнопка, важные статусы). Цвета статусов: зелёный (одобрено), янтарный (нужно действие), серый (в работе), красный (отказ) + иконка и текст, а не только цвет (доступность).
 - Шрифт: фирменный Styrene проприетарный, его не встраиваем; используем то, что даёт конфиг core-components, иначе системный sans-serif или Inter.
 - Логотип Альфы не используем как свой; в шапке пишем «прототип для Альфа Хак 2026».
 
 ### Тон и UX-правила
-- Обращаемся на «вы», простым языком, без жаргона. Банковские термины (ПСК, аннуитет, ковенант) снабжаем подсказкой-глоссарием по наведению.
+- Обращаемся на «вы», простым языком, без жаргона. Недоступное действие объясняет, что сделать: текстом под кнопкой и тултипом.
 - **Одно главное действие на экран**; прогресс виден всегда; каждое число объяснено («почему 3,5 млн?»).
 - Пустые состояния, ошибки и ожидания — это тоже контент: «ждём ответ кредитного бюро, обычно до 2 минут».
 - Адаптивный веб (это не мобильное приложение, оно запрещено кейсом), клавиатурная навигация, контраст AA.
 
 ### Ключевые экраны
-1. **Главная**: персональная лента + виджет денежного потока с радаром + активные заявки.
-2. **Подбор**: «зачем вам деньги?» (свободный текст или плитки целей) → 2–3 продукта с объяснением.
-3. **Симулятор**: ползунки + живой исход + факторы.
-4. **Заявка**: 3 шага, предзаполнено, счётчик «вы ввели 4 поля из 38».
-5. **Трекер**: таймлайн как у доставки + чек-лист «нужно от вас».
-6. **Паспорт решения + оферта**: факторы, сравнение вариантов, график платежей, подписание.
-7. **Центр согласий и команда компании**.
-8. **Бэк-офис**: очередь, карточка с копилотом, решение; **риск-панель**: политика и бэктест; **режим демо**: fault injection, переключение персон.
+1. **Главная**: персональная лента, остаток и прогноз с радаром, активные заявки.
+2. **Подбор**: «зачем вам деньги?» — свободный текст или плитки целей, продукты с объяснением.
+3. **Калькулятор**: ползунки до лимита клиента, живое решение, причина ограничения, стоимость овердрафта одной таблицей.
+4. **Заявка**: 3 шага, данные компании подставлены, согласия ставит клиент.
+5. **Трекер**: этапы «как у доставки» с фактами из источников.
+6. **Паспорт решения и оферта**: факторы, варианты, график платежей, подпись.
+7. **Бэк-офис**: очередь, карточка со сводкой и формой контроферты, метрики пилота, лента; **демо-панель** — смена компании и сбой БКИ.
+
+Экранов агента, центра согласий, команды компании и риск-панели нет.
 
 ## 8. Структура репозитория
 
@@ -674,33 +720,14 @@ alpha_hack/
 ├── backend/
 │   ├── src/                  # Domain, Application, Infrastructure, Api, MockExternal
 │   └── tests/                # Domain, Application, Integration, TestKit
-├── frontend/                 # React + TS + Vite + core-components, package-lock.json
+├── frontend/                 # React + TS + Vite + core-components; tests — Vitest
 ├── ml/                       # обучение и проверка скоркарты
 ├── business/                 # экономика решения
 ├── marketing/                # баннеры, афиши, дизайн карт
-├── scripts/                  # e2e, нагрузка, выгрузка OpenAPI, генерация Postman
+├── scripts/                  # e2e, нагрузка, OpenAPI, Postman, сверка документов с кодом
 ├── seed/                     # демо-компании (персоны)
-└── docs/                     # architecture, business-model, final-plan, jury-report, api, presentation
+└── docs/                     # архитектура, бизнес-модель, расхождения v3.0, план, жюри, API, презентация
 ```
-
-## 9. Распределение на троих и порядок работ
-
-| Кто | Зона |
-|---|---|
-| **A: бэкенд-ядро** | `application` (агрегат, state machine), outbox и воркер, `enrichment`, моки, безопасность (Keycloak, RBAC, BOLA), аудит |
-| **B: фронтенд и UX** | SPA на core-components: кабинет клиента, трекер, симулятор, лента, бэк-офис; Playwright |
-| **C: решения, данные и ИИ** | `decision-engine` (scorecard, политики, бэктест), `cashflow` (радар), `feed` (ранжирование), seed-генератор, ai-service, документация и питч |
-
-**Порядок (без привязки к датам, дедлайн уточнить):**
-1. **Скелет**: compose со всеми контейнерами, Keycloak с учётками, пустые модули, CI. Цель: «hello world» сквозь все слои.
-2. **Ходячий скелет конвейера**: заявка DRAFT → DISBURSED на заглушечном решении, UI с таймлайном. **После этого шага у нас всегда есть рабочее демо.**
-3. **Настоящий движок решений + моки + персонажи** → все 5 исходов.
-4. **Лента + радар + симулятор** (P1).
-5. **Бэк-офис, копилот, бэктест, fault injection** (P2).
-6. **Документация для сдачи**: README, OpenAPI, коллекция, диаграммы, THIRD_PARTY_NOTICES, тег версии.
-7. **Репетиция демо** на чистой машине: `git clone` → `docker compose up` → сценарий.
-
----
 
 ## Источники
 - [`@alfalab/core-components` на npm (MIT)](https://www.npmjs.com/package/@alfalab/core-components), [GitHub core-ds/core-components](https://github.com/core-ds/core-components), [jsDelivr](https://www.jsdelivr.com/package/npm/@alfalab/core-components?tab=files)
