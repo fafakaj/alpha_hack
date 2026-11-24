@@ -52,8 +52,13 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = context =>
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
 builder.AddRequestBodyLimit();
-builder.Services.AddOpenApi(o =>
+// Один контракт в двух версиях формата: 3.1 — основной, 3.0 — для инструментов, которые 3.1 не читают (J6-R5)
+builder.Services.AddOpenApi("v1", o => DescribeContract(o, OpenApiSpecVersion.OpenApi3_1));
+builder.Services.AddOpenApi("v1-3.0", o => DescribeContract(o, OpenApiSpecVersion.OpenApi3_0));
+
+static void DescribeContract(Microsoft.AspNetCore.OpenApi.OpenApiOptions o, OpenApiSpecVersion version)
 {
+    o.OpenApiVersion = version;
     o.AddDocumentTransformer((doc, _, _) =>
     {
         doc.Info.Title = "Альфа Вовремя — API кредитного конвейера МСБ";
@@ -65,7 +70,7 @@ builder.Services.AddOpenApi(o =>
         {
             Type = SecuritySchemeType.Http,
             Scheme = "bearer",
-            Description = "Токен сотрудника банка из POST /api/v1/backoffice/login (accessToken), 8 часов",
+            Description = "Токен на 8 часов (accessToken): сотрудника банка — из POST /api/v1/backoffice/login, компании — из POST /api/v1/companies/{inn}/session",
         };
         return Task.CompletedTask;
     });
@@ -80,7 +85,7 @@ builder.Services.AddOpenApi(o =>
         }
         return Task.CompletedTask;
     });
-});
+}
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
@@ -143,7 +148,7 @@ builder.Services.AddRateLimiter(o =>
 });
 
 // За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом).
-// Заголовку верим только от прокси из ForwardedHeaders:KnownNetworks — в compose это подсеть сети стенда, где живёт nginx.
+// Заголовку верим только от прокси из ForwardedHeaders:KnownNetworks — в compose это адрес nginx (WEB_PROXY_IP).
 // Любой другой адрес (в том числе соседние частные сети) заголовок подставить не может. Берём одно (последнее) значение.
 var trustedNetworks = builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [];
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -185,7 +190,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapOpenApi("/openapi/{documentName}.json");
-app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API"));
+app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API").AddDocument("v1"));
 app.MapApi();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });

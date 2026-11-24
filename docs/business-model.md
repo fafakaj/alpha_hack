@@ -1,6 +1,6 @@
 # Бизнес-модель «Альфа Вовремя»
 
-> Версия 3 — после оценки коллегии ([jury.md](jury.md)): учтены отрицательный отбор радара (риск ×1,4) и каннибализация (30% лимитов клиенты взяли бы и сами), показан NPV без спорного рычага «экономия на ручном разборе», пилот — 6 месяцев, чтобы увидеть просрочку. Версия 2 добавила налог на прибыль и плату за капитал.
+> Версия 3 — после внутренней самооценки с помощью ИИ, не отзыва жюри ([jury.md в теге v3.0](https://github.com/fafakaj/alpha_hack/blob/v3.0/docs/jury.md)): учтены отрицательный отбор радара (риск ×1,4) и каннибализация (30% лимитов клиенты взяли бы и сами), показан NPV без спорного рычага «экономия на ручном разборе», пилот — 6 месяцев, чтобы увидеть просрочку. Версия 2 добавила налог на прибыль и плату за капитал.
 > Модель воспроизводима: `python business/model.py` (таблицы ниже — её вывод; `--csv out/` для слайдов).
 > Допущения помечены: **[факт]** — открытые данные, **[кейс]** — презентация, **[гипотеза]** — наша оценка, проверяется в пилоте.
 
@@ -153,4 +153,4 @@
 - [Mail.ru Финансы: ЦБ повысил прогноз стоимости риска для юрлиц](https://finance.mail.ru/article/bank-rossii-povyisil-prognoz-po-stoimosti-riska-dlya-yuridicheskih-lits-na-2026-god-69209794/)
 - [ВТБ: экспресс-кредит онлайн](https://www.vtb.ru/malyj-biznes/kredity-i-garantii/express-online/vygodnyy-kredit-dlya-biznesa/), [Bankiros: кредиты Т-Банка для ИП](https://bankiros.ru/bank/tcs/business-kredity-dlya-ip/lobnya)
 - [НКР: кредитование МСП, июль 2026](https://ratings.ru/files/research/banks/NCR_SME_July2026.pdf), [Mastercard 2026](https://www.mastercard.com/by/ru/news-and-trends/Insights/2026/expanding-access-to-credit-through-smarter-insights.html)
-- Остальные рыночные данные — в [research.md](research.md)
+- Остальные рыночные данные — в [research.md тега v3.0](https://github.com/fafakaj/alpha_hack/blob/v3.0/docs/research.md)
