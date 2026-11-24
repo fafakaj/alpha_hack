@@ -176,6 +176,7 @@ export function BackofficeFeed() {
                 disabled={!canEdit}
                 onChange={(_, { checked }) => void save(c, checked, c.priority)}
                 label={c.enabled ? 'Показываем' : 'Выключена'}
+                hint={canEdit ? undefined : 'Меняет роль «Маркетинг»'}
               />
               {/* Без прав на ленту — приоритет текстом: выключенное поле читается плохо (контраст подписи ниже AA) */}
               {canEdit ? (

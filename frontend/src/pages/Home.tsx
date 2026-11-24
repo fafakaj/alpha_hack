@@ -40,7 +40,7 @@ const KIND_LABEL: Record<FeedItem['kind'], string> = {
 
 export function Home() {
   const { persona, businessAgeMonths } = usePersona();
-  const { forecast, balanceToday, activeOverdraft, error: cashflowError } = useBankCashflow();
+  const { forecast, balanceToday, activeOverdraft, coverage, error: cashflowError } = useBankCashflow();
   const gap = forecast?.gap ?? null;
   const low = forecast ? lowestPoint(forecast) : null;
   const { applications } = useStore();
@@ -55,7 +55,7 @@ export function Home() {
     ? 'loading'
     : !gap
       ? 'calm'
-      : activeOverdraft && activeOverdraft.amount >= gap.amount
+      : coverage?.full
         ? 'covered'
         : gap.structural
           ? 'structural'

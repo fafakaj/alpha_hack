@@ -1,6 +1,8 @@
 import { IconTile, PURPOSE_ICON } from '../components/Glyph';
 import { AnimatedNumber, useFlip } from '../components/Motion';
 import { Button } from '@alfalab/core-components/button';
+import { GatedButton } from '../components/Gated';
+import { requiredText } from '../domain/reasons';
 import { Input } from '@alfalab/core-components/input';
 import { Typography } from '@alfalab/core-components/typography';
 import { useCallback, useEffect, useState } from 'react';
@@ -100,9 +102,9 @@ export function Products() {
           }}
         >
           <Input block size={56} label="Например: нужно 2 млн на вторую кофейню на 3 года" value={text} onChange={(_, { value }) => setText(value)} />
-          <Button view="secondary" size={56} type="submit" loading={loading && !!text} disabled={!text.trim()}>
+          <GatedButton view="secondary" size={56} type="submit" loading={loading && !!text} reason={requiredText(text, 'Опишите задачу')}>
             Подобрать
-          </Button>
+          </GatedButton>
         </form>
         {result && result.need.source !== 'form' && <NeedSummary need={result.need} />}
         <div className="grid-3" style={{ marginTop: 16 }}>
@@ -151,7 +153,8 @@ export function Products() {
                     </div>
                   )}
                   <ul className="why-list">
-                    {(r.eligible ? r.why : r.whyNot).map((w) => (
+                    {/* Первая причина — у кнопки, остальное списком */}
+                    {(r.eligible ? r.why : r.whyNot.slice(1)).map((w) => (
                       <li key={w}>{w}</li>
                     ))}
                   </ul>
@@ -177,10 +180,10 @@ export function Products() {
                       {p.decisionTime}
                     </span>
                   </div>
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <Button view="accent" size={40} disabled={!r.eligible} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
+                  <div className="row" style={{ marginTop: 6, alignItems: 'flex-start' }}>
+                    <GatedButton view="accent" size={40} reason={r.eligible ? null : (r.whyNot[0] ?? 'Сейчас продукт недоступен')} onClick={() => navigate(`/app/apply/${id}?source=manual${amountParam}${termParam}`)}>
                       Оформить
-                    </Button>
+                    </GatedButton>
                     <Button view="secondary" size={40} onClick={() => navigate(`/app/simulator?product=${id}${amountParam}${termParam}`)}>
                       Проверить шансы
                     </Button>

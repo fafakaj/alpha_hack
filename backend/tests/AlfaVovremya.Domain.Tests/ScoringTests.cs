@@ -79,10 +79,9 @@ public class DebtCapacityTests
             Assert.True(a.Pd <= CreditPolicy.MaxPdManual(growth, new LoanRequest(ProductCode.Growth, 0, 36, false, a.Umbrella)), a.Title);
         });
         // Основной вариант — на запрошенный срок, остальные дают больше денег
-        var main = decision.Alternatives![0];
-        Assert.Equal(36, main.Offer.TermMonths);
-        Assert.Equal(decision.Offer, main.Offer);
-        Assert.All(decision.Alternatives.Skip(1), a => Assert.True(a.Offer.Amount > main.Offer.Amount));
+        Assert.Equal(36, decision.Offer!.TermMonths);
+        Assert.True(decision.OfferDscr >= (double)CreditPolicy.MinDscr - 0.01);
+        Assert.All(decision.Alternatives!, a => Assert.True(a.Offer.Amount > decision.Offer.Amount));
     }
 
     [Fact]
@@ -90,8 +89,7 @@ public class DebtCapacityTests
     {
         var p = SeedPersonas.Get("logistics").Snapshot(FixedTimeProvider.Default);
         var decision = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
-        var main = decision.Alternatives![0];
-        Assert.Contains(decision.Alternatives!, a => a.Offer.TermMonths > 36 && a.Offer.Amount > main.Offer.Amount);
+        Assert.Contains(decision.Alternatives!, a => a.Offer.TermMonths > 36 && a.Offer.Amount > decision.Offer!.Amount);
     }
 
     [Fact]
@@ -150,10 +148,10 @@ public class DebtCapacityTests
         var decision = _engine.Decide(p, new LoanRequest(ProductCode.Growth, 25_000_000, 36, false, false), Today);
         var terms = decision.Alternatives!.Select(a => a.Offer.TermMonths).ToList();
 
-        Assert.True(terms.Count >= 3, string.Join(", ", terms));
-        Assert.Equal(36, terms[0]);
+        // Запрошенный срок — в самой оферте, варианты — длиннее
+        Assert.True(terms.Count >= 2, string.Join(", ", terms));
+        Assert.Equal(36, decision.Offer!.TermMonths);
         Assert.Equal(terms.Order(), terms);
-        Assert.Equal(decision.Offer, decision.Alternatives![0].Offer);
     }
 
     [Fact]

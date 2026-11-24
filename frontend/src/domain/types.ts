@@ -110,6 +110,17 @@ export interface Offer {
   limitFeePerMonth?: number;
   /** До какого момента клиент может принять условия (ISO); просроченную оферту сервер не примет */
   validUntil?: string;
+  /** Овердрафт: стоимость лимита, посчитанная сервером; у кредита поля нет */
+  revolving?: RevolvingCost;
+}
+
+/** Проценты при полностью занятом лимите; плата за лимит — отдельно, totalPerMonth — вместе */
+export interface RevolvingCost {
+  interestPerDay: number;
+  interestPer10Days: number;
+  interestPerMonth: number;
+  limitFeePerMonth: number;
+  totalPerMonth: number;
 }
 
 /** Вариант контрпредложения из перебора сетки «сумма × срок × обеспечение» */
@@ -148,6 +159,12 @@ export interface Decision {
   decidedBy: 'auto' | 'underwriter';
   /** Расчёт предварительный: банк не видит счёт клиента, в заявке попросят выписку (advice[0] — текст для клиента) */
   needsStatement?: boolean;
+  /** Что ограничило сумму контрпредложения: код и текст («лимит овердрафта — до 30% месячного оборота») */
+  limitReason?: { code: 'CASHFLOW' | 'TURNOVER' | 'COLLATERAL' | 'CLIENT_LIMIT' | 'PRODUCT_MAX' | 'RISK'; text: string };
+  /** Запас на платежи на предложенных условиях (dscr — на запрошенных) */
+  offerDscr?: number;
+  /** PD предложенных условий — только в бэк-офисе */
+  offerPd?: number;
 }
 
 export interface AppEvent {

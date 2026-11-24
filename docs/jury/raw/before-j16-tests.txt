@@ -1,0 +1,54 @@
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_11_counter_offer_names_the_turnover_limit_not_the_cash_flow (52ms)
+  Assert.Contains() Failure: Sub-string not found
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_11_counter_offer_names_the_turnover_limit_not_the_cash_flow() w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:159
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_9_forecast_charges_interest_for_days_below_zero (11ms)
+  Assert.Equal() Failure: Values are not within tolerance 50
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_9_forecast_charges_interest_for_days_below_zero() w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:147
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_coffee_600k_overdraft_shows_no_alternative_equal_to_the_offer (3ms)
+  Assert.Empty() Failure: Collection was not empty
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_coffee_600k_overdraft_shows_no_alternative_equal_to_the_offer() w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:92
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "coffee", code: Secured) (1ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "logistics", code: Secured) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "retail", code: Overdraft) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "logistics", code: Growth) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "factory", code: Secured) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "retail", code: Express) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "coffee", code: Growth) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "coffee", code: Express) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "factory", code: Overdraft) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "logistics", code: Overdraft) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "retail", code: Growth) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(persona: "coffee", code: Overdraft) (0ms)
+  Assert.DoesNotContain() Failure: Filter matched in collection
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_4_no_alternative_repeats_the_offer(String persona, ProductCode code) w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:117
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_3_feed_does_not_promise_early_warning_until_monitoring_exists (5ms)
+  Assert.DoesNotContain() Failure: Sub-string found
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_3_feed_does_not_promise_early_warning_until_monitoring_exists() w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:79
+zakończone niepowodzeniem AlfaVovremya.Application.Tests.J16CalculatorTests.J16_9_forecast_after_overdraft_includes_the_limit_fee (0ms)
+  Assert.Equal() Failure: Values differ
+    o AlfaVovremya.Application.Tests.J16CalculatorTests.J16_9_forecast_after_overdraft_includes_the_limit_fee() w backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs:132
+backend/tests/AlfaVovremya.Application.Tests/bin/Debug/net10.0/AlfaVovremya.Application.Tests.dll (net10.0|arm64) zakończono niepowodzeniem, z następującą liczbą błędów: 17 (840ms)
+  suma: 25
+  zakończone niepowodzeniem: 17

@@ -13,6 +13,7 @@ cd frontend
 npm ci
 npm run dev                                      # http://localhost:5173, /api → localhost:8088
 API_TARGET=http://127.0.0.1:8180 npm run dev     # другой бэкенд
+npm test                                         # правила экранов (Vitest, tests/)
 npm run build                                    # проверка типов + сборка в dist/
 ```
 

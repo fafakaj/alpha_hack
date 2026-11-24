@@ -1,16 +1,21 @@
 import { Button } from '@alfalab/core-components/button';
+import { GatedButton } from '../components/Gated';
 import { LabeledSlider } from '../components/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCompanyProfile, usePersona } from '../state/usePersona';
-import { annuityPayment, formatRub, formatRubShort } from '../domain/money';
+import { OverdraftCost } from '../components/OverdraftCost';
+import { clamp, counterOfferHint, sliderStep, sliderTop, validValue } from '../domain/calculator';
+import { formatPercent, formatRub, formatRubShort } from '../domain/money';
+import { consentsReason, pledgeReason } from '../domain/reasons';
 import { productById } from '../domain/products';
 import type { LoanApplication, ProductId } from '../domain/types';
 import { useStore } from '../state/store';
 import { sendFeedEvents } from '../domain/feed';
 import { CollateralFields, completePledge, pledgeFromParams, type PledgeDraft } from '../components/CollateralFields';
 import { Consent } from '../components/Consent';
+import { useSimulation } from '../state/useSimulation';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 
@@ -30,10 +35,12 @@ export function Apply() {
   // Клиент открыл форму — «начал заявку»: доходимость «начал → отправил» в метриках пилота (повтор за день сервер схлопнет)
   useEffect(() => sendFeedEvents(persona.company.inn, [{ cardId: `start-${source}`, kind: 'START' }]), [persona.company.inn, source]);
 
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const [step, setStep] = useState(0);
-  const [amount, setAmount] = useState(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
-  const [term, setTerm] = useState(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  // Поле может временно выходить за границы, пока клиент печатает: сумму нельзя подменять на каждой цифре
+  const [amountInput, setAmountInput] = useState<number | ''>(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
+  const [termInput, setTermInput] = useState<number | ''>(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const amount = validValue(amountInput, product.minAmount, product.maxAmount);
+  const term = validValue(termInput, product.minTerm, product.maxTerm);
   const [purpose, setPurpose] = useState(
     params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
   );
@@ -44,6 +51,9 @@ export function Apply() {
   const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
   const pledgeMissing = collateral && !fullPledge;
+  // Платёж считает сервер — тот же расчёт, что в калькуляторе; без полной оценки залога он его не примет
+  const sim = useSimulation(persona.company.inn, { productId: product.id, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, step === 0 && !pledgeMissing);
+  const top = sliderTop(product, sim.decision?.limit);
   // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
@@ -69,7 +79,6 @@ export function Apply() {
   ];
   // Что банк действительно заполнил сам: поле с источником (обороты клиента другого банка придут только с выпиской)
   const filledByBank = autofilled.filter(([, , src]) => src !== '—');
-  const allConsents = consents.bki && consents.pd && consents.fns;
 
   const send = async () => {
     setSending(true);
@@ -132,15 +141,16 @@ export function Apply() {
                 size={56}
                 label="Сумма"
                 valueText={formatRub(amount)}
-                value={amount.toLocaleString('ru-RU')}
-                sliderValue={amount}
+                value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
+                sliderValue={Math.min(amount, top)}
                 min={product.minAmount}
-                max={product.maxAmount}
-                step={product.maxAmount > 30_000_000 ? 1_000_000 : 50_000}
+                max={top}
+                step={sliderStep(top)}
                 rightAddons="₽"
-                steps={[formatRubShort(product.minAmount), formatRubShort(product.maxAmount)]}
+                steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
+                onBlur={() => setAmountInput(amount)}
                 onChange={(_, { value }) => {
-                  setAmount(clamp(Number(value) || product.minAmount, product.minAmount, product.maxAmount));
+                  setAmountInput(value);
                   setTyped((t) => Math.max(t, 1));
                 }}
               />
@@ -156,7 +166,8 @@ export function Apply() {
                   size={56}
                   label="Срок"
                   valueText={`${term} мес.`}
-                  value={term}
+                  value={termInput}
+                  onBlur={() => setTermInput(term)}
                   sliderValue={term}
                   min={product.minTerm}
                   max={product.maxTerm}
@@ -164,7 +175,7 @@ export function Apply() {
                   rightAddons="мес."
                   steps={[`${product.minTerm} мес.`, `${product.maxTerm} мес.`]}
                   onChange={(_, { value }) => {
-                    setTerm(clamp(Number(value) || product.minTerm, product.minTerm, product.maxTerm));
+                    setTermInput(value);
                     setTyped((t) => Math.max(t, 2));
                   }}
                 />
@@ -189,20 +200,8 @@ export function Apply() {
                 </Button>
               ))}
             </div>
-            <p className="small muted">
-              {product.id === 'overdraft' ? (
-                <>
-                  Проценты начисляются только за дни в минусе: если весь лимит занят 10 дней — около{' '}
-                  <b>{formatRub((amount * product.baseRate * 10) / 365)}</b>.
-                </>
-              ) : (
-                <>
-                  Ориентировочный платёж: <b>{formatRub(annuityPayment(amount, product.baseRate, term))}</b> в месяц (по базовой ставке; точные условия —
-                  после решения).
-                </>
-              )}
-              {umbrella && ' С поручительством Корпорации МСП.'}
-            </p>
+            <ApplyEstimate sim={sim} amount={amount} term={term} pledgeMissing={pledgeMissing} />
+            {umbrella && <p className="small muted">С поручительством Корпорации МСП.</p>}
             {collateral && <CollateralFields value={pledge} onChange={setPledge} />}
           </div>
         )}
@@ -245,16 +244,43 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <Button view="accent" size={48} disabled={step === 0 && pledgeMissing} onClick={() => setStep(step + 1)}>
+            <GatedButton view="accent" size={48} reason={step === 0 ? pledgeReason(collateral, pledge) : null} onClick={() => setStep(step + 1)}>
               Далее
-            </Button>
+            </GatedButton>
           ) : (
-            <Button view="accent" size={48} disabled={!allConsents || sending} loading={sending} onClick={() => void send()}>
+            <GatedButton view="accent" size={48} reason={consentsReason([consents.bki, consents.pd, consents.fns])} loading={sending} onClick={() => void send()}>
               Отправить заявку
-            </Button>
+            </GatedButton>
           )}
         </div>
       </div>
     </main>
+  );
+}
+
+/** Предварительные условия под полями: ровно то, что ответил сервер, с суммой, к которой они относятся */
+function ApplyEstimate({ sim, amount, term, pledgeMissing }: { sim: ReturnType<typeof useSimulation>; amount: number; term: number; pledgeMissing: boolean }) {
+  if (pledgeMissing) return <p className="small muted">Укажите вид и оценку залога — посчитаем платёж.</p>;
+  if (sim.rejected) return <p className="small muted">{sim.rejected}</p>;
+  if (sim.offline) return <p className="small muted">Платёж сейчас не посчитать — нет связи с сервером банка. Заявку можно отправить.</p>;
+  if (!sim.fresh || !sim.decision) return <p className="small muted">Считаем платёж…</p>;
+  const d = sim.decision;
+  if (!d.offer) return <p className="small muted">{d.needsStatement ? 'Платёж посчитаем по выписке.' : 'На этих условиях предложения нет — подробности в калькуляторе.'}</p>;
+  const same = d.offer.amount === amount && d.offer.termMonths === term;
+  return (
+    <div className="apply-estimate" aria-live="polite">
+      {!same && (
+        <p className="small">
+          На {formatRubShort(amount)} предварительно можем предложить {formatRubShort(d.offer.amount)} на {d.offer.termMonths} мес. {counterOfferHint(d)}.
+        </p>
+      )}
+      {d.offer.revolving ? (
+        <OverdraftCost cost={d.offer.revolving} />
+      ) : (
+        <p className="small muted">
+          Предварительный платёж: <b>{formatRub(d.offer.monthlyPayment)}</b> в месяц под {formatPercent(d.offer.rate)}; точные условия — после решения.
+        </p>
+      )}
+    </div>
   );
 }

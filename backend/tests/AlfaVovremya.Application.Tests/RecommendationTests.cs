@@ -86,16 +86,16 @@ public class NeedParserTests
 
 public class RecommenderTests
 {
+    private readonly FixedTimeProvider _clock = new();
     private readonly ProductRecommender _recommender;
 
     public RecommenderTests()
     {
-        var clock = new FixedTimeProvider();
         _recommender = new ProductRecommender(
             new NeedParser(new DisabledLlmClient(), NullLogger<NeedParser>.Instance),
-            new FakeBorrowerGateway(clock),
+            new FakeBorrowerGateway(_clock),
             new DecisionEngine(),
-            clock);
+            _clock);
     }
 
     private static string Inn(string persona) => SeedPersonas.Get(persona).Inn;
@@ -141,6 +141,19 @@ public class RecommenderTests
         Assert.Equal(safe / 2, half, 2);
         Assert.True(manual < safe);
         Assert.InRange(safe, 0.9, 1.0);
+    }
+
+    /// <summary>J5: у недоступной кнопки стоит причина отказа, а не совет «подтвердите адрес».</summary>
+    [Fact]
+    public async Task J5_rejected_product_names_the_refusal_before_advice()
+    {
+        // С 24 ноября «Стройке» уже полгода: стоп-фактора по возрасту нет, отказ — по риску
+        _clock.Now = new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.FromHours(3));
+        var result = await _recommender.RecommendAsync(Inn("construction"), new NeedRequest(null, LoanPurpose.CashGap, null, null, null), CancellationToken.None);
+
+        var overdraft = result.Products.Single(p => p.Product == ProductCode.Overdraft);
+        Assert.False(overdraft.Eligible);
+        Assert.Equal("Сейчас банк не одобрит: риск выше политики продукта", overdraft.WhyNot[0]);
     }
 
     [Fact]

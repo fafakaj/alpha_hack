@@ -2,11 +2,14 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { api, type AiPoints, type ClientDebtDto, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
+import { api, type AiPoints, type ClientDebtDto, type CounterOfferPreview, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../api/client';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { GatedButton } from '../components/Gated';
 import { DecisionPassport } from '../components/DecisionPassport';
 import { StatusBadge } from '../components/StatusBadge';
-import { annuityPayment, formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
+import { OverdraftCost } from '../components/OverdraftCost';
+import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
+import { requiredText } from '../domain/reasons';
 import { productById } from '../domain/products';
 import { STATUS_LABEL } from '../domain/status';
 import { COLLATERAL_LABEL, type Decision, type LoanApplication, type Pledge } from '../domain/types';
@@ -56,6 +59,9 @@ function Copilot({ applicationId, version }: { applicationId: string; version: n
   );
 }
 
+/** Ставка с сотыми: минимум 24,75% нельзя округлить до 24,8 */
+const formatRate = (rate: number) => `${(rate * 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%`;
+
 /** Контроферта с условиями аналитика: по умолчанию — 70% запроса в пределах лимита политики (выше сервер не примет) */
 function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (terms: UnderwriterTerms) => void }) {
   const product = productById(app.productId);
@@ -63,7 +69,30 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(() => Math.max(product.minAmount, Math.min(d?.limit ?? app.amount, Math.floor((app.amount * 0.7) / 100_000) * 100_000)));
   const [term, setTerm] = useState(app.termMonths);
-  const [ratePct, setRatePct] = useState(() => +((d?.offer?.rate ?? product.baseRate) * 100).toFixed(1));
+  const [ratePct, setRatePct] = useState(() => +((d?.offer?.rate ?? product.baseRate) * 100).toFixed(2));
+  // Платёж, минимальная ставка и отказ — с сервера: тот же расчёт, что у оферты и у самого решения
+  const [preview, setPreview] = useState<{ key: string; data: CounterOfferPreview } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const terms: UnderwriterTerms = { amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) };
+  const key = `${app.id}|${amount}|${term}|${terms.rate}`;
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    const t = window.setTimeout(() => {
+      api
+        .previewCounterOffer(app.id, terms)
+        .then((data) => {
+          if (!alive) return;
+          setPreview({ key, data });
+          setPreviewError(null);
+        })
+        .catch((e: Error) => alive && setPreviewError(e.message));
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+  }, [key, open]);
   if (!open) {
     return (
       <Button view="secondary" size={48} block onClick={() => setOpen(true)}>
@@ -71,10 +100,10 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
       </Button>
     );
   }
-  // Овердрафт — проценты за месяц при полностью занятом лимите, кредит — аннуитет (как считает сервер)
-  const revolving = app.productId === 'overdraft';
-  const payment = revolving ? (amount * ratePct) / 100 / 12 : annuityPayment(amount, ratePct / 100, term);
-  const aboveLimit = d !== undefined && amount > d.limit;
+  const p = preview?.data;
+  const fresh = preview?.key === key;
+  // Почему отправить нельзя — текстом у кнопки, а не после отказа сервера
+  const blocked = previewError ?? (!fresh ? null : (p?.problem ?? null));
   return (
     <div className="uw-terms">
       <label>
@@ -87,15 +116,27 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
       </label>
       <label>
         <span>Ставка, %</span>
-        <input type="number" step={0.5} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
+        <input type="number" step={0.25} min={p ? +(p.minRate * 100).toFixed(2) : undefined} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
       </label>
-      <div className="uw-preview">
-        {revolving ? 'Проценты при полном лимите' : 'Платёж'} <b>{formatRub(Math.round(payment))}</b> в месяц · лимит политики {d ? formatRubShort(d.limit) : '—'}
-        {aboveLimit && <span className="uw-warn"> · выше лимита — нужно решение кредитного комитета</span>}
+      <div className="uw-preview" aria-live="polite">
+        {p ? (
+          <>
+            {p.offer && !p.offer.revolving && (
+              <>
+                Платёж <b>{formatRub(p.offer.monthlyPayment)}</b> в месяц ·{' '}
+              </>
+            )}
+            лимит политики {formatRubShort(p.limit)} · ставка от {formatRate(p.minRate)} до {formatRate(p.maxRate)}
+          </>
+        ) : (
+          'Считаем условия…'
+        )}
+        {p?.offer?.revolving && <OverdraftCost cost={p.offer.revolving} />}
       </div>
-      <Button view="secondary" size={48} block disabled={aboveLimit} onClick={() => onSubmit({ amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) })}>
+      {/* Почему отправить нельзя — у кнопки, а не после отказа сервера */}
+      <GatedButton view="secondary" size={48} block reason={blocked} disabled={!fresh && !blocked} onClick={() => onSubmit(terms)}>
         Отправить контроферту {formatRubShort(amount)} на {term} мес.
-      </Button>
+      </GatedButton>
     </div>
   );
 }
@@ -173,7 +214,9 @@ export function BackofficeCard() {
   if (!app) {
     return (
       <main className="page">
-        <Link to="/backoffice">← К очереди</Link>
+        <p>
+          {store.online === null ? 'Загружаем заявку…' : 'Заявка не найдена: её нет или клиент её ещё не подтвердил.'} <Link to="/backoffice">К очереди</Link>
+        </p>
       </main>
     );
   }
@@ -324,16 +367,15 @@ export function BackofficeCard() {
                     >
                       Подтвердить решение
                     </Button>
-                    <Button
+                    <GatedButton
                       view="secondary"
                       size={48}
                       block
-                      disabled={!comment.trim()}
-                      title={comment.trim() ? undefined : 'Напишите в комментарии, что доработать'}
+                      reason={requiredText(comment, 'Напишите в комментарии, что доработать')}
                       onClick={() => void store.returnForRework(app.id, comment.trim()).catch(() => undefined)}
                     >
                       Вернуть на доработку
-                    </Button>
+                    </GatedButton>
                   </div>
                 )}
               </div>
@@ -359,16 +401,15 @@ export function BackofficeCard() {
                     Одобрить запрошенную сумму
                   </Button>
                   <CounterOfferForm app={app} onSubmit={(terms) => void store.underwriterDecide(app.id, 'COUNTER_OFFER', comment, terms).catch(() => undefined)} />
-                  <Button
+                  <GatedButton
                     view="secondary"
                     size={48}
                     block
-                    disabled={!comment.trim()}
-                    title={comment.trim() ? undefined : 'Напишите в комментарии, какие документы нужны клиенту'}
+                    reason={requiredText(comment, 'Напишите в комментарии, какие документы нужны клиенту')}
                     onClick={() => void store.underwriterDecide(app.id, 'NEED_INFO', comment.trim()).catch(() => undefined)}
                   >
                     Запросить документы
-                  </Button>
+                  </GatedButton>
                   <Button view="outlined" size={48} block onClick={() => setConfirmReject(true)} aria-haspopup="dialog">
                     Отказать
                   </Button>
@@ -378,7 +419,7 @@ export function BackofficeCard() {
                   open={confirmReject}
                   title={`Отказать по заявке ${app.number}?`}
                   confirmLabel="Отказать"
-                  disabled={!comment.trim()}
+                  reason={requiredText(comment, 'Напишите причину отказа')}
                   onConfirm={() => void store.underwriterDecide(app.id, 'REJECTED', comment.trim()).catch(() => undefined)}
                   onClose={() => setConfirmReject(false)}
                 >

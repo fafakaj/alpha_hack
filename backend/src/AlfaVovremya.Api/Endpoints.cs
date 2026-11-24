@@ -187,6 +187,10 @@ public static class Endpoints
                 ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms, BackofficeAuth.Login(user))))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable)
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
+        backoffice.MapPost("/applications/{id:guid}/decision/preview", async (Guid id, DecisionPreviewRequest r, LoanApplicationService s, CancellationToken ct) =>
+                await s.PreviewCounterOfferAsync(id, new UnderwriterTerms(r.Amount, r.TermMonths, r.Rate), ct))
+            .Problems(BadRequest, NotFound, Unprocessable)
+            .WithSummary("Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет");
 
         var ai = api.MapGroup("").WithTags("ИИ");
         ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>

@@ -138,6 +138,8 @@ public sealed class ProductRecommender(
         };
         var value = Weights.Fit * fit + Weights.Cost * cost + Weights.Speed * Speed[product.Code] + Weights.NoCollateral * noCollateral;
 
+        // Сначала причина отказа, потом что с ней делать: первая строка стоит у недоступной кнопки (J5)
+        IReadOnlyList<string> refusal = decision.StopFactors.Count > 0 ? decision.StopFactors : ["Сейчас банк не одобрит: риск выше политики продукта"];
         var why = new List<string>();
         if (need.Purpose is { } purpose && fit >= 1) why.Add($"Основной продукт для цели «{NeedParser.Title(purpose)}»");
         else if (need.Purpose is { } other && fit > 0.5) why.Add($"Подходит и для цели «{NeedParser.Title(other)}»");
@@ -147,7 +149,7 @@ public sealed class ProductRecommender(
             Outcome.Approved => $"Предварительно одобряем {Money(amount)} на {term} мес.",
             Outcome.ManualReview => "Решение примет кредитный аналитик",
             Outcome.CounterOffer => $"На других условиях: {Money(decision.Offer!.Amount)} на {decision.Offer.TermMonths} мес.",
-            _ => decision.StopFactors.FirstOrDefault() ?? "Сейчас банк не одобрит: риск выше политики продукта",
+            _ => refusal[0],
         });
         why.Add($"Ставка от {(rate * 100).ToString("0.#", Ru)}%, решение {product.DecisionTime}");
         if (product.Collateral == CollateralPolicy.None) why.Add("Без залога");
@@ -163,7 +165,7 @@ public sealed class ProductRecommender(
             decision.Outcome,
             decision.Offer,
             why,
-            decision.Outcome == Outcome.Rejected ? decision.StopFactors.Concat(decision.Advice).Take(2).ToList() : []);
+            decision.Outcome == Outcome.Rejected ? refusal.Concat(decision.Advice).Take(2).ToList() : []);
     }
 
     /// <summary>

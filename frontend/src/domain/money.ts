@@ -21,20 +21,6 @@ export function formatPercent(rate: number): string {
   return `${(rate * 100).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%`;
 }
 
-/** Аннуитетный платёж */
-export function annuityPayment(amount: number, annualRate: number, months: number): number {
-  const r = annualRate / 12;
-  if (r === 0) return amount / months;
-  return (amount * r) / (1 - Math.pow(1 + r, -months));
-}
-
-/** Какую сумму можно взять при заданном платеже */
-export function principalForPayment(payment: number, annualRate: number, months: number): number {
-  const r = annualRate / 12;
-  if (r === 0) return payment * months;
-  return (payment * (1 - Math.pow(1 + r, -months))) / r;
-}
-
 export function monthsWord(n: number): string {
   const mod10 = n % 10;
   const mod100 = n % 100;

@@ -1176,6 +1176,41 @@
           ]
         },
         {
+          "name": "Предпросмотр контроферты: платёж и минимальная ставка",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/applications/{{factoryApp}}/decision/preview",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 45000000,\n  \"termMonths\": 96,\n  \"rate\": 0.21\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('Платёж посчитан, минимальная ставка названа', () => { pm.expect(b.offer.monthlyPayment).to.be.above(0); pm.expect(b.minRate).to.be.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Решение андеррайтера: контроферта на своих условиях",
           "request": {
             "method": "POST",

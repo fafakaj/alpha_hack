@@ -544,6 +544,42 @@ public sealed class LoanApplication : AggregateRoot
         MoveTo(next, new Author(underwriter, ActorRole.Underwriter, login), comment, now);
     }
 
+    /// <summary>
+    /// Предпросмотр контроферты: платёж считает тот же код, что оферту, а не экран (J16, баг 1). Минимальная ставка видна
+    /// до отправки (баг 10), а Problem — тот же отказ, который вернёт решение на этих условиях.
+    /// </summary>
+    public CounterOfferPreview PreviewCounterOffer(UnderwriterTerms terms, Func<LoanRequest, Decision>? reassess = null)
+    {
+        EnsureStatus(ApplicationStatus.ManualReview);
+        var auto = Decision ?? throw new DomainException("Нет автоматической оценки для ручного решения");
+        var product = ProductCatalog.Get(Product);
+        var amount = terms.Amount ?? Amount;
+        var term = terms.TermMonths ?? TermMonths;
+        var maxRate = product.BaseRate + MaxRiskPremium;
+        try
+        {
+            product.EnsureTermsAllowed(amount, term);
+        }
+        catch (DomainException e)
+        {
+            return new CounterOfferPreview(null, product.BaseRate, maxRate, auto.Limit, e.Message);
+        }
+        var request = Request with { Amount = amount, TermMonths = term };
+        var assessed = reassess?.Invoke(request) ?? auto;
+        var minRate = CreditPolicy.RateFor(product, assessed.Pd, request);
+        var offer = DecisionEngine.MakeOffer(product, amount, term, terms.Rate ?? minRate);
+        string? problem = null;
+        try
+        {
+            PlanManual(UnderwriterVerdict.CounterOffer, new UnderwriterTerms(amount, term, terms.Rate), reassess);
+        }
+        catch (DomainException e)
+        {
+            problem = e.Message;
+        }
+        return new CounterOfferPreview(offer, minRate, maxRate, assessed.Limit, problem);
+    }
+
     /// <summary>Решение андеррайтера без изменения заявки: проверки политики и итоговые условия.</summary>
     private (Decision Decision, ApplicationStatus Next) PlanManual(UnderwriterVerdict verdict, UnderwriterTerms? terms, Func<LoanRequest, Decision>? reassess)
     {
@@ -574,8 +610,8 @@ public sealed class LoanApplication : AggregateRoot
                 // Одобрение — ровно на запрошенных сумме и сроке; другие условия оформляются контрофертой, чтобы клиент их увидел и принял
                 if ((terms?.Amount is { } approveAmount && approveAmount != Amount) || (terms?.TermMonths is { } approveTerm && approveTerm != TermMonths))
                     throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
-                var rate = PolicyRate(Amount, TermMonths, out _);
-                return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
+                var rate = PolicyRate(Amount, TermMonths, out var approved);
+                return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, LimitReason = null, OfferPd = approved.Pd, OfferDscr = approved.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
             case UnderwriterVerdict.CounterOffer:
                 // По умолчанию — 70% запроса в пределах лимита модели; андеррайтер может задать свои сумму, срок и ставку
                 var amount = terms?.Amount ?? Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
@@ -587,12 +623,12 @@ public sealed class LoanApplication : AggregateRoot
                 if (amount > Amount)
                     throw new DomainException($"Сумма контроферты не может быть больше запрошенной ({Amount:N0} ₽)");
                 product.EnsureTermsAllowed(amount, term);
-                var counterRate = PolicyRate(amount, term, out _);
-                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
+                var counterRate = PolicyRate(amount, term, out var countered);
+                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate), Alternatives = null, LimitReason = null, OfferPd = countered.Pd, OfferDscr = countered.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
             case UnderwriterVerdict.RequestInfo:
                 return (auto, ApplicationStatus.NeedInfo);
             case UnderwriterVerdict.Reject:
-                return (auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик отказал по этой заявке. Причина — в истории заявки."] }, ApplicationStatus.Rejected);
+                return (auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, LimitReason = null, OfferPd = null, OfferDscr = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик отказал по этой заявке. Причина — в истории заявки."] }, ApplicationStatus.Rejected);
             default:
                 throw new DomainException($"Неизвестное решение {verdict}");
         }
@@ -677,6 +713,9 @@ public sealed class LoanApplication : AggregateRoot
         _ => ApplicationStatus.Rejected,
     };
 }
+
+/// <summary>Предпросмотр контроферты. Offer пуст, если сумма или срок вне границ продукта; Problem — почему сервер не примет эти условия.</summary>
+public sealed record CounterOfferPreview(Offer? Offer, decimal MinRate, decimal MaxRate, decimal Limit, string? Problem);
 
 /// <summary>Условия, которые андеррайтер задаёт вручную; пустое поле — взять из автоматической оценки.</summary>
 public sealed record UnderwriterTerms(decimal? Amount, int? TermMonths, decimal? Rate);

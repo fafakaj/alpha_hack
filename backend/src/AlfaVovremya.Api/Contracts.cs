@@ -48,6 +48,9 @@ public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, stri
     public UnderwriterTerms? Terms => Amount is null && TermMonths is null && Rate is null ? null : new(Amount, TermMonths, Rate);
 }
 
+/// <summary>Условия контроферты для предпросмотра: те же поля, что в решении; пустое поле — по умолчанию.</summary>
+public sealed record DecisionPreviewRequest(decimal? Amount = null, int? TermMonths = null, decimal? Rate = null);
+
 public sealed record FaultRequest(string Source, string Mode);
 
 /// <summary>
@@ -79,13 +82,17 @@ public sealed record DecisionDto(
     decimal? MaxAmountByCollateral,
     int? Score = null,
     RiskClass? RiskClass = null,
-    double? Pd = null)
+    double? Pd = null,
+    LimitReason? LimitReason = null,
+    double? OfferDscr = null,
+    double? OfferPd = null)
 {
     public static DecisionDto From(Decision d) => ForClient(d) with
     {
         Score = d.Score,
         RiskClass = d.RiskClass,
         Pd = d.Pd,
+        OfferPd = d.OfferPd,
         Alternatives = d.Alternatives?.Select(a => new AlternativeDto(a.Title, a.Offer, a.Umbrella, a.Dscr, a.Pd)).ToList(),
     };
 
@@ -104,7 +111,9 @@ public sealed record DecisionDto(
         d.ModelVersion,
         d.Alternatives?.Select(a => new AlternativeDto(a.Title, a.Offer, a.Umbrella, a.Dscr)).ToList(),
         d.NeedsStatement,
-        d.MaxAmountByCollateral);
+        d.MaxAmountByCollateral,
+        LimitReason: d.LimitReason,
+        OfferDscr: d.OfferDscr);
 
     /// <summary>Класс риска простыми словами — то, что клиент видит вместо грейда.</summary>
     private static string ReliabilityOf(RiskClass riskClass) => riskClass switch
@@ -209,7 +218,7 @@ public sealed record ApplicationDto(
         return dto with
         {
             Checks = [],
-            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0 } : null,
+            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null } : null,
             History = dto.History.Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
             Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
             NextStep = StepFor(a, ActorRole.Agent),
@@ -294,9 +303,9 @@ public sealed record CashflowPointDto(DateOnly Date, decimal Balance, bool IsFor
 /// <summary>Предложение радара в кабинете клиента — паспорт решения без внутренней оценки банка.</summary>
 public sealed record RadarOfferDto(ProductCode Product, decimal Amount, bool CoversGap, DecisionDto Decision);
 
-public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOfferDto? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null)
+public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOfferDto? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null, GapCoverage? Coverage = null)
 {
-    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft) with { RadarNotice = insight.RadarNotice };
+    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft) with { RadarNotice = insight.RadarNotice, Coverage = insight.Coverage };
 
     private static CashflowDto From(CashflowForecast f, RadarOffer? offer, BankExposure? activeOverdraft) => new(
         Math.Round(f.AverageMonthlyTurnover),
