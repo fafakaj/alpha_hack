@@ -203,5 +203,6 @@ python scripts/e2e_smoke.py http://localhost:8088
 - `docs/architecture.md` — архитектура, роли и права, модель данных, безопасность;
 - `docs/api/` — контракт OpenAPI и коллекция Postman;
 - `docs/business-model.md` — подробное описание бизнес-модели;
+- `docs/finance-report.md` — финансовый расчёт: прибыль, NPV, IRR, риски, проверка модели;
 - `docs/marketing-campaign.md` — план рекламной кампании: каналы, бюджет, макеты, метрики;
 - `docs/presentation/alfa-vovremya.pdf` — презентация решения.
