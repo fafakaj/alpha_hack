@@ -51,11 +51,14 @@ def test_storage_stopped_upload_is_503_and_application_unchanged(make):
     c = make("retail")
     app = c.submit("EXPRESS", 1_000_000, 24)
     before = c.wait(app, "NEED_INFO")
+    other = make("coffee")
     container("stop", "storage")
     try:
         c.post(f"{c.base}/applications/{app['id']}/documents", files={"file": ("s.pdf", b"%PDF-1.4 x", "application/pdf")}, data={"kind": "OTHER"}, expect=503)
         after = c.application(app)
         assert (after["status"], after["documents"]) == (before["status"], before["documents"])
+        accepted = other.submit("EXPRESS", 800_000, 24)
+        assert other.decided(accepted)["status"] == "APPROVED"
     finally:
         container("start", "storage")
 

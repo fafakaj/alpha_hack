@@ -48,11 +48,12 @@ def test_client_signs_without_approval_is_refused(make):
     c.post(f"{c.base}/applications/{app['id']}/sign", expect=422)
 
 
-def test_client_uploads_exe_named_pdf_is_refused(make):
+@pytest.mark.parametrize("kind", ["OTHER", "BANK_STATEMENT"])
+def test_client_uploads_exe_named_pdf_is_refused(make, kind):
     c = make("retail")
     app = c.submit("GROWTH", 1_000_000, 12)
     c.wait(app, "NEED_INFO")
-    c.post(f"{c.base}/applications/{app['id']}/documents", files={"file": ("statement.pdf", b"MZ\x00\x01", "application/pdf")}, data={"kind": "OTHER"}, expect=422)
+    c.post(f"{c.base}/applications/{app['id']}/documents", files={"file": ("statement.pdf", b"MZ\x00\x01", "application/pdf")}, data={"kind": kind}, expect=422)
 
 
 def test_client_sends_broken_json_is_400(coffee):

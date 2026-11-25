@@ -20,8 +20,9 @@ def agent(anonymous, log):
 @pytest.fixture
 def mandate(agent, coffee):
     pending = agent.post("/agent/mandates", {
-        "inn": coffee.inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS"],
+        "inn": coffee.inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS", "UPLOAD_DOCUMENTS"],
     })
+    assert pending["status"] == "PENDING"
     return f"{coffee.base}/mandates/{pending['id']}"
 
 
@@ -34,13 +35,19 @@ def active_draft(agent, coffee, mandate):
     return draft, f"{portfolio}/{draft['id']}"
 
 
-def send_checked(agent, draft, path):
-    revision = draft["agent"]["revision"]
-    checks = wait_until(lambda: agent.get(path + "/checks"),
+def completed_checks(agent, path, revision):
+    return wait_until(lambda: agent.get(path + "/checks"),
                         lambda r: r["revision"] == revision and len(r["items"]) == 8
                         and all(item["status"] in {"WARNING", "PASSED"} for item in r["items"]),
                         "проверки текущей редакции")
-    return agent.post(f"{path}/send?expectedRevision={revision}&checkToken={checks['token']}&acknowledgeWarnings=true")
+
+
+def send_path(path, checks, acknowledge=True):
+    return f"{path}/send?expectedRevision={checks['revision']}&checkToken={checks['token']}&acknowledgeWarnings={str(acknowledge).lower()}"
+
+
+def send_checked(agent, draft, path):
+    return agent.post(send_path(path, completed_checks(agent, path, draft["agent"]["revision"])))
 
 
 def test_agent_logs_in_and_reads_own_profile(agent):
@@ -168,3 +175,53 @@ def test_agent_can_open_superseded_checks_for_the_previous_revision(page, agent,
     summary = page.get_by_text(f"Устаревшие проверки редакции {revision}", exact=True)
     summary.click()
     expect(page.locator("details[open] li")).to_have_count(8)
+
+def test_client_returns_agent_draft_and_confirms_only_its_updated_terms(agent, coffee, mandate, anonymous, log):
+    # verifies: J8-R4 J8-R6 J14-R1 J14-R6
+    portfolio = f"/agent/clients/{coffee.inn}/applications"
+    terms = {"product": "EXPRESS", "amount": 500_000, "termMonths": 24, "purpose": "Кофемашина",
+             "collateral": False, "umbrella": False}
+    agent.post(portfolio, terms, expect=404)
+    assert coffee.post(mandate + "/confirm")["status"] == "ACTIVE"
+    once = {"Idempotency-Key": uuid.uuid4().hex}
+    draft = agent.post(portfolio, terms, headers=once)
+    assert (draft["status"], draft["channel"]) == ("DRAFT", "AGENT")
+    assert agent.post(portfolio, terms, headers=once)["id"] == draft["id"]
+    path = f"{portfolio}/{draft['id']}"
+    borrower = f"{coffee.base}/applications/{draft['id']}"
+    other = Http(log, anonymous.post("/agent/login", {"login": os.getenv("AGENT2_LOGIN", "demin"),
+                                                      "password": os.getenv("AGENT2_PASSWORD", "alfa-demo")})["accessToken"])
+    assert agent.get("/agent/me")["id"] != other.get("/agent/me")["id"]
+    other.get(path, expect=404)
+    coffee.get(borrower, expect=404)
+    assert all(a["id"] != draft["id"] for a in coffee.get(coffee.base + "/applications"))
+
+    initial = completed_checks(agent, path, draft["agent"]["revision"])
+    def document_status(checks):
+        return next(item["status"] for item in checks["items"] if item["gate"] == "DOCS_READY")
+
+    assert document_status(initial) == "WARNING"
+    agent.post(send_path(path, initial, False), expect=422)
+    uploaded = agent.post(path + "/documents", files={"file": ("invoice.pdf", b"%PDF-1.7 invoice", "application/pdf")},
+                          data={"kind": "OTHER"})
+    version = uploaded["agent"]["revision"]
+    updated = completed_checks(agent, path, version)
+    assert version > initial["revision"] and document_status(updated) == "PASSED"
+    agent.post(send_path(path, initial), expect=409)
+    assert agent.post(send_path(path, updated))["status"] == "AWAITING_CLIENT"
+    coffee.post(borrower + "/return", {"revision": version, "comment": "Нужно 450 тысяч"})
+    revised = agent.call("PUT", f"{path}?expectedRevision={version}", {**terms, "amount": 450_000}, expect=200)
+    latest = revised["agent"]["revision"]
+    assert latest > version
+    send_checked(agent, revised, path)
+    coffee.post(borrower + "/confirm", {"revision": version, "consents": CONSENTS}, expect=409)
+    coffee.post(borrower + "/confirm", {"revision": latest, "consents": {**CONSENTS, "taxData": False}}, expect=422)
+    submitted = coffee.post(borrower + "/confirm", {"revision": latest, "consents": CONSENTS})
+    assert (submitted["status"], submitted["amount"]) == ("SUBMITTED", 450_000)
+    assert coffee.decided(submitted)["status"] in {"APPROVED", "COUNTER_OFFER"}
+    agent.post(borrower + "/offer/accept", expect=403)
+    coffee.accept_and_sign(submitted)
+    assert {"AGENT", "CLIENT", "SYSTEM"} <= {event["role"] for event in agent.get(path)["history"]}
+    assert coffee.post(mandate + "/revoke")["status"] == "REVOKED"
+    agent.get(path, expect=404)
+    assert all(a["id"] != draft["id"] for a in agent.get("/agent/applications"))

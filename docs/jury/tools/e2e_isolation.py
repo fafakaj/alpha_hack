@@ -1,8 +1,11 @@
 """Запускает каждый e2e-сценарий отдельно после сброса. Аргумент — адрес API. Сбрасывает демо-данные."""
-import sys,runpy,importlib.util,traceback
+import sys, subprocess, traceback, types
 sys.argv=['x',(sys.argv[1] if len(sys.argv)>1 else 'http://localhost:8188')]
+baseline = subprocess.check_output(["git", "show", "e4bb816:scripts/e2e_smoke.py"], text=True)
 for n in sys.stdin.read().split():
-    spec=importlib.util.spec_from_file_location('e2e','scripts/e2e_smoke.py'); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m = types.ModuleType('historical_e2e')
+    m.__file__ = 'scripts/e2e_smoke.py'
+    exec(compile(baseline, m.__file__, 'exec'), m.__dict__)
     import io,contextlib
     b=io.StringIO()
     m.call("POST","/demo/reset")
