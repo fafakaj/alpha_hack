@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OFFER_STATUS, TRIGGER_LABEL, applyUrl, share } from '../src/domain/offers';
+import { OFFER_STATUS, TRIGGER_LABEL, applyUrl, share } from '../src/shared/domain/offers';
 
 describe('J1: предложения', () => {
   it('«Оформить» подставляет условия и ID предложения', () => {

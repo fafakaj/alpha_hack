@@ -69,7 +69,7 @@ def facts(with_tests: bool) -> dict[str, str]:
         "statuses": len(re.findall(r"^\s*([A-Z]\w+),", status, re.M)),
         "stop_rules": len(re.findall(r":\s*IStopRule\b", read(f"{domain}/Scoring/DecisionEngine.cs"))),
         "features": len(re.findall(r":\s*IScoringFeature\b", read(f"{domain}/Scoring/ScoringFeatures.cs"))),
-        "e2e": len(re.findall(r"^@scenario\(", read("scripts/e2e_smoke.py"), re.M)),
+        "e2e": sum(len(re.findall(r"^def test_", f.read_text(encoding="utf-8"), re.M)) for f in sorted((ROOT / "tests/e2e").glob("test_*.py"))),
         "policy": re.search(r'Version = "([^"]+)"', read(f"{domain}/Scoring/CreditPolicy.cs")).group(1),
         "dotnet": json.loads(read("backend/global.json"))["sdk"]["version"],
         "postgres": re.search(r"image: postgres:([\d.]+)", compose).group(1),

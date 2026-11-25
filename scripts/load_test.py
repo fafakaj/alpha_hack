@@ -160,7 +160,8 @@ def submit(api, i, template, inn):
 
 
 def statement_upload(api, item):
-    with urllib.request.urlopen(f"{api.base}/demo/statements/{item['inn']}", timeout=60) as resp:
+    request = urllib.request.Request(f"{api.base}/companies/{item['inn']}/demo-statement", headers={"Authorization": f"Bearer {api.token(item['inn'], client_headers(item['i']))}"})
+    with urllib.request.urlopen(request, timeout=60) as resp:
         statement = resp.read()
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nBANK_STATEMENT\r\n"
@@ -223,7 +224,10 @@ def percentile(values, p):
 def run(args):
     api = Api(args.base)
     if args.reset:
-        status, _, _ = api.call("POST", "/demo/reset")
+        # Сброс — под ролью сотрудника банка (J11-R6)
+        login = {"login": os.environ.get("UNDERWRITER_LOGIN", "analyst"), "password": os.environ.get("UNDERWRITER_PASSWORD", "alfa-demo")}
+        _, staff, _ = api.call("POST", "/backoffice/login", login)
+        status, _, _ = api.call("POST", "/demo/reset", headers={"Authorization": f"Bearer {staff['accessToken']}"})
         assert status in (200, 204), f"сброс стенда: {status} (нужен Demo__AllowReset=true)"
     targets = companies(args.count)
     started = time.time()

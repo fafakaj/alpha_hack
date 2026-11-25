@@ -1,0 +1,959 @@
+/* Токены дизайн-системы Альфы (тема corp без postcss-миксинов) */
+@import '@alfalab/core-components/vars/colors-bluetint.css';
+@import '@alfalab/core-components/vars/colors-addons.css';
+@import '@alfalab/core-components/vars/shadows-bluetint.css';
+@import '@alfalab/core-components/vars/border-radius.css';
+@import '@alfalab/core-components/vars/gaps.css';
+@import '@alfalab/core-components/vars/typography-vars.css';
+@import '@alfalab/core-components/vars/typography.css';
+@import '@alfalab/core-components/vars/common.css';
+
+:root {
+  --bg: var(--color-light-base-bg-alt-primary, #f2f3f5);
+  --surface: var(--color-light-base-bg-primary, #fff);
+  --text: var(--color-light-text-primary, rgba(3, 3, 6, 0.88));
+  /* Темнее токена Alfa: на сером фоне карточек токен даёт контраст 4,4 — ниже AA */
+  --text-2: rgba(4, 4, 21, 0.68);
+  /* Третичный текст темнее токена дизайн-системы: мелкие подписи должны проходить WCAG AA (≥ 4,5:1) */
+  --text-3: rgba(4, 4, 21, 0.64);
+  --accent: var(--color-light-accent-primary, #ef3124);
+  /* Фирменный красный на белом даёт контраст 4,1 — для текста и под белой подписью берём темнее (≥ 4,5, WCAG AA) */
+  --accent-text: #c8251a;
+  --button-accent-base-bg-color: #d42a1e;
+  --button-accent-hover-bg-color: #c2241a;
+  --button-accent-active-bg-color: #b01f16;
+  /* Подписи полей Alfa на сером фоне — темнее токена по той же причине */
+  --form-control-label-color: #5c5d66;
+  --positive: var(--color-light-status-positive, #0cc44d);
+  --negative: var(--color-light-status-negative, #ef3124);
+  --attention: var(--color-light-status-attention, #fa9313);
+  --info: var(--color-light-status-info, #2288fa);
+  --line: var(--color-light-neutral-300, #e7e8eb);
+  --chip: var(--color-light-neutral-translucent-100, rgba(19, 19, 73, 0.05));
+  /* Стиль Альфы: плоские белые блоки на сером фоне, без теней и градиентов; красный — только главные действия */
+  --radius: 20px;
+  --shadow: none;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-family-system);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+/* ---------- Демо-панель ---------- */
+.demo-bar {
+  background: #121213;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  padding: 8px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+}
+.demo-bar b {
+  color: #fff;
+}
+.demo-bar select,
+.demo-bar button {
+  font: inherit;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.demo-bar select option {
+  color: #000;
+}
+.demo-bar .seg {
+  display: inline-flex;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.demo-bar .seg button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.demo-bar .seg button.on {
+  background: #fff;
+  color: #121213;
+}
+.demo-bar .warn {
+  color: #ffbf70;
+}
+.demo-bar .spacer {
+  flex: 1;
+}
+
+/* ---------- Шапка ---------- */
+.header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.header-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 18px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.logo-mark {
+  flex: none;
+  color: var(--accent-text);
+}
+.logo.inverted .logo-mark {
+  color: #fff;
+}
+.logo small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.nav a {
+  text-decoration: none;
+  padding: 8px 14px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.nav a:hover {
+  background: var(--chip);
+}
+.nav a.active {
+  color: var(--text);
+  background: var(--chip);
+  font-weight: 600;
+}
+.user {
+  margin-left: auto;
+  text-align: right;
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.user b {
+  display: block;
+  color: var(--text);
+  font-size: 14px;
+}
+
+/* ---------- Сетка и карточки ---------- */
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 24px 64px;
+}
+.page-head {
+  margin-bottom: 20px;
+}
+.page-head p {
+  margin: 6px 0 0;
+  color: var(--text-2);
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  box-shadow: var(--shadow);
+}
+.card h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.muted {
+  color: var(--text-2);
+}
+.small {
+  font-size: 13px;
+}
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.between {
+  justify-content: space-between;
+}
+.kpi {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.label {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ---------- Лента ---------- */
+.feed-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 16px;
+}
+.feed-kind {
+  font-size: 14px;
+  color: var(--text-2);
+  margin-bottom: 4px;
+}
+.feed-card h4 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.feed-card p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.why {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.why summary {
+  cursor: pointer;
+  list-style: none;
+}
+.why summary::-webkit-details-marker {
+  display: none;
+}
+.why ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.feed-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.feed-foot .feed-hide {
+  margin-top: 10px;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.chart-placeholder {
+  height: 220px;
+  border-radius: 12px;
+  background: var(--chip);
+}
+.feed-empty {
+  color: var(--text-2);
+  font-size: 15px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text-2);
+}
+
+/* ---------- График ---------- */
+.chart {
+  position: relative;
+}
+.chart svg {
+  display: block;
+  touch-action: pan-y;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.chart-low {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.chart-low .neg {
+  color: var(--accent-text);
+}
+.chart .tip {
+  position: absolute;
+  pointer-events: none;
+  background: #121213;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: 8px;
+  transform: translate(-50%, calc(-100% - 12px));
+  /* На телефоне длинный список платежей переносится, а не вылезает за экран */
+  white-space: normal;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  box-shadow: var(--shadow);
+}
+
+/* ---------- Подбор / продукты ---------- */
+.product {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.product .facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  font-size: 14px;
+}
+.goal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid transparent;
+  background: var(--bg);
+  border-radius: 16px;
+  padding: 14px 16px;
+  text-align: left;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.goal:hover {
+  background: #eaebee;
+}
+.goal.on {
+  border-color: var(--text);
+  background: var(--surface);
+}
+.need-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: stretch;
+}
+/* Не подходит — приглушаем фоном и рамкой, а не прозрачностью: текст должен оставаться читаемым (контраст ≥ 4,5) */
+.product.ineligible {
+  background: var(--bg);
+  box-shadow: none;
+  border: 1px dashed var(--line);
+}
+.product h3 {
+  margin: 0;
+}
+.chip.best {
+  background: var(--color-light-bg-negative-muted, #ffebeb);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.chip.tone-positive {
+  background: var(--color-light-bg-positive-muted, #e6f9ec);
+  color: #0a7a33;
+}
+.chip.tone-attention {
+  background: var(--color-light-bg-attention-muted, #ffefd9);
+  color: #9a5300;
+}
+.chip.tone-negative {
+  background: var(--color-light-bg-negative-muted, #ffebeb);
+  color: #b3140a;
+}
+.match {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+.match-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.match-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.why-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.nothing-fits {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--color-light-bg-attention-muted, #ffefd9);
+  font-size: 15px;
+}
+@media (max-width: 640px) {
+  .need-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Симулятор ---------- */
+.range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.field .row {
+  justify-content: space-between;
+}
+.field b {
+  font-size: 18px;
+}
+.outcome {
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+.outcome.APPROVED {
+  background: var(--color-light-bg-positive-muted, #e6f9ec);
+}
+.outcome.COUNTER_OFFER,
+.outcome.MANUAL_REVIEW {
+  background: var(--color-light-bg-attention-muted, #ffefd9);
+}
+.outcome.REJECTED {
+  background: var(--color-light-bg-negative-muted, #ffebeb);
+}
+.outcome h3 {
+  margin: 0 0 4px;
+}
+.risk-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.risk-stats > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: help;
+}
+.risk-stats b.warn {
+  /* Красный темнее статусного: на оранжевом фоне контрофферты #ff4837 даёт 3:1, ниже AA */
+  color: #c2241a;
+}
+
+/* ---------- Варианты контрпредложения ---------- */
+.alternatives {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.alternatives li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--chip);
+}
+.link-button {
+  border: 0;
+  background: none;
+  /* Темнее --info: #2288fa на сером фоне даёт 3,2:1, ниже AA */
+  color: #0b5fc4;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 0;
+  white-space: nowrap;
+}
+.link-button:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Причины решения ---------- */
+.reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reasons li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  font-size: 14px;
+}
+.reasons .sign {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+.sign.positive {
+  background: var(--color-light-bg-positive-muted, #e6f9ec);
+  color: #076b2c;
+}
+.sign.negative {
+  background: var(--color-light-bg-negative-muted, #ffebeb);
+  color: #c4170c;
+}
+.sign.neutral {
+  background: var(--chip);
+  color: var(--text-2);
+}
+.reasons .pts {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Трекер ---------- */
+.tracker {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tracker li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  position: relative;
+  padding-bottom: 18px;
+}
+.tracker li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 28px;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.tracker li.done:not(:last-child)::before {
+  background: var(--positive);
+}
+.dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  background: var(--chip);
+  color: var(--text-3);
+  font-weight: 700;
+}
+.done .dot {
+  background: var(--positive);
+  color: #fff;
+}
+.current .dot {
+  background: var(--info);
+  color: #fff;
+  box-shadow: 0 0 0 6px rgba(34, 136, 250, 0.15);
+}
+.current.warn .dot {
+  background: var(--attention);
+  box-shadow: 0 0 0 6px rgba(250, 147, 19, 0.18);
+}
+.current.bad .dot {
+  background: var(--negative);
+  box-shadow: none;
+}
+.tracker .t {
+  font-weight: 600;
+}
+.tracker .h {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pulse {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- Таблицы ---------- */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-2);
+  font-size: 13px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.table tbody th {
+  font-size: 14px;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+  padding: 10px;
+}
+.table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.table tr.clickable {
+  cursor: pointer;
+}
+.table tr.clickable:hover td {
+  background: var(--chip);
+}
+.table th.num,
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+/* Прокручиваемая таблица получает фокус (Tab) — тогда её листают стрелками; рамка фокуса видна */
+.table-scroll:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* ---------- Мастер заявки ---------- */
+.prefilled {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+.prefilled > div > span:first-child {
+  display: block;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.badge-auto {
+  font-size: 11px;
+  /* 6:1 на светло-зелёном фоне; #0a8f3a давал 3,8:1 */
+  color: #076b2c;
+  background: var(--color-light-bg-positive-muted, #e6f9ec);
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: 6px;
+}
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  margin: 8px 0;
+}
+.check input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.copilot {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.copilot ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+/* Сводка аналитика: лимиты по политике, потоку и залогу, долг клиента */
+.uw-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--chip);
+}
+.uw-summary dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.uw-summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+/* Запрос документов: текст аналитика клиенту — цитатой, отдельно от пояснений банка */
+.analyst-request {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--attention);
+  border-radius: 0 12px 12px 0;
+  background: var(--chip);
+  font-weight: 500;
+}
+.doc-problem {
+  color: var(--accent-text);
+  margin: 8px 0 0;
+}
+.uw-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+textarea.uw-comment {
+  width: 100%;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  resize: vertical;
+  min-height: 64px;
+}
+.events {
+  font-size: 13px;
+}
+.events .at {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .header-inner {
+    gap: 12px;
+    padding: 0 16px;
+  }
+  .user {
+    display: none;
+  }
+  .page {
+    padding: 20px 16px 48px;
+  }
+  .demo-bar {
+    padding: 8px 16px;
+  }
+  .prefilled {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Текст бейджей статуса Alfa (Status view="soft") на своём фоне даёт контраст 2,2–3,5 — темнее до ≥ 4,5 (WCAG AA).
+   html:root — специфичнее :root из стилей компонента, порядок подключения CSS не важен */
+html:root {
+  --color-light-decorative-text-green: #0a782c;
+  --color-light-decorative-text-blue: #2363c8;
+  --color-light-decorative-text-orange: #9a560c;
+  --color-light-decorative-text-red: #c1241a;
+  --color-light-decorative-text-teal: #047378;
+  --color-light-decorative-text-indigo: #6653ca;
+}
+
+/* ---------- Голография: переливающаяся плёнка, как у карт молодёжной линейки Альфы ----------
+   Точечно — на ключевых блоках: карточка-сценарий на лендинге, цифры «Для банка», прогноз и карточка радара в кабинете.
+   Плёнка — полупрозрачный слой поверх блока: текст и контраст не меняются. Без анимации при prefers-reduced-motion. */
+:root {
+  --holo: linear-gradient(115deg, #9ef0ff 0%, #c9b8ff 22%, #ffc4e6 42%, #fff1a8 60%, #b6ffd6 78%, #9ef0ff 100%);
+}
+@keyframes holoShift {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}
+@keyframes holoSweep {
+  0%,
+  55% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+.hh-radar,
+.feed-card.radar {
+  position: relative;
+}
+/* Карточка на лендинге уже позиционирована абсолютно — ей нужны только слой и обрезка блика */
+.hero-card,
+.hh-radar,
+.feed-card.radar {
+  isolation: isolate;
+  overflow: hidden;
+}
+/* Радужная кромка: прозрачная рамка, под ней — голографический слой; сам блок закрашен своим фоном */
+/* Классы удвоены: стили лендинга и кабинета подключаются позже и иначе перебили бы фон */
+.hero-card.hero-card,
+.hh-radar.hh-radar,
+.feed-card.radar.radar {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    var(--holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+}
+.hero-card.hero-card {
+  animation: holoShift 6s linear infinite;
+}
+.hh-radar.hh-radar,
+.feed-card.radar.radar {
+  animation:
+    cardIn 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both,
+    holoShift 6s linear infinite;
+}
+/* Блик: мягкая радужная полоса проходит по блоку раз в несколько секунд */
+.hero-card::after,
+.hh-radar::after,
+.feed-card.radar::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(201, 184, 255, 0.22), rgba(255, 196, 230, 0.26), rgba(158, 240, 255, 0.22), transparent);
+  animation: holoSweep 7s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.hh-radar > *,
+.feed-card.radar > * {
+  position: relative;
+  z-index: 2;
+}
+/* Цифры на тёмном блоке «Для банка» — голографическим текстом, кромка сверху тоже переливается */
+.bank-stats > div {
+  border-image: var(--holo) 1;
+}
+.bank-stats b {
+  background: var(--holo);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: holoShift 8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-card.hero-card,
+  .hh-radar.hh-radar,
+  .feed-card.radar.radar,
+  .bank-stats b {
+    animation: none;
+  }
+  .hero-card::after,
+  .hh-radar::after,
+  .feed-card.radar::after {
+    display: none;
+  }
+}
+
+/* Скрыто от роли: вместо пустого места — чьё это поле (J5-R3) */
+.bank-only {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px dashed #c3c7d0;
+  border-radius: 10px;
+  color: #4a4f5a;
+  font-size: 14px;
+}
+.bank-only-lock {
+  flex: none;
+  width: 14px;
+  height: 12px;
+  margin-top: 7px;
+  border-radius: 3px;
+  background: currentColor;
+  position: relative;
+}
+.bank-only-lock::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: -6px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}

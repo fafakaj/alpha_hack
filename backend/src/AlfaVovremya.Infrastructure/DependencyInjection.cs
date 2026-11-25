@@ -144,6 +144,7 @@ public static class DependencyInjection
             })
             // Ключ — источник (первый сегмент пути: egrul, pb, girbo, bki, rko), без ИНН: ключ попадает в метрики и логи
             .SelectPipelineBy(_ => request => SourceOf(request));
+        client.AddHttpMessageHandler(() => new ExternalCallHandler(circuits));
         return client;
     }
 

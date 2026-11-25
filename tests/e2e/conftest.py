@@ -11,7 +11,8 @@ import pytest
 import requests
 
 API = os.environ.get("API_URL", "http://localhost:8088").rstrip("/") + "/api/v1"
-WEB = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
+WEB = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")  # публичный вход
+BANK_WEB = os.environ.get("BANK_WEB_URL", "http://localhost:3001").rstrip("/")  # банковский вход (J11)
 PASSWORD = "e2e-password-2026"
 CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 ARTIFACTS = pathlib.Path(__file__).parent / "artifacts"
@@ -77,12 +78,29 @@ def wait_until(get, ready, what, timeout=45):
         time.sleep(0.3)
 
 
+_tokens = {}
+
+
+def bank_token(name):
+    if name not in _tokens:
+        _tokens[name] = Http([]).post("/backoffice/login", {"login": name, "password": "alfa-demo"})["accessToken"]
+    return _tokens[name]
+
+
+def agent_token(name):
+    key = f"agent:{name}"
+    if key not in _tokens:
+        _tokens[key] = Http([]).post("/agent/login", {"login": name, "password": "alfa-demo"})["accessToken"]
+    return _tokens[key]
+
+
 class Company(Http):
     def __init__(self, log, template):
         super().__init__(log)
         self.inn = new_inn(template in ("coffee", "retail"))
         self.base = f"/companies/{self.inn}"
-        self.post("/demo/companies", {"inn": self.inn, "template": template}, expect=204)
+        # Компанию теста заводит сотрудник: демо-методы закрыты ролью банка (J11-R6)
+        self.post("/demo/companies", {"inn": self.inn, "template": template}, expect=204, headers={"Authorization": f"Bearer {bank_token('analyst')}"})
         self.token = self.post(f"{self.base}/registration", {"password": PASSWORD})["accessToken"]
 
     def submit(self, product, amount, term, purpose="Цель", expect=201, key=None, **extra):
@@ -158,17 +176,19 @@ def anonymous(log):
     return Http(log)
 
 
-_tokens = {}
+@pytest.fixture
+def staff(log):
+    return lambda name: Bank(log, bank_token(name))
 
 
 @pytest.fixture
-def staff(log):
-    def login(name):
-        if name not in _tokens:
-            _tokens[name] = Http([]).post("/backoffice/login", {"login": name, "password": "alfa-demo"})["accessToken"]
-        return Bank(log, _tokens[name])
+def agent(log):
+    return Http(log, agent_token("demin"))
 
-    return login
+
+@pytest.fixture
+def other_agent(log):
+    return Http(log, agent_token("sokolova"))
 
 
 @pytest.fixture

@@ -665,6 +665,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     {
         await using var api = await ApiAsync(new Dictionary<string, string?> { ["Demo:AllowReset"] = "true" });
         using var http = api.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await ApiSecurityTests.LoginAsync(http));
         Assert.Equal(HttpStatusCode.NoContent, await CallAsync(http, "POST", "/api/v1/demo/reset"));
         var before = await SnapshotAsync(api);
         Assert.Contains((Logistics, ApplicationStatus.AwaitingClient), before.Applications);

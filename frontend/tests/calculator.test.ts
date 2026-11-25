@@ -2,8 +2,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyChoices, counterOfferHint, draftFor, gapCoverageText, sliderStep, sliderTop, validValue } from '../src/domain/calculator';
-import type { CreditProduct, Decision, Offer } from '../src/domain/types';
+import { applyChoices, counterOfferHint, draftFor, gapCoverageText, sliderStep, sliderTop, validValue } from '../src/shared/domain/calculator';
+import type { CreditProduct, Decision, Offer } from '../src/shared/domain/types';
 
 const product = (p: Partial<CreditProduct>): CreditProduct => ({ id: 'overdraft', minAmount: 100_000, maxAmount: 20_000_000, minTerm: 12, maxTerm: 12, ...p }) as CreditProduct;
 const overdraft = product({});

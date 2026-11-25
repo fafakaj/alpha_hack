@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const base = (process.env.WEB_URL || 'http://localhost:3000').replace(/\/$/, '');
+// Бэк-офис — на своём входе (J11)
+const bankBase = (process.env.BANK_WEB_URL || 'http://localhost:3001').replace(/\/$/, '');
 const dir = process.env.SCREEN_DIR || (await mkdtemp(join(tmpdir(), 'alfa-agent-browser-')));
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({
@@ -71,7 +73,7 @@ async function tick(box) {
   assert(await box.isChecked(), 'Не отмечено согласие');
 }
 async function submitClientLogin(page) {
-  await page.goto(base + '/start');
+  await page.goto(base + '/app/start');
   await page.getByRole('button', { name: /Кофейня.*Зерно/ }).click();
   await page.getByRole('button', { name: 'Далее', exact: true }).click();
   const onboarding = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Последний шаг' }) });
@@ -188,7 +190,7 @@ try {
   );
   assert.equal(confirmed.status, 'SUBMITTED');
 
-  await bank.goto(`${base}/backoffice/${draft.id}`);
+  await bank.goto(`${bankBase}/backoffice/${draft.id}`);
   await bank.locator('input[autocomplete=username]').fill(process.env.UNDERWRITER_LOGIN || 'analyst');
   await bank.locator('input[autocomplete=current-password]').fill(process.env.UNDERWRITER_PASSWORD || 'alfa-demo');
   await bank.getByRole('button', { name: 'Войти', exact: true }).click();
