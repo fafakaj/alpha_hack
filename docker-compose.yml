@@ -11,6 +11,8 @@ x-backend-env: &backend-env
   Database__MigrateOnStartup: "false"
   Demo__Seed: "false"
   # Файлы клиентов — в S3-совместимом хранилище (J10). Откат: DOCUMENTS_STORE=postgres
+  Retention__Delete: ${RETENTION_DELETE:-false}
+  Retention__ClosedSnapshotDays: ${RETENTION_CLOSED_SNAPSHOT_DAYS:-365}
   Documents__Store: ${DOCUMENTS_STORE:-s3}
   Documents__ServiceUrl: http://storage:8333
   Documents__AccessKey: ${STORAGE_ACCESS_KEY:-alfa-documents}
@@ -76,7 +78,7 @@ services:
   storage:
     networks: [data]
     image: chrislusf/seaweedfs:3.97
-    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-volume.max=20", "-master.volumeSizeLimitMB=256"]
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-filer.encryptVolumeData", "-volume.max=20", "-master.volumeSizeLimitMB=256"]
     volumes:
       - storage:/data
       - ./deploy/storage/s3.json:/etc/seaweedfs/s3.json:ro

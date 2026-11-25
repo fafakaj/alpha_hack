@@ -45,7 +45,8 @@ public sealed record BusinessMetrics(
     IReadOnlyList<KeyValuePair<string, long>> TableBytes,
     long DocumentBytes,
     int Documents,
-    bool DocumentStoreUp);
+    bool DocumentStoreUp,
+    BucketUsage? Bucket = null);
 
 public sealed class TableSize
 {
@@ -60,7 +61,7 @@ public sealed record LoanMetrics(IReadOnlyList<KeyValuePair<string, int>> ByStat
 /// Эксплуатационные метрики: всё, кроме предохранителей и счётчиков ИИ, считается по базе в момент запроса — так цифры
 /// одинаковы у всех экземпляров API и не обнуляются при перезапуске.
 /// </summary>
-public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circuits, AiGateMetrics ai, TimeProvider clock, Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService? health = null)
+public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circuits, AiGateMetrics ai, TimeProvider clock, Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckService? health = null, BucketUsageSampler? bucket = null)
 {
     public async Task<OpsMetrics> CollectAsync(CancellationToken ct)
     {
@@ -120,7 +121,8 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
             [.. tables.Select(t => KeyValuePair.Create(t.Name, t.Bytes))],
             await db.DocumentObjects.SumAsync(d => d.SizeBytes, ct),
             await db.DocumentObjects.CountAsync(ct),
-            health is null || (await health.CheckHealthAsync(r => r.Name == "documents", ct)).Status == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy);
+            health is null || (await health.CheckHealthAsync(r => r.Name == "documents", ct)).Status == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy,
+            bucket?.Latest);
     }
 }
 
@@ -155,6 +157,10 @@ public static class PrometheusText
         Gauge(text, "alfa_table_bytes", "Размер самых больших таблиц с индексами, байт", [.. m.Business.TableBytes.Select(t => ($"table=\"{t.Key}\"", (double)t.Value))]);
         Gauge(text, "alfa_document_bytes", "Размер документов клиентов, байт", [("", m.Business.DocumentBytes)]);
         Gauge(text, "alfa_document_store_up", "Хранилище документов отвечает: 1 — да", [("", m.Business.DocumentStoreUp ? 1 : 0)]);
+        var bucket = m.Business.Bucket;
+        Gauge(text, "alfa_bucket_bytes", "Сумма размеров всех объектов S3, байт", bucket is null ? [] : [("", bucket.Bytes)]);
+        Gauge(text, "alfa_bucket_objects", "Все объекты в бакете S3", bucket is null ? [] : [("", bucket.Objects)]);
+        Gauge(text, "alfa_bucket_measured_timestamp_seconds", "Время последнего полного обхода S3, Unix-время", bucket is null ? [] : [("", bucket.MeasuredAt.ToUnixTimeSeconds())]);
         Gauge(text, "alfa_documents", "Документов клиентов", [("", m.Business.Documents)]);
         Counter(text, "alfa_ai_answers_total", "Ответы ассистента с запуска экземпляра: llm — текст модели, rules — ответ правил",
             [.. m.AiAnswersByMode.Select(a => ($"mode=\"{a.Key}\"", (double)a.Value))]);

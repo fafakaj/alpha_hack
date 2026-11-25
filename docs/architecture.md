@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->914<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->148<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->918<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->152<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -277,7 +277,7 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->20<!--/f-->, последняя — <!--f:last_migration-->AgentCabinet<!--/f-->.
+Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->21<!--/f-->, последняя — <!--f:last_migration-->ArchivedSnapshots<!--/f-->.
 
 ```mermaid
 erDiagram

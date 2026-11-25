@@ -1,4 +1,7 @@
+using AlfaVovremya.Infrastructure.Documents;
 using AlfaVovremya.Infrastructure.Persistence;
+using AlfaVovremya.Infrastructure.Pipeline;
+using Microsoft.Extensions.Options;
 
 namespace AlfaVovremya.Api;
 
@@ -13,6 +16,30 @@ public static class Migration
 
     /// <summary>Перенос файлов из БД в хранилище: копия, сверка. С «--delete» — удалить из БД проверенное.</summary>
     public const string DocumentsArgument = "--migrate-documents";
+
+    public const string SnapshotsArgument = "--archive-snapshots";
+
+    public static async Task<int> ArchiveSnapshotsAsync(IServiceProvider services, string[] args, CancellationToken ct = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var archive = scope.ServiceProvider.GetService<SnapshotArchive>();
+        if (archive is null || args is not ([] or ["--apply"] or ["--restore"]))
+        {
+            Console.Error.WriteLine("Для S3 доступны --archive-snapshots, --archive-snapshots --apply и --archive-snapshots --restore");
+            return 1;
+        }
+        if (args is ["--restore"])
+            Console.WriteLine($"Восстановлено снимков в БД: {await archive.RestoreAsync(ct)}");
+        else
+        {
+            var days = scope.ServiceProvider.GetRequiredService<IOptions<RetentionOptions>>().Value.ClosedSnapshotDays;
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
+            var apply = args.Length != 0;
+            var count = await archive.RunAsync(cutoff, apply, ct);
+            Console.WriteLine(apply ? $"Перенесено в S3: {count}" : $"Подходит для переноса: {count}");
+        }
+        return 0;
+    }
 
     public static async Task<int> MoveDocumentsAsync(IServiceProvider services, bool delete, CancellationToken ct = default)
     {

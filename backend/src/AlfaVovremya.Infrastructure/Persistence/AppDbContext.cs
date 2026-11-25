@@ -166,7 +166,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Ignore(a => a.StallMessage);
             b.Property(a => a.Version).IsRowVersion(); // xmin в Postgres: оптимистичная блокировка
             b.ComplexProperty(a => a.Consents);
-            JsonColumn(b.Property(a => a.Snapshot));
+            JsonColumn(b.Property(a => a.Snapshot).HasField("_snapshot").UsePropertyAccessMode(PropertyAccessMode.Field));
+            b.Property<string?>(SnapshotArchive.HashColumn).HasMaxLength(64);
             JsonColumn(b.Property(a => a.PartialSnapshot));
             JsonColumn(b.Property(a => a.Tranches));
             JsonColumn(b.Property(a => a.TrancheAdvice));

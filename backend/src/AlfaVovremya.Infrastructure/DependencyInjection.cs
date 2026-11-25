@@ -34,7 +34,9 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
         services.Configure<DocumentStoreOptions>(configuration.GetSection(DocumentStoreOptions.Section));
-        services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.Section));
+        services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.Section))
+            .Validate(o => o.ClosedSnapshotDays > 0, "Срок хранения снимка должен быть положительным")
+            .ValidateOnStart();
         var documents = configuration.GetSection(DocumentStoreOptions.Section).Get<DocumentStoreOptions>() ?? new DocumentStoreOptions();
         if (documents.UseS3)
         {
@@ -49,6 +51,9 @@ public static class DependencyInjection
             }));
             services.AddScoped<IDocumentStore, S3DocumentStore>();
             services.AddScoped<DocumentMigration>();
+            services.AddScoped<SnapshotArchive>();
+            services.AddSingleton<BucketUsageSampler>();
+            services.AddHostedService(sp => sp.GetRequiredService<BucketUsageSampler>());
             services.AddScoped<AlfaVovremya.Application.Pipeline.IOutboxHandler, DocumentSweepHandler>();
         }
         else
