@@ -69,7 +69,7 @@ dotnet run --project src/AlfaVovremya.Api                   # :8080, докум�
 dotnet test --solution AlfaVovremya.slnx                    # интеграционным нужен Docker: PostgreSQL и API целиком через WebApplicationFactory
 ```
 
-Контракт API — <!--f:api_methods-->124<!--/f--> методов: [`docs/api/openapi.json`](../docs/api/openapi.json) (OpenAPI 3.1) и [`docs/api/openapi-3.0.json`](../docs/api/openapi-3.0.json) выгружены с живых `/openapi/v1.json` и `/openapi/v1-3.0.json` скриптом `scripts/export_openapi.py`; совпадение проверяет `OpenApiContractTests`. Postman-коллекция ([`docs/api/alfa-vovremya.postman_collection.json`](../docs/api/alfa-vovremya.postman_collection.json), генерирует `scripts/make_postman.py`) — <!--f:postman_requests-->184<!--/f--> запросов, покрывает каждый метод (проверяет `scripts/docs_check.py`). Методы, которым нужен вход, в OpenAPI помечены `security: Bearer` (схема `components.securitySchemes.Bearer`), чужая роль — 403 problem+json. Повтор подачи с тем же `Idempotency-Key` и тем же телом — 200 и та же заявка, другое тело (в том числе цель, залог, согласия) — 422. Сквозной сценарий — `python scripts/e2e_smoke.py http://localhost:8088` (<!--f:e2e-->12<!--/f--> сценариев, последний сверяет живой OpenAPI с файлом и покрытие Postman).
+Контракт API — <!--f:api_methods-->125<!--/f--> методов: [`docs/api/openapi.json`](../docs/api/openapi.json) (OpenAPI 3.1) и [`docs/api/openapi-3.0.json`](../docs/api/openapi-3.0.json) выгружены с живых `/openapi/v1.json` и `/openapi/v1-3.0.json` скриптом `scripts/export_openapi.py`; совпадение проверяет `OpenApiContractTests`. Postman-коллекция ([`docs/api/alfa-vovremya.postman_collection.json`](../docs/api/alfa-vovremya.postman_collection.json), генерирует `scripts/make_postman.py`) — <!--f:postman_requests-->186<!--/f--> запросов, покрывает каждый метод (проверяет `scripts/docs_check.py`). Методы, которым нужен вход, в OpenAPI помечены `security: Bearer` (схема `components.securitySchemes.Bearer`), чужая роль — 403 problem+json. Повтор подачи с тем же `Idempotency-Key` и тем же телом — 200 и та же заявка, другое тело (в том числе цель, залог, согласия) — 422. Сквозной сценарий — `python scripts/e2e_smoke.py http://localhost:8088` (<!--f:e2e-->12<!--/f--> сценариев, последний сверяет живой OpenAPI с файлом и покрытие Postman).
 
 Строка подключения — `ConnectionStrings:Postgres` в `appsettings.json` (или переменная окружения `ConnectionStrings__Postgres`).
 
@@ -96,10 +96,11 @@ dotnet test --solution AlfaVovremya.slnx                    # интеграци
 | `Database:MigrateOnStartup` | `true` | применять миграции при старте (`DatabaseMigrator` — до worker-а и сидеров, поэтому на пустой базе в логе нет ошибок) |
 | `Demo:Seed` | `true` | положить в очередь бэк-офиса демо-заявку завода |
 | `Demo:AllowTimeTravel` | `false` | `POST /demo/loans/{id}/advance` — имитация времени по кредиту; нужен ещё и вход аналитика; без флага — 404 (в compose включено, переменная `DEMO_ALLOW_TIME_TRAVEL`) |
-| `Demo:AllowReset` | `false` | демо-методы `POST /demo/reset`, `POST /demo/faults`, `GET /demo/statements/{inn}`; без флага — 404 (в compose включено для демо-стенда) |
+| `Demo:AllowReset` | `false` | демо-методы `POST /demo/reset`, `POST /demo/faults`; требуют роль аналитика, без флага — 404 |
 | `Ai:BaseUrl` / `Ai:Model` | `localhost:11434` / `qwen3:4b-instruct` | локальная LLM (Ollama); пусто — режим правил |
 | `ForwardedHeaders:KnownNetworks` | — | адреса прокси, которым API верит `X-Forwarded-For`; без настройки заголовок не принимается. В compose это один адрес nginx (`WEB_PROXY_IP`, по умолчанию `172.31.250.250`), а не вся подсеть: в ней и шлюз Docker, через который ходит хост. Нагрузочный стенд (`scripts/load/compose.load.yml`) доверяет и подсети — на этом держится `scripts/load_test.py`. Второй стенд — со своими `COMPOSE_SUBNET` и `WEB_PROXY_IP`: две сети с одной подсетью docker не создаёт |
-| `RateLimits:ReadsPerMinute` | `600` | лимит чтения по ИНН без входа (`GET /companies/{inn}`, `/companies/{inn}/applications`, `/demo/statements/{inn}`) на адрес клиента |
+| `Demo:AllowStatement` | `false` | синтетическая выписка `GET /companies/{inn}/demo-statement` под токеном клиента; включена в compose независимо от сброса |
+| `RateLimits:ReadsPerMinute` | `600` | лимит чтения по ИНН без входа (`GET /companies/{inn}`, `/companies/{inn}/applications`) на адрес клиента |
 | `Cors:Origins` | `localhost:5173`, `localhost:3000` | разрешённые источники |
 
 ## Миграции

@@ -1,0 +1,21 @@
+# Запуск из корня с -f docker-compose.yml -f deploy/compose.tls.yml.
+services:
+  gateway-public:
+    ports: !override
+      - "${WEB_BIND:-127.0.0.1}:${PUBLIC_HTTP_PORT:-80}:8080"
+      - "${WEB_BIND:-127.0.0.1}:${PUBLIC_TLS_PORT:-443}:8443"
+    environment:
+      TLS_REDIRECT_ORIGIN: ${VITE_PUBLIC_URL:?Укажите публичный HTTPS origin}
+    volumes:
+      - ./frontend/gateway/tls.conf:/etc/gateway/listen.conf:ro
+      - ${PUBLIC_ACME_WEBROOT:-/var/lib/alfa-acme}:/var/lib/alfa-acme:ro
+      - ${PUBLIC_TLS_DIR:?Укажите каталог сертификата}:/run/tls:ro
+  gateway-bank:
+    ports: !override
+      - "${BANK_BIND:-127.0.0.1}:${BANK_HTTP_PORT:-3002}:8080"
+      - "${BANK_BIND:-127.0.0.1}:${BANK_PORT:-3001}:8443"
+    environment:
+      TLS_REDIRECT_ORIGIN: ${BANK_TLS_ORIGIN:-${VITE_BANK_URL:?Укажите банковский HTTPS origin}}
+    volumes:
+      - ./frontend/gateway/tls.conf:/etc/gateway/listen.conf:ro
+      - ${BANK_TLS_DIR:?Укажите каталог сертификата}:/run/tls:ro

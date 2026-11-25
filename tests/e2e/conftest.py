@@ -12,6 +12,7 @@ import requests
 
 API = os.environ.get("API_URL", "http://localhost:8088").rstrip("/") + "/api/v1"
 WEB = os.environ.get("WEB_URL", "http://localhost:3000").rstrip("/")
+BANK_WEB = os.environ.get("BANK_URL", "http://localhost:3001").rstrip("/")
 PASSWORD = "e2e-password-2026"
 CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 ARTIFACTS = pathlib.Path(__file__).parent / "artifacts"
@@ -82,7 +83,7 @@ class Company(Http):
         super().__init__(log)
         self.inn = new_inn(template in ("coffee", "retail"))
         self.base = f"/companies/{self.inn}"
-        self.post("/demo/companies", {"inn": self.inn, "template": template}, expect=204)
+        Http(log, staff_token("analyst")).post("/demo/companies", {"inn": self.inn, "template": template}, expect=204)
         self.token = self.post(f"{self.base}/registration", {"password": PASSWORD})["accessToken"]
 
     def submit(self, product, amount, term, purpose="Цель", expect=201, key=None, **extra):
@@ -161,12 +162,16 @@ def anonymous(log):
 _tokens = {}
 
 
+def staff_token(name):
+    if name not in _tokens:
+        _tokens[name] = Http([]).post("/backoffice/login", {"login": name, "password": "alfa-demo"})["accessToken"]
+    return _tokens[name]
+
+
 @pytest.fixture
 def staff(log):
     def login(name):
-        if name not in _tokens:
-            _tokens[name] = Http([]).post("/backoffice/login", {"login": name, "password": "alfa-demo"})["accessToken"]
-        return Bank(log, _tokens[name])
+        return Bank(log, staff_token(name))
 
     return login
 
@@ -186,7 +191,7 @@ def page(request):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
         context = browser.new_context(locale="ru-RU", viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
         context.tracing.start(screenshots=True, snapshots=True)
         page = context.new_page()

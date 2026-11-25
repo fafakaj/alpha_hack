@@ -107,12 +107,12 @@
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
-| `POST /demo/companies` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `POST /demo/faults` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /companies/{inn}/demo-statement` |  | ✅ |  |  |  |  |
+| `POST /demo/companies` |  |  |  | ✅ |  |  |
+| `POST /demo/faults` |  |  |  | ✅ |  |  |
 | `POST /demo/income` |  |  |  | ✅ |  |  |
 | `POST /demo/loans/{id:guid}/advance` |  |  |  | ✅ |  |  |
-| `POST /demo/reset` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `GET /demo/statements/{inn}` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /demo/reset` |  |  |  | ✅ |  |  |
 
 ### Заявки
 
@@ -140,6 +140,7 @@
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
+| `GET /backoffice/products` |  |  |  | ✅ | ✅ | ✅ |
 | `GET /products` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ### Компании

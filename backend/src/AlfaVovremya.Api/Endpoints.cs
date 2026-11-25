@@ -39,6 +39,12 @@ public static class Endpoints
             .Produces<IReadOnlyList<CreditProduct>>()
             .WithTags("Каталог").WithSummary("Кредитные продукты для МСБ");
 
+        api.MapGet("/backoffice/products", () => ProductCatalog.All)
+            .RequiresStaff(BackofficeAuth.AnyStaffPolicy)
+            .RequireRateLimiting("catalog")
+            .Produces<IReadOnlyList<CreditProduct>>()
+            .WithTags("Каталог").WithSummary("Каталог продуктов в кабинете банка");
+
         var companies = api.MapGroup("/companies").WithTags("Компании");
         companies.MapGet("/", (CompanyInsightsService s, CancellationToken ct) => s.ListDemoCompaniesAsync(ct))
             .RequireRateLimiting("reads")
@@ -246,23 +252,25 @@ public static class Endpoints
                 await demo.SeedAsync(ct);
                 return Results.NoContent();
             })
+            .RequiresAnalyst()
             .RequireRateLimiting("reads")
             .Produces(StatusCodes.Status204NoContent)
             .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах");
 
-        api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
+        companies.MapGet("/{inn}/demo-statement", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
                 // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать.
                 // Как и остальные демо-методы — только на демо-стенде
-                if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
+                if (!config.GetValue("Demo:AllowStatement", false)) return Results.NotFound();
                 var company = await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
                 var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
                 var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
                 return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
             })
+            .RequiresClient()
             .Produces(StatusCodes.Status200OK, typeof(string), "text/plain")
-            .RequireRateLimiting("reads")
+            .RequireRateLimiting("client")
             .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
@@ -274,6 +282,7 @@ public static class Endpoints
                 using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/companies", new { inn = new Inn(r.Inn).Value, r.Template }, ct);
                 return response.IsSuccessStatusCode ? Results.NoContent() : Results.NotFound();
             })
+            .RequiresAnalyst()
             .RequireRateLimiting("reads")
             .Produces(StatusCodes.Status204NoContent).Produces(NotFound)
             .Problems(BadRequest, Unprocessable)
@@ -292,6 +301,7 @@ public static class Endpoints
                 using var response = await client.PostAsJsonAsync($"{baseUrl}/admin/faults", r, ct);
                 return Results.Content(await response.Content.ReadAsStringAsync(ct), "application/json", statusCode: (int)response.StatusCode);
             })
+            .RequiresAnalyst()
             .RequireRateLimiting("reads")
             .Produces<Dictionary<string, string>>() // режимы источников: { "bki": "down", … }
             .Produces(NotFound)

@@ -13,4 +13,5 @@ services:
       Pipeline__StepDelayMs: ${LOAD_STEP_DELAY_MS:-0}
   api:
     environment:
-      ForwardedHeaders__KnownNetworks__1: ${COMPOSE_SUBNET:-172.31.250.0/24}
+      Demo__AllowReset: "true"
+      ForwardedHeaders__KnownNetworks__2: ${COMPOSE_SUBNET:-172.31.250.0/24}

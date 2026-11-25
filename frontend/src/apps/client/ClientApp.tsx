@@ -1,0 +1,110 @@
+import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AssistantPanel } from '../../shared/ui/AssistantPanel';
+import { Logo } from '../../shared/ui/Brand';
+import { BanknotesMIcon } from '@alfalab/icons-glyph/BanknotesMIcon';
+import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
+import { CalculatorMIcon } from '@alfalab/icons-glyph/CalculatorMIcon';
+import { DocumentLinesMIcon } from '@alfalab/icons-glyph/DocumentLinesMIcon';
+import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
+import { MagnifierMIcon } from '@alfalab/icons-glyph/MagnifierMIcon';
+import { LogoutIcon } from '../../shared/ui/Icons';
+import { useStore } from '../../shared/state/store';
+import { usePersona } from '../../shared/state/usePersona';
+import { lazy } from 'react';
+import { DemoBar } from '../../shared/ui/DemoBar';
+import { ErrorToast, GiftIcon, NavLabel, ProductsGate } from '../../shared/ui/LayoutParts';
+
+const ApplicationPage = lazy(() => import('./ApplicationPage').then(module => ({ default: module.ApplicationPage })));
+const Applications = lazy(() => import('./Applications').then(module => ({ default: module.Applications })));
+const ClientAgents = lazy(() => import('./ClientAgents').then(module => ({ default: module.ClientAgents })));
+const Apply = lazy(() => import('./Apply').then(module => ({ default: module.Apply })));
+const Home = lazy(() => import('./Home').then(module => ({ default: module.Home })));
+const LoanPage = lazy(() => import('./LoanPage').then(module => ({ default: module.LoanPage })));
+const Loans = lazy(() => import('./Loans').then(module => ({ default: module.Loans })));
+const Offers = lazy(() => import('./Offers').then(module => ({ default: module.Offers })));
+const Onboarding = lazy(() => import('./Onboarding').then(module => ({ default: module.Onboarding })));
+const Products = lazy(() => import('./Products').then(module => ({ default: module.Products })));
+const Simulator = lazy(() => import('./Simulator').then(module => ({ default: module.Simulator })));
+const DemoEntry = lazy(() => import('./DemoEntry').then(module => ({ default: module.DemoEntry })));
+
+function CabinetLayout() {
+  const store = useStore();
+  const { persona } = usePersona();
+  const location = useLocation();
+  if (!store.session) return <Navigate to="/app/start" state={{ returnTo: location.pathname + location.search + location.hash }} replace />;
+  const links = [
+    { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
+    { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
+    { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
+    { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
+    { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
+    { to: '/app/loans', label: 'Мои кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
+    { to: '/app/agents', label: 'Агенты', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} /> },
+  ];
+  return (
+    <>
+      {import.meta.env.VITE_DEMO === 'true' && <DemoBar />}
+      <div className="shell">
+        <aside className="sidebar">
+          <Logo to="/" />
+          <nav>
+            {links.map((l) => (
+              <NavLink key={l.to} to={l.to} end={l.end}>
+                {l.icon}
+                <NavLabel full={l.label} short={l.short} />
+              </NavLink>
+            ))}
+          </nav>
+          <div className="sidebar-foot">
+            <div className="who">
+              <span className="avatar">{persona.user.name.slice(0, 1)}</span>
+              <span>
+                <b>{persona.user.name}</b>
+                <small>{persona.shortName}</small>
+              </span>
+            </div>
+            <button
+              className="link-btn"
+              onClick={() => {
+                store.logout();
+                window.location.assign('/');
+              }}
+            >
+              <LogoutIcon size={18} /> Выйти
+            </button>
+          </div>
+        </aside>
+        <div className="content">
+          <ProductsGate>
+            <Outlet />
+          </ProductsGate>
+        </div>
+      </div>
+      <AssistantPanel />
+      <ErrorToast />
+    </>
+  );
+}
+
+
+export function ClientApp() {
+  return (
+    <Routes>
+      <Route path="/app/start" element={<Onboarding />} />
+      <Route path="/app/demo/:id" element={<DemoEntry />} />
+      <Route path="/app" element={<CabinetLayout />}>
+        <Route index element={<Home />} />
+        <Route path="products" element={<Products />} />
+        <Route path="simulator" element={<Simulator />} />
+        <Route path="apply/:productId" element={<Apply />} />
+        <Route path="applications" element={<Applications />} />
+        <Route path="agents" element={<ClientAgents />} />
+        <Route path="applications/:id" element={<ApplicationPage />} />
+        <Route path="offers" element={<Offers />} />
+        <Route path="loans" element={<Loans />} />
+        <Route path="loans/:id" element={<LoanPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/app/" replace />} />
+    </Routes>
+  );
+}

@@ -4,7 +4,7 @@ React 18 + TypeScript + Vite на дизайн-системе Альфы [`@alfa
 
 ## Запуск
 
-В составе стенда: `docker compose up --build` → http://localhost:3000 (nginx проксирует `/api` на бэкенд).
+Запустите `docker compose up --build`. Лендинг, клиент и агент доступны через публичный шлюз на http://localhost:3000. Банк открывается на http://localhost:3001/backoffice/. Оба шлюза передают разрешённые запросы к API.
 
 Для разработки (нужен Node.js 24 LTS и запущенный бэкенд):
 
@@ -59,9 +59,9 @@ npm run build                                    # проверка типов +
 
 ## Код
 
-- `src/api/client.ts` — клиент API, DTO и маппинг; заявки адресуются через ИНН компании.
-- `src/state/store.tsx` — сессия, заявки (кабинет — своей компании, бэк-офис — очередь аналитика), роли бэк-офиса, опрос статусов.
-- `src/state/usePersona.ts` — демо-персона сессии; прогноз, остаток и профиль компании из API.
-- `src/domain/` — персоны (метаданные демо), каталог продуктов (загрузка из API), типы прогноза, лента (события показа, клика, скрытия), тексты согласий.
-- `src/domain/calculator.ts`, `src/domain/reasons.ts` — правила экранов без React, тесты — `tests/`, их <!--f:tests_frontend-->30<!--/f-->.
-- `src/pages/`, `src/components/` — экраны; `landing.css`, `cabinet.css`, `styles.css` — стили.
+- `src/shared/api/client.ts` — клиент API, DTO и маппинг; заявки адресуются через ИНН компании.
+- `src/shared/state/store.tsx` — сессия, заявки (кабинет — своей компании, бэк-офис — очередь аналитика), роли бэк-офиса, опрос статусов.
+- `src/shared/state/usePersona.ts` — демо-персона сессии; прогноз, остаток и профиль компании из API.
+- `src/shared/domain/` — персоны (метаданные демо), каталог продуктов (загрузка из API), типы прогноза, лента (события показа, клика, скрытия), тексты согласий.
+- `src/shared/domain/calculator.ts`, `src/shared/domain/reasons.ts` — правила экранов без React, тесты — `tests/`, их <!--f:tests_frontend-->30<!--/f-->.
+- `src/apps/`, `src/shared/ui/` — экраны; `landing.css`, `cabinet.css`, `styles.css` — стили.

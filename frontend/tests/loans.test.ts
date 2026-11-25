@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LoanOperationDto } from '../src/api/loans';
-import { actionOf, foldPenalties, formatDay, parseMoney, paymentProblem, planProblem } from '../src/domain/loans';
+import type { LoanOperationDto } from '../src/shared/api/loans';
+import { actionOf, foldPenalties, formatDay, parseMoney, paymentProblem, planProblem } from '../src/shared/domain/loans';
 
 const op = (no: number, kind: LoanOperationDto['kind'], businessDate: string, amount: number): LoanOperationDto => ({
   no, kind, businessDate, amount, at: '', principal: 0, interest: 0, fee: 0, penalty: kind === 'PENALTY' ? amount : 0, actor: '', id: String(no), canReverse: false,

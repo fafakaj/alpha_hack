@@ -151,7 +151,9 @@ def retail():
     status, problem = call("POST", path(app) + "/documents", raw=body, content_type=ctype)
     assert status == 422 and "1С" in problem["detail"], (status, problem)
     # Выгрузка 1С из банк-клиента другого банка: разбор, проверка ИНН и итогов, поток по счёту
-    with urllib.request.urlopen(f"{BASE}/demo/statements/{INN['retail']}", timeout=30) as resp:
+    url = f"{BASE}/companies/{INN['retail']}/demo-statement"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {client_token(INN['retail'])}"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
         statement = resp.read()
     assert statement.startswith("1CClientBankExchange".encode("cp1251")), statement[:40]
     body, ctype = multipart("kl_to_1c.txt", "text/plain", statement)
@@ -187,7 +189,7 @@ def recommendations():
 
 @scenario("Логистика: БКИ недоступно → заявка ждёт и повторяет → бюро вернулось → контроферта")
 def logistics_with_outage():
-    call("POST", "/demo/faults", {"source": "bki", "mode": "DOWN"})
+    call("POST", "/demo/faults", headers=BANK, body={"source": "bki", "mode": "DOWN"})
     try:
         app = submit("logistics", "GROWTH", 25_000_000, 36, "Покупка транспорта")
         app = wait_for(app, {"ENRICHMENT"})
@@ -195,7 +197,7 @@ def logistics_with_outage():
         _, app = call("GET", path(app))
         assert app["status"] == "ENRICHMENT" and app["enrichmentAttempts"] >= 1, app
     finally:
-        call("POST", "/demo/faults", {"source": "bki", "mode": "OK"})
+        call("POST", "/demo/faults", headers=BANK, body={"source": "bki", "mode": "OK"})
     app = wait_for(app, {"COUNTER_OFFER", "APPROVED", "REJECTED", "MANUAL_REVIEW"}, timeout=60)
     assert app["status"] == "COUNTER_OFFER", app["status"]
     d = app["decision"]
@@ -523,8 +525,15 @@ def contract():
     assert not uncovered, f"нет запроса в Postman: {uncovered}"
 
 
+def reset_demo():
+    status, token = call("POST", "/backoffice/login", {"login": BANK_LOGIN, "password": BANK_PASSWORD})
+    assert status == 200, f"вход аналитика: {status}"
+    BANK["Authorization"] = "Bearer " + token["accessToken"]
+    return call("POST", "/demo/reset", headers=BANK)[0]
+
+
 if __name__ == "__main__":
-    reset, _ = call("POST", "/demo/reset")
+    reset = reset_demo()
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
     for run in (coffee, retail, recommendations, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, negatives, loan_life, agent_channel, contract):

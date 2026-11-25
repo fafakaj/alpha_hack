@@ -10,7 +10,7 @@ discovery.relabel "stand" {
   }
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-    regex         = "api|worker|web|migrator|mock-external"
+    regex         = "api|worker|gateway-public|gateway-bank|gateway-integration|migrator|mock-external"
     action        = "keep"
   }
 }

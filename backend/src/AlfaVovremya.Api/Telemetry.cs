@@ -34,7 +34,7 @@ public static class Telemetry
             .WithMetrics(m => m
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddMeter("Npgsql", "System.Runtime")
+                .AddMeter("Npgsql", "System.Runtime", ExternalRequestIdHandler.MeterName)
                 .AddOtlpExporter(o => o.Endpoint = new Uri(endpoint)));
     }
 }

@@ -7,7 +7,7 @@
 
 Шаги (отдельный стенд, не демо-стенд: в БД остаются 200 синтетических заявок):
   python scripts/load_test.py seed                      # scripts/load/personas.load.json: 5 демо-персон + 200 клонов
-  COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.250 WEB_PORT=3100 API_PORT=8100 \
+  COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.250 BANK_SUBNET=172.31.248.0/24 BANK_PROXY_IP=172.31.248.250 BANK_LOCAL_CIDR=172.31.248.1/32 BANK_PORT=3101 WEB_PORT=3100 API_PORT=8100 \
     docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build
   python scripts/load_test.py run http://127.0.0.1:8100 --reset [--count 200] [--parallel 20]
   docker compose -p alfa-c3 down -v
@@ -42,7 +42,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SEED = ROOT / "seed" / "personas.json"
 LOAD_SEED = ROOT / "scripts" / "load" / "personas.load.json"
 CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
-# Образец → заявка, как в демо-сюжетах (frontend/src/domain/personas.ts)
+# Образец → заявка, как в демо-сюжетах (frontend/src/shared/domain/personas.ts)
 TEMPLATES = {
     "coffee": {"product": "OVERDRAFT", "amount": 500_000, "termMonths": 12, "purpose": "Кассовый разрыв"},
     "retail": {"product": "EXPRESS", "amount": 1_000_000, "termMonths": 24, "purpose": "Закупка товара"},
@@ -160,7 +160,10 @@ def submit(api, i, template, inn):
 
 
 def statement_upload(api, item):
-    with urllib.request.urlopen(f"{api.base}/demo/statements/{item['inn']}", timeout=60) as resp:
+    inn = item["inn"]
+    headers = {**client_headers(item["i"]), "Authorization": "Bearer " + api.token(inn, client_headers(item["i"]))}
+    request = urllib.request.Request(f"{api.base}/companies/{inn}/demo-statement", headers=headers)
+    with urllib.request.urlopen(request, timeout=60) as resp:
         statement = resp.read()
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nBANK_STATEMENT\r\n"
@@ -222,8 +225,9 @@ def percentile(values, p):
 
 def run(args):
     api = Api(args.base)
+    token = api.call("POST", "/backoffice/login", {"login": args.login, "password": args.password})[1]["accessToken"]
     if args.reset:
-        status, _, _ = api.call("POST", "/demo/reset")
+        status, _, _ = api.call("POST", "/demo/reset", headers={"Authorization": f"Bearer {token}"})
         assert status in (200, 204), f"сброс стенда: {status} (нужен Demo__AllowReset=true)"
     targets = companies(args.count)
     started = time.time()
@@ -236,7 +240,6 @@ def run(args):
     wall = time.time() - started
 
     duplicates = [item["inn"] for item, listed in zip(items, per_company) if len(listed) != 1]
-    token = api.call("POST", "/backoffice/login", {"login": args.login, "password": args.password})[1]["accessToken"]
     _, stalled, _ = api.call("GET", "/backoffice/applications/attention", headers={"Authorization": f"Bearer {token}"})
     delayed = [a["number"] for a in apps if a.get("delay")]
 

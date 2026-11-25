@@ -17,7 +17,7 @@ CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 def req(name, method, path, body=None, tests=None, headers=None, description="", form=None):
     if path.startswith("/agent/") and path != "/agent/login" and "401" not in name:
         headers = {"Authorization": "Bearer {{agentToken}}", **(headers or {})}
-    if path.startswith("/backoffice/") and not path.startswith("/backoffice/login") and "401" not in name:
+    if (path.startswith("/backoffice/") or path.startswith("/demo/")) and not path.startswith("/backoffice/login") and "401" not in name:
         headers = {"Authorization": "Bearer {{bankToken}}", **(headers or {})}
     # Кабинет компании — с токеном её сессии: {{innCoffee}} → {{tokenCoffee}} (выдаёт папка 0)
     company = re.match(r"/companies/\{\{inn(\w+)\}\}(/|$)", path)
@@ -81,6 +81,9 @@ folders = [
         "name": "0. Справочники и здоровье",
         "item": [
             req("Health ready", "GET", "/../../health/ready".replace("/api/v1", ""), tests=status_is(200)),
+            req("Вход аналитика для подготовки демо", "POST", "/backoffice/login", {"login": "analyst", "password": "alfa-demo"}, tests=status_is(200, [
+                "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);",
+            ])),
             req("Сброс демо-данных (повторный прогон)", "POST", "/demo/reset", tests=status_is(204)),
             req("Продукты", "GET", "/products", tests=status_is(200)),
             req("Демо-компании", "GET", "/companies", tests=status_is(200)),
@@ -155,7 +158,7 @@ folders = [
                 headers={"Idempotency-Key": "{{$guid}}"},
                 tests=status_is(201, ["pm.collectionVariables.set('retailApp', pm.response.json().id);"])),
             req("Ждём NEED_INFO", "GET", f"/companies/{retail}/applications/{{{{retailApp}}}}", tests=wait_status("innRetail", "retailApp", ["NEED_INFO"])),
-            req("Демо-выписка 1С из банк-клиента другого банка", "GET", f"/demo/statements/{retail}", tests=status_is(200, [
+            req("Демо-выписка 1С из банк-клиента другого банка", "GET", f"/companies/{retail}/demo-statement", tests=status_is(200, [
                 "pm.test('Формат обмена 1С', () => pm.expect(pm.response.text()).to.include('1CClientBankExchange'));",
                 "pm.collectionVariables.set('statementText', pm.response.text());",
             ])),

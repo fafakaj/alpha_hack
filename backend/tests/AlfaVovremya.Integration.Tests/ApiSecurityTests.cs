@@ -14,13 +14,13 @@ public class ApiSecurityTests(PostgresFixture postgres)
     [Theory]
     [InlineData(false, HttpStatusCode.NotFound)]
     [InlineData(true, HttpStatusCode.OK)]
-    public async Task Demo_statement_is_available_only_on_demo_stand(bool allowReset, HttpStatusCode expected)
+    public async Task Demo_statement_is_available_only_on_demo_stand(bool allowStatement, HttpStatusCode expected)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres),
-            new Dictionary<string, string?> { ["Demo:AllowReset"] = allowReset ? "true" : "false" });
-        using var client = api.CreateClient();
+            new Dictionary<string, string?> { ["Demo:AllowStatement"] = allowStatement ? "true" : "false" });
+        using var client = await api.CreateClientForAsync(CoffeeInn);
 
-        var response = await client.GetAsync($"/api/v1/demo/statements/{CoffeeInn}", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync($"/api/v1/companies/{CoffeeInn}/demo-statement", TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, response.StatusCode);
     }

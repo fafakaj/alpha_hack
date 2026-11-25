@@ -8,7 +8,7 @@ J12. Что меряем, где смотреть, когда вмешивать
 OTEL_ENDPOINT=http://collector:4317 docker compose --profile obs up -d
 ```
 
-Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo` (`GRAFANA_PASSWORD`). Порт открыт только на localhost. Без профиля стенд работает как раньше: метрики отдаёт `/metrics`, логи — `docker compose logs`.
+Grafana — `http://localhost:3001/grafana/`, логин `admin`, пароль `alfa-demo` (`GRAFANA_PASSWORD`). Доступ ограничивает банковский шлюз. Без профиля стенд работает как раньше: метрики отдаёт `/metrics`, логи — `docker compose logs`.
 
 | Что | Инструмент | Путь данных |
 |---|---|---|

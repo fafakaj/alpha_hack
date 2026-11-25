@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const base = (process.env.WEB_URL || 'http://localhost:3000').replace(/\/$/, '');
+const bankBase = (process.env.BANK_URL || 'http://localhost:3001').replace(/\/$/, '');
 const dir = process.env.SCREEN_DIR || (await mkdtemp(join(tmpdir(), 'alfa-agent-browser-')));
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({
@@ -27,7 +28,7 @@ async function actor() {
 }
 async function shot(page, name) {
   await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true, animations: 'disabled' });
-  if (!axeSource || name.startsWith('failed-') || !new URL(page.url()).pathname.startsWith('/agent')) return;
+  if (!axeSource || name.startsWith('failed-') || (!name.startsWith('J4-') && !new URL(page.url()).pathname.startsWith('/agent'))) return;
   if (!(await page.evaluate(() => Boolean(window.axe)))) await page.evaluate(axeSource);
   const report = await page.evaluate(async () => {
     const results = await window.axe.run(document, {
@@ -98,6 +99,24 @@ async function endMandate() {
   await card.waitFor({ state: 'detached' });
 }
 try {
+  const entries = [
+    [base + '/', 'лендинг'],
+    [base + '/app/start', 'клиент'],
+    [base + '/agent/', 'агент'],
+    [bankBase + '/backoffice/', 'банк'],
+  ];
+  const visitor = await actor();
+  for (const [url, name] of entries) {
+    await visitor.goto(url);
+    if (name === 'лендинг') await visitor.getByRole('button', { name: 'Перейти', exact: true }).click();
+    await visitor.locator('h1').first().waitFor();
+    for (const width of [390, 1440]) {
+      await visitor.setViewportSize({ width, height: 900 });
+      await fits(visitor);
+      await shot(visitor, `J4-${name}-${width}`);
+    }
+  }
+  await visitor.context().close();
   await agent.goto(base + '/agent');
   await agent.getByLabel('Логин', { exact: true }).fill(credentials.agent);
   await agent.getByLabel('Пароль', { exact: true }).fill(credentials.password);
@@ -188,7 +207,7 @@ try {
   );
   assert.equal(confirmed.status, 'SUBMITTED');
 
-  await bank.goto(`${base}/backoffice/${draft.id}`);
+  await bank.goto(`${bankBase}/backoffice/${draft.id}`);
   await bank.locator('input[autocomplete=username]').fill(process.env.UNDERWRITER_LOGIN || 'analyst');
   await bank.locator('input[autocomplete=current-password]').fill(process.env.UNDERWRITER_PASSWORD || 'alfa-demo');
   await bank.getByRole('button', { name: 'Войти', exact: true }).click();

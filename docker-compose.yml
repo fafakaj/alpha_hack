@@ -1,15 +1,13 @@
 # Единый запуск прототипа: docker compose up --build
 # С ИИ-ассистентом (локальная open-weights LLM, ~2,5 ГБ модель, CPU): docker compose --profile ai up --build
-# web: http://localhost:3000 · API и Swagger (Scalar): http://localhost:8088/docs
-# Порты открыты только на localhost. Показать стенд в сети: WEB_BIND=0.0.0.0 docker compose up —
-# демо-методы (/demo/reset, /demo/faults) анонимны, поэтому так — только в доверенной сети на время показа.
+# Публичный вход http://localhost:3000, банковский http://localhost:3001/backoffice/.
 # Память ограничена (mem_limit): весь стенд без профиля ai укладывается в ~2 ГБ.
 name: alfa-vovremya
 
 # Общее для процессов банка: один образ, роль задаёт Host__Surfaces (api, worker), базу готовит migrator
 x-backend-env: &backend-env
   ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=alfa;Username=alfa;Password=${POSTGRES_PASSWORD:-alfa_local_dev}
-  External__BaseUrl: http://mock-external:5080/
+  External__BaseUrl: http://gateway-integration:8080/
   Database__MigrateOnStartup: "false"
   Demo__Seed: "false"
   # Файлы клиентов — в S3-совместимом хранилище (J10). Откат: DOCUMENTS_STORE=postgres
@@ -23,6 +21,7 @@ x-backend-env: &backend-env
   Ai__MaxAutonomy: ${AI_MAX_AUTONOMY:-3}
 
 x-backend: &backend
+  networks: [data, integration]
   build:
     context: .
     dockerfile: backend/Dockerfile
@@ -38,8 +37,26 @@ x-backend: &backend
   tmpfs: ["/tmp"]
   security_opt: ["no-new-privileges:true"]
 
+x-gateway: &gateway
+  build:
+    context: ./frontend
+    args:
+      VITE_CLIENT_DEMO_PASSWORD: ${CLIENT_DEMO_PASSWORD:-alfa-demo}
+      VITE_DEMO: ${VITE_DEMO:-true}
+      VITE_DEMO_CONTROLS: ${DEMO_ALLOW_RESET:-false}
+      VITE_BANK_PORT: ${BANK_PORT:-3001}
+      VITE_PUBLIC_PORT: ${WEB_PORT:-3000}
+      VITE_BANK_URL: ${VITE_BANK_URL:-}
+      VITE_PUBLIC_URL: ${VITE_PUBLIC_URL:-}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp"]
+  mem_limit: 64m
+  security_opt: ["no-new-privileges:true"]
+
 services:
   postgres:
+    networks: [data]
     image: postgres:17.11-alpine
     environment:
       POSTGRES_DB: alfa
@@ -57,6 +74,7 @@ services:
 
   # S3-совместимое хранилище документов: SeaweedFS, Apache-2.0. Портов наружу нет, бакет закрыт, учётка — только на бакет
   storage:
+    networks: [data]
     image: chrislusf/seaweedfs:3.97
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-volume.max=20", "-master.volumeSizeLimitMB=256"]
     volumes:
@@ -73,6 +91,7 @@ services:
 
   # Одноразово создаёт бакет (повтор ничего не меняет)
   storage-init:
+    networks: [data]
     image: chrislusf/seaweedfs:3.97
     entrypoint: ["/bin/sh", "/init.sh"]
     volumes: ["./deploy/storage/init.sh:/init.sh:ro"]
@@ -83,6 +102,7 @@ services:
     restart: "no"
 
   mock-external:
+    networks: [sources]
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -108,7 +128,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      mock-external:
+      gateway-integration:
         condition: service_started
 
   # Конвейер заявок отдельно от API: API остановлен или перегружен — заявки из очереди всё равно доходят до решения.
@@ -122,7 +142,7 @@ services:
     depends_on: &after-migrator
       postgres:
         condition: service_healthy
-      mock-external:
+      gateway-integration:
         condition: service_started
       migrator:
         condition: service_completed_successfully
@@ -131,14 +151,17 @@ services:
 
   api:
     <<: *backend
+    networks: [public, bank, data, integration]
     environment:
       <<: *backend-env
       Host__Surfaces: api
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
       # X-Forwarded-For принимаем только от nginx — с его адреса, а не от всей подсети (в ней и шлюз Docker, через который ходит хост)
       ForwardedHeaders__KnownNetworks__0: ${WEB_PROXY_IP:-172.31.250.250}/32
-      # Демо-стенд: кнопка «Сбросить данные» и сбои источников. Показ в сети (WEB_BIND=0.0.0.0) — с DEMO_ALLOW_RESET=false
-      Demo__AllowReset: ${DEMO_ALLOW_RESET:-true}
+      ForwardedHeaders__KnownNetworks__1: ${BANK_PROXY_IP:-172.31.249.250}/32
+      # Сброс и сбои требуют роль аналитика; синтетическую выписку может скачать клиент.
+      Demo__AllowReset: ${DEMO_ALLOW_RESET:-false}
+      Demo__AllowStatement: "true"
       # Прогон e2e в несколько потоков идёт с одного адреса: там лимиты выше (tests/e2e/README.md)
       RateLimits__SubmissionsPerMinute: ${RATE_SUBMISSIONS:-20}
       RateLimits__LoginPerMinute: ${RATE_LOGIN:-10}
@@ -180,30 +203,42 @@ services:
     mem_limit: 768m
     depends_on: *after-migrator
 
-  web:
-    build:
-      context: ./frontend
-      args:
-        VITE_CLIENT_DEMO_PASSWORD: ${CLIENT_DEMO_PASSWORD:-alfa-demo}
-    ports:
-      # По умолчанию — только localhost; WEB_BIND=0.0.0.0 — показ в сети (см. предупреждение в шапке)
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:8080"
+  gateway-public:
+    <<: *gateway
+    environment:
+      GATEWAY: public
+    ports: ["${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:8080"]
     depends_on:
       api:
         condition: service_healthy
     networks:
-      default:
-        # Постоянный адрес: только ему API доверяет X-Forwarded-For
+      public:
         ipv4_address: ${WEB_PROXY_IP:-172.31.250.250}
-    restart: unless-stopped
-    mem_limit: 64m
-    # nginx без root (uid 101), файловая система только для чтения: pid и временные файлы — в /tmp
-    read_only: true
-    tmpfs: ["/tmp"]
-    security_opt: ["no-new-privileges:true"]
+
+  gateway-bank:
+    <<: *gateway
+    environment:
+      GATEWAY: bank
+      BANK_LOCAL_CIDR: ${BANK_LOCAL_CIDR:-172.31.249.1/32}
+      BANK_ALLOW_CIDRS: ${BANK_ALLOW_CIDRS:-}
+    ports: ["${BANK_BIND:-127.0.0.1}:${BANK_PORT:-3001}:8080"]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      bank:
+        ipv4_address: ${BANK_PROXY_IP:-172.31.249.250}
+
+  gateway-integration:
+    <<: *gateway
+    environment:
+      GATEWAY: integration
+    networks: [integration, sources]
+    depends_on: [mock-external]
 
   # Профиль ai: локальная LLM с открытыми весами. Данные клиентов не покидают контур.
   ollama:
+    networks: [data]
     image: ollama/ollama:0.35.1
     profiles: ["ai"]
     volumes:
@@ -218,6 +253,7 @@ services:
 
   # Одноразово скачивает модель в volume (повторный запуск — мгновенный)
   ollama-pull:
+    networks: [data]
     image: ollama/ollama:0.35.1
     profiles: ["ai"]
     depends_on: [ollama]
@@ -230,14 +266,16 @@ services:
     restart: "no"
 
   # Профиль obs: OTEL_ENDPOINT=http://collector:4317 docker compose --profile obs up -d. Стенд работает и без него.
-  # Grafana — только localhost, с паролем
+  # Grafana доступна через банковский вход, с паролем
   collector:
+    networks: [data]
     image: otel/opentelemetry-collector-contrib:0.133.0
     profiles: ["obs"]
     command: ["--config=/etc/otel/collector.yml"]
     volumes: ["./deploy/obs/collector.yml:/etc/otel/collector.yml:ro"]
     mem_limit: 192m
   prometheus:
+    networks: [data]
     image: prom/prometheus:v3.5.0
     profiles: ["obs"]
     volumes:
@@ -245,6 +283,7 @@ services:
       - ./deploy/obs/alerts.yml:/etc/prometheus/alerts.yml:ro
     mem_limit: 384m
   tempo:
+    networks: [data]
     image: grafana/tempo:2.8.2
     profiles: ["obs"]
     user: "0"
@@ -252,6 +291,7 @@ services:
     volumes: ["./deploy/obs/tempo.yml:/etc/tempo.yml:ro", "tempo:/var/tempo"]
     mem_limit: 384m
   loki:
+    networks: [data]
     image: grafana/loki:3.5.3
     profiles: ["obs"]
     user: "0"
@@ -259,31 +299,41 @@ services:
     volumes: ["./deploy/obs/loki.yml:/etc/loki/loki.yml:ro", "loki:/loki"]
     mem_limit: 384m
   alloy:
+    networks: [data]
     image: grafana/alloy:v1.10.2
     profiles: ["obs"]
     command: ["run", "--storage.path=/tmp/alloy", "/etc/alloy/config.alloy"]
     volumes: ["./deploy/obs/alloy.alloy:/etc/alloy/config.alloy:ro", "/var/run/docker.sock:/var/run/docker.sock:ro"]
     mem_limit: 256m
   grafana:
+    networks: [bank, data]
     image: grafana/grafana:12.1.1
     profiles: ["obs"]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-alfa-demo}
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
       - ./deploy/obs/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/obs/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports: ["127.0.0.1:${GRAFANA_PORT:-3300}:3000"]
     mem_limit: 384m
 
-# Подсеть задана явно, у nginx — постоянный адрес в ней: API доверяет X-Forwarded-For только ему. Второй стенд на той же машине —
-# с другой подсетью и адресом: COMPOSE_SUBNET=172.31.251.0/24 WEB_PROXY_IP=172.31.251.250 docker compose -p other up
 networks:
-  default:
+  public:
     ipam:
       config:
         - subnet: ${COMPOSE_SUBNET:-172.31.250.0/24}
+  bank:
+    ipam:
+      config:
+        - subnet: ${BANK_SUBNET:-172.31.249.0/24}
+  data: {}
+  integration:
+    internal: true
+  sources:
+    internal: true
 
 volumes:
   pgdata:

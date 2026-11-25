@@ -46,6 +46,9 @@ if (surfaces.Api && builder.Configuration.GetValue("Database:MigrateOnStartup", 
     builder.Services.AddHostedService<DemoSeeder>();
     builder.Services.AddHostedService<FeedSeeder>();
 }
+builder.Services.AddHttpContextAccessor();
+builder.Services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler<ExternalRequestIdHandler>());
+builder.Services.AddTransient<ExternalRequestIdHandler>();
 builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(o => Json.Configure(o.SerializerOptions));

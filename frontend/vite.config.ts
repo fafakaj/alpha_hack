@@ -4,23 +4,32 @@ import react from '@vitejs/plugin-react';
 // Без @types/node: конфиг читается Node, но типы проекта — браузерные
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
-function serveAgentEntry(server: ViteDevServer | PreviewServer) {
+function serveAppEntry(server: ViteDevServer | PreviewServer) {
   server.middlewares.use((incoming, _res, next) => {
     // Проект проверяет браузерные типы без @types/node. HTTP-поля доступны в Connect при запуске Vite.
     const req = incoming as typeof incoming & { url?: string; headers: { accept?: string } };
-    if (req.headers.accept?.includes('text/html') && /^\/agent(?:\/|$)/.test(req.url?.split('?')[0] ?? ''))
-      req.url = '/agent/index.html';
+    if (req.headers.accept?.includes('text/html')) {
+      const path = req.url?.split('?')[0] ?? '';
+      if (path === '/start') {
+        const res = _res as typeof _res & { writeHead(code: number, headers: Record<string, string>): void; end(): void };
+        res.writeHead(308, { Location: '/app/start' + (req.url ?? '').slice(path.length) });
+        res.end();
+        return;
+      }
+      const entry = /^\/(agent|app|backoffice)(?:\/|$)/.exec(path);
+      if (entry) req.url = '/' + entry[1] + '/index.html';
+    }
     next();
   });
 }
 
 export default defineConfig({
   plugins: [react(), {
-    name: 'agent-html',
-    configureServer: serveAgentEntry,
-    configurePreviewServer: serveAgentEntry,
+    name: 'app-entries',
+    configureServer: serveAppEntry,
+    configurePreviewServer: serveAppEntry,
   }],
-  build: { rolldownOptions: { input: ['index.html', 'agent/index.html'] } },
+  build: { manifest: true, rolldownOptions: { input: ['index.html', 'app/index.html', 'agent/index.html', 'backoffice/index.html'] } },
   server: {
     port: 5173,
     host: true,

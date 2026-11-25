@@ -664,7 +664,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     public async Task Demo_reset_restores_agents_and_applications_at_different_stages_and_seeding_is_idempotent()
     {
         await using var api = await ApiAsync(new Dictionary<string, string?> { ["Demo:AllowReset"] = "true" });
-        using var http = api.CreateClient();
+        using var http = await StaffClientAsync(api, "analyst");
         Assert.Equal(HttpStatusCode.NoContent, await CallAsync(http, "POST", "/api/v1/demo/reset"));
         var before = await SnapshotAsync(api);
         Assert.Contains((Logistics, ApplicationStatus.AwaitingClient), before.Applications);

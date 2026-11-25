@@ -1,0 +1,6 @@
+# Дополнительный вход для команды через SSH, без публикации банковского порта в интернете.
+services:
+  gateway-bank:
+    volumes:
+      - ./frontend/gateway/bank-ssh.conf:/etc/gateway/listen.conf:ro
+      - ${BANK_TUNNEL_DIR:-/srv/alfa-tls/bank-tunnel}:/run/bank-tunnel

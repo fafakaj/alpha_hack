@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { consentsReason, innReason, pledgeReason, requiredText } from '../src/domain/reasons';
+import { consentsReason, innReason, pledgeReason, requiredText } from '../src/shared/domain/reasons';
 
 describe('J5: причины', () => {
   it('залог', () => {
@@ -28,7 +28,7 @@ describe('J5: причины', () => {
 
 describe('J5-R2: причины не прячем в title', () => {
   it('ни одна кнопка не объясняет недоступность через title', () => {
-    const files = readdirSync('src/pages').map((f) => join('src/pages', f)).concat(readdirSync('src/components').map((f) => join('src/components', f)));
+    const files = ['src/apps/client', 'src/apps/bank', 'src/shared/ui', 'src/shared/access'].flatMap(dir => readdirSync(dir).filter(f => f.endsWith('.tsx')).map(f => join(dir, f)));
     expect(files.filter((f) => /title=\{[^}]*\? undefined/.test(readFileSync(f, 'utf8')))).toEqual([]);
   });
 });
