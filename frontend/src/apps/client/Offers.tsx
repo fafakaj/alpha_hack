@@ -31,13 +31,13 @@ export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; in
         <span className="small muted">до {formatUntil(offer.validUntil)}</span>
       </div>
       <p>
-        <b>{offer.why}.</b> {offer.termMonths} {monthsWord(offer.termMonths)} под {formatPercent(offer.rate)}, платёж {formatRub(offer.monthlyPayment)} в месяц.
+        <b>{offer.why}.</b> {offer.termMonths} {monthsWord(offer.termMonths)} под {formatPercent(offer.rate)}, {offer.renewalLoanId ? "комиссия за лимит" : "платёж"} {formatRub(offer.monthlyPayment)} в месяц.
       </p>
       <ul className="small muted">
         {offer.reasons.map((r) => (
           <li key={r}>{r}</li>
         ))}
-        <li>Предварительные условия: решение — после заявки.</li>
+        <li>{offer.renewalLoanId ? 'Действующий договор продлится после вашего запроса и одобрения аналитика.' : 'Предварительные условия: решение — после заявки.'}</li>
       </ul>
       {error && (
         <p className="loan-bad" role="alert">
@@ -57,8 +57,8 @@ export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; in
         </div>
       ) : (
         <div className="row">
-          <Button view="accent" size={48} onClick={() => navigate(applyUrl(offer))}>
-            Оформить {formatRubShort(offer.amount)}
+          <Button view="accent" size={48} onClick={() => navigate(offer.renewalLoanId ? `/app/loans/${offer.renewalLoanId}?renewalOffer=${offer.id}#renew-limit` : applyUrl(offer))}>
+            {offer.renewalLoanId ? "Продлить действующий лимит" : `Оформить ${formatRubShort(offer.amount)}`}
           </Button>
           <Button view="secondary" size={48} onClick={() => setAsking(true)}>
             Неинтересно

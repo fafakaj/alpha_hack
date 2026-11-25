@@ -1,6 +1,6 @@
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../shared/api/client';
 import { loansApi, type LoanDetailsDto } from '../../shared/api/loans';
 import { GatedButton } from '../../shared/access/Gated';
@@ -12,6 +12,7 @@ import { usePersona } from '../../shared/state/usePersona';
 
 export function LoanPage() {
   const { id = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const { persona } = usePersona();
   const inn = persona.company.inn;
   const { data, error, set } = usePolled(`${inn}/${id}`, () => loansApi.get(inn, id));
@@ -70,7 +71,7 @@ export function LoanPage() {
       <DrawForm inn={inn} details={data} onDone={set} />
       <TranchesPanel inn={inn} details={data} onDone={set} />
       <EarlyRepayment inn={inn} details={data} onDone={set} />
-      <RestructuringPanel inn={inn} details={data} onDone={set} />
+      <RestructuringPanel inn={inn} details={data} onDone={set} offerId={searchParams.get("renewalOffer") ?? undefined} />
       <LoanTables details={data} download={(kind) => loansApi.exportClient(inn, loan.id, kind)} />
     </main>
   );

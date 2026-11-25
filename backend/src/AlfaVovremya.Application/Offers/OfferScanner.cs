@@ -83,16 +83,25 @@ public sealed class OfferScanner(
                 skipped.Add(new(product.Code, "Банк не знает залога клиента"));
                 continue;
             }
-            if (Best(product, snapshot, exposures, pledge, forecast.Gap, today) is not { } best)
+            var renewal = product.IsRevolving ? open.FirstOrDefault(l => l.IsRevolving) : null;
+            var candidate = renewal is null ? Best(product, snapshot, exposures, pledge, forecast.Gap, today)
+                : Renewal(product, renewal, snapshot, OwnExposures.From(history, now, renewal.ApplicationId, ownLoans), today);
+            if (candidate is not { } best)
             {
                 skipped.Add(new(product.Code, Refusal(product, snapshot, exposures, pledge, today)));
                 continue;
             }
             var (trigger, reasons, eventOn) = TriggerFor(product, history, ownLoans, snapshot, forecast.Gap, today);
+            if (renewal is not null)
+            {
+                trigger = OfferTrigger.LimitExpiring;
+                eventOn = renewal.TermEnd;
+                reasons = [$"Лимит действует до {renewal.TermEnd:dd.MM.yyyy}. Можно запросить продление действующего договора"];
+            }
             if (!withBureau) reasons.Add("Посчитано по данным банка, без бюро: окончательно — после заявки");
             if (best.NeedsAnalyst) reasons.Add("Условия подтвердит аналитик");
             var offer = new BankOffer(inn, best.Terms, trigger, reasons, OfferPolicy.Priority(trigger, best.NeedsAnalyst, eventOn?.DayNumber - today.DayNumber), best.NeedsAnalyst, withBureau,
-                control.IsHoldout(inn), best.Decision.PolicyVersion, best.Decision.ModelVersion, new OfferInternal(best.Decision.Pd, best.Decision.RiskClass, best.Decision.Dscr, snapshot.Registration.Industry.ToString()), now, eventOn);
+                control.IsHoldout(inn), best.Decision.PolicyVersion, best.Decision.ModelVersion, new OfferInternal(best.Decision.Pd, best.Decision.RiskClass, best.Decision.Dscr, snapshot.Registration.Industry.ToString(), renewal?.Id), now, eventOn);
             offers.Add(offer);
             created.Add(offer);
         }
@@ -115,13 +124,28 @@ public sealed class OfferScanner(
         if (existing.Any(o => o.IsOpen && o.Product == product.Code)) return "Открытое предложение уже есть";
         if (history.Any(a => a.Product == product.Code && OwnExposures.IsOpen(a))) return "Открыта заявка на продукт";
         if (product.IsRevolving && ownLoans.Any(l => l.IsRevolving && l.Status != LoanStatus.Closed && l.TermEnd.DayNumber - l.BusinessDate.DayNumber > OfferPolicy.LimitExpiringDays)) return "Лимит уже действует";
-        if (product.IsRevolving && ownLoans.Any(l => l.IsRevolving && l.Status != LoanStatus.Closed)) return "Действующий лимит продлевается в карточке кредита";
+        if (product.IsRevolving && ownLoans.FirstOrDefault(l => l.IsRevolving && l.Status != LoanStatus.Closed) is { } active)
+        {
+            if (active.RestructuringProblem is { } problem) return problem;
+            if (active.BusinessDate >= active.TermEnd) return "Срок лимита закончился";
+            if (existing.Any(o => o.RenewalLoanId == active.Id && o.EventOn == active.TermEnd && o.RenewalRequestId is not null))
+                return "Запрос продления на этот срок уже передан";
+        }
         if (product.IsRevolving && gap is { Structural: true }) return "Отток структурный: овердрафт его не лечит";
         if (existing.Any(o => o.Product == product.Code && o.Status == OfferStatus.Dismissed && o.ClosedAt > now.AddDays(-OfferPolicy.DismissedPauseDays))) return $"Клиент закрыл предложение меньше {OfferPolicy.DismissedPauseDays} дней назад";
         return null;
     }
 
     private sealed record Candidate(OfferTerms Terms, Decision Decision, bool NeedsAnalyst);
+
+    private Candidate? Renewal(CreditProduct product, Loan loan, EnrichmentSnapshot snapshot, IReadOnlyList<BankExposure> exposures, DateOnly today)
+    {
+        const int months = LendingPolicy.OverdraftExtensionMonths;
+        var decision = engine.Decide(snapshot, new LoanRequest(product.Code, loan.ApprovedAmount, months, false, false), today, exposures);
+        if (decision.Outcome is not (Outcome.Approved or Outcome.ManualReview) || decision.Offer?.Amount != loan.ApprovedAmount) return null;
+        var preview = loan.PreviewRestructuring(0, months);
+        return new(new(product.Code, loan.ApprovedAmount, months, loan.Rate, preview.NewPayment, false, null), decision, true);
+    }
 
     /// <summary>Сетка сумм: самая большая, которую движок одобрит сам; нет такой — которую решит аналитик.</summary>
     private Candidate? Best(CreditProduct product, EnrichmentSnapshot snapshot, IReadOnlyList<BankExposure> exposures, Pledge? pledge, CashGap? gap, DateOnly today)

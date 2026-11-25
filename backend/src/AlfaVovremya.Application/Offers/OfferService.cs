@@ -67,6 +67,7 @@ public sealed class OfferService(
     {
         var offer = await OwnAsync(inn, id, ct);
         if (offer.ValidUntil <= clock.GetUtcNow() || offer.Status is not (OfferStatus.Sent or OfferStatus.Viewed)) throw new DomainException("Предложение уже не действует: подайте обычную заявку");
+        if (offer.RenewalLoanId is not null) throw new DomainException("Продлите действующий лимит в карточке договора");
         if (offer.Product != product) throw new DomainException("Предложение на другой продукт");
         return offer;
     }
@@ -118,6 +119,7 @@ public sealed class OfferService(
     {
         var offer = await GetAsync(id, ct);
         var now = clock.GetUtcNow();
+        if (offer.RenewalLoanId is not null) throw new DomainException("Запрос на продление подписывает клиент в кабинете кредита");
         if (!(await agents.ListMandatesByCompanyAsync(offer.CompanyInn, ct)).Any(m => m.AgentId == agentId && m.Allows(MandateRights.PrepareApplications, now)))
             throw new DomainException("У агента нет действующего доступа к клиенту с правом готовить заявки");
         await EnsureFrequencyAsync(offer.CompanyInn, ct);

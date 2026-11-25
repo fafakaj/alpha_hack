@@ -229,8 +229,8 @@ export const loansApi = {
   draw: (inn: string, id: string, amount: number, key: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/draws`, { amount }, { 'Idempotency-Key': key }),
   previewRestructuring: (inn: string, id: string, graceMonths: number, extendMonths: number) =>
     request<RestructuringPreview>('POST', `${loanPath(inn, id)}/restructurings/preview`, { graceMonths, extendMonths, reason: null }),
-  requestRestructuring: (inn: string, id: string, graceMonths: number, extendMonths: number, reason: string) =>
-    request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/restructurings`, { graceMonths, extendMonths, reason }),
+  requestRestructuring: (inn: string, id: string, graceMonths: number, extendMonths: number, reason: string, offerId?: string) =>
+    request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/restructurings`, { graceMonths, extendMonths, reason, offerId }),
   cancelRestructuring: (inn: string, id: string, rid: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/restructurings/${rid}/cancel`),
   trancheChecks: (inn: string, id: string, no: number) => request<TrancheCheck[]>('GET', `${loanPath(inn, id)}/tranches/${no}/checks`),
   requestTranche: (inn: string, id: string, no: number) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/tranches/${no}/request`),

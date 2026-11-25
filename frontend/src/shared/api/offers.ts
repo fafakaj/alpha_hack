@@ -2,9 +2,10 @@
 import { request } from './client';
 
 export type OfferTrigger = 'CASH_GAP' | 'LOAN_HALF_REPAID' | 'LOAN_CLOSED' | 'REVENUE_GROWTH' | 'LIMIT_EXPIRING' | 'REJECTION_LIFTED' | 'REGULAR';
-export type OfferStatus = 'NEW' | 'SENT' | 'VIEWED' | 'APPLIED' | 'DISBURSED' | 'DISMISSED' | 'DECLINED' | 'EXPIRED' | 'WITHDRAWN';
+export type OfferStatus = 'NEW' | 'SENT' | 'VIEWED' | 'APPLIED' | 'DISBURSED' | 'DISMISSED' | 'DECLINED' | 'EXPIRED' | 'WITHDRAWN' | 'RENEWAL_REQUESTED';
 
 export interface ClientOffer {
+  renewalLoanId?: string;
   id: string;
   product: string;
   productName: string;

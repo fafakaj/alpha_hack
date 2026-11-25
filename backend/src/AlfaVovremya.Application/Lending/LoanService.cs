@@ -137,8 +137,25 @@ public sealed class LoanService(
     public async Task<RestructuringPreview> PreviewRestructuringAsync(string inn, Guid id, int grace, int extend, CancellationToken ct) =>
         (await GetOwnedAsync(inn, id, ct)).PreviewRestructuring(grace, extend);
 
-    public Task<Loan> RequestRestructuringAsync(string inn, Guid id, int grace, int extend, string? reason, string actor, CancellationToken ct) =>
-        ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.RequestRestructuring(grace, extend, reason ?? "", Owner(inn, actor), clock.GetUtcNow()), ct);
+    public async Task<Loan> RequestRestructuringAsync(string inn, Guid id, int grace, int extend, string? reason, string actor, CancellationToken ct, Guid? offerId = null)
+    {
+        if (offerId is null)
+            return await ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.RequestRestructuring(grace, extend, reason ?? "", Owner(inn, actor), clock.GetUtcNow()), ct);
+        for (var attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            var loan = await GetOwnedAsync(inn, id, ct);
+            var offer = offers is null ? null : await offers.FindAsync(offerId.Value, ct);
+            if (offer is null || offer.CompanyInn != inn || offer.RenewalLoanId != id) throw new NotFoundException("Предложения продления нет");
+            if (offer.RenewalRequestId is not null) return loan;
+            if (grace != 0 || extend != LendingPolicy.OverdraftExtensionMonths || offer.EventOn != loan.TermEnd || loan.BusinessDate >= loan.TermEnd)
+                throw new DomainException("Проверьте срок продления и дату окончания действующего лимита");
+            var now = clock.GetUtcNow();
+            var request = loan.RequestRestructuring(grace, extend, reason ?? "", Owner(inn, actor), now);
+            offer.MarkRenewalRequested(request.Id, now);
+            if (await loans.TrySaveAsync(ct)) return loan;
+        }
+        throw new StaleVersionException("Договор изменился. Откройте актуальные условия");
+    }
 
     public Task<Loan> CancelRestructuringAsync(string inn, Guid id, Guid requestId, CancellationToken ct) =>
         ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.CancelRestructuring(requestId), ct);

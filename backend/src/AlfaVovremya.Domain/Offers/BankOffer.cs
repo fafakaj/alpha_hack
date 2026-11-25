@@ -30,6 +30,7 @@ public enum OfferStatus
     Declined,
     Expired,
     Withdrawn,
+    RenewalRequested,
 }
 
 public enum OfferChannel
@@ -80,7 +81,7 @@ public static class OfferPolicy
 public sealed record OfferPriority(decimal Chance, decimal Value, decimal Urgency, decimal Total);
 
 /// <summary>Внутренняя оценка: только для модели и аудита, в ответы клиенту, агенту и менеджеру не попадает.</summary>
-public sealed record OfferInternal(double Pd, RiskClass Grade, double Dscr, string? Industry = null);
+public sealed record OfferInternal(double Pd, RiskClass Grade, double Dscr, string? Industry = null, Guid? RenewalLoanId = null, Guid? RenewalRequestId = null);
 
 /// <summary>Условия предложения, посчитанные тем же движком, что и заявка.</summary>
 public sealed record OfferTerms(ProductCode Product, decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, bool Collateral, Pledge? Pledge);
@@ -91,8 +92,8 @@ public sealed class BankOffer
     private static readonly IReadOnlyDictionary<OfferStatus, OfferStatus[]> Allowed = new Dictionary<OfferStatus, OfferStatus[]>
     {
         [OfferStatus.New] = [OfferStatus.Sent, OfferStatus.Expired, OfferStatus.Withdrawn],
-        [OfferStatus.Sent] = [OfferStatus.Viewed, OfferStatus.Applied, OfferStatus.Dismissed, OfferStatus.Expired, OfferStatus.Withdrawn],
-        [OfferStatus.Viewed] = [OfferStatus.Applied, OfferStatus.Dismissed, OfferStatus.Expired, OfferStatus.Withdrawn],
+        [OfferStatus.Sent] = [OfferStatus.Viewed, OfferStatus.Applied, OfferStatus.RenewalRequested, OfferStatus.Dismissed, OfferStatus.Expired, OfferStatus.Withdrawn],
+        [OfferStatus.Viewed] = [OfferStatus.Applied, OfferStatus.RenewalRequested, OfferStatus.Dismissed, OfferStatus.Expired, OfferStatus.Withdrawn],
         [OfferStatus.Applied] = [OfferStatus.Disbursed, OfferStatus.Declined],
     };
 
@@ -153,6 +154,8 @@ public sealed class BankOffer
     public string ModelVersion { get; private set; }
     public OfferInternal Internal { get; private set; }
     public string? Industry => Internal.Industry;
+    public Guid? RenewalLoanId => Internal.RenewalLoanId;
+    public Guid? RenewalRequestId => Internal.RenewalRequestId;
     public uint Version { get; private set; }
 
     public bool IsOpen => Status is OfferStatus.New or OfferStatus.Sent or OfferStatus.Viewed;
@@ -195,8 +198,17 @@ public sealed class BankOffer
         PostponedUntil = until;
     }
 
+    public void MarkRenewalRequested(Guid requestId, DateTimeOffset now)
+    {
+        if (RenewalLoanId is null || Control || Channel == OfferChannel.Agent || ValidUntil <= now)
+            throw new DomainException("Предложение продления недоступно");
+        MoveTo(OfferStatus.RenewalRequested, now);
+        Internal = Internal with { RenewalRequestId = requestId };
+    }
+
     public void Apply(Guid applicationId, DateTimeOffset now)
     {
+        if (RenewalLoanId is not null) throw new DomainException("Продление оформляется в действующем договоре");
         if (ValidUntil <= now) throw new DomainException("Срок предложения прошёл: подайте обычную заявку, условия посчитаем заново");
         MoveTo(OfferStatus.Applied, now);
         ApplicationId = applicationId;

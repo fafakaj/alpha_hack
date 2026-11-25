@@ -20,6 +20,7 @@ export const OFFER_STATUS: Record<OfferStatus, { label: string; tone: StatusTone
   DISMISSED: { label: 'Неинтересно', tone: 'grey' },
   DECLINED: { label: 'Не оформлено', tone: 'grey' },
   EXPIRED: { label: 'Срок прошёл', tone: 'grey' },
+  RENEWAL_REQUESTED: { label: 'Клиент запросил продление', tone: 'grey' },
   WITHDRAWN: { label: 'Отозвано', tone: 'grey' },
 };
 

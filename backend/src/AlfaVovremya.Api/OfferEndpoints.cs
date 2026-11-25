@@ -9,10 +9,10 @@ namespace AlfaVovremya.Api;
 
 /// <summary>Предложение клиенту: без внутренней оценки, приоритета и контрольной группы.</summary>
 public record ClientOfferDto(Guid Id, ProductCode Product, string ProductName, decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, bool Collateral, string Why, IReadOnlyList<string> Reasons,
-    bool NeedsAnalyst, bool WithBureau, DateTimeOffset ValidUntil, OfferStatus Status)
+    bool NeedsAnalyst, bool WithBureau, DateTimeOffset ValidUntil, OfferStatus Status, Guid? RenewalLoanId = null)
 {
     public static ClientOfferDto From(BankOffer o) => new(o.Id, o.Product, ProductCatalog.Get(o.Product).Name, o.Amount, o.TermMonths, o.Rate, o.MonthlyPayment, o.Collateral, OfferPolicy.Text(o.Trigger), o.Reasons,
-        o.NeedsAnalyst, o.WithBureau, o.ValidUntil, o.Status);
+        o.NeedsAnalyst, o.WithBureau, o.ValidUntil, o.Status, o.RenewalLoanId);
 }
 
 public sealed record OfferPreferenceDto(bool Enabled, bool SoftBureau);
@@ -161,7 +161,7 @@ public static class OfferEndpoints
         {
         }
         var history = (await s.HistoryAsync(offer.CompanyInn, ct)).Where(o => o.Id != offer.Id).Select(o => ManagerOfferDto.From(o)).ToList();
-        var agents = (await s.AgentsForAsync(offer.CompanyInn, ct)).Select(m => new OfferAgentDto(m.AgentId, m.AgentName, m.AgentOrganization)).ToList();
+        var agents = offer.RenewalLoanId is null ? (await s.AgentsForAsync(offer.CompanyInn, ct)).Select(m => new OfferAgentDto(m.AgentId, m.AgentName, m.AgentOrganization)).ToList() : [];
         return new(ManagerOfferDto.From(offer, company), SalesScript.Arguments(offer), SalesScript.Objections(offer.Product), history, agents, await s.ResultAsync(offer, ct));
     }
 }

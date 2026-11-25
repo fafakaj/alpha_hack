@@ -59,6 +59,57 @@ public sealed class J01OfferTests(PostgresFixture postgres)
         (await GetAsync(manager, "/backoffice/offers")).EnumerateArray().First(o => o.GetProperty("companyInn").GetString() == inn && (product is null || o.GetProperty("product").GetString() == product));
 
     [Fact]
+    public async Task J1_R2_expiring_limit_offers_one_renewal_under_the_existing_contract()
+    {
+        await using var api = await ApiAsync();
+        using var client = await api.CreateClientForAsync(Coffee);
+        using var manager = await StaffAsync(api, "manager");
+        var application = await OutboxWorkerTests.SubmitAsync(api.Services, "coffee", ProductCode.Overdraft, 300_000, 12);
+        var worker = PostgresFixture.CreateWorker(api.Services);
+        for (var n = 0; n < 12 && await worker.ProcessBatchAsync(Ct) > 0; n++) { }
+        await PostAsync(client, $"/companies/{Coffee}/applications/{application}/offer/accept");
+        await PostAsync(client, $"/companies/{Coffee}/applications/{application}/sign");
+        for (var n = 0; n < 12 && await worker.ProcessBatchAsync(Ct) > 0; n++) { }
+        Guid loanId;
+        DateOnly initialEnd;
+        await using (var scope = api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var loan = await db.Loans.SingleAsync(l => l.ApplicationId == application, Ct);
+            loanId = loan.Id;
+            initialEnd = loan.TermEnd;
+            var threshold = loan.TermEnd.AddDays(-OfferPolicy.LimitExpiringDays);
+            LoanSimulation.Run(loan, threshold.AddDays(-1), PaymentBehaviour.Pay, api.Clock.GetUtcNow());
+            await db.SaveChangesAsync(Ct);
+            var previous = await db.Outbox.CountAsync(m => m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan, Ct);
+            LoanSimulation.Run(loan, threshold, PaymentBehaviour.Pay, api.Clock.GetUtcNow());
+            await db.SaveChangesAsync(Ct);
+            Assert.Equal(previous + 1, await db.Outbox.CountAsync(m => m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan, Ct));
+        }
+        await PostAsync(manager, "/backoffice/offers/scan", new { inn = Coffee });
+        var invitation = await FirstAsync(manager, Coffee, "OVERDRAFT");
+        Assert.Equal("LIMIT_EXPIRING", invitation.GetProperty("trigger").GetString());
+        var id = invitation.GetProperty("id").GetGuid();
+        await PostAsync(manager, $"/backoffice/offers/{id}/send");
+        var received = Assert.Single((await GetAsync(client, $"/companies/{Coffee}/offers")).EnumerateArray());
+        Assert.Equal(loanId, received.GetProperty("renewalLoanId").GetGuid());
+        var body = new { graceMonths = 0, extendMonths = 12, reason = "Продлить действующий лимит", offerId = id };
+        for (var retry = 0; retry < 2; retry++) await PostAsync(client, $"/companies/{Coffee}/loans/{loanId}/restructurings", body);
+        await using var verify = api.Services.CreateAsyncScope();
+        var saved = verify.ServiceProvider.GetRequiredService<AppDbContext>();
+        var renewed = await saved.Loans.SingleAsync(Ct);
+        Assert.Equal(initialEnd, renewed.TermEnd);
+        var request = Assert.Single(renewed.Restructurings);
+        Assert.Equal(1, await saved.Applications.CountAsync(Ct));
+        Assert.Equal(OfferStatus.RenewalRequested, (await saved.BankOffers.SingleAsync(o => o.Id == id, Ct)).Status);
+        using var analyst = await StaffAsync(api, "analyst");
+        await PostAsync(analyst, $"/backoffice/loans/{loanId}/restructurings/{request.Id}/decision", new { approve = true, comment = "Продление подтверждено" });
+        saved.ChangeTracker.Clear();
+        Assert.Equal(initialEnd.AddMonths(12), (await saved.Loans.SingleAsync(Ct)).TermEnd);
+        Assert.Equal(1, await saved.Applications.CountAsync(Ct));
+    }
+
+    [Fact]
     public async Task J1_R17_funnel_counts_actual_draws_and_times_each_channel()
     {
         await using var api = await ApiAsync();

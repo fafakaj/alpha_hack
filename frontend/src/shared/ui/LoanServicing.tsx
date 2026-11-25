@@ -170,10 +170,10 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
 const REQUEST_STATUS: Record<string, string> = { REQUESTED: 'на рассмотрении', AWAITING_SECOND: 'ждёт второй подписи', APPROVED: 'одобрен', DECLINED: 'отказ', CANCELLED: 'отозван' };
 
 /** Новый график: отсрочка основного долга и продление; у овердрафта — продление лимита */
-export function RestructuringPanel({ inn, details, onDone }: Props) {
+export function RestructuringPanel({ inn, details, onDone, offerId }: Props & { offerId?: string }) {
   const action = actionOf(details.availableActions, 'RESTRUCTURE');
   const { loan, restructurings, maxExtendMonths } = details;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!offerId);
   const [grace, setGrace] = useState(loan.revolving ? 0 : 3);
   const [extend, setExtend] = useState(loan.revolving ? 12 : 0);
   const [reason, setReason] = useState('');
@@ -196,7 +196,7 @@ export function RestructuringPanel({ inn, details, onDone }: Props) {
   }, [inn, loan.id, grace, extend, can, loan.businessDate]);
   if (!action) return null;
   return (
-    <section className="card loan-pay">
+    <section id="renew-limit" className="card loan-pay">
       <div className="row between">
         <h3>{loan.revolving ? 'Продлить лимит' : 'Изменить график'}</h3>
         {!open && (
@@ -244,7 +244,7 @@ export function RestructuringPanel({ inn, details, onDone }: Props) {
             size={48}
             loading={busy}
             reason={error ?? (!reason.trim() ? 'Напишите причину — её увидит аналитик' : null)}
-            onClick={() => void send(() => loansApi.requestRestructuring(inn, loan.id, grace, extend, reason), 'Запрос отправлен, решает аналитик').then(() => setOpen(false))}
+            onClick={() => void send(() => loansApi.requestRestructuring(inn, loan.id, grace, extend, reason, offerId), 'Запрос отправлен, решает аналитик').then(() => setOpen(false))}
           >
             Отправить запрос
           </GatedButton>

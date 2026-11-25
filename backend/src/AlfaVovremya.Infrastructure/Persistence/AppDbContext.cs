@@ -343,6 +343,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         foreach (var offer in ChangeTracker.Entries<BankOffer>().Where(e => e.State == EntityState.Modified && e.Property(o => o.Status) is { IsModified: true, CurrentValue: OfferStatus.Sent }).Select(e => e.Entity).ToList())
             Notifications.AddRange(NotificationRules.For(offer));
+        foreach (var entry in ChangeTracker.Entries<Loan>().Where(e => e.State == EntityState.Modified && e.Entity.IsRevolving))
+        {
+            var loan = entry.Entity;
+            var day = entry.Property(l => l.BusinessDate);
+            var threshold = loan.TermEnd.AddDays(-OfferPolicy.LimitExpiringDays);
+            if (day.IsModified && day.OriginalValue < threshold && loan.BusinessDate >= threshold && loan.BusinessDate < loan.TermEnd && loan.Status != LoanStatus.Closed)
+                steps.Add(new OutboxMessage { Kind = OutboxKind.OfferScan, SubjectId = Guid.CreateVersion7(), Step = loan.CompanyInn });
+        }
         foreach (var loan in ChangeTracker.Entries<Loan>().Select(e => e.Entity).ToList())
         {
             foreach (var signal in loan.TakeRaisedSignals())

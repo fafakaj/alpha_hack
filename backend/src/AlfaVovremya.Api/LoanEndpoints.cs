@@ -26,7 +26,7 @@ public sealed record EarlyRepaymentQuoteRequest(decimal? Amount = null, EarlyRep
 /// <summary>ExpectedTotal — сумма из расчёта, которую видел клиент: если она изменилась, сервер откажет, а не спишет другую.</summary>
 public sealed record EarlyRepaymentRequest(decimal ExpectedTotal, decimal? Amount = null, EarlyRepaymentMode Mode = EarlyRepaymentMode.ShorterTerm);
 
-public sealed record RestructuringRequest(int GraceMonths, int ExtendMonths, string? Reason);
+public sealed record RestructuringRequest(int GraceMonths, int ExtendMonths, string? Reason, Guid? OfferId = null);
 
 public sealed record RestructuringDecisionRequest(bool Approve, string? Comment);
 
@@ -205,7 +205,7 @@ public static class LoanEndpoints
             .Problems(BadRequest, NotFound)
             .WithSummary("Каким станет график: отсрочка основного долга и продление. Ничего не меняет");
         mine.MapPost("/{id:guid}/restructurings", async (string inn, Guid id, RestructuringRequest r, [FromHeader(Name = "X-Demo-User")] string? user, LoanService s, CancellationToken ct) =>
-                LoanDetailsDto.ForClient(await s.RequestRestructuringAsync(inn, id, r.GraceMonths, r.ExtendMonths, r.Reason, Endpoints.Actor(user), ct)))
+                LoanDetailsDto.ForClient(await s.RequestRestructuringAsync(inn, id, r.GraceMonths, r.ExtendMonths, r.Reason, Endpoints.Actor(user), ct, r.OfferId)))
             .Problems(BadRequest, NotFound, Conflict)
             .WithSummary("Попросить новый график; у овердрафта — продление лимита на 12 мес. Решает аналитик");
         mine.MapPost("/{id:guid}/restructurings/{rid:guid}/cancel", async (string inn, Guid id, Guid rid, LoanService s, CancellationToken ct) =>
