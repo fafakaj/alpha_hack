@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 DESCRIBES = ["README.md", "backend/README.md", "frontend/README.md", "ml/README.md", "docs/architecture.md", "docs/business-model.md"]
@@ -396,7 +397,33 @@ def check_numbers(repo: Repo, report: Report):
             report.add("числа", f"{doc}:{line_of(text, match.start())}", f"«{match.group(0)}» вписано руками")
 
 
-CHECKS = [check_numbers, check_names, check_files, check_links, check_routes, check_postman, check_statuses, check_tables, check_containers, check_commands]
+def check_jury_document_owners(repo: Repo, report: Report):
+    # verifies: J15-R7
+    card = "docs/jury/J13.md"
+    header = "| Материал | Владелец | Дата сверки | Что сверено | Следующая проверка |"
+    lines = repo.read(card).splitlines() if repo.has(card) else []
+    if header not in lines:
+        report.add("документы", card, "Нет списка документов с владельцами и датами сверки")
+        return
+    first_row = lines.index(header) + 2
+    checked = 0
+    for number, row in enumerate(lines[first_row:], first_row + 1):
+        if not row.startswith("|"):
+            break
+        fields = [part.strip() for part in row.strip("|").split("|")]
+        if len(fields) != 5 or not all(fields) or "](" not in fields[0]:
+            report.add("документы", f"{card}:{number}", "Укажите материал, владельца, дату, результат и следующую проверку")
+            continue
+        try:
+            date.fromisoformat(fields[2])
+        except ValueError:
+            report.add("документы", f"{card}:{number}", "Дата сверки должна быть в формате ГГГГ-ММ-ДД")
+        checked += 1
+    if not checked:
+        report.add("документы", card, "В списке нет ни одного проверенного документа")
+
+
+CHECKS = [check_numbers, check_names, check_files, check_links, check_routes, check_postman, check_statuses, check_tables, check_containers, check_commands, check_jury_document_owners]
 
 
 # verifies: J6-R4
