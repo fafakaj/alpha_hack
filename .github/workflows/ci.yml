@@ -137,7 +137,7 @@ jobs:
           for gateway in gateway-public gateway-bank gateway-integration; do
             docker compose exec -T "$gateway" sh -ec '! getent hosts postgres && ! getent hosts storage'
           done
-          for service in api worker migrator; do
+          for service in api api-client api-agent api-bank worker jobs migrator; do
             # migrator завершился после подготовки БД; проверяем тот же сетевой профиль.
             docker compose run --rm --no-deps --entrypoint sh "$service" -ec '! getent hosts mock-external'
           done

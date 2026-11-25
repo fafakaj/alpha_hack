@@ -38,7 +38,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplicationLayer();
 var surfaces = HostSurfaces.From(builder.Configuration);
 builder.AddTelemetry(surfaces);
-builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker, runJobs: surfaces.Jobs);
+builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker, runJobs: surfaces.Jobs,
+    measureBucket: surfaces.ServiceName == "api");
 builder.Services.AddScoped<DemoData>();
 // Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
 if (surfaces.Api && builder.Configuration.GetValue("Database:MigrateOnStartup", true))
