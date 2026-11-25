@@ -65,9 +65,22 @@ def test_new_client_registers_reloads_and_signs_in(page, individual):
     assert inn in registration["ogrn"]
     name = registration["name"]
     finish(name)
-    with page.expect_response(lambda r: r.url.endswith(base + "/applications")) as applications:
+    # После reload Chromium освобождает тело ответа предыдущего документа.
+    # Берём ответ у запроса, который сама страница начала после навигации.
+    navigated = False
+
+    def on_navigation(frame):
+        nonlocal navigated
+        if frame == page.main_frame:
+            navigated = True
+
+    page.on("framenavigated", on_navigation)
+    with page.expect_request(lambda r: navigated and r.url.endswith(base + "/applications")) as applications:
         page.reload()
-    assert applications.value.json() == []
+    page.remove_listener("framenavigated", on_navigation)
+    response = applications.value.response()
+    assert response and response.ok
+    assert response.json() == []
     page.get_by_role("heading", name=name, level=1).wait_for()
     page.get_by_role("button", name="Выйти").click()
     identify()

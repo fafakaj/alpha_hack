@@ -20,8 +20,14 @@ function dayText(p: DayPoint): string {
  * День выбирают мышью, касанием или стрелками с клавиатуры (график — ползунок по дням).
  */
 export function CashflowChart({ data }: { data: CashflowForecast }) {
+  if (!data.history.length && !data.forecast.length) return <p>Данных об остатке пока нет</p>;
+  return <BalancePlot data={data} />;
+}
+
+function BalancePlot({ data }: { data: CashflowForecast }) {
   const points = useMemo(() => [...data.history, ...data.forecast], [data]);
-  const [hover, setHover] = useState<number | null>(null);
+  const [selected, setHover] = useState<number | null>(null);
+  const hover = selected === null ? null : Math.min(selected, points.length - 1);
   const svgRef = useRef<SVGSVGElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(W);
@@ -41,9 +47,9 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
   const min = Math.min(0, ...values);
   const max = Math.max(...values);
   const span = max - min || 1;
-  const x = (i: number) => PAD.left + (i / (points.length - 1)) * (W - PAD.left - PAD.right);
+  const x = (i: number) => PAD.left + (i / Math.max(1, points.length - 1)) * (W - PAD.left - PAD.right);
   const y = (v: number) => PAD.top + (1 - (v - min) / span) * (H - PAD.top - PAD.bottom);
-  const todayIdx = data.history.length - 1;
+  const todayIdx = Math.max(0, data.history.length - 1);
   const zeroY = y(0);
   // Минимум прогноза подписан на графике: та же точка API, что цифра в шапке главной
   const low = lowestPoint(data);
@@ -97,7 +103,7 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
         viewBox={`0 0 ${W} ${H}`}
         tabIndex={0}
         role="slider"
-        aria-label={`Остаток на счёте: факт за 60 дней и прогноз на 60 дней${low ? `, ${lowLabel}` : ''}. Стрелки выбирают день`}
+        aria-label={`Остаток на счёте. Дней с фактом: ${data.history.length}, дней прогноза: ${data.forecast.length}${low ? `, ${lowLabel}` : ''}. Стрелки выбирают день`}
         aria-valuemin={0}
         aria-valuemax={points.length - 1}
         aria-valuenow={hover ?? todayIdx}
@@ -192,6 +198,7 @@ export function CashflowChart({ data }: { data: CashflowForecast }) {
 }
 
 function niceTicks(min: number, max: number): number[] {
+  if (min === max) return [min];
   const raw = (max - min) / 4;
   const pow = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? raw;

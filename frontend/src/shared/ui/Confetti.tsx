@@ -8,7 +8,8 @@ export function Confetti({ pieces = 160 }: { pieces?: number }) {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
     const w = window.innerWidth;
     const h = window.innerHeight;

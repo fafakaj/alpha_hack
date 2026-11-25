@@ -151,13 +151,18 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
   // Опрос: часто, пока заявки едут по конвейеру; редко в покое
   useEffect(() => {
     let timer: number;
+    let active = true;
     const tick = async () => {
       await refresh();
+      if (!active) return;
       const busy = appsRef.current.some((a) => IN_FLIGHT.has(a.status));
       timer = window.setTimeout(tick, busy ? 1000 : 4000);
     };
     void tick();
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -247,25 +252,31 @@ export function useBankUser() {
   const [roles, setRoles] = useState<string[]>([]);
   const [checked, setChecked] = useState(!hasBankToken());
   useEffect(() => {
-    const load = () => {
-      if (!hasBankToken()) {
-        setName(null);
-        setRoles([]);
-        setChecked(true);
-        return;
-      }
-      api
-        .bankMe()
-        .then((me) => {
+    let generation = 0;
+    const load = async () => {
+      const request = ++generation;
+      setName(null);
+      setRoles([]);
+      setChecked(!hasBankToken());
+      if (!hasBankToken()) return;
+      try {
+        const me = await api.bankMe();
+        if (request === generation) {
           setName(me.name);
           setRoles(me.roles ?? [me.role]);
-        })
-        .catch(() => setName(null))
-        .finally(() => setChecked(true));
+        }
+      } catch {
+        // До следующего успешного входа права остаются пустыми.
+      } finally {
+        if (request === generation) setChecked(true);
+      }
     };
-    load();
+    void load();
     window.addEventListener(BANK_AUTH_EVENT, load);
-    return () => window.removeEventListener(BANK_AUTH_EVENT, load);
+    return () => {
+      generation++;
+      window.removeEventListener(BANK_AUTH_EVENT, load);
+    };
   }, []);
   return {
     name,

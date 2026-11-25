@@ -2,7 +2,7 @@ import { GatedButton } from '../access/Gated';
 import { Input } from '@alfalab/core-components/input';
 import { useState, type FormEvent } from 'react';
 
-/** Вход аналитика: без него бэк-офис (очередь, снимки БКИ, решения) недоступен. Демо-учётка подписана под формой */
+/** Вход сотрудника банка. Права на экраны определяет сервер после входа. */
 export function BankLogin({ onLogin }: { onLogin: (login: string, password: string) => Promise<void> }) {
   const [login, setLogin] = useState('analyst');
   const [password, setPassword] = useState('');
@@ -12,6 +12,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || !login.trim() || !password) return;
     setBusy(true);
     setError(null);
     try {
@@ -27,7 +28,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
     <main className="page bank-login">
       <form className="card" onSubmit={submit}>
         <h1>Вход для сотрудников банка</h1>
-        <p className="muted">Очередь заявок, данные бюро и решения доступны только кредитным аналитикам.</p>
+        <p className="muted">Аналитик рассматривает заявки, менеджер работает с предложениями, маркетолог ведёт кампании. После входа вы увидите разделы своей роли.</p>
         <Input block size={56} label="Логин" value={login} onChange={(_, { value }) => setLogin(value)} autoComplete="username" />
         <Input
           block size={56} label="Пароль" type={showPassword ? 'text' : 'password'}
@@ -37,7 +38,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
             {showPassword ? 'Скрыть пароль' : 'Показать пароль'}
           </button>}
         />
-        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login ? 'Введите логин' : !password ? 'Введите пароль' : null}>
+        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
           Войти
         </GatedButton>
         <p className="small muted">

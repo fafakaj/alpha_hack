@@ -32,7 +32,11 @@ export function CountUp({ to, decimals = 0, suffix = '', prefix = '' }: { to: nu
   const ref = useRef<HTMLSpanElement>(null);
   const [value, setValue] = useState(reducedMotion() ? to : 0);
   useEffect(() => {
-    if (reducedMotion() || !ref.current) return;
+    if (reducedMotion()) {
+      setValue(to);
+      return;
+    }
+    if (!ref.current) return;
     let frame = 0;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;

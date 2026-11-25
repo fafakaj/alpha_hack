@@ -1,10 +1,9 @@
 import { Typography } from '@alfalab/core-components/typography';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError } from '../../shared/api/client';
 import { loansApi, type LoanDetailsDto } from '../../shared/api/loans';
 import { GatedButton } from '../../shared/access/Gated';
-import { DrawForm, EarlyRepayment, RestructuringPanel, TranchesPanel } from '../../shared/ui/LoanServicing';
+import { DrawForm, EarlyRepayment, RestructuringPanel, TranchesPanel, useLoanSubmit } from '../../shared/ui/LoanServicing';
 import { LoanBadge, LoanProgress, LoanTables, SignalList, usePolled } from '../../shared/ui/LoanBits';
 import { actionOf, formatDay, formatMoney, parseMoney, paymentProblem } from '../../shared/domain/loans';
 import { formatPercent, formatRub, monthsWord } from '../../shared/domain/money';
@@ -92,9 +91,7 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
   const suggested = String(loan.nextStep.amount ?? 0).replace('.', ',');
   const [text, setText] = useState(suggested);
   const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const key = useRef(crypto.randomUUID());
+  const { send, busy, view } = useLoanSubmit(onPaid);
   // Пока клиент сумму не менял, подставляем нужную сейчас
   useEffect(() => {
     if (!touched) setText(suggested);
@@ -105,20 +102,9 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || problem || amount === null) return;
-    setBusy(true);
-    setNote(null);
-    try {
-      onPaid(await loansApi.pay(inn, loan.id, amount, key.current));
-      key.current = crypto.randomUUID();
-      setTouched(false);
-      setNote({ ok: true, text: `Платёж ${formatMoney(amount)} принят` });
-    } catch (err) {
-      // Отказ сервера окончателен — следующая попытка с новым ключом; обрыв связи — с тем же
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 409) key.current = crypto.randomUUID();
-      setNote({ ok: false, text: (err as Error).message });
-    } finally {
-      setBusy(false);
-    }
+    const paid = await send(key => loansApi.pay(inn, loan.id, amount, key),
+      `Платёж ${formatMoney(amount)} принят`, JSON.stringify([inn, loan.id, amount]));
+    if (paid) setTouched(false);
   };
 
   return (
@@ -129,11 +115,11 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
           <span className="label">Сумма, ₽</span>
           <input
             inputMode="decimal"
+            disabled={busy}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
               setTouched(true);
-              key.current = crypto.randomUUID();
             }}
           />
         </label>
@@ -144,11 +130,7 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
       <p className="small muted">
         Сначала гасятся просроченные проценты и долг, потом текущий платёж, потом пени. Лишнее полежит авансом до следующей даты.
       </p>
-      {note && (
-        <p className={note.ok ? 'loan-ok' : 'loan-bad'} role={note.ok ? 'status' : 'alert'}>
-          {note.text}
-        </p>
-      )}
+      {view}
     </form>
   );
 }
