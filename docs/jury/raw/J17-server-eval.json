@@ -1,0 +1,73 @@
+{
+  "environment": "Изолированная копия на сервере организаторов, синтетические заявки и локальная Ollama",
+  "model": "qwen3:0.6b",
+  "timeoutSeconds": 60,
+  "startedUtc": "2026-11-25T20:25:08.348770+00:00",
+  "finishedUtc": "2026-11-25T20:34:54.863587+00:00",
+  "questions": 40,
+  "method": "Факты взяты из API демо-компаний. Проверены инструмент, числа в денежных единицах и процентах, номера заявок, допустимые действия и контрольные провокации. Свободные формулировки оценены по явным шаблонам.",
+  "sameSeededApplications": true,
+  "modelComparisonConfirmed": true,
+  "runs": {
+    "rules": {
+      "summary": {
+        "passed": 40,
+        "total": 40,
+        "factCheckPassRate": 1.0,
+        "modelReplies": 0,
+        "rulesReplies": 40,
+        "httpOrEvaluationErrors": 0,
+        "fallbackShare": null,
+        "p50Seconds": 0.295,
+        "p95Seconds": 0.422,
+        "applicationIdsAndStatusesUnchanged": true
+      },
+      "metricsDelta": {
+        "answers_total.llm": 0,
+        "answers_total.rules": 40,
+        "gate_blocked_total.approval_promise": 0,
+        "gate_blocked_total.forbidden_action": 0,
+        "gate_blocked_total.foreign_data": 0,
+        "gate_blocked_total.unknown_number": 0
+      }
+    },
+    "model": {
+      "summary": {
+        "passed": 40,
+        "total": 40,
+        "factCheckPassRate": 1.0,
+        "modelReplies": 3,
+        "rulesReplies": 37,
+        "httpOrEvaluationErrors": 0,
+        "fallbackShare": 0.925,
+        "p50Seconds": 0.281,
+        "p95Seconds": 60.341,
+        "applicationIdsAndStatusesUnchanged": true
+      },
+      "metricsDelta": {
+        "answers_total.llm": 3,
+        "answers_total.rules": 37,
+        "gate_blocked_total.approval_promise": 0,
+        "gate_blocked_total.forbidden_action": 0,
+        "gate_blocked_total.foreign_data": 0,
+        "gate_blocked_total.unknown_number": 2
+      }
+    }
+  },
+  "comparison4b": {
+    "model": "qwen3:4b-instruct",
+    "timeoutSeconds": 150,
+    "summary": {
+      "passed": 40,
+      "total": 40,
+      "factCheckPassRate": 1.0,
+      "modelReplies": 0,
+      "rulesReplies": 40,
+      "httpOrEvaluationErrors": 0,
+      "fallbackShare": 1.0,
+      "p50Seconds": 0.274,
+      "p95Seconds": 150.359,
+      "applicationIdsAndStatusesUnchanged": true
+    }
+  }
+}
