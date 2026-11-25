@@ -1,0 +1,129 @@
+{
+  "fault": {
+    "revision": "0126e0b",
+    "company": "один новый синтетический ИНН",
+    "utcStart": "2026-11-25T20:54:52Z",
+    "samples": [
+      {
+        "tSeconds": 7,
+        "circuit": 0.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 14,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 21,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 28,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 35,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 42,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 49,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 56,
+        "circuit": 2.0,
+        "alert": 0,
+        "queue": 3.0
+      },
+      {
+        "tSeconds": 63,
+        "circuit": 2.0,
+        "alert": 1.0,
+        "queue": 3.0
+      }
+    ],
+    "after": [
+      {
+        "status": "APPROVED",
+        "enrichmentAttempts": 7,
+        "traceId": "12b5f853a770294cf186279a9d4886d0",
+        "spans": {
+          "all": 68,
+          "queue": 11,
+          "database": 48,
+          "bki": 3
+        }
+      },
+      {
+        "status": "APPROVED",
+        "enrichmentAttempts": 7,
+        "traceId": "8da5ec6bb18d83e670cdc8bda690e0d9",
+        "spans": {
+          "all": 70,
+          "queue": 11,
+          "database": 47,
+          "bki": 6
+        }
+      },
+      {
+        "status": "COUNTER_OFFER",
+        "enrichmentAttempts": 6,
+        "traceId": "dd14c5117788768a393a20af72185dbe",
+        "spans": {
+          "all": 64,
+          "queue": 10,
+          "database": 45,
+          "bki": 3
+        }
+      }
+    ],
+    "circuitAfter": 0.0,
+    "alertAfter": 0,
+    "utcEnd": "2026-11-25T20:57:21Z"
+  },
+  "http": {
+    "utcEnd": "2026-11-25T21:01:33Z",
+    "windowSeconds": 300,
+    "requestsExtrapolated": 23.73758853973288,
+    "p95Ms": 234.9744251270617,
+    "httpAvailabilityPercent": 100.0,
+    "collectorHealthy": 1.0
+  },
+  "automaticDecisions": {
+    "revision": "0126e0b",
+    "utcEnd": "2026-11-25T21:02:34Z",
+    "scenario": "EXPRESS, 12 независимых синтетических клиентов, два параллельных запроса",
+    "seconds": [
+      5.951,
+      5.953,
+      6.098,
+      6.103,
+      6.138,
+      6.148,
+      6.185,
+      6.195,
+      6.241,
+      6.255,
+      6.393,
+      6.394
+    ],
+    "p95Seconds": 6.394
+  }
+}
