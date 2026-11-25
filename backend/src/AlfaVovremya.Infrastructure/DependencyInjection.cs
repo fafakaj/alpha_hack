@@ -23,7 +23,7 @@ namespace AlfaVovremya.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool runWorker = true, bool runJobs = true)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool runWorker = true, bool runJobs = true, bool measureBucket = true)
     {
         var connectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("Не задана строка подключения ConnectionStrings:Postgres");
@@ -52,8 +52,11 @@ public static class DependencyInjection
             services.AddScoped<IDocumentStore, S3DocumentStore>();
             services.AddScoped<DocumentMigration>();
             services.AddScoped<SnapshotArchive>();
-            services.AddSingleton<BucketUsageSampler>();
-            services.AddHostedService(sp => sp.GetRequiredService<BucketUsageSampler>());
+            if (measureBucket)
+            {
+                services.AddSingleton<BucketUsageSampler>();
+                services.AddHostedService(sp => sp.GetRequiredService<BucketUsageSampler>());
+            }
             services.AddScoped<AlfaVovremya.Application.Pipeline.IOutboxHandler, DocumentSweepHandler>();
         }
         else
