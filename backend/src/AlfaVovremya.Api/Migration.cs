@@ -43,7 +43,7 @@ public static class Migration
         return 0;
     }
 
-    public static async Task<int> MoveDocumentsAsync(IServiceProvider services, bool delete, CancellationToken ct = default)
+    public static async Task<int> MoveDocumentsAsync(IServiceProvider services, string[] args, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
         var migration = scope.ServiceProvider.GetService<AlfaVovremya.Infrastructure.Documents.DocumentMigration>();
@@ -52,8 +52,14 @@ public static class Migration
             Console.Error.WriteLine("Documents:Store не s3 — переносить некуда");
             return 1;
         }
+        if (args is ["--restore"])
+        {
+            Console.WriteLine($"Восстановлено в PostgreSQL: {await migration.RestoreAsync(ct)}");
+            return 0;
+        }
+        if (args is not ([] or ["--delete"])) return 2;
         var copied = await migration.CopyAsync(ct);
-        var (verified, deleted) = await migration.VerifyAndDeleteAsync(delete, ct);
+        var (verified, deleted) = await migration.VerifyAndDeleteAsync(args is ["--delete"], ct);
         Console.WriteLine($"Скопировано {copied}, сверено {verified}, удалено из БД {deleted}");
         return 0;
     }

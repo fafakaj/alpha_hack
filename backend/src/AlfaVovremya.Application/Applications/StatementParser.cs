@@ -25,6 +25,16 @@ public sealed class StatementParser
         Windows1251 = Encoding.GetEncoding(1251);
     }
 
+    internal static byte[] Preview(UploadedFile file)
+    {
+        using var stream = file.OpenRead();
+        var prefix = new byte[Math.Min(file.Length, 4096)];
+        stream.ReadExactly(prefix);
+        return prefix;
+    }
+
+    internal static bool LooksLikeStatement(UploadedFile file) => LooksLikeStatement(Preview(file));
+
     /// <summary>Похоже ли содержимое на выписку — по содержимому, а не по имени файла.</summary>
     public static bool LooksLikeStatement(byte[] content)
     {
@@ -36,12 +46,25 @@ public sealed class StatementParser
     public const int MaxAgeDays = 45;
 
     /// <param name="today">Сегодня — для проверки свежести; без него свежесть не проверяется (разбор архивной выписки).</param>
-    public StatementSummary Parse(byte[] content, string companyInn, DateOnly? today = null)
+    public StatementSummary Parse(byte[] content, string companyInn, DateOnly? today = null) =>
+        Parse(() => new MemoryStream(content, writable: false), companyInn, today);
+
+    public StatementSummary Parse(Func<Stream> open, string companyInn, DateOnly? today = null)
     {
-        var text = Decode(content);
-        var (format, account, operations, totals) = text.TrimStart('﻿', ' ', '\r', '\n').StartsWith(ClientBankHeader, StringComparison.Ordinal)
-            ? ParseClientBank(text, companyInn)
-            : ParseCsv(text, companyInn);
+        var encoding = StatementEncoding(open);
+        IEnumerable<string> Lines()
+        {
+            using var stream = open();
+            using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: false);
+            while (reader.ReadLine() is { } line) yield return line;
+        }
+
+        var first = Lines().Select(l => l.TrimStart('﻿', ' ')).FirstOrDefault(l => l.Length > 0);
+        var (format, account, operations, totals) = first?.StartsWith(ClientBankHeader, StringComparison.Ordinal) == true
+            ? ParseClientBank(Lines, companyInn)
+            : ParseCsv(Lines, companyInn);
+        using var bytes = open();
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
 
         if (operations.Count == 0) throw new DomainException("В выписке нет операций");
         var from = totals.From ?? operations.Min(o => o.Date);
@@ -80,42 +103,36 @@ public sealed class StatementParser
             operations.Where(o => o.IsDebtService).Sum(o => o.Amount),
             MonthlyInflow(revenue, from, to),
             RecurringOutflows(operations, from, to),
-            Convert.ToHexStringLower(SHA256.HashData(content)),
+            sha256,
             inflow - revenueInflow);
     }
 
     private sealed record Totals(DateOnly? From, DateOnly? To, decimal? Opening, decimal? Closing, decimal? Inflow, decimal? Outflow);
 
-    private static (StatementFormat, string, List<StatementOperation>, Totals) ParseClientBank(string text, string companyInn)
+    private static (StatementFormat, string, List<StatementOperation>, Totals) ParseClientBank(Func<IEnumerable<string>> lines, string companyInn)
     {
         var header = new Dictionary<string, string>(StringComparer.Ordinal);
-        var documents = new List<Dictionary<string, string>>();
-        Dictionary<string, string>? current = null;
+        var inDocument = false;
         var section = "";
-        foreach (var raw in text.Split('\n'))
+        foreach (var raw in lines())
         {
             var line = raw.TrimEnd('\r');
-            if (line.StartsWith("СекцияДокумент", StringComparison.Ordinal)) current = new(StringComparer.Ordinal);
-            else if (line == "КонецДокумента" && current is not null)
-            {
-                documents.Add(current);
-                current = null;
-            }
+            if (line.StartsWith("СекцияДокумент", StringComparison.Ordinal)) inDocument = true;
+            else if (line == "КонецДокумента") inDocument = false;
             else if (line == "СекцияРасчСчет") section = "account";
             else if (line == "КонецРасчСчет") section = "";
             else if (line.IndexOf('=') is var eq and > 0)
             {
                 var key = line[..eq];
                 var value = line[(eq + 1)..].Trim();
-                if (current is not null) current[key] = value;
-                else if (section == "account" || !header.ContainsKey(key)) header[key] = value;
+                if (!inDocument && (section == "account" || !header.ContainsKey(key))) header[key] = value;
             }
         }
 
         var account = header.GetValueOrDefault("РасчСчет") ?? throw new DomainException("В выписке 1С нет расчётного счёта (РасчСчет)");
-        var operations = new List<StatementOperation>(documents.Count);
+        var operations = new List<StatementOperation>();
         var ownSideInn = 0;
-        foreach (var d in documents)
+        foreach (var d in ClientBankDocuments(lines()))
         {
             var outgoing = d.GetValueOrDefault("ПлательщикСчет") == account;
             var incoming = d.GetValueOrDefault("ПолучательСчет") == account;
@@ -148,6 +165,39 @@ public sealed class StatementParser
         return (StatementFormat.ClientBankExchange, account, operations, totals);
     }
 
+    private static IEnumerable<Dictionary<string, string>> ClientBankDocuments(IEnumerable<string> lines)
+    {
+        Dictionary<string, string>? current = null;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("СекцияДокумент", StringComparison.Ordinal)) current = new(StringComparer.Ordinal);
+            else if (line == "КонецДокумента" && current is not null)
+            {
+                yield return current;
+                current = null;
+            }
+            else if (current is not null && line.IndexOf('=') is var eq and > 0)
+                current[line[..eq]] = line[(eq + 1)..].Trim();
+        }
+    }
+
+    private static Encoding StatementEncoding(Func<Stream> open)
+    {
+        var utf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
+        try
+        {
+            using var stream = open();
+            using var reader = new StreamReader(stream, utf8, detectEncodingFromByteOrderMarks: false);
+            Span<char> buffer = stackalloc char[2048];
+            while (reader.Read(buffer) > 0) { }
+            return utf8;
+        }
+        catch (DecoderFallbackException)
+        {
+            return Windows1251;
+        }
+    }
+
     private static readonly string[] CsvColumns = ["дата", "приход", "расход"];
 
     /// <summary>Сколько строк шапки банка может стоять перед таблицей операций.</summary>
@@ -172,15 +222,16 @@ public sealed class StatementParser
     /// <summary>Ключ шапки CSV без регистра, пробелов и «ё»: «Входящий остаток» → «входящийостаток».</summary>
     private static string CsvKey(string key) => key.Trim().Trim('"').ToLowerInvariant().Replace("ё", "е").Replace(" ", "");
 
-    private static (StatementFormat, string, List<StatementOperation>, Totals) ParseCsv(string text, string companyInn)
+    private static (StatementFormat, string, List<StatementOperation>, Totals) ParseCsv(Func<IEnumerable<string>> lines, string companyInn)
     {
-        var table = CsvTable(text)
+        var preamble = lines().Take(MaxCsvPreamble + 1).ToArray();
+        var table = CsvTable(string.Join('\n', preamble))
             ?? throw new DomainException("Не удалось разобрать выписку: нужна выгрузка 1С (1CClientBankExchange) или CSV с колонками «Дата;Приход;Расход»");
-        var lines = text.TrimStart('﻿').Split('\n');
+        if (preamble.Length > 0) preamble[0] = preamble[0].TrimStart('﻿');
 
         // Шапка банка: без владельца счёта и остатков самодельный CSV ничем не отличить от выписки
         var head = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var line in lines.Take(table.Line))
+        foreach (var line in preamble.Take(table.Line))
             if (line.TrimEnd('\r').Split(table.Separator) is [var key, var value, ..] && key.Trim().Length > 0)
                 head[CsvKey(key)] = value.Trim().Trim('"');
         string? Head(params string[] keys) => keys.Select(k => head.GetValueOrDefault(k)).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
@@ -199,7 +250,7 @@ public sealed class StatementParser
         var (date, credit, debit, counterparty, inn, purpose) = (Col("дата"), Col("приход"), Col("расход"), Col("контрагент"), Col("инн"), Col("назначение"));
 
         var operations = new List<StatementOperation>();
-        foreach (var (line, index) in lines.Skip(table.Line + 1).Select((l, i) => (l.TrimEnd('\r'), table.Line + i + 2)))
+        foreach (var (line, index) in lines().Skip(table.Line + 1).Select((l, i) => (l.TrimEnd('\r'), table.Line + i + 2)))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             var cells = line.Split(table.Separator).Select(c => c.Trim().Trim('"')).ToArray();

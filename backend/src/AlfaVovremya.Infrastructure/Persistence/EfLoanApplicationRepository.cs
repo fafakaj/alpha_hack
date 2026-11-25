@@ -47,7 +47,8 @@ public sealed class EfLoanApplicationRepository(AppDbContext db, SnapshotArchive
             if (application.Snapshot is not null || db.Entry(application).Property<string?>(SnapshotArchive.HashColumn).CurrentValue is not { } hash)
                 continue;
             if (archive is null) throw new ExternalSourceUnavailableException("Архив снимков");
-            application.LoadArchivedSnapshot(await archive.ReadAsync(application.Id, hash, ct));
+            var key = db.Entry(application).Property<string?>(SnapshotArchive.KeyColumn).CurrentValue;
+            application.LoadArchivedSnapshot(await archive.ReadAsync(application.Id, hash, key, ct));
         }
         return rows;
     }

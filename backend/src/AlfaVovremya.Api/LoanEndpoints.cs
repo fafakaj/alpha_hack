@@ -232,10 +232,9 @@ public static class LoanEndpoints
         mine.MapPost("/{id:guid}/tranches/{no:int}/documents", async (string inn, Guid id, int no, IFormFile file, [FromForm] string? kind, LoanService s, CancellationToken ct) =>
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
-                using var buffer = new MemoryStream();
-                await file.CopyToAsync(buffer, ct);
+
                 var documentKind = Endpoints.ParseEnum<TrancheDocumentKind>(kind) ?? TrancheDocumentKind.Basis;
-                return Results.Ok(LoanDetailsDto.ForClient(await s.UploadTrancheDocumentAsync(inn, id, no, documentKind, new UploadedFile(file.FileName, file.ContentType, buffer.ToArray()), ct)));
+                return Results.Ok(LoanDetailsDto.ForClient(await s.UploadTrancheDocumentAsync(inn, id, no, documentKind, new UploadedFile(file.FileName, file.ContentType, file.Length, file.OpenReadStream), ct)));
             })
             .DisableAntiforgery().Accepts<IFormFile>("multipart/form-data").Produces<LoanDetailsDto>()
             .Problems(BadRequest, NotFound, Conflict, StatusCodes.Status413PayloadTooLarge)

@@ -52,7 +52,8 @@ def test_analyst_asks_document_client_uploads_application_returns(waiting, analy
     client.wait(app, "MANUAL_REVIEW")
 
 
-def test_analyst_downloads_client_document_gets_the_same_bytes(waiting, analyst):
+# verifies: J10-R5
+def test_analyst_downloads_client_document_gets_the_same_bytes(waiting, analyst, make):
     import requests
     from conftest import API
 
@@ -60,3 +61,7 @@ def test_analyst_downloads_client_document_gets_the_same_bytes(waiting, analyst)
     body = client.post(f"{client.base}/applications/{app['id']}/documents", files={"file": ("оценка.pdf", b"%PDF-1.4 valuation", "application/pdf")}, data={"kind": "OTHER"})
     url = f"{API}/backoffice/applications/{app['id']}/documents/{body['documents'][-1]['id']}"
     assert requests.get(url, headers={"Authorization": f"Bearer {analyst.token}"}, timeout=30).content == b"%PDF-1.4 valuation"
+    second_client = make("factory")
+    second = second_client.submit("SECURED", 50_000_000, 120, "Закупка оборудования", **PLEDGE)
+    other_application = f"{API}/backoffice/applications/{second['id']}/documents/{body['documents'][-1]['id']}"
+    assert requests.get(other_application, headers={"Authorization": f"Bearer {analyst.token}"}, timeout=30).status_code == 404

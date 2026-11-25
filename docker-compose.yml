@@ -81,7 +81,7 @@ services:
     command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json", "-filer.encryptVolumeData", "-volume.max=20", "-master.volumeSizeLimitMB=256"]
     volumes:
       - storage:/data
-      - ./deploy/storage/s3.json:/etc/seaweedfs/s3.json:ro
+      - ${STORAGE_POLICY_FILE:-./deploy/storage/s3.json}:/etc/seaweedfs/s3.json:ro
     # На 256 МБ хранилище падало при переносе 1 000 файлов (25.11); в покое занимает около 140 МБ
     mem_limit: 512m
     healthcheck:

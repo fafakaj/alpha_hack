@@ -1,0 +1,6 @@
+stage=before db_bytes=117151411 pg_dump_bytes=117055413 pg_volume_backup_bytes=321392716 storage_volume_backup_bytes=2370 full_backup_bytes=321395086
+Скопировано 1000, сверено 1000, удалено из БД 0
+Скопировано 0, сверено 1000, удалено из БД 1000
+stage=after db_bytes=9574067 pg_dump_bytes=170839 pg_volume_backup_bytes=223601420 storage_volume_backup_bytes=103473028 full_backup_bytes=327074448
+Два тома проекта alfa-recovered-tmp-kmyrcqltpl восстановлены за 10 с.
+restored_files=1000 verified_bytes=102400000 restore_and_verify_seconds=68 encryption=enabled

@@ -3,7 +3,7 @@
     {
       "name": "documents",
       "credentials": [{ "accessKey": "alfa-documents", "secretKey": "alfa-documents-local" }],
-      "actions": ["Read:documents", "Write:documents", "List:documents", "Tagging:documents"]
+      "actions": ["Read:documents", "Write:documents", "List:documents"]
     }
   ]
 }

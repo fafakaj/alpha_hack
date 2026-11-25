@@ -46,15 +46,28 @@ def test_J7_R4_client_api_stopped_bank_and_worker_finish(coffee, analyst):
     assert coffee.application(app)["status"] == "APPROVED"
 
 
-# verifies: J10-R7 J15-R5
+# verifies: J10-R4 J10-R7 J15-R5
 def test_storage_stopped_upload_is_503_and_application_unchanged(make):
     c = make("retail")
     app = c.submit("EXPRESS", 1_000_000, 24)
     before = c.wait(app, "NEED_INFO")
     other = make("coffee")
-    container("stop", "storage")
+    if not PROJECT:
+        pytest.skip("Укажите изолированный стенд")
+    boundary = "j10-document-drill"
+
+    def multipart():
+        yield (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"s.pdf\"\r\n"
+               "Content-Type: application/pdf\r\n\r\n%PDF-1.4 ").encode()
+        # Requests has written the first chunk; the file and multipart boundary are still incomplete.
+        container("stop", "storage")
+        yield b"demo" + f"\r\n--{boundary}--\r\n".encode()
+
     try:
-        c.post(f"{c.base}/applications/{app['id']}/documents", files={"file": ("s.pdf", b"%PDF-1.4 x", "application/pdf")}, data={"kind": "OTHER"}, expect=503)
+        response = requests.post(f"{API}{c.base}/applications/{app['id']}/documents", data=multipart(),
+                                 headers={"Authorization": f"Bearer {c.token}",
+                                          "Content-Type": f"multipart/form-data; boundary={boundary}"}, timeout=90)
+        assert response.status_code == 503, response.status_code
         after = c.application(app)
         assert (after["status"], after["documents"]) == (before["status"], before["documents"])
         accepted = other.submit("EXPRESS", 800_000, 24)

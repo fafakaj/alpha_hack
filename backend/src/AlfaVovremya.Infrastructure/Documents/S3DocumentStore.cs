@@ -57,29 +57,32 @@ public sealed class S3DocumentStore(AppDbContext db, IAmazonS3 s3, IOptions<Docu
 
     public async Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct)
     {
+        return await OpenObjectAsync(documentId, ct) ?? await new EfDocumentStore(db, clock).OpenAsync(documentId, ct);
+    }
+
+    internal async Task<Stream?> OpenObjectAsync(Guid documentId, CancellationToken ct)
+    {
         var stored = await db.DocumentObjects.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
-        if (stored is not { Key: { } key }) return await new EfDocumentStore(db, clock).OpenAsync(documentId, ct);
+        if (stored is not { Key: { } key }) return null;
         var copy = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         try
         {
             using var response = await s3.GetObjectAsync(options.Value.Bucket, key, ct);
             await response.ResponseStream.CopyToAsync(copy, ct);
+            copy.Position = 0;
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(copy, ct));
+            if (hash != stored.Sha256)
+                throw new InvalidDataException($"Документ {documentId} не совпадает с хешем при загрузке");
+            copy.Position = 0;
+            return copy;
         }
-        catch (Exception ex) when (Unavailable(ex))
+        catch (Exception ex)
         {
             await copy.DisposeAsync();
-            throw new ExternalSourceUnavailableException("Хранилище документов", ex);
+            if (!ct.IsCancellationRequested && ex is not InvalidDataException && Unavailable(ex))
+                throw new ExternalSourceUnavailableException("Хранилище документов", ex);
+            throw;
         }
-        // Испорченный объект не отдаём: сверяем с хешем, записанным при загрузке
-        copy.Position = 0;
-        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(copy, ct));
-        if (hash != stored.Sha256)
-        {
-            await copy.DisposeAsync();
-            throw new InvalidDataException($"Документ {documentId} не совпадает с хешем при загрузке");
-        }
-        copy.Position = 0;
-        return copy;
     }
 
     internal static async Task PutAsync(IAmazonS3 s3, string bucket, string key, Stream content, string contentType, string sha256, CancellationToken ct)
