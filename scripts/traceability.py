@@ -40,6 +40,8 @@ def render():
              "находятся в карточке соответствующего замечания. Привязка к тесту подтверждает проверяемую им часть требования.", ""]
     for topic in range(1, 19):
         prefix = f"J{topic}-"
+        card = f"jury/J{topic:02d}.md"
+        card_sections = set(re.findall(r"^### (J\d+-R\d+)$", (ROOT / "docs" / card).read_text(), re.M))
         lines.extend([f"## J{topic}", "", f"[Карточка и результаты](jury/J{topic:02d}.md)", "",
                       "| Требование | Проверки | Документ | Статус проверки |", "|---|---|---|---|"])
         for key, description in requirements:
@@ -50,6 +52,10 @@ def render():
             description = description.replace("|", "\\|")
             evidence = " · ".join(links) or "Требуется привязка проверки"
             status = "Есть автоматические проверки" if links else "Нужна сверка"
+            if key in card_sections:
+                manual = f"[Протокол проверки]({card}#{key.lower()})"
+                evidence = f"{evidence} · {manual}" if links else manual
+                status = "Автоматическая и ручная проверки" if links else "Проверено вручную"
             if key == "J13-R3":
                 status = "Важно сделать позже — независимый запуск отложен командой"
             lines.append(f"| {key}. {description} | {evidence} | [Карточка J{topic}](jury/J{topic:02d}.md) | {status} |")
