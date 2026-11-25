@@ -1,5 +1,5 @@
 import { Input } from '@alfalab/core-components/input';
-import { GatedSwitch } from '../../shared/access/Gated';
+import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
@@ -95,7 +95,7 @@ export function BackofficeFeed() {
 
       {!canEdit && (
         <div className="card bo-note" role="note">
-          Вы вошли как кредитный аналитик: ленту можно смотреть. Включать, выключать и менять приоритет может роль «Маркетинг» (демо-учётка marketing / alfa-demo).
+          Вы можете смотреть ленту. Материалами и приоритетом управляет маркетинг.
         </div>
       )}
       {error && (
@@ -171,12 +171,13 @@ export function BackofficeFeed() {
               </dl>
             </div>
             <div className="bo-feed-controls">
-              <GatedSwitch
-                checked={c.enabled}
-                reason={canEdit ? null : 'Меняет роль «Маркетинг»'}
-                onChange={(_, { checked }) => void save(c, checked, c.priority)}
-                label={c.enabled ? 'Показываем' : 'Выключена'}
-              />
+              {canEdit ? (
+                <Switch
+                  checked={c.enabled}
+                  onChange={(_, { checked }) => void save(c, checked, c.priority)}
+                  label={c.enabled ? 'Показываем' : 'Выключена'}
+                />
+              ) : <span>{c.enabled ? 'Показываем' : 'Выключена'}</span>}
               {/* Без прав на ленту — приоритет текстом: выключенное поле читается плохо (контраст подписи ниже AA) */}
               {canEdit ? (
                 <Input

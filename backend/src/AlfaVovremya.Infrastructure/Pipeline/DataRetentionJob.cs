@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Infrastructure.Documents;
 using AlfaVovremya.Infrastructure.Persistence;
@@ -54,6 +55,7 @@ public sealed class DataRetentionJob(IServiceScopeFactory scopes, IOptions<Reten
             lines.Add(new(name, days, rows, o.Delete ? "удалено" : "удалилось бы (режим отчёта)"));
         }
         await Do("уведомления", o.NotificationDays, db.Notifications.Where(n => n.CreatedAt < now.AddDays(-o.NotificationDays)));
+        await Do("события ленты", o.FeedEventDays, db.Set<FeedEvent>().Where(e => e.At < now.AddDays(-o.FeedEventDays)));
         await Do("проверки черновиков", o.DraftCheckDays, db.DraftChecks.Where(c => c.StartedAt < now.AddDays(-o.DraftCheckDays)));
         await Do("действия ИИ", o.AiActionDays, db.AiActions.Where(a => a.At < now.AddDays(-o.AiActionDays)));
         await Do("закрытые предложения", o.ClosedOfferDays, db.BankOffers.Where(b => b.ClosedAt < now.AddDays(-o.ClosedOfferDays)));

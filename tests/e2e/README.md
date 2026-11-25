@@ -4,7 +4,7 @@
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r tests/e2e/requirements.txt && .venv/bin/playwright install chromium
-RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
+DEMO_ALLOW_RESET=true DEMO_ALLOW_TIME_TRAVEL=true RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 .venv/bin/pytest tests/e2e -n 4 -m "not chaos"        # случайный порядок, четыре потока
 .venv/bin/pytest tests/e2e -m chaos                    # останавливает контейнеры стенда
 ```
@@ -23,5 +23,5 @@ RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 | Четыре глаза | `test_bank.py`: `…four_eyes…` |
 | Негативные | `test_security.py` |
 | Кредит после выдачи | `test_lending.py` |
-| Агент | `test_agent.py` — действия клиента; вход агента добавит кабинет агента |
+| Агент | `test_agent.py` — вход, передача проверенного черновика, отзыв доступа и отдельный путь до выдачи и начисления |
 | Контракт | `test_contract.py` |

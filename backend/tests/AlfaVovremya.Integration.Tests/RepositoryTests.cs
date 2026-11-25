@@ -1,8 +1,10 @@
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
+using AlfaVovremya.Infrastructure.Pipeline;
 using AlfaVovremya.TestKit;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
@@ -20,6 +22,26 @@ public sealed class RepositoryTests(PostgresFixture postgres) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await postgres.ResetAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    [Fact]
+    public async Task J10_R8_feed_event_retention_keeps_recent_rows_and_defaults_to_report()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = DateTimeOffset.UtcNow;
+        await using var services = postgres.CreateServices(_clock);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var expired = new FeedEvent("test-company", "test-card", FeedEventKind.Click, null, now.AddDays(-366));
+        var recent = new FeedEvent("test-company", "test-card", FeedEventKind.Click, null, now.AddDays(-364));
+        db.AddRange(expired, recent);
+        await db.SaveChangesAsync(ct);
+        var report = await ActivatorUtilities.CreateInstance<DataRetentionJob>(services).RunAsync(ct);
+        Assert.Equal(1, report.Single(line => line.Data == "события ленты").Rows);
+        Assert.Equal(2, await db.Set<FeedEvent>().CountAsync(ct));
+        await using var delete = postgres.CreateServices(_clock, settings: new Dictionary<string, string?> { ["Retention:Delete"] = "true" });
+        await ActivatorUtilities.CreateInstance<DataRetentionJob>(delete).RunAsync(ct);
+        Assert.Equal(recent.Id, await db.Set<FeedEvent>().Select(e => e.Id).SingleAsync(ct));
+    }
 
     [Fact]
     public async Task Submit_writes_application_history_and_outbox_message_together()

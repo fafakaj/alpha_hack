@@ -340,6 +340,16 @@ def check_containers(repo: Repo, report: Report):
     for name in sorted(shown - services(repo)):
         report.add("контейнеры", f"{doc}:{line_of(text, table.start())}", f"сервиса {name} нет в docker-compose.yml")
 
+    c4 = "docs/c4.md"
+    diagram = re.search(r"^## C2\. Развёртывание прототипа$.*?^```mermaid\n(.*?)^```",
+                        repo.read(c4) if repo.has(c4) else "", re.M | re.S)
+    if diagram is None:
+        report.add("контейнеры", c4, "нет диаграммы развёртывания прототипа")
+        return
+    nodes = set(re.findall(r'^\s*\w+\["([\w-]+)"\]$', diagram.group(1), re.M))
+    for name in sorted(nodes ^ services(repo)):
+        report.add("контейнеры", c4, f"сервис {name} указан только в одном из двух мест: Compose и C2")
+
 
 # ---------- команды ----------
 

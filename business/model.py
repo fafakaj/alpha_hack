@@ -40,6 +40,10 @@ class Assumptions:
     radar_cor_uplift: float = 1.4           # [гипотеза] отрицательный отбор: радар приходит к клиентам в кассовом стрессе — риск ×1,4 к среднему по овердрафтам
     radar_incrementality: float = 0.70      # [гипотеза] каннибализация 30%: столько лимитов клиенты взяли бы и без радара — меряется контрольной группой
 
+    # Предложения банка: отдельная аудитория экспресса вне радара и органических заявок.
+    offer_clients: int = 0                  # уникальных клиентов при полном охвате за год
+    offer_application_lift: float = 0       # разница долей подавших заявку в показе и контроле, до замера — 0
+
     # Онлайн-заявки на небольшие кредиты (экспресс)
     online_applications: int = 200_000      # [гипотеза] начатых онлайн-заявок МСБ в год при полном охвате
     completion_asis: float = 0.55           # [гипотеза] доля начатых заявок, которые доходят до отправки
@@ -175,13 +179,15 @@ class YearResult:
     extra_loans: float = 0
     radar_margin: float = 0
     conversion_margin: float = 0
+    offer_loans: float = 0
+    offer_margin: float = 0
     ops_saving: float = 0
     risk_saving: float = 0
     costs: float = 0
 
     @property
     def benefit(self) -> float:
-        return self.radar_margin + self.conversion_margin + self.ops_saving + self.risk_saving
+        return self.radar_margin + self.conversion_margin + self.offer_margin + self.ops_saving + self.risk_saving
 
     @property
     def net(self) -> float:
@@ -194,6 +200,7 @@ def simulate(a: Assumptions) -> list[YearResult]:
     results: list[YearResult] = []
     od_stock = 0.0      # лимиты, действующие на начало года (овердрафт продлевается ежегодно)
     loans_stock: list[float] = []  # выданные экспресс-кредиты, живут avg_term_years
+    offers_stock: list[float] = []
 
     for y in range(a.years):
         cov = a.rollout[min(y, len(a.rollout) - 1)]
@@ -212,6 +219,11 @@ def simulate(a: Assumptions) -> list[YearResult]:
         loans_stock.append(r.extra_loans)
         alive = sum(loans_stock[-int(a.avg_term_years):])
         r.conversion_margin = alive * ex.margin
+
+        # Используем прирост относительно контроля. До пилота канал даёт нулевой вклад.
+        r.offer_loans = a.offer_clients * cov * a.offer_application_lift * a.approval_rate * a.offer_acceptance
+        offers_stock.append(r.offer_loans)
+        r.offer_margin = sum(offers_stock[-int(a.avg_term_years):]) * ex.margin
 
         # 3. Меньше ручного андеррайтинга
         submitted = apps * (a.completion_asis + a.completion_uplift)
@@ -305,6 +317,8 @@ def scenario_table(name: str, a: Assumptions) -> tuple[str, dict]:
         "| Доп. кредитов за счёт конверсии, шт. | " + " | ".join(fmt(r.extra_loans, 0) for r in res) + " |",
         "| Маржа овердрафтов из радара | " + " | ".join(fmt(r.radar_margin) for r in res) + " |",
         "| Маржа доп. кредитов | " + " | ".join(fmt(r.conversion_margin) for r in res) + " |",
+        "| Доп. выдачи по предложениям банка, шт. | " + " | ".join(fmt(r.offer_loans, 0) for r in res) + " |",
+        "| Маржа предложений банка | " + " | ".join(fmt(r.offer_margin) for r in res) + " |",
         "| Экономия на ручном андеррайтинге | " + " | ".join(fmt(r.ops_saving) for r in res) + " |",
         "| Снижение стоимости риска | " + " | ".join(fmt(r.risk_saving) for r in res) + " |",
         "| **Эффект** | " + " | ".join(f"**{fmt(r.benefit)}**" for r in res) + " |",
@@ -355,9 +369,15 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--csv", type=Path, help="папка для CSV-выгрузки")
+    parser.add_argument("--offer-clients", type=int, default=0, help="годовая отдельная аудитория предложений экспресса при полном охвате")
+    parser.add_argument("--offer-application-lift", type=float, default=0, help="доля с заявкой в группе показа минус доля в контроле")
     args = parser.parse_args()
+    if args.offer_clients < 0 or not -1 <= args.offer_application_lift <= 1:
+        parser.error("Число клиентов должно быть неотрицательным, разница долей — от −1 до 1")
 
-    base = SCENARIOS["Базовый"]
+    scenarios = {name: replace(a, offer_clients=args.offer_clients, offer_application_lift=args.offer_application_lift)
+                 for name, a in SCENARIOS.items()}
+    base = scenarios["Базовый"]
     print("## Юнит-экономика (базовый сценарий)\n")
     print(unit_table(base), "\n")
     print(
@@ -371,7 +391,7 @@ def main() -> None:
 
     summaries = []
     print("## Эффект по годам\n")
-    for name, a in SCENARIOS.items():
+    for name, a in scenarios.items():
         table, summary = scenario_table(name, a)
         summaries.append(summary)
         print(table, "\n")
@@ -391,12 +411,12 @@ def main() -> None:
             writer = csv.DictWriter(f, fieldnames=keys)
             writer.writeheader()
             writer.writerows(summaries)
-        for name, a in SCENARIOS.items():
+        for name, a in scenarios.items():
             with open(args.csv / f"years_{name}.csv", "w", newline="", encoding="utf-8-sig") as f:
                 w = csv.writer(f)
-                w.writerow(["Год", "Охват", "Лимиты радара", "Доп. кредиты", "Маржа радара", "Маржа кредитов", "Экономия опер.", "Экономия риска", "Затраты", "Чистый эффект"])
+                w.writerow(["Год", "Охват", "Лимиты радара", "Доп. кредиты", "Маржа радара", "Маржа кредитов", "Экономия опер.", "Экономия риска", "Затраты", "Чистый эффект", "Доп. выдачи по предложениям", "Маржа предложений"])
                 for r in simulate(a):
-                    w.writerow([r.year, r.coverage, round(r.radar_limits), round(r.extra_loans), round(r.radar_margin, 1), round(r.conversion_margin, 1), round(r.ops_saving, 1), round(r.risk_saving, 1), round(r.costs, 1), round(r.net, 1)])
+                    w.writerow([r.year, r.coverage, round(r.radar_limits), round(r.extra_loans), round(r.radar_margin, 1), round(r.conversion_margin, 1), round(r.ops_saving, 1), round(r.risk_saving, 1), round(r.costs, 1), round(r.net, 1), round(r.offer_loans), round(r.offer_margin, 1)])
         print(f"\nCSV сохранены в {args.csv}")
 
 
