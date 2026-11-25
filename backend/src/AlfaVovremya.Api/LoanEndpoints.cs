@@ -36,7 +36,8 @@ public sealed record ReversalRequest(string? Reason);
 
 public sealed record TrancheDecisionRequest(TrancheVerdict Verdict, string? Comment);
 
-public sealed record IncomeDropRequest(string Inn, decimal Factor);
+/// <summary>Spent — сколько денег кредита уже потрачено на цель: на стенде покупки в выписке нет, и остаток выглядел бы полным.</summary>
+public sealed record IncomeDropRequest(string Inn, decimal Factor, decimal Spent = 0);
 
 public sealed record IncomeDropDto(string Inn, decimal Factor, int LoansChecked);
 
@@ -289,15 +290,16 @@ public static class LoanEndpoints
                 if (!TimeTravel(config)) return Results.NotFound();
                 var inn = new AlfaVovremya.Domain.Common.Inn(r.Inn).Value;
                 if (r.Factor is < 0 or > 2) return Results.Problem("factor — доля от обычных поступлений: 0…2", statusCode: BadRequest);
+                if (r.Spent < 0) return Results.Problem("spent — потраченная сумма, не меньше нуля", statusCode: BadRequest);
                 var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
-                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/incomes", new { inn, factor = r.Factor }, ct);
+                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/incomes", new { inn, factor = r.Factor, spent = r.Spent }, ct);
                 if (!response.IsSuccessStatusCode) return Results.Problem("mock-external не принял переключатель", statusCode: Unavailable);
                 await offers.QueueScanAsync(inn, ct);
                 return Results.Ok(new IncomeDropDto(inn, r.Factor, await signals.RefreshCompanyAsync(inn, ct)));
             })
             .RequiresAnalyst()
             .Produces<IncomeDropDto>().Problems(BadRequest, NotFound, Unprocessable, Unavailable)
-            .WithTags("Демо").WithSummary("Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика");
+            .WithTags("Демо").WithSummary("Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть) и spent — сколько денег кредита потрачено на цель. Флаг Demo:AllowTimeTravel и роль аналитика");
 
         // Сдвигает дату одного кредита, а не часы сервера. Флаг независим от Demo:AllowReset
         api.MapPost("/demo/loans/{id:guid}/advance", async (Guid id, AdvanceLoanRequest r, IConfiguration config, LoanService s, ILoggerFactory logs, ClaimsPrincipal user, CancellationToken ct) =>

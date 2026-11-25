@@ -52,6 +52,9 @@ public sealed class DemoData(
             && await SentOnceAsync(Demin, FactoryInn, marina, new DraftTerms(ProductCode.Secured, 55_000_000, 120, "Модернизация производства", true, false, FactoryPledge), "demo-factory", ct) is { } factory)
             await loans.ConfirmDraftAsync(FactoryInn, factory.Id, AllConsents, factory.DraftRevision, marina, ct);
 
+        // Завод: вторая заявка того же агента — ещё черновик, ход за агентом
+        await DraftOnceAsync(Demin, FactoryInn, marina, new DraftTerms(ProductCode.Express, 3_000_000, 24, "Оснастка для нового станка", false, false), "demo-factory-draft", ct);
+
         // Логистика: одна заявка ждёт подтверждения клиента, вторая — ещё черновик, клиент её не видит
         await SentOnceAsync(Sokolova, LogisticsInn, Endpoints.Actor(null), new DraftTerms(ProductCode.Express, 2_000_000, 24, "Ремонт тягачей", false, false), "demo-logistics", ct);
         await DraftOnceAsync(Sokolova, LogisticsInn, Endpoints.Actor(null), new DraftTerms(ProductCode.Growth, 6_000_000, 36, "Второй склад", false, false), "demo-logistics-draft", ct);

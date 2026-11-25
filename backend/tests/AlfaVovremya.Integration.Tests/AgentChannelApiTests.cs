@@ -496,6 +496,37 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         Assert.NotEmpty(ApplicationDto.ForClient(application).Decision!.StopFactors); // клиент причины видит
     }
 
+    [Fact]
+    public async Task J5_R3_agent_sees_terms_only_after_bank_decides_and_never_limits()
+    {
+        await using var services = postgres.CreateServices(new FixedTimeProvider());
+        await postgres.ResetAsync();
+        var id = await OutboxWorkerTests.SubmitAsync(services, "factory", ProductCode.Secured, 55_000_000, 120);
+        var worker = PostgresFixture.CreateWorker(services);
+        for (var i = 0; i < 20; i++)
+            foreach (var message in await worker.LeaseAsync(Ct)) await worker.ProcessAsync(message, Ct);
+        var application = await OutboxWorkerTests.LoadAsync(services, id);
+        Assert.Equal(ApplicationStatus.ManualReview, application.Status);
+        Assert.NotNull(application.Decision!.Offer); // движок условия посчитал, но банк ещё не решил
+
+        var dto = ApplicationDto.ForAgent(application).Decision!;
+        Assert.Null(dto.Offer);
+        Assert.Equal((0m, 0m, null), (dto.Limit, dto.MaxAmountByDscr, dto.MaxAmountByCollateral));
+    }
+
+    [Fact]
+    public async Task J8_R5_agent_sees_client_name_only_while_access_is_active()
+    {
+        await using var api = await ApiAsync(new Dictionary<string, string?> { ["Demo:AllowReset"] = "true" });
+        using var staff = await StaffClientAsync(api, "analyst");
+        Assert.Equal(HttpStatusCode.NoContent, await CallAsync(staff, "POST", "/api/v1/demo/reset"));
+        using var http = await AgentClientAsync(api, "sokolova");
+        var rows = (await JsonAsync(await http.GetAsync("/api/v1/agent/clients", Ct))).EnumerateArray().ToList();
+        string? Name(string inn) => rows.Single(r => r.GetProperty("companyInn").GetString() == inn).TryGetProperty("companyName", out var n) ? n.GetString() : null;
+        Assert.Equal("ООО «ВолгаТрансЛогистик»", Name(Logistics));
+        Assert.Null(Name(SeedPersonas.Get("construction").Inn)); // запрос ждёт ответа клиента
+    }
+
     // ---------- Вознаграждение и уведомления ----------
 
     [Fact]
@@ -680,6 +711,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         Assert.Contains((Logistics, ApplicationStatus.Draft), before.Applications);
         Assert.Contains((Coffee, ApplicationStatus.Draft), before.Applications);
         Assert.Contains((SeedPersonas.Get("factory").Inn, ApplicationStatus.Submitted), before.Applications);
+        Assert.Contains((SeedPersonas.Get("factory").Inn, ApplicationStatus.Draft), before.Applications);
         Assert.Equal([MandateStatus.Pending, MandateStatus.Active, MandateStatus.Revoked], before.Mandates.Distinct().Order());
 
         await InScopeAsync(api, async s => { await s.GetRequiredService<DemoData>().SeedAsync(Ct); return 0; }); // перезапуск API

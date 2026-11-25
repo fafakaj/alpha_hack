@@ -170,6 +170,8 @@ def as_staff(page, login):
     page.locator("form input:not([type=checkbox]):not([type=password])").first.fill(login)
     page.locator("input[type=password]").fill("alfa-demo")
     page.locator("form button[type=submit]").click()
+    # Дальше тест может открыть другой адрес: без ожидания переход обрывает ответ входа
+    page.locator("input[type=password]").wait_for(state="detached")
 
 
 def staff_token(name):

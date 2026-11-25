@@ -232,3 +232,32 @@ def test_four_apps_keep_their_sessions_on_reload(page):
     agent.get_by_role("heading", name="Клиенты", exact=True).wait_for()
     bank.get_by_role("heading", name="Очередь заявок").wait_for()
     assert len({tab.title() for tab in (public, client, agent, bank)}) == 4
+
+
+@pytest.mark.browser
+# verifies: J4-R5
+def test_client_without_session_opens_deep_link_returns_there_after_login(page):
+    page.goto(f"{WEB}/app/loans")
+    page.wait_for_url("**/app/start**")
+    page.get_by_role("button", name="Кофейня").click()
+    page.get_by_role("button", name="Далее", exact=True).click()
+    for box in page.get_by_role("checkbox").all():
+        box.focus()
+        box.press("Space")
+    page.get_by_role("button", name="Открыть кабинет").click()
+    page.wait_for_url(f"{WEB}/app/loans")
+
+
+@pytest.mark.browser
+# verifies: J8-R5 J5-R3
+def test_agent_sees_client_name_time_and_no_offer_before_bank_decision(page):
+    page.goto(f"{WEB}/agent/")
+    page.get_by_label("Логин", exact=True).fill("demin")
+    page.get_by_label("Пароль", exact=True).fill("alfa-demo")
+    page.get_by_role("button", name="Войти", exact=True).click()
+    page.get_by_text("ТехПрофиль").first.wait_for()
+    page.get_by_role("link", name="Инвестиционный под залог").first.click()
+    page.get_by_role("heading", name="История заявки").wait_for()
+    body = page.locator("body").inner_text()
+    assert "Оферта:" not in body and "20,5%" not in body
+    assert re.search(r"\d{1,2} [а-я]+, \d\d:\d\d", body), "в истории нет времени"

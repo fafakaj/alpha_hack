@@ -86,3 +86,24 @@ def test_database_restarted_service_recovers(coffee):
     container("restart", "postgres")
     wait_until(ready, bool, "готовность после перезапуска БД", 90)
     assert coffee.decided(coffee.submit("EXPRESS", 800_000, 24))["status"] == "APPROVED"
+
+
+# verifies: J11-R2 J7-R4
+def test_client_api_recreated_with_new_address_gateway_finds_it():
+    """Обновление на сервере пересоздаёт контейнер: адрес API другой, а вход не перезапускали."""
+    if not PROJECT:
+        pytest.skip("Укажите COMPOSE_PROJECT изолированного тестового стенда")
+    name, net, squatter = f"{PROJECT}-api-client-1", f"{PROJECT}_public", f"{PROJECT}-squatter"
+    taken = subprocess.run(["docker", "inspect", name, "--format", "{{(index .NetworkSettings.Networks \"" + net + "\").IPAddress}}"],
+                           check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+    image = subprocess.run(["docker", "inspect", f"{PROJECT}-gateway-public-1", "--format", "{{.Config.Image}}"], check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+    try:
+        # Прежний адрес занимает другой контейнер — API в сети получает новый
+        subprocess.run(["docker", "network", "disconnect", net, name], check=True, capture_output=True, timeout=30)
+        subprocess.run(["docker", "run", "-d", "--rm", "--name", squatter, "--network", net, "--ip", taken, "--entrypoint", "sleep", image, "300"], check=True, capture_output=True, timeout=60)
+        subprocess.run(["docker", "network", "connect", "--alias", "api-client", net, name], check=True, capture_output=True, timeout=30)
+        wait_until(lambda: requests.get(f"{WEB}/api/v1/products", timeout=10).status_code, lambda code: code == 200, "вход нашёл API по новому адресу", 45)
+    finally:
+        subprocess.run(["docker", "kill", squatter], capture_output=True, timeout=30)
+        container("restart", "api-client")
+        wait_until(lambda: requests.get(f"{WEB}/api/v1/products", timeout=10).status_code, lambda code: code == 200, "клиентский API доступен", 90)

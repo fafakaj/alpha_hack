@@ -67,6 +67,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     mem_limit: 512m
+    # Без автозапуска стенд после перезагрузки сервера остался бы без базы
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U alfa -d alfa"]
       interval: 3s
@@ -113,6 +115,7 @@ services:
       # Новая компания с верным ИНН регистрируется: профиль синтетический (J16-R5)
       Seed__Synthesize: "true"
     mem_limit: 256m
+    restart: unless-stopped
     read_only: true
     security_opt: ["no-new-privileges:true"]
 

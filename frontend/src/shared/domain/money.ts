@@ -33,6 +33,11 @@ export function formatDate(ts: number | string): string {
   return new Date(ts).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 }
 
+/** «26 ноября, 14:05» — для журнала действий */
+export function formatMoment(ts: number | string): string {
+  return `${formatDate(ts)}, ${new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
 export function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }

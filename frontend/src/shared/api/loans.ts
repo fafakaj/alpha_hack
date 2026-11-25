@@ -255,7 +255,7 @@ export const loansApi = {
   reverse: (id: string, operationId: string, reason: string) => request<BankLoanDto>('POST', `/backoffice/loans/${id}/operations/${operationId}/reversal`, { reason }),
   trancheDocument: (id: string, documentId: string) => requestBlob(`/backoffice/loans/${id}/documents/${documentId}`),
   /** Демо: поступления компании — доля от обычных; 1 — вернуть */
-  setIncome: (inn: string, factor: number) => request<{ loansChecked: number }>('POST', '/demo/income', { inn, factor }),
+  setIncome: (inn: string, factor: number, spent = 0) => request<{ loansChecked: number }>('POST', '/demo/income', { inn, factor, spent }),
   portfolio: (delay: string | null, signal: string | null = null) => {
     const query = new URLSearchParams({ ...(delay ? { delay } : {}), ...(signal ? { signal } : {}) }).toString();
     return request<PortfolioDto>('GET', `/backoffice/loans${query ? `?${query}` : ''}`);

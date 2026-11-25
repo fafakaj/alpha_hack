@@ -13,6 +13,7 @@ using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace AlfaVovremya.Api;
 
@@ -46,8 +47,15 @@ public static class AgentEndpoints
                     (long)Math.Max(0, (now - t.Application.UpdatedAt).TotalMinutes)));
         }).WithSummary("Задачи агента по срочности");
 
-        agent.MapGet("/clients", async (HttpContext http, AgentMandateService mandates, TimeProvider clock, CancellationToken ct) =>
-            (await mandates.ListByAgentAsync(AgentAuth.Current(http), ct)).Select(m => AgentMandateRow.From(m, clock.GetUtcNow())))
+        agent.MapGet("/clients", async (HttpContext http, AgentMandateService mandates, IBorrowerDataGateway gateway, IMemoryCache cache, TimeProvider clock, CancellationToken ct) =>
+        {
+            var now = clock.GetUtcNow();
+            var list = await mandates.ListByAgentAsync(AgentAuth.Current(http), ct);
+            // Название видно там же, где карточка клиента: доступ действует и даёт просмотр заявок
+            return await Task.WhenAll(list.Select(async m => AgentMandateRow.From(m, now,
+                MandateDto.From(m, now) is { Status: MandateStatus.Active } dto && dto.Rights.Contains(MandateRights.ViewApplications)
+                    ? await NameAsync(gateway, cache, m.CompanyInn, ct) : null)));
+        })
             .WithSummary("Клиенты и состояние доступа");
 
         agent.MapPost("/mandates/{id:guid}/renewals", async (Guid id, RenewalRequest r, HttpContext http,
@@ -166,6 +174,24 @@ public static class AgentEndpoints
 
         agent.MapDraftChecks();
         agent.MapAgentAutonomy();
+    }
+
+    /// <summary>Название из реестра, в памяти — полчаса. Реестр молчит — список откроется с одним ИНН.</summary>
+    private static async Task<string?> NameAsync(IBorrowerDataGateway gateway, IMemoryCache cache, string inn, CancellationToken ct)
+    {
+        var key = $"agent-client-name:{inn}";
+        if (cache.TryGetValue(key, out string? known)) return known;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            if (await gateway.FindRegistrationAsync(inn, limit.Token) is not { } company) return null;
+            return cache.Set(key, company.Name, TimeSpan.FromMinutes(30));
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is ExternalSourceUnavailableException or OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static int Priority(StepAction action) => action switch

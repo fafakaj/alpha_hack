@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { allProducts, useProducts } from '../../shared/domain/products';
-import { formatDate, formatPercent, formatRub } from '../../shared/domain/money';
+import { formatMoment, formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { STATUS_LABEL } from '../../shared/domain/status';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
@@ -20,7 +20,7 @@ function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheA
   return call<TrancheAdvice | undefined>(`/clients/${encodeURIComponent(inn)}/tranche-advice`, 'POST', body);
 }
 import { CollateralFields, completePledge, type PledgeDraft } from '../../shared/ui/CollateralFields';
-import { AgentError, appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
+import { AgentError, appPath, appUrl, call, clientLabel, clientName, type Application, type Checks, type Picks, type Quote } from './api';
 import { HintPanel } from './HintPanel';
 import type { Portfolio } from './main';
 import { ProposalForm } from './Proposal';
@@ -45,13 +45,14 @@ export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): voi
   return (
     <>
       {!offer && <ProposalForm key={'ai-' + inn} inn={inn} refresh={refresh} />}
-      <Editor key={`${inn}-${offerId ?? ''}`} inn={inn} offer={offer} refresh={refresh} />
+      <Editor key={`${inn}-${offerId ?? ''}`} inn={inn} client={clientLabel(data.clients, inn)} offer={offer} refresh={refresh} />
     </>
   );
 }
 
 function Editor({
   inn,
+  client,
   existing,
   conflicted,
   offer,
@@ -59,6 +60,7 @@ function Editor({
   updated,
 }: {
   inn: string;
+  client: string;
   existing?: Application;
   conflicted?(): void;
   offer?: AssignedOffer;
@@ -165,7 +167,7 @@ function Editor({
       onChange={() => setQuote(undefined)}
     >
       <h2>{existing ? 'Изменить условия' : 'Новая заявка'}</h2>
-      <p>ИНН клиента {inn}</p>
+      <p>{client}</p>
       <fieldset disabled={busy}>
         <label>
           Цель кредита
@@ -218,6 +220,7 @@ function Editor({
             Сумма, ₽
             <input
               type="number"
+              aria-describedby="agent-limits"
               min={current?.minAmount ?? 1}
               max={current?.maxAmount}
               step="0.01"
@@ -231,6 +234,7 @@ function Editor({
             Срок, месяцев
             <input
               type="number"
+              aria-describedby="agent-limits"
               min={current?.minTerm ?? 1}
               max={current?.maxTerm}
               required
@@ -240,6 +244,12 @@ function Editor({
             />
           </label>
         </div>
+        {current && (
+          <p className="muted" id="agent-limits">
+            {current.name}: от {formatRubShort(current.minAmount)} до {formatRubShort(current.maxAmount)}, {current.minTerm}–{current.maxTerm} мес.
+            {current.collateral === 'required' ? ' Нужен залог.' : current.collateral === 'optional' ? ' Залог не обязателен.' : ''}
+          </p>
+        )}
         {current?.collateral === 'optional' && (
           <label className="agent-check">
             <input type="checkbox" checked={collateral} disabled={!!offer} onChange={(e) => setCollateral(e.target.checked)} />
@@ -344,6 +354,7 @@ export function ApplicationScreen({ clients, refresh }: { clients: Mandate[]; re
       key={`${inn}:${id}`}
       inn={inn}
       id={id}
+      clients={clients}
       refresh={refresh}
       canPrepare={grant.rights.includes('PREPARE_APPLICATIONS')}
       canUpload={grant.rights.includes('UPLOAD_DOCUMENTS')}
@@ -354,12 +365,14 @@ export function ApplicationScreen({ clients, refresh }: { clients: Mandate[]; re
 function Details({
   inn,
   id,
+  clients,
   refresh,
   canPrepare,
   canUpload,
 }: {
   inn: string;
   id: string;
+  clients: Mandate[];
   refresh(): void;
   canPrepare: boolean;
   canUpload: boolean;
@@ -469,7 +482,7 @@ function Details({
   const hasUpload = canUpload && (isDraft || app.status === 'NEED_INFO');
   return (
     <>
-      <Link to={`/agent/clients/${inn}`}>К клиенту {inn}</Link>
+      <Link to={`/agent/clients/${inn}`}>{clientName(clients, inn)}</Link>
       <h1>Заявка {app.number}</h1>
       <section className="card">
         <StatusBadge status={app.status} />
@@ -485,8 +498,8 @@ function Details({
         {loan && <p>Кредит: {loan}</p>}
         {app.decision?.offer && (
           <p>
-            Оферта: {formatRub(app.decision.offer.amount)} · {formatPercent(app.decision.offer.rate)} годовых. Условия принимает
-            клиент.
+            {['APPROVED', 'COUNTER_OFFER'].includes(app.status) ? 'Оферта' : 'Условия'}: {formatRub(app.decision.offer.amount)} ·{' '}
+            {formatPercent(app.decision.offer.rate)} годовых. Условия принимает клиент.
           </p>
         )}
         {canPrepare && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
@@ -500,6 +513,7 @@ function Details({
         <Editor
           key={edit.agent.revision}
           inn={inn}
+          client={clientLabel(clients, inn)}
           existing={edit}
           conflicted={() => {
             setEdit(undefined);
@@ -686,7 +700,7 @@ function Details({
         <ol>
           {app.history.map((h, i) => (
             <li key={`${h.at}-${i}`}>
-              <strong>{STATUS_LABEL[h.to]}</strong> · {h.actor} · {formatDate(h.at)}
+              <strong>{STATUS_LABEL[h.to]}</strong> · {h.actor} · {formatMoment(h.at)}
               {h.note && <p>{h.note}</p>}
             </li>
           ))}

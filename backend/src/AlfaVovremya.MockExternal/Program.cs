@@ -78,7 +78,7 @@ app.MapPost("/bki/reports", (BureauRequest request, PersonaStore store) => store
 app.MapGet("/rko/{inn}/profile", (string inn, PersonaStore store, IncomeRegistry incomes) => store.Find(inn) is { } p
     ? Results.Ok(new
     {
-        p.Cash.BalanceToday,
+        BalanceToday = p.Cash.BalanceToday - incomes.SpentBy(inn),
         p.Cash.AvgDailyIncome,
         p.Cash.Seasonality,
         p.Cash.Recurring,
@@ -104,7 +104,7 @@ app.MapGet("/admin/incomes", (IncomeRegistry incomes) => incomes.Snapshot());
 app.MapPost("/admin/incomes", (IncomeRequest request, IncomeRegistry incomes) =>
 {
     if (request.Factor is < 0 or > 2) return Results.BadRequest(new { error = "factor: 0…2" });
-    incomes.Set(request.Inn, request.Factor);
+    incomes.Set(request.Inn, request.Factor, request.Spent);
     return Results.Ok(incomes.Snapshot());
 });
 
@@ -143,7 +143,7 @@ namespace AlfaVovremya.MockExternal
 
     public sealed record CompanyRequest(string Inn, string Template);
 
-    public sealed record IncomeRequest(string Inn, decimal Factor);
+    public sealed record IncomeRequest(string Inn, decimal Factor, decimal Spent = 0);
 
     public sealed class IncomeRegistry
     {
@@ -151,8 +151,15 @@ namespace AlfaVovremya.MockExternal
 
         public decimal FactorFor(string inn) => _factors.GetValueOrDefault(inn, 1);
 
-        public void Set(string inn, decimal factor)
+        private readonly ConcurrentDictionary<string, decimal> _spent = new();
+
+        /// <summary>Деньги кредита, потраченные на цель: в выписке образца такой покупки нет.</summary>
+        public decimal SpentBy(string inn) => _spent.GetValueOrDefault(inn);
+
+        public void Set(string inn, decimal factor, decimal spent)
         {
+            if (spent == 0) _spent.TryRemove(inn, out _);
+            else _spent[inn] = spent;
             if (factor == 1) _factors.TryRemove(inn, out _);
             else _factors[inn] = factor;
         }

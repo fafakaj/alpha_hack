@@ -376,7 +376,7 @@
         "tags": [
           "Демо"
         ],
-        "summary": "Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика",
+        "summary": "Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть) и spent — сколько денег кредита потрачено на цель. Флаг Demo:AllowTimeTravel и роль аналитика",
         "requestBody": {
           "content": {
             "application/json": {
@@ -12867,6 +12867,12 @@
                 "$ref": "#/components/schemas/MandateRenewal"
               }
             ]
+          },
+          "companyName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -16784,6 +16790,15 @@
               "string"
             ],
             "format": "double"
+          },
+          "spent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double",
+            "default": 0
           }
         }
       },

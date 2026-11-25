@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { formatDate, formatPercent, formatRub } from '../../shared/domain/money';
+import { formatDate, formatMoment, formatPercent, formatRub } from '../../shared/domain/money';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
-import { appUrl, call, rights, type Application, type ClientProfile, type Mandate, type MandateStatus, type Right } from './api';
+import { appUrl, call, clientLabel, clientName, rights, type Application, type ClientProfile, type Mandate, type MandateStatus, type Right } from './api';
 import type { Portfolio } from './main';
 import { ActionLog } from './ActionLog';
 import type { AssignedOffer } from './api';
 
-function BankOffers({offers}: {offers: AssignedOffer[]}) {
+function BankOffers({offers, clients}: {offers: AssignedOffer[]; clients: Mandate[]}) {
   if (!offers.length) return null;
   return <section className="card">
     <h2>Предложите клиенту</h2>
     <ul className="agent-list">{offers.map(o=><li key={o.id}>
       <div><strong>{o.productName} · {formatRub(o.amount)}</strong>
-        <small>ИНН {o.companyInn} · {o.termMonths} мес. · {formatPercent(o.rate)} годовых · до {formatDate(o.validUntil)}</small>
+        <small>{clientLabel(clients, o.companyInn)} · {o.termMonths} мес. · {formatPercent(o.rate)} годовых · до {formatDate(o.validUntil)}</small>
         <p>{o.why}</p>
       </div>
       <Link to={`/agent/clients/${o.companyInn}/new?offer=${encodeURIComponent(o.id)}`}>Подготовить заявку по предложению</Link>
@@ -28,10 +28,16 @@ const access: Record<MandateStatus, string> = {
   REVOKED: 'Отозван',
   EXPIRED: 'Истёк',
 };
+/** Сколько заявка ждёт агента: минуты — только пока их мало */
+export function waiting(minutes: number): string {
+  if (minutes < 60) return `ждёт ${minutes} мин.`;
+  if (minutes < 1440) return `ждёт ${Math.floor(minutes / 60)} ч.`;
+  return `ждёт ${Math.floor(minutes / 1440)} дн.`;
+}
 const closed = ['REJECTED', 'CANCELLED', 'DISBURSED'];
 type Props = { data: Portfolio; refresh(): void };
 
-function Applications({ items }: { items: Application[] }) {
+function Applications({ items, clients }: { items: Application[]; clients: Mandate[] }) {
   return items.length ? (
     <ul className="agent-list">
       {items.map((a) => (
@@ -41,7 +47,7 @@ function Applications({ items }: { items: Application[] }) {
               {a.number} · {a.productName}
             </Link>
             <small>
-              ИНН {a.companyInn} · {formatRub(a.amount)}
+              {clientLabel(clients, a.companyInn)} · {formatRub(a.amount)}
             </small>
           </div>
           <div>
@@ -62,7 +68,7 @@ export function Home({ data }: { data: Portfolio }) {
   const visible = apps.filter(
     (a) =>
       (!who || who === a.nextStep.turn) &&
-      `${a.number} ${a.companyInn} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
+      `${a.number} ${clientLabel(data.clients, a.companyInn)} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
   return (
     <>
@@ -89,7 +95,7 @@ export function Home({ data }: { data: Portfolio }) {
                 <div>
                   <Link to={appUrl(t.application)}>{t.step.title}</Link>
                   <small>
-                    {t.application.number} · ИНН {t.application.companyInn} · ожидание {t.waitingMinutes} мин.
+                    {t.application.number} · {clientName(data.clients, t.application.companyInn)} · {waiting(t.waitingMinutes)}
                   </small>
                 </div>
                 <span>{t.step.hint}</span>
@@ -100,12 +106,12 @@ export function Home({ data }: { data: Portfolio }) {
           <p>Сейчас задач нет.</p>
         )}
       </section>
-      <BankOffers offers={data.offers} />
+      <BankOffers offers={data.offers} clients={data.clients} />
       <section className="card">
         <h2>Все заявки</h2>
         <div className="agent-row">
           <label>
-            Номер, ИНН или продукт
+            Номер, клиент, ИНН или продукт
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <label>
@@ -120,7 +126,7 @@ export function Home({ data }: { data: Portfolio }) {
             </select>
           </label>
         </div>
-        <Applications items={visible} />
+        <Applications items={visible} clients={data.clients} />
       </section>
     </>
   );
@@ -196,8 +202,8 @@ export function Clients({ data, refresh }: Props) {
   const accounts = inn ? data.clients.filter((c) => c.companyInn === inn) : data.clients;
   return (
     <>
-      <h1>{inn ? `Клиент ${inn}` : 'Клиенты'}</h1>
-      {inn && <BankOffers offers={data.offers.filter(o=>o.companyInn===inn)}/>}
+      <h1>{inn ? clientName(data.clients, inn) : 'Клиенты'}</h1>
+      {inn && <BankOffers offers={data.offers.filter(o=>o.companyInn===inn)} clients={data.clients}/>}
       {inn && <Link to="/agent/clients">Все клиенты</Link>}
       {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS')) && (
         <Profile key={inn} inn={inn} />
@@ -209,7 +215,7 @@ export function Clients({ data, refresh }: Props) {
             {accounts.map((c) => (
               <li key={c.id}>
                 <div>
-                  <Link to={`/agent/clients/${c.companyInn}`}>{c.companyName || `ИНН ${c.companyInn}`}</Link>
+                  <Link to={`/agent/clients/${c.companyInn}`}>{clientLabel(data.clients, c.companyInn)}</Link>
                   <small>
                     {access[c.status]} · до {formatDate(c.validUntil)}
                   </small>
@@ -229,7 +235,7 @@ export function Clients({ data, refresh }: Props) {
       {inn && (
         <section className="card">
           <h2>Заявки клиента</h2>
-          <Applications items={data.applications.filter((a) => a.companyInn === inn)} />
+          <Applications items={data.applications.filter((a) => a.companyInn === inn)} clients={data.clients} />
         </section>
       )}
       {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS')) && (
@@ -392,7 +398,7 @@ export function Notifications({ data, refresh }: Props) {
                   <div>
                     <strong>{n.title}</strong>
                     <small>
-                      {formatDate(n.createdAt)} · {n.read ? 'Прочитано' : 'Новое'}
+                      {formatMoment(n.createdAt)} · {n.read ? 'Прочитано' : 'Новое'}
                     </small>
                     <p>{n.text}</p>
                     {a ? (

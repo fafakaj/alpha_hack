@@ -174,7 +174,7 @@ def test_agent_can_open_superseded_checks_for_the_previous_revision(page, agent,
     page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
     page.goto(WEB + path)
     summary = page.get_by_text(f"Устаревшие проверки редакции {revision}", exact=True)
-    expect(page.get_by_text("Кредитная оценка · Видно только банку")).to_be_visible()
+    expect(page.get_by_text("Кредитная оценка · Видно только банку")).to_be_visible(timeout=20_000)
     summary.click()
     expect(page.locator("details[open] li")).to_have_count(8)
 

@@ -69,6 +69,14 @@ def test_client_income_drops_signal_comes_before_due_date(coffee, loan, analyst)
 
 
 # verifies: J3-R14
+def test_client_spends_loan_and_income_stops_shortage_signal_comes_before_due_date(coffee, loan, analyst):
+    # verifies: J3-R13 J3-R14
+    analyst.post("/demo/income", {"inn": coffee.inn, "factor": 0, "spent": loan["approvedAmount"]})
+    card = coffee.get(f"{coffee.base}/loans/{loan['id']}")["loan"]
+    signal = next(s for s in card["signals"] if s["code"] == "SHORT_FOR_PAYMENT")
+    assert signal["level"] == "RED" and signal["raisedOn"] < card["nextStep"]["on"]
+
+
 def test_client_income_recovers_signal_closes_itself(coffee, loan, analyst):
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 0.2})
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 1})

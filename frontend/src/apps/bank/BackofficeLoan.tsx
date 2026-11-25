@@ -156,18 +156,19 @@ function TimeTravel({ loan, inn, reload }: { loan: LoanDto; inn: string; reload:
       <div className="row" style={{ marginTop: 10 }}>
         <span className="label">Поступления клиента</span>
         {[
-          { label: 'Упали на 60%', factor: 0.4 },
-          { label: 'Нет поступлений', factor: 0 },
-          { label: 'Как обычно', factor: 1 },
+          { label: 'Упали на 60%', factor: 0.4, spent: 0 },
+          { label: 'Нет поступлений', factor: 0, spent: 0 },
+          { label: 'Нет поступлений, кредит потрачен', factor: 0, spent: loan.approvedAmount },
+          { label: 'Как обычно', factor: 1, spent: 0 },
         ].map((x) => (
           <Button
-            key={x.factor}
+            key={x.label}
             view="secondary"
             size={40}
             onClick={() => {
               setError(null);
               loansApi
-                .setIncome(inn, x.factor)
+                .setIncome(inn, x.factor, x.spent)
                 .then(reload)
                 .catch((e: Error) => setError(e.message));
             }}

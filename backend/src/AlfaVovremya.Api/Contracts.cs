@@ -269,7 +269,8 @@ public sealed record ApplicationDto(
         return dto with
         {
             Checks = [],
-            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null } : null,
+            // До решения аналитика расчёт движка — не оферта: агенту его не показываем. Пределы лимита — внутренняя оценка банка
+            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null, Limit = 0, MaxAmountByDscr = 0, MaxAmountByCollateral = null, Offer = a.Status == ApplicationStatus.ManualReview ? null : d.Offer } : null,
             History = dto.History.Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
             Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
             NextStep = StepFor(a, ActorRole.Agent),
