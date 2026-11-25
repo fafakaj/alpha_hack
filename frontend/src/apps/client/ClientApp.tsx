@@ -57,9 +57,9 @@ function CabinetLayout() {
           </nav>
           <div className="sidebar-foot">
             <div className="who">
-              <span className="avatar">{persona.user.name.slice(0, 1)}</span>
+              <span className="avatar">{store.session.userName.slice(0, 1)}</span>
               <span>
-                <b>{persona.user.name}</b>
+                <b>{store.session.userName}</b>
                 <small>{persona.shortName}</small>
               </span>
             </div>

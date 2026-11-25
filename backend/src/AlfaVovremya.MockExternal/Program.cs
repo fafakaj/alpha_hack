@@ -199,24 +199,23 @@ namespace AlfaVovremya.MockExternal
             return true;
         }
 
-        /// <summary>Новая компания: образец по форме, размер — от ИНН. Счёт в другом банке: обороты она подтвердит выпиской.</summary>
-        private PersonaSeed Synthesize(string inn)
+        /// <summary>Для нового ИНН строим отдельную синтетическую запись. Выписку клиент предоставляет сам.</summary>
+        private static PersonaSeed Synthesize(string inn)
         {
-            var sample = All.First(p => p.Company.Inn.Length == inn.Length && p.Bureau is { OverdueNow: false });
-            var scale = 0.6m + inn.Sum(c => c - '0') % 10 / 10m;
-            var clone = Clone(sample, inn, inn.Length == 12 ? $"ИП, ИНН {inn} (синтетика)" : $"ООО «Компания {inn[^4..]}» (синтетика)");
-            return clone with
-            {
-                Id = "synthetic-" + inn,
-                Company = clone.Company with { RevenueLastYear = Math.Round(clone.Company.RevenueLastYear * scale), RevenuePrevYear = Math.Round(clone.Company.RevenuePrevYear * scale) },
-                Cash = clone.Cash with
-                {
-                    BalanceToday = Math.Round(clone.Cash.BalanceToday * scale),
-                    AvgDailyIncome = Math.Round(clone.Cash.AvgDailyIncome * scale),
-                    Recurring = [.. clone.Cash.Recurring.Select(r => r with { Amount = Math.Round(r.Amount * scale) })],
-                },
-                HasStatements = false,
-            };
+            var individual = inn.Length == 12;
+            var form = individual ? "ИП" : "ООО";
+            var name = $"{form} «Компания {inn}» (синтетика)";
+            var director = $"Представитель компании {inn}";
+            var ogrnBase = (individual ? "32" : "12") + inn;
+            var ogrn = ogrnBase + (long.Parse(ogrnBase, System.Globalization.CultureInfo.InvariantCulture) % (individual ? 13 : 11) % 10);
+            var size = inn.Sum(c => c - '0') % 20 + 1;
+            var revenue = 1_000_000m * size;
+            var company = new CompanySeed(inn, ogrn, name, form, "47.19 Розничная торговля", "retail", $"Регион {inn[..2]}",
+                new DateOnly(2022, size % 12 + 1, size).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                director, revenue, revenue * 0.9m, size);
+            return new PersonaSeed("synthetic-" + inn, name, new UserSeed(director, "Владелец"), company,
+                new BureauSeed([], false, 0, 0), new FlagsSeed("ACTIVE", false, false),
+                new CashSeed(revenue / 12m, revenue / 365m, Enumerable.Repeat(1m, 12).ToList(), [], 0m), false);
         }
 
         private static PersonaSeed Clone(PersonaSeed sample, string inn, string name) => sample with { Company = sample.Company with { Inn = inn, Name = name }, ShortName = name };

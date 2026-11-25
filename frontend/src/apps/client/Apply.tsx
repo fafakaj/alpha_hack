@@ -40,18 +40,18 @@ export function Apply() {
 
   const [step, setStep] = useState(0);
   // Поле может временно выходить за границы, пока клиент печатает: сумму нельзя подменять на каждой цифре
-  const [amountInput, setAmountInput] = useState<number | ''>(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
-  const [termInput, setTermInput] = useState<number | ''>(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const [amountInput, setAmountInput] = useState<number | ''>(clamp(Number(params.get('amount')) || (persona.demoRequest?.amount ?? product.minAmount), product.minAmount, product.maxAmount));
+  const [termInput, setTermInput] = useState<number | ''>(clamp(Number(params.get('term')) || (persona.demoRequest?.termMonths ?? product.minTerm), product.minTerm, product.maxTerm));
   const amount = validValue(amountInput, product.minAmount, product.maxAmount);
   const term = validValue(termInput, product.minTerm, product.maxTerm);
   const [purpose, setPurpose] = useState(
-    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
+    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : persona.demoRequest && product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
   );
   const [sending, setSending] = useState(false);
   const [umbrella] = useState(params.get('umbrella') === '1');
   const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
   // Заявку с залогом сервер не примет без вида и оценки залога (422)
-  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
+  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest?.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
   const pledgeMissing = collateral && !fullPledge;
   // Платёж считает сервер — тот же расчёт, что в калькуляторе; без полной оценки залога он его не примет
@@ -84,7 +84,7 @@ export function Apply() {
     ['Основной ОКВЭД', c.okved, registry],
     ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, registry],
     ['Регион', c.region, registry],
-    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', ip ? 'ФНС: декларация ИП' : 'ГИР БО (бухотчётность ФНС)'],
+    ['Выручка за прошлый год', c.revenueLastYear === undefined ? 'Нет данных' : c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', ip ? 'ФНС: декларация ИП' : 'ГИР БО (бухотчётность ФНС)'],
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
