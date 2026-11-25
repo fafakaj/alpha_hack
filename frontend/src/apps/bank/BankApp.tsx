@@ -29,7 +29,6 @@ function BankLayout() {
   const bank = useBankUser();
   const signedIn = bank.name !== null;
   const path = useLocation().pathname.replace(/\/$/, '');
-  // Очередь и карточки заявок — аналитику; метрики и лента — всем сотрудникам
   const offersScreen = path === '/backoffice/offers';
   const staffScreen = path === '/backoffice/metrics' || path === '/backoffice/feed';
   // Кому доступен экран: предложения — менеджер и маркетинг, метрики и лента — аналитик и маркетинг, остальное — аналитик
