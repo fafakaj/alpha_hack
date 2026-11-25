@@ -14,10 +14,11 @@ import { Mascot } from '../../shared/ui/Mascot';
 import { LiveTracker, shownStatus, useReplayedStage } from '../../shared/ui/LiveTracker';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { counterOfferHint, gapCoverageText } from '../../shared/domain/calculator';
-import { formatPercent, formatRub, formatRubShort, formatTime } from '../../shared/domain/money';
+import { formatRub, formatRubShort, formatTime } from '../../shared/domain/money';
 import { productById } from '../../shared/domain/products';
 import { STATUS_LABEL, stageOf } from '../../shared/domain/status';
-import type { LoanApplication, Offer } from '../../shared/domain/types';
+import { formatMoney } from '../../shared/domain/loans';
+import type { LoanApplication, Offer, OfferSchedule } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 import { useBankCashflow } from '../../shared/state/usePersona';
 
@@ -96,7 +97,21 @@ function clientActor(actor: string): string {
   return BANK_ACTOR.test(actor) ? 'Банк' : 'Вы';
 }
 
-function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boolean }) {
+const contractRate = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 4 });
+
+function OfferView({ offer, revolving = false, schedule }: { offer: Offer; revolving?: boolean; schedule?: OfferSchedule | null }) {
+  if (offer.tranches && offer.tranches.length > 1) {
+    return (
+      <section>
+        <h4>Выдача частями</h4>
+        <p>Лимит {formatMoney(offer.amount)} на {offer.termMonths} мес. Проценты по ставке {contractRate.format(offer.rate)} годовых начисляются на выданный долг.</p>
+        <ol>{offer.tranches.map(t => (
+          <li key={t.no}><b>{formatMoney(t.amount)}</b> · {t.month === 0 ? 'при выдаче кредита' : `через ${t.month} мес. после выдачи`} · {t.purpose}{t.document && ` · ${t.document}`}</li>
+        ))}</ol>
+        {schedule && <p>Проценты по плану составят {formatMoney(schedule.interest)}. Плата за невыбранный лимит — {contractRate.format(schedule.undrawnFeeRate)} годовых, всего {formatMoney(schedule.fee)} по плану.</p>}
+      </section>
+    );
+  }
   if (revolving) {
     return (
       <>
@@ -109,7 +124,7 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
         <span>
           <span className="label">Ставка</span>
           <br />
-          <b>{formatPercent(offer.rate)}</b>
+          <b>{contractRate.format(offer.rate)}</b>
         </span>
         <span>
           <span className="label">Срок лимита</span>
@@ -136,7 +151,7 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
       <span>
         <span className="label">Ставка</span>
         <br />
-        <b>{formatPercent(offer.rate)}</b>
+        <b>{contractRate.format(offer.rate)}</b>
       </span>
       <span>
         <span className="label">Срок</span>
@@ -146,12 +161,12 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
       <span>
         <span className="label">Платёж</span>
         <br />
-        <b>{formatRub(offer.monthlyPayment)}</b>
+        <b>{formatMoney(offer.monthlyPayment)}</b>
       </span>
       <span>
         <span className="label">Переплата</span>
         <br />
-        <b>{formatRubShort(offer.overpayment)}</b>
+        <b>{formatMoney(schedule?.interest ?? offer.overpayment)}</b>
       </span>
     </div>
   );
@@ -339,7 +354,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           <h3>{outcomeTitle(app.status as 'APPROVED')}</h3>
           {d.offer && (
             <div style={{ marginTop: 10 }}>
-              <OfferView offer={d.offer} revolving={app.productId === 'overdraft'} />
+              <OfferView offer={d.offer} schedule={app.offerSchedule} revolving={app.productId === 'overdraft'} />
             </div>
           )}
           {app.status !== 'REJECTED' && d.offer?.validUntil && (
@@ -393,7 +408,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   }
 
   if (app.status === 'OFFER_ACCEPTED' && d?.offer) {
-    return <SignStep offer={d.offer} revolving={app.productId === 'overdraft'} onSign={() => void store.sign(app.id).catch(() => undefined)} />;
+    return <SignStep key={app.id} offer={d.offer} schedule={app.offerSchedule} revolving={app.productId === 'overdraft'} onSign={() => void store.sign(app.id).catch(() => undefined)} />;
   }
 
   if (app.status === 'SIGNING') {
@@ -420,7 +435,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'DISBURSED' && d?.offer) {
     return (
       <div className="card">
-        <h3>{formatRub(d.offer.amount)} на вашем счёте</h3>
+        <h3>{d.offer.tranches && d.offer.tranches.length > 1 ? `Выдан первый транш ${formatMoney(d.offer.tranches[0].amount)}` : `${formatRub(d.offer.amount)} на вашем счёте`}</h3>
         <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
       </div>
     );
@@ -468,21 +483,21 @@ function OverdraftConnected({ offer }: { offer: Offer }) {
 }
 
 /** Подпись — после того как клиент увидел все условия: график платежей (или условия лимита) и подтверждение, что он с ними ознакомлен */
-function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boolean; onSign: () => void }) {
+function SignStep({ offer, revolving, schedule, onSign }: { offer: Offer; revolving: boolean; schedule?: OfferSchedule | null; onSign: () => void }) {
   const [agreed, setAgreed] = useState(false);
   return (
     <div className="card">
       <h3>Подпишите договор</h3>
-      <OfferView offer={offer} revolving={revolving} />
+      <OfferView offer={offer} revolving={revolving} schedule={schedule} />
       {revolving ? (
         <p className="small" style={{ marginTop: 12 }}>
-          Графика платежей у овердрафта нет: банк доплачивает платежи из лимита, проценты {formatPercent(offer.rate)} годовых начисляются только за дни в
+          Графика платежей у овердрафта нет: банк доплачивает платежи из лимита, проценты {contractRate.format(offer.rate)} годовых начисляются только за дни в
           минусе, долг гасится с ближайших поступлений.
         </p>
       ) : (
         <>
           <h4 style={{ margin: '16px 0 8px' }}>График платежей</h4>
-          <Schedule offer={offer} />
+          {schedule ? <Schedule schedule={schedule} /> : <p role="status">График ещё не получен. Обновите страницу.</p>}
         </>
       )}
       <div style={{ margin: '12px 0' }}>
@@ -496,53 +511,42 @@ function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boole
         Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
         версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
       </p>
-      <GatedButton view="accent" size={48} reason={agreed ? null : 'Подтвердите, что ознакомились с условиями'} onClick={onSign}>
+      <GatedButton view="accent" size={48} reason={!revolving && !schedule ? 'Дождитесь графика платежей' : agreed ? null : 'Подтвердите, что ознакомились с условиями'} onClick={onSign}>
         Подписать договор
       </GatedButton>
     </div>
   );
 }
 
-function Schedule({ offer }: { offer: Offer }) {
-  const rows: Array<{ n: number; date: Date; payment: number; interest: number; principal: number; rest: number }> = [];
-  let rest = offer.amount;
-  const r = offer.rate / 12;
-  for (let n = 1; n <= offer.termMonths; n++) {
-    const interest = rest * r;
-    const principal = offer.monthlyPayment - interest;
-    rest = Math.max(0, rest - principal);
-    const date = new Date();
-    date.setMonth(date.getMonth() + n);
-    rows.push({ n, date, payment: offer.monthlyPayment, interest, principal, rest });
-  }
-  const shown = rows.slice(0, 6);
+function Schedule({ schedule }: { schedule: OfferSchedule }) {
+  const [expanded, setExpanded] = useState(false);
+  const rows = schedule.payments;
+  const shown = expanded ? rows : rows.slice(0, 6);
   return (
     <div className="table-scroll" tabIndex={0} role="region" aria-label="График платежей">
       <table className="table">
         <thead>
           <tr>
-            <th>№</th>
-            <th>Дата</th>
+            <th>Месяц после выдачи</th>
             <th className="num">Платёж</th>
             <th className="num">Проценты</th>
             <th className="num">Основной долг</th>
-            <th className="num">Остаток</th>
+            <th className="num">{schedule.undrawnFeeRate ? 'Плата за невыбранный лимит' : 'Остаток'}</th>
           </tr>
         </thead>
         <tbody>
           {shown.map((row) => (
-            <tr key={row.n}>
-              <td>{row.n}</td>
-              <td>{row.date.toLocaleDateString('ru-RU')}</td>
-              <td className="num">{formatRub(row.payment)}</td>
-              <td className="num">{formatRub(row.interest)}</td>
-              <td className="num">{formatRub(row.principal)}</td>
-              <td className="num">{formatRub(row.rest)}</td>
+            <tr key={row.month}>
+              <td>{row.month}</td>
+              <td className="num">{formatMoney(row.total)}</td>
+              <td className="num">{formatMoney(row.interest)}</td>
+              <td className="num">{formatMoney(row.principal)}</td>
+              <td className="num">{formatMoney(schedule.undrawnFeeRate ? row.fee : rows.slice(row.month).reduce((sum, next) => sum + next.principal, 0))}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {rows.length > shown.length && <p className="small muted">…и ещё {rows.length - shown.length} платежей</p>}
+      {rows.length > 6 && <button type="button" className="explain-btn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Свернуть график' : `Все платежи (${rows.length})`}</button>}
     </div>
   );
 }

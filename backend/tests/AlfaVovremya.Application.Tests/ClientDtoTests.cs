@@ -7,6 +7,7 @@ using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Infrastructure;
@@ -68,6 +69,31 @@ public class ClientDtoTests
         Assert.NotNull(simulation["offer"]);
         var cashflow = Serialize(CashflowDto.From(await insights.GetCashflowAsync(SeedPersonas.Get("coffee").Inn, CancellationToken.None)));
         AssertNoInternals(cashflow["radarOffer"]!["decision"]!);
+    }
+
+    [Fact]
+    public async Task Accepted_counteroffer_shows_the_scaled_tranches_and_fee_until_drawdown()
+    {
+        var app = await _service.SubmitAsync(SeedPersonas.Get("logistics").Inn,
+            new SubmitApplicationCommand(ProductCode.Growth, 25_000_000, 36, "Открытие новой точки", false, false,
+                new ConsentSet(true, true, true), ApplicationSource.Manual, Tranches:
+                [new PlannedTranche(1, 12_000_000, 0, "Покупка"), new PlannedTranche(2, 13_000_000, 12, "Монтаж")]),
+            "Клиент", null, CancellationToken.None);
+        for (var i = 0; i < 10 && await _pipeline.AdvanceAsync(app.Id, CancellationToken.None) is StepResult.Advanced; i++) { }
+        Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
+        app.AcceptOffer("Клиент", _clock.GetUtcNow());
+        var dto = ApplicationDto.ForClient(app);
+        var offer = dto.Decision!.Offer!;
+        var actual = Assert.IsType<OfferScheduleDto>(dto.OfferSchedule);
+        Assert.True(offer.Amount < app.Amount);
+        Assert.Equal(offer.Amount, actual.Payments.Sum(r => r.Principal));
+        Assert.Equal(offer.TermMonths, actual.Payments.Count);
+        Assert.Equal(LendingPolicy.Round(offer.Tranches![0].Amount * offer.Rate / 12), actual.Payments[0].Interest);
+        Assert.Equal(LendingPolicy.UndrawnFeeRate, actual.UndrawnFeeRate);
+        Assert.Equal(TranchePlan.UndrawnFee(offer.Tranches[1].Amount), actual.Payments[11].Fee);
+        Assert.Equal(0m, actual.Payments[12].Fee);
+        Assert.Equal(actual.Payments.Sum(r => r.Fee), actual.Fee);
+        Assert.Equal(actual.Interest + actual.Fee + offer.Amount, actual.Payments.Sum(r => r.Total));
     }
 
     private async Task<LoanApplication> PendingSecondSignatureAsync()

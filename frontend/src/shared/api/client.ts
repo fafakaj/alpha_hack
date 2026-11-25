@@ -260,6 +260,7 @@ export interface CounterOfferPreview {
 }
 
 export interface ApplicationDto {
+  offerSchedule?: LoanApplication['offerSchedule'];
   agent?: import('../domain/types').ApplicationAgent;
   tranches?: PlannedTranche[];
   trancheAdvice?: TrancheAdviceRecord;
@@ -302,6 +303,7 @@ export function toDecision(d: DecisionDto): Decision {
 
 export function toApplication(a: ApplicationDto): LoanApplication {
   return {
+    offerSchedule: a.offerSchedule,
     id: a.id,
     number: a.number,
     companyInn: a.companyInn,

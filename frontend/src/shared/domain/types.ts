@@ -180,7 +180,15 @@ export interface AppEvent {
 
 export interface ApplicationAgent { name: string; organization: string; revision: number; receivesCommission: boolean }
 
+export interface OfferSchedule {
+  undrawnFeeRate: number;
+  interest: number;
+  fee: number;
+  payments: Array<{ month: number; principal: number; interest: number; fee: number; total: number }>;
+}
+
 export interface LoanApplication {
+  offerSchedule?: OfferSchedule | null;
   agent?: ApplicationAgent;
   id: string;
   /** Человекочитаемый номер «A-1001» */

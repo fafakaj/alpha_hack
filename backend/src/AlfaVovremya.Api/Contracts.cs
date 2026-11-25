@@ -149,6 +149,24 @@ public sealed record DecisionDto(
 /// <summary>Вариант условий; PD варианта — только бэк-офису.</summary>
 public sealed record AlternativeDto(string Title, Offer Offer, bool Umbrella, double Dscr, double? Pd = null);
 
+public sealed record OfferPaymentDto(int Month, decimal Principal, decimal Interest, decimal Fee, decimal Total);
+
+public sealed record OfferScheduleDto(decimal UndrawnFeeRate, decimal Interest, decimal Fee, IReadOnlyList<OfferPaymentDto> Payments)
+{
+    public static OfferScheduleDto? From(LoanApplication application)
+    {
+        if (application.Status is not (ApplicationStatus.Approved or ApplicationStatus.CounterOffer or ApplicationStatus.OfferAccepted) ||
+            application.Decision?.Offer is not { } offer || ProductCatalog.Get(application.Product).IsRevolving) return null;
+
+        var anchor = BankDay.Of(application.UpdatedAt);
+        var split = offer.Tranches is { Count: > 1 };
+        var rows = split ? TranchePlan.Schedule(offer.Tranches!, offer.Rate, offer.TermMonths, anchor)
+            : AnnuitySchedule.Build(offer.Amount, offer.Rate, offer.TermMonths, anchor);
+        return new(split ? LendingPolicy.UndrawnFeeRate : 0, rows.Sum(p => p.Interest), rows.Sum(p => p.Fee),
+            rows.Select(p => new OfferPaymentDto(p.No, p.Principal, p.Interest, p.Fee, p.Total)).ToList());
+    }
+}
+
 public sealed record ApplicationDto(
     Guid Id,
     string Number,
@@ -182,6 +200,8 @@ public sealed record ApplicationDto(
     TrancheAdviceRecord? TrancheAdvice = null,
     IReadOnlyList<AvailableApplicationAction>? AvailableActions = null)
 {
+    public OfferScheduleDto? OfferSchedule { get; init; }
+
     /// <summary>Заявка глазами банка.</summary>
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
@@ -229,6 +249,7 @@ public sealed record ApplicationDto(
         return dto with
         {
             Decision = a.Decision is null ? null : DecisionDto.ForClient(a.Decision),
+            OfferSchedule = OfferScheduleDto.From(a),
             History = ClientHistory.Of(a),
             PendingDecision = dto.PendingDecision is { } p ? p with { ProposedBy = null, Comment = null } : null,
             NextStep = StepFor(a, ActorRole.Client),
