@@ -3,14 +3,18 @@ using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Autonomy;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.DraftChecks;
 using AlfaVovremya.Domain.Lending;
+using AlfaVovremya.Domain.Offers;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.Options;
+using AlfaVovremya.Infrastructure.Documents;
 
 namespace AlfaVovremya.Infrastructure.Persistence;
 
@@ -73,6 +77,9 @@ public sealed class OutboxMessage
     public DateTimeOffset? LockedUntil { get; set; }
 
     public string? LockedBy { get; set; }
+
+    /// <summary>Контекст трассы запроса, который поставил сообщение: шаг worker-а продолжает её.</summary>
+    public string? TraceParent { get; set; }
 }
 
 /// <summary>Содержимое загруженного документа (выписки). Отдельно от заявки: агрегат не тянет байты при каждом чтении.</summary>
@@ -102,6 +109,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
+    public DbSet<DocumentObject> DocumentObjects => Set<DocumentObject>();
 
     /// <summary>Ключи Data Protection (подпись bearer-токенов бэк-офиса): общие для всех экземпляров API и переживают перезапуск.</summary>
     public DbSet<DataProtectionKeyRecord> DataProtectionKeys => Set<DataProtectionKeyRecord>();
@@ -110,6 +118,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<AgentCommission> AgentCommissions => Set<AgentCommission>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<DraftCheck> DraftChecks => Set<DraftCheck>();
+    public DbSet<AiAction> AiActions => Set<AiAction>();
+    public DbSet<BankOffer> BankOffers => Set<BankOffer>();
+    public DbSet<OfferPreference> OfferPreferences => Set<OfferPreference>();
+    public DbSet<OfferCampaign> OfferCampaigns => Set<OfferCampaign>();
 
     /// <summary>Не больше одного незакрытого доступа на пару агент–клиент.</summary>
     public const string OpenMandateIndex = "ux_agent_mandates_open";
@@ -154,6 +167,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.ComplexProperty(a => a.Consents);
             JsonColumn(b.Property(a => a.Snapshot));
             JsonColumn(b.Property(a => a.PartialSnapshot));
+            JsonColumn(b.Property(a => a.Tranches));
+            JsonColumn(b.Property(a => a.TrancheAdvice));
             JsonColumn(b.Property(a => a.Decision));
             JsonColumn(b.Property(a => a.PendingDecision));
             b.HasIndex(a => a.CompanyInn);
@@ -200,6 +215,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(x => x.ApplicationId);
         });
 
+        modelBuilder.Entity<DocumentObject>(b =>
+        {
+            b.ToTable("document_objects");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Key).HasMaxLength(120);
+            b.Property(x => x.Sha256).HasMaxLength(64);
+            b.Property(x => x.ContentType).HasMaxLength(100);
+            b.HasIndex(x => x.Key).IsUnique().HasFilter("\"Key\" IS NOT NULL");
+            b.HasIndex(x => x.ApplicationId);
+        });
+
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_messages");
@@ -207,6 +234,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(m => m.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OutboxKind.Pipeline).HasSentinel(OutboxKind.Pipeline);
             b.Property(m => m.Step).HasMaxLength(20);
             b.Property(m => m.LockedBy).HasMaxLength(100);
+            b.Property(m => m.TraceParent).HasMaxLength(60);
             b.HasIndex(m => new { m.Kind, m.ProcessedAt, m.AvailableAt });
         });
 
@@ -236,7 +264,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(c => c.BaseAmount).HasPrecision(18, 2);
             b.Property(c => c.Amount).HasPrecision(18, 2);
             b.Property(c => c.Rate).HasPrecision(9, 6);
-            b.HasIndex(c => c.ApplicationId).IsUnique(); // одно вознаграждение на заявку, что бы ни повторял конвейер
+            b.Property(c => c.TrancheNo).HasDefaultValue(1).HasSentinel(1);
+            b.HasIndex(c => new { c.ApplicationId, c.TrancheNo }).IsUnique(); // одно вознаграждение на выдачу или транш, что бы ни повторял конвейер
             b.HasIndex(c => c.AgentId);
             // Вознаграждение не переживает заявку: сброс демо-стенда удаляет их вместе
             b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
@@ -255,6 +284,35 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         });
 
         LoanModelConfiguration.Apply(modelBuilder);
+        OfferModelConfiguration.Apply(modelBuilder);
+        modelBuilder.Entity<DraftCheck>(b =>
+        {
+            b.ToTable("draft_checks");
+            b.HasKey(c => c.Id);
+            b.Property(c => c.Id).ValueGeneratedNever();
+            b.Property(c => c.Gate).HasConversion<string>().HasMaxLength(20);
+            b.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(c => c.Message).HasMaxLength(300);
+            b.Property(c => c.Action).HasMaxLength(100);
+            b.HasIndex(c => new { c.ApplicationId, c.Revision, c.Gate }).IsUnique();
+            b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<AiAction>(b =>
+        {
+            b.ToTable("ai_actions");
+            b.HasKey(a => a.Id);
+            b.Property(a => a.Id).ValueGeneratedNever();
+            b.Property(a => a.Role).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.ActorId).HasMaxLength(40);
+            b.Property(a => a.CompanyInn).HasMaxLength(12);
+            b.Property(a => a.Request).HasMaxLength(500);
+            b.Property(a => a.Tool).HasMaxLength(40);
+            b.Property(a => a.Input).HasColumnType("jsonb");
+            b.Property(a => a.Model).HasMaxLength(60);
+            b.Property(a => a.DecidedBy).HasMaxLength(100);
+            b.HasIndex(a => new { a.ActorId, a.At });
+        });
         FeedModelConfiguration.Apply(modelBuilder);
     }
 
@@ -266,6 +324,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var steps = new List<OutboxMessage>();
+        // Черновик создан, исправлен или получил документ — проверки редакции в той же транзакции (J17-R2, R8)
+        foreach (var entry in ChangeTracker.Entries<LoanApplication>().Where(e => e.Entity.Status == ApplicationStatus.Draft).ToList())
+        {
+            var changed = entry.State == EntityState.Added || entry.Property(a => a.DraftRevision).IsModified
+                || ChangeTracker.Entries<ApplicationDocument>().Any(d => d.State == EntityState.Added && entry.Entity.Documents.Contains(d.Entity));
+            if (changed && entry.Entity.Channel == ApplicationChannel.Agent)
+                steps.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = entry.Entity.Id, Step = entry.Entity.DraftRevision.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+        }
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
@@ -284,12 +350,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 if (changed.To == ApplicationStatus.Disbursed && Loan.For(application, changed.OccurredAt) is { } loan)
                     Loans.Add(loan);
             }
+            // Предложение банка закрывается вместе с заявкой: выдано или нет
+            if (application.Source == ApplicationSource.BankOffer
+                && application.DomainEvents.OfType<ApplicationStatusChanged>().LastOrDefault(e => e.To is ApplicationStatus.Disbursed or ApplicationStatus.Rejected or ApplicationStatus.Cancelled) is { } ended
+                && await BankOffers.FirstOrDefaultAsync(o => o.ApplicationId == application.Id, cancellationToken) is { } offer)
+                offer.Finish(ended.To == ApplicationStatus.Disbursed, ended.OccurredAt);
             application.ClearDomainEvents();
+        }
+        foreach (var offer in ChangeTracker.Entries<BankOffer>().Where(e => e.State == EntityState.Modified && e.Property(o => o.Status) is { IsModified: true, CurrentValue: OfferStatus.Sent }).Select(e => e.Entity).ToList())
+            Notifications.AddRange(NotificationRules.For(offer));
+        foreach (var loan in ChangeTracker.Entries<Loan>().Select(e => e.Entity).ToList())
+        {
+            foreach (var signal in loan.TakeRaisedSignals())
+                Notifications.AddRange(NotificationRules.For(loan, signal));
+            // Вознаграждение за следующие транши — в той же транзакции, что и их выдача
+            foreach (var tranche in loan.TakeDisbursedTranches())
+                if (AgentCommission.For(loan, tranche, DateTimeOffset.UtcNow) is { } commission)
+                    AgentCommissions.Add(commission);
         }
         foreach (var mandate in ChangeTracker.Entries<AgentMandate>().Select(e => e.Entity).ToList())
         {
             foreach (var changed in mandate.DomainEvents.OfType<MandateChanged>())
                 Notifications.AddRange(NotificationRules.For(mandate, changed));
+            // Доступ продлён — черновики этого агента проверяются заново
+            if (mandate.DomainEvents.OfType<MandateChanged>().Any(e => e.Status == MandateStatus.Active))
+                foreach (var draft in await Applications.Where(a => a.AgentId == mandate.AgentId && a.CompanyInn == mandate.CompanyInn && a.Status == ApplicationStatus.Draft).Select(a => new { a.Id, a.DraftRevision }).ToListAsync(cancellationToken))
+                    steps.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = draft.Id, Step = draft.DraftRevision.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             mandate.ClearDomainEvents();
         }
         if (steps.Count > 0)
@@ -298,10 +384,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             foreach (var message in steps)
             {
                 message.CreatedAt = now;
-                message.AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs);
+                // Пауза шага — чтобы на демо было видно конвейер; проверкам черновика она не нужна
+                message.AvailableAt = message.Kind == OutboxKind.Pipeline ? now.AddMilliseconds(pipeline.Value.StepDelayMs) : now;
             }
             Outbox.AddRange(steps);
         }
+        foreach (var message in ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added))
+            message.Entity.TraceParent ??= Observability.Tracing.Current;
         return await base.SaveChangesAsync(cancellationToken);
     }
 
@@ -313,7 +402,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         _ => null,
     };
 
-    private static void JsonColumn<T>(PropertyBuilder<T?> property) where T : class
+    internal static void JsonColumn<T>(PropertyBuilder<T?> property) where T : class
     {
         property
             .HasColumnType("jsonb")

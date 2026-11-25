@@ -342,6 +342,47 @@ folders = [
     },
 ]
 
+# 8. Сценарий продаж и остальные методы. Покрыты все методы контракта: которых нет в сценариях, добавляем сами —
+# с несуществующим ID и проверкой, что сервер отвечает понятной ошибкой (не 5xx)
+folders.append({
+    "name": "8. Предложения банка",
+    "item": [
+        req("Вход менеджера", "POST", "/backoffice/login", {"login": "manager", "password": "alfa-demo"}, tests=status_is(200, ["pm.collectionVariables.set('managerToken', pm.response.json().accessToken);"])),
+        req("Расчёт предложений", "POST", "/backoffice/offers/scan", {}, headers={"Authorization": "Bearer {{managerToken}}"}, tests=status_is(200)),
+        req("Возможности менеджера: без PD", "GET", "/backoffice/offers", headers={"Authorization": "Bearer {{managerToken}}"}, tests=status_is(200, ["pm.test('Нет PD', () => pm.expect(pm.response.text()).to.not.include('\"pd\"'));"])),
+        req("Менеджеру заявки закрыты → 403", "GET", "/backoffice/applications", headers={"Authorization": "Bearer {{managerToken}}"}, tests=status_is(403)),
+    ],
+})
+OPENAPI = json.loads((OUT.parent / "openapi.json").read_text(encoding="utf-8"))
+NO_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def covered(method, path):
+    parts = path.split("/")
+    for folder in folders:
+        for item in folder["item"]:
+            request = item["request"]
+            url = request["url"].split("}}", 1)[-1].split("?")[0].split("/")
+            if request["method"] == method and len(url) == len(parts) and all(a == b or a.startswith("{") for a, b in zip(parts, url)):
+                return True
+    return False
+
+
+rest = []
+for path, operations in OPENAPI["paths"].items():
+    for method, operation in operations.items():
+        if method not in ("get", "post", "put", "patch", "delete") or covered(method.upper(), path):
+            continue
+        short = path.removeprefix("/api/v1")
+        target = re.sub(r"\{inn\}", "{{innCoffee}}", short)
+        target = re.sub(r"\{no\}", "2", re.sub(r"\{(id|rid|oid|documentId)\}", NO_ID, target))
+        headers = None
+        if target.startswith("/backoffice/") or target.startswith("/demo/income"):
+            headers = {"Authorization": "Bearer {{managerToken}}" if "/offers" in target or "/campaigns" in target else "Bearer {{bankToken}}"}
+        rest.append(req(operation.get("summary", short)[:120], method.upper(), target, {} if method in ("post", "put") else None, headers=headers,
+                        tests=["pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"]))
+folders.append({"name": "9. Остальные методы: ошибки понятны", "item": rest})
+
 collection = {
     "info": {
         "_postman_id": str(uuid.uuid5(uuid.NAMESPACE_URL, "alfa-vovremya")),
@@ -358,6 +399,7 @@ collection = {
         {"key": "tries", "value": "0"},
         {"key": "bankToken", "value": ""},
         {"key": "marketingToken", "value": ""},
+        {"key": "managerToken", "value": ""},
         {"key": "clientPassword", "value": "alfa-demo"},
         {"key": "tokenCoffee", "value": ""},
         {"key": "tokenLogistics", "value": ""},

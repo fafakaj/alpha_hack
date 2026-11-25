@@ -1,0 +1,129 @@
+import { Button } from '@alfalab/core-components/button';
+import { useEffect, useState } from 'react';
+import { loansApi, type PlannedTranche, type TrancheAdvice, type TrancheAdviceRecord } from '../api/loans';
+import { formatRub, formatRubShort } from '../domain/money';
+import type { ProductId } from '../domain/types';
+
+const TITLE: Record<TrancheAdvice['advice'], string> = {
+  PARTS: 'Выгоднее частями',
+  SINGLE: 'Лучше одной суммой',
+  EITHER: 'Можно и так, и так',
+};
+
+export const canSplit = (product: ProductId) => product === 'growth' || product === 'secured';
+
+/** Совет сервера «частями или одной суммой»: одни и те же числа в калькуляторе, заявке и у аналитика */
+export function useTrancheAdvice(inn: string, product: ProductId, amount: number, termMonths: number, purpose: string, rate: number | undefined, plan: PlannedTranche[] | null, needAllNow = false) {
+  const [state, setState] = useState<{ key: string; advice?: TrancheAdvice; error?: string } | null>(null);
+  const key = JSON.stringify([inn, product, amount, termMonths, purpose, rate, plan, needAllNow]);
+  const enabled = canSplit(product);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      loansApi
+        .trancheAdvice(inn, { product: product.toUpperCase(), amount, termMonths, purpose, rate, plan: plan ?? undefined, needAllNow })
+        .then((advice) => alive && setState({ key, advice }))
+        .catch((e: Error) => alive && setState({ key, error: e.message }));
+    }, 300);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [key, enabled]);
+  return { advice: enabled ? state?.advice : undefined, error: enabled && state?.key === key ? state.error : undefined, fresh: state?.key === key };
+}
+
+export function TrancheAdviceCard({ advice }: { advice: TrancheAdvice }) {
+  return (
+    <div className="tranche-advice" aria-live="polite">
+      <b>
+        {TITLE[advice.advice]}
+        {advice.isExample && advice.plan.length > 0 ? ' · пример плана' : ''}
+      </b>
+      {advice.plan.length > 0 && (
+        <dl className="loan-list">
+          <div>
+            <dt>Проценты одной суммой</dt>
+            <dd>{formatRub(advice.interestSingle)}</dd>
+          </div>
+          <div>
+            <dt>Проценты частями</dt>
+            <dd>{formatRub(advice.interestParts)}</dd>
+          </div>
+          <div>
+            <dt>Плата за невыбранное</dt>
+            <dd>{formatRub(advice.undrawnFee)}</dd>
+          </div>
+          <div>
+            <dt>Выгода частями</dt>
+            <dd>{formatRub(advice.benefit)}</dd>
+          </div>
+        </dl>
+      )}
+      <ul className="small muted">
+        {advice.reasons.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** План траншей в заявке: клиент сам вводит этапы, система дат не придумывает */
+export function TranchePlanEditor({ plan, onChange, amount, purpose }: { plan: PlannedTranche[]; onChange: (plan: PlannedTranche[]) => void; amount: number; purpose: string }) {
+  const set = (no: number, patch: Partial<PlannedTranche>) => onChange(plan.map((t) => (t.no === no ? { ...t, ...patch } : t)));
+  return (
+    <div className="tranche-plan">
+      {plan.map((t) => (
+        <fieldset key={t.no}>
+          <legend>Транш {t.no}</legend>
+          <label className="loan-field">
+            <span className="label">Сумма, ₽</span>
+            <input type="number" step={100_000} min={0} value={t.amount} onChange={(e) => set(t.no, { amount: Number(e.target.value) })} />
+          </label>
+          <label className="loan-field">
+            <span className="label">Через, мес.</span>
+            <input type="number" min={t.no === 1 ? 0 : 1} max={12} disabled={t.no === 1} value={t.month} onChange={(e) => set(t.no, { month: Number(e.target.value) })} />
+          </label>
+          <label className="loan-field">
+            <span className="label">На что</span>
+            <input value={t.purpose} maxLength={120} onChange={(e) => set(t.no, { purpose: e.target.value })} />
+          </label>
+          <label className="loan-field">
+            <span className="label">Какой документ</span>
+            <input value={t.document} maxLength={120} onChange={(e) => set(t.no, { document: e.target.value })} />
+          </label>
+        </fieldset>
+      ))}
+      <div className="row">
+        {plan.length < 4 && (
+          <Button
+            view="secondary"
+            size={40}
+            onClick={() => {
+              const rest = amount - plan.reduce((s, t) => s + t.amount, 0);
+              onChange([...plan, { no: plan.length + 1, amount: Math.max(0, rest), month: Math.min(12, (plan.at(-1)?.month ?? 0) + 3), purpose, document: 'Акт по этапу' }]);
+            }}
+          >
+            Добавить транш
+          </Button>
+        )}
+        {plan.length > 2 && (
+          <Button view="secondary" size={40} onClick={() => onChange(plan.slice(0, -1))}>
+            Убрать последний
+          </Button>
+        )}
+        <span className="small muted">
+          Распределено {formatRubShort(plan.reduce((s, t) => s + t.amount, 0))} из {formatRubShort(amount)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function adviceRecord(advice: TrancheAdvice | undefined, plan: PlannedTranche[] | null): TrancheAdviceRecord | undefined {
+  if (!advice) return undefined;
+  const followed = advice.advice === 'EITHER' || (advice.advice === 'PARTS') === (plan !== null);
+  return { advice: advice.advice, benefit: advice.benefit, choice: followed ? (advice.isExample && plan ? 'CHANGED' : 'APPLIED') : 'DECLINED' };
+}

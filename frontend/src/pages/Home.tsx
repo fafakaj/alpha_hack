@@ -19,6 +19,7 @@ import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import { INDUSTRY_LABEL } from '../domain/types';
 import { useStore } from '../state/store';
+import { HomeOffer } from './Offers';
 
 const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
   radar: ChartLineAscMIcon,
@@ -136,6 +137,7 @@ export function Home() {
           )}
         </div>
       </section>
+      <HomeOffer inn={persona.company.inn} />
 
       <div className="grid-2">
         <section className="stack" aria-label="Персональная лента" ref={feedRef}>

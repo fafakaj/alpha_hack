@@ -195,7 +195,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         Assert.Equal(Agent.Name, card.GetProperty("agent").GetProperty("name").GetString());
         Assert.Equal(Agent.Id, card.GetProperty("history")[0].GetProperty("actorId").GetString());
         // Подтверждение поставило шаг конвейера в очередь в той же транзакции
-        Assert.Equal(1, await InScopeAsync(api, s => s.GetRequiredService<AppDbContext>().Outbox.CountAsync(m => m.SubjectId == id, Ct)));
+        Assert.Equal(1, await InScopeAsync(api, s => s.GetRequiredService<AppDbContext>().Outbox.CountAsync(m => m.SubjectId == id && m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.Pipeline, Ct)));
     }
 
     [Fact]

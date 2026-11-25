@@ -177,3 +177,104 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Сигналы, запросы, транши */
+.loan-signals,
+.loan-requests,
+.loan-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.loan-signals li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-left: 4px solid #a35c00;
+  border-radius: 8px;
+  background: #fff6e5;
+}
+.loan-signals li.red {
+  border-left-color: var(--accent-text);
+  background: #fdecea;
+}
+.loan-checks li.ok {
+  color: #0b7a33;
+}
+.loan-checks li.bad {
+  color: var(--accent-text);
+}
+.loan-field select,
+.loan-field textarea {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid #8a8b93;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+}
+.loan-field textarea {
+  width: min(520px, 100%);
+}
+.tranche-advice {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.tranche-plan fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tranche-plan input {
+  width: 170px;
+}
+.table td .link-btn {
+  display: block;
+  margin-top: 4px;
+}
+.loan-pay > .row {
+  align-items: flex-start;
+  margin-top: 12px;
+}
+.loan-pay > .row.between {
+  align-items: center;
+  margin-top: 0;
+}
+.loan-pay .loan-pay-row {
+  align-items: flex-end;
+}
+.apply-tranches {
+  margin-top: 16px;
+}
+.tranche-plan label:nth-of-type(n + 3) {
+  flex: 1 1 220px;
+}
+.tranche-plan label:nth-of-type(n + 3) input {
+  width: 100%;
+}
+.home-offer {
+  margin: 16px 0;
+}
+.home-offer h2 {
+  font-size: 22px;
+  margin: 0 0 10px;
+}
+.offer-card {
+  border-left: 4px solid #0b7a33;
+}
+.table td [class*='status__component'] {
+  white-space: nowrap;
+}
+.table-scroll.card {
+  margin-bottom: 16px;
+}

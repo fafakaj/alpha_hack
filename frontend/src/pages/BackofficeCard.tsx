@@ -383,6 +383,12 @@ export function BackofficeCard() {
             {/* Пока решение ждёт второй подписи, других действий нет: ни у первого аналитика, ни у второго */}
             {canDecide && !pending ? (
               <>
+                {app.tranches && (
+                  <p className="small">
+                    Частями: {app.tranches.map((t) => `${formatRubShort(t.amount)} через ${t.month} мес. — ${t.purpose}`).join('; ')}
+                    {app.trancheAdvice && ` · совет: ${{ PARTS: 'частями', SINGLE: 'одной суммой', EITHER: 'без разницы' }[app.trancheAdvice.advice]}, выгода ${formatRubShort(app.trancheAdvice.benefit)}`}
+                  </p>
+                )}
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
                 <label className="uw-label" htmlFor="uw-comment">
                   Комментарий — виден в истории заявки

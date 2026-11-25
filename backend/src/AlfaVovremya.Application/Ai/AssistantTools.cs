@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Offers;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
@@ -264,5 +265,32 @@ public sealed class PrepareApplicationTool : IAssistantTool
         if (!string.IsNullOrWhiteSpace(purpose)) p["purpose"] = purpose.Length > 100 ? purpose[..100] : purpose;
         var json = ToolJson.Serialize(new { prepared = true, product = product.Name, amount = request.Amount, termMonths = request.TermMonths, note = "Черновик готов. Клиент сам проверит данные и нажмёт «Отправить»." });
         return Task.FromResult(new ToolResult(json, Label, new AssistantAction("apply", $"Открыть заявку: {product.Name}", p)));
+    }
+}
+
+/// <summary>Предложения банка — те же записи, что на странице «Предложения» (J1-R11).</summary>
+public sealed class OffersTool(OfferService offers) : IAssistantTool
+{
+    public const string ToolName = "get_my_offers";
+
+    public string Name => ToolName;
+    public string Description => "Предварительные предложения банка клиенту: продукт, сумма, ставка, платёж, почему сейчас и до какого числа.";
+    public string ParametersSchema => ToolJson.Schema();
+    public string Label => "Смотрю предложения банка";
+
+    public async Task<ToolResult> ExecuteAsync(AssistantContext ctx, JsonElement args, CancellationToken ct)
+    {
+        var list = await offers.ListForClientAsync(ctx.Inn, ct);
+        var json = ToolJson.Serialize(list.Select(o => new
+        {
+            product = ProductCatalog.Get(o.Product).Name,
+            amount = o.Amount,
+            termMonths = o.TermMonths,
+            rate = o.Rate,
+            monthlyPayment = o.MonthlyPayment,
+            why = o.Reasons,
+            validUntil = o.ValidUntil.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+        }));
+        return new ToolResult(json, Label, list.Count == 0 ? null : new AssistantAction("offers", "Посмотреть предложения", new Dictionary<string, string>()));
     }
 }

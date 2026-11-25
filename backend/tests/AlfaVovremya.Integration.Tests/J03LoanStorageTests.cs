@@ -182,7 +182,7 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
     public async Task Each_kind_goes_to_its_handler_and_kind_without_handler_waits()
     {
         var seen = new List<OutboxWork>();
-        await using var services = postgres.CreateServices(_clock, configure: s => s.AddScoped<IOutboxHandler>(_ => new Probe(w => { seen.Add(w); return Task.FromResult(StepResult.Finished); })));
+        await using var services = postgres.CreateServices(_clock, configure: s => Replace(s, _ => new Probe(w => { seen.Add(w); return Task.FromResult(StepResult.Finished); })));
         var (scan, sweep) = (await AddAsync(services, OutboxKind.OfferScan), await AddAsync(services, OutboxKind.DocumentSweep));
         var worker = PostgresFixture.CreateWorker(services);
 
@@ -198,7 +198,7 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
     public async Task Slow_or_failing_kind_does_not_stop_the_pipeline()
     {
         var stuck = new TaskCompletionSource<StepResult>();
-        await using var services = postgres.CreateServices(_clock, o => o.PollIntervalMs = 20, configure: s => s.AddScoped<IOutboxHandler>(_ => new Probe(_ => stuck.Task)));
+        await using var services = postgres.CreateServices(_clock, o => o.PollIntervalMs = 20, configure: s => Replace(s, _ => new Probe(_ => stuck.Task)));
         await AddAsync(services, OutboxKind.OfferScan);
         var id = await OutboxWorkerTests.SubmitAsync(services, "coffee", ProductCode.Express, 800_000, 24);
 
@@ -222,7 +222,7 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
     {
         var dead = new List<Guid>();
         await using var services = postgres.CreateServices(_clock, o => o.MaxAttempts = 1,
-            configure: s => s.AddScoped<IOutboxHandler>(_ => new Probe(_ => Task.FromResult(StepResult.RetryLater), dead.Add)));
+            configure: s => Replace(s, _ => new Probe(_ => Task.FromResult(StepResult.RetryLater), dead.Add)));
         var scan = await AddAsync(services, OutboxKind.OfferScan);
         await PostgresFixture.CreateWorker(services).ProcessBatchAsync(Ct, OutboxKind.OfferScan);
         Assert.Equal([scan], dead);
@@ -235,6 +235,13 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
         await db.SaveChangesAsync(Ct);
         return subject;
     });
+
+    /// <summary>Вместо настоящего обработчика предложений — пробник; уборка файлов остаётся без обработчика.</summary>
+    private static void Replace(IServiceCollection services, Func<IServiceProvider, IOutboxHandler> probe)
+    {
+        foreach (var real in services.Where(d => d.ServiceType == typeof(IOutboxHandler) && d.ImplementationType?.Name is "OfferScanHandler" or "DocumentSweepHandler").ToList()) services.Remove(real);
+        services.AddScoped(probe);
+    }
 
     private sealed class Probe(Func<OutboxWork, Task<StepResult>> handle, Action<Guid>? dead = null) : IOutboxHandler
     {

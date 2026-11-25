@@ -45,7 +45,7 @@ public sealed record Reason(string Code, string Text, int Points)
 /// <summary>Оферта. LimitFeePerYear / LimitFeePerMonth — комиссия за лимит (у овердрафта), она входит в платёж и переплату.</summary>
 /// <param name="ValidUntil">До какого момента клиент может принять оферту; у расчёта калькулятора — нет срока.</param>
 public sealed record Offer(decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, decimal Overpayment, decimal LimitFeePerYear = 0, decimal LimitFeePerMonth = 0,
-    DateTimeOffset? ValidUntil = null)
+    DateTimeOffset? ValidUntil = null, IReadOnlyList<Lending.PlannedTranche>? Tranches = null)
 {
     /// <summary>
     /// Овердрафт: сколько стоит лимит. Считает только сервер, поэтому калькулятор, заявка, оферта, варианты и экран

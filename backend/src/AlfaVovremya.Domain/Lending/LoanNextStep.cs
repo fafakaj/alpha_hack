@@ -16,6 +16,8 @@ public sealed record LoanNextStep(string Title, string Text, decimal? Amount = n
             return loan.NextPayment is { } today && today.DueOn == loan.BusinessDate
                 ? new("Сегодня день платежа", $"{what} по графику — {today.DueOn:dd.MM.yyyy}. Внесите сегодня, чтобы не было пеней.", loan.DueNow, today.DueOn)
                 : new("Остались пени", "Платежи внесены, остались пени за прошлую просрочку.", loan.DueNow);
+        if (loan.IsRevolving && loan.OverdraftDebt > 0)
+            return new($"Занято {loan.PrincipalOutstanding:N2} ₽", $"Проценты за дни — {loan.InterestDue:N2} ₽. Погасите до {(loan.DrawnSince ?? loan.BusinessDate).AddDays(LendingPolicy.OverdraftMaxDays):dd.MM.yyyy}: дольше {LendingPolicy.OverdraftMaxDays} дней в минусе — просрочка.", loan.OverdraftDebt);
         return loan.NextPayment is { } next
             ? new($"{what} {next.DueOn:dd.MM.yyyy}", loan.AdvanceBalance > 0 ? $"Из аванса зачтётся {Math.Min(loan.AdvanceBalance, next.Left):N2} ₽." : "Можно внести заранее: сумма полежит авансом до даты платежа.",
                 Math.Max(0, next.Left - loan.AdvanceBalance), next.DueOn)
@@ -35,6 +37,16 @@ public enum DelayBucket
 
 public static class DelayBuckets
 {
+    public static DelayBucket Of(int daysPastDue) => daysPastDue switch
+    {
+        <= 0 => DelayBucket.None,
+        <= 30 => DelayBucket.UpTo30,
+        <= 60 => DelayBucket.UpTo60,
+        < LendingPolicy.DefaultAfterDays => DelayBucket.BeforeDefault,
+        _ => DelayBucket.Default,
+    };
+
+
     public static string Title(DelayBucket bucket) => bucket switch
     {
         DelayBucket.None => "0",

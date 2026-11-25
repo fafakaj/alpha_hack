@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->791<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->97<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->23<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->883<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->136<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->29<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -80,11 +80,19 @@ flowchart LR
 | `api` | API без фоновой обработки (`Host:Surfaces=api`) |
 | `worker` | тот же образ, `Host:Surfaces=worker`: `OutboxWorker` и `OutboxCleaner`, маршрутов API и портов наружу нет. API остановлен — заявки из очереди доходят до решения. Экземпляры делят очередь через `SKIP LOCKED`: `docker compose up -d --scale worker=2` |
 | `mock-external` | имитация чужих систем с задержками и переключателем сбоев (`/demo/faults`) |
-| `postgres` | все данные, включая файлы документов (`document_contents`) и ключи Data Protection |
+| `postgres` | все данные и ключи Data Protection; файлы — в `storage`, здесь их ключ и хеш (`document_objects`) |
+| `storage` | S3-совместимое хранилище документов (SeaweedFS, Apache-2.0): портов наружу нет, бакет закрыт |
+| `storage-init` | одноразовый: создаёт бакет |
+| `collector` | только `--profile obs`: OpenTelemetry, принимает трассы и метрики процессов |
+| `prometheus` | только `--profile obs`: метрики и алерты (`deploy/obs/alerts.yml`) |
+| `tempo` | только `--profile obs`: трассы |
+| `loki` | только `--profile obs`: логи |
+| `alloy` | только `--profile obs`: собирает логи контейнеров в Loki |
+| `grafana` | только `--profile obs`: пять дашбордов, порт только на localhost |
 | `ollama` | только `--profile ai`: базовый запуск не требует гигабайтов весов, ассистент работает на правилах |
 | `ollama-pull` | только `--profile ai`, одноразовый: скачивает модель в том `ollama` |
 
-Контейнеров — <!--f:containers-->6<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
+Контейнеров — <!--f:containers-->14<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
 
 ### Как идёт заявка (последовательность, как реализовано)
 
@@ -303,7 +311,7 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->15<!--/f-->, миграций — <!--f:migrations-->14<!--/f-->, последняя — <!--f:last_migration-->Loans<!--/f-->.
+Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->19<!--/f-->, последняя — <!--f:last_migration-->OutboxTrace<!--/f-->.
 
 ```mermaid
 erDiagram
@@ -313,6 +321,15 @@ erDiagram
   loan_applications ||--o| loans : "кредит после выдачи, один"
   loans ||--o{ loan_schedule_items : "график с версиями"
   loans ||--o{ loan_operations : "журнал, только добавление"
+  loans ||--o{ loan_signals : "ранние сигналы"
+  loans ||--o{ restructurings : "запросы нового графика"
+  loans ||--o{ loan_bucket_moves : "переходы между корзинами просрочки"
+  loans ||--o{ tranches : "план и выдача частями"
+  loans ||--o{ tranche_documents : "основания и подтверждения трат"
+  loan_applications ||--o{ draft_checks : "проверки черновика агента"
+  loan_applications ||--o| bank_offers : "заявка по предложению банка"
+  offer_campaigns ||--o{ bank_offers : "кампания"
+  application_documents ||--o| document_objects : "ключ в хранилище, хеш"
   application_documents ||--o| document_contents : "файл"
   feed_cards ||--o{ feed_events : "показы и клики"
   loan_applications ||--o| agent_commissions : "вознаграждение, одно"
@@ -465,11 +482,83 @@ erDiagram
     uuid LoanId FK
     int No "unique в кредите"
     date BusinessDate
-    varchar Kind "Disbursement, Accrual, Penalty, Payment, AdvanceApplied"
+    varchar Kind "Disbursement, Accrual, Penalty, Payment, AdvanceApplied, EarlyRepayment, Draw, Reversal"
     numeric Amount
     varchar Actor
     varchar Role
     varchar IdempotencyKey "unique в кредите"
+  }
+  loan_signals {
+    uuid Id PK
+    uuid LoanId FK
+    varchar Code "открытый одного вида — один"
+    varchar Level
+    timestamptz ResolvedAt
+  }
+  restructurings {
+    uuid Id PK
+    uuid LoanId FK
+    int GraceMonths
+    int ExtendMonths
+    varchar Status "открытый запрос — один"
+  }
+  loan_bucket_moves {
+    uuid Id PK
+    uuid LoanId FK
+    varchar From
+    varchar To
+  }
+  tranches {
+    uuid Id PK
+    uuid LoanId FK
+    int No "unique в кредите"
+    numeric Amount
+    varchar Status
+  }
+  tranche_documents {
+    uuid Id PK
+    uuid LoanId FK
+    int TrancheNo
+    varchar Kind
+  }
+  bank_offers {
+    uuid Id PK
+    varchar CompanyInn "открытое одно на продукт"
+    varchar Product
+    varchar Trigger
+    varchar Status
+    jsonb Internal "PD, грейд, DSCR — только для аудита"
+    uuid ApplicationId
+  }
+  offer_preferences {
+    varchar CompanyInn PK
+    bool Enabled
+    bool SoftBureau
+  }
+  offer_campaigns {
+    uuid Id PK
+    varchar Name
+    varchar Status
+  }
+  draft_checks {
+    uuid Id PK
+    uuid ApplicationId FK
+    int Revision "unique с гейтом"
+    varchar Gate
+    varchar Status
+  }
+  ai_actions {
+    uuid Id PK
+    varchar ActorId
+    varchar Tool
+    int Level
+    varchar Status "что решил человек"
+  }
+  document_objects {
+    uuid Id PK
+    varchar Key "ключ в хранилище, без ИНН и имени файла"
+    varchar Sha256
+    bigint SizeBytes
   }
   outbox_messages {
     bigint Id PK
@@ -494,12 +583,13 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->53<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты агента — <!--f:agent_stubs-->17<!--/f--> заглушек (вход — 501, остальные без роли агента — 401 и 403), в OpenAPI их нет.
+Методов — <!--f:api_methods-->92<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты агента — <!--f:agent_stubs-->17<!--/f--> заглушек (вход — 501, остальные без роли агента — 401 и 403), в OpenAPI их нет.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
 |---|---|---|---|
 | GET | `/ai/status` | без входа | Доступна ли локальная LLM (иначе ассистент работает в режиме правил) |
+| GET | `/backoffice/ai-actions` | сотрудник банка | Журнал автономии: что предложил ИИ, на каком уровне и что решил человек |
 | GET | `/backoffice/applications` | сотрудник банка | Очередь заявок: сначала задержанные конвейером и ожидающие аналитика |
 | GET | `/backoffice/applications/attention` | сотрудник банка | Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска |
 | GET | `/backoffice/applications/{id}` | сотрудник банка | Карточка заявки со снимком данных источников |
@@ -508,22 +598,41 @@ erDiagram
 | POST | `/backoffice/applications/{id}/decision/preview` | сотрудник банка | Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет |
 | GET | `/backoffice/applications/{id}/documents/{documentId}` | сотрудник банка | Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора |
 | POST | `/backoffice/applications/{id}/retry` | сотрудник банка | Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля |
+| GET | `/backoffice/campaigns` | сотрудник банка | Кампании |
+| POST | `/backoffice/campaigns` | сотрудник банка | Черновик кампании: сегмент по продукту, поводу и приоритету |
+| POST | `/backoffice/campaigns/{id}/launch` | сотрудник банка | Запустить (роль marketing) |
+| GET | `/backoffice/campaigns/{id}/preview` | сотрудник банка | Сколько клиентов и кого отсеют частота и контрольная группа |
+| POST | `/backoffice/campaigns/{id}/stop` | сотрудник банка | Остановить: неоткрытые предложения отзываются (роль marketing) |
 | GET | `/backoffice/feed/cards` | сотрудник банка | Материалы ленты с условиями показа и настройками банка |
 | POST | `/backoffice/feed/cards/{id}` | сотрудник банка | Включить или выключить карточку и задать базовый приоритет 0–100 (роль marketing) |
-| GET | `/backoffice/loans` | сотрудник банка | Портфель: сводка, корзины просрочки и кредиты по фильтру (status; delay: NONE \| UP_TO30 \| UP_TO60 \| BEFORE_DEFAULT \| DEFAULT) |
-| GET | `/backoffice/loans/{id}` | сотрудник банка | Карточка кредита: график, операции, сверка остатков |
+| GET | `/backoffice/loans` | сотрудник банка | Портфель: сводка, корзины и миграция между ними, запросы клиентов, кредиты по фильтру (status; delay: NONE \| UP_TO30 \| UP_TO60 \| BEFORE_DEFAULT \| DEFAULT; signal) |
+| GET | `/backoffice/loans/{id}` | сотрудник банка | Карточка кредита: график, операции, сигналы, сверка остатков, запросы клиента |
+| GET | `/backoffice/loans/{id}/documents/{documentId}` | сотрудник банка | Скачать документ транша |
+| GET | `/backoffice/loans/{id}/export` | сотрудник банка | График (kind=schedule) или операции (kind=operations) в CSV |
+| POST | `/backoffice/loans/{id}/operations/{oid}/reversal` | сотрудник банка | Сторно платежа новой операцией со ссылкой на прежнюю; причина обязательна |
+| POST | `/backoffice/loans/{id}/restructurings/{rid}/decision` | сотрудник банка | Решение по новому графику. DSCR считает движок решений; от 50 млн ₽ — две подписи |
+| POST | `/backoffice/loans/{id}/tranches/{no}/decision` | сотрудник банка | Решение по траншу: APPROVE \| REQUEST_INFO \| DECLINE. От 50 млн ₽ или при красном сигнале — две подписи |
 | POST | `/backoffice/login` | без входа | Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README) |
 | GET | `/backoffice/me` | сотрудник банка | Кто вошёл в бэк-офис |
 | GET | `/backoffice/metrics` | сотрудник банка | Метрики пилота: воронка по каналам, доля автоматических решений, время до решения, одобрение, отказы по причинам, заявки, требующие внимания |
 | GET | `/backoffice/notifications` | сотрудник банка | Уведомления аналитиков — общая очередь: прочитал один, прочитали все |
 | POST | `/backoffice/notifications/read` | сотрудник банка | Отметить все уведомления прочитанными |
 | POST | `/backoffice/notifications/{id}/read` | сотрудник банка | Отметить уведомление прочитанным |
+| GET | `/backoffice/offers` | сотрудник банка | Возможности: предложения по приоритету. Без PD, балла и снимка |
+| GET | `/backoffice/offers/metrics` | сотрудник банка | Воронка по каналам, поводам и продуктам; контрольная группа; просрочка выданного по предложениям |
+| POST | `/backoffice/offers/scan` | сотрудник банка | Пересчитать предложения: компания или все демо-компании. Почему нет — в ответе |
+| GET | `/backoffice/offers/{id}` | сотрудник банка | Карточка: почему сейчас, аргументы, ответы на возражения, история контактов |
+| POST | `/backoffice/offers/{id}/assign` | сотрудник банка | Передать агенту: только с действующим доступом к клиенту и правом готовить заявки |
+| POST | `/backoffice/offers/{id}/postpone` | сотрудник банка | Отложить на days дней |
+| POST | `/backoffice/offers/{id}/send` | сотрудник банка | Показать клиенту. Не больше двух за 30 дней; контрольной группе — нельзя |
+| POST | `/backoffice/offers/{id}/withdraw` | сотрудник банка | Отозвать |
 | GET | `/companies` | без входа | Демо-компании (синтетические персоны) |
 | GET | `/companies/{inn}` | клиент, своя компания | Профиль компании для автозаполнения: ЕГРЮЛ + обороты |
 | GET | `/companies/{inn}/applications` | клиент, своя компания | Заявки компании |
 | POST | `/companies/{inn}/applications` | клиент, своя компания | Отправить заявку (поддерживает заголовок Idempotency-Key) |
 | GET | `/companies/{inn}/applications/{id}` | клиент, своя компания | Заявка компании: статус, журнал, паспорт решения, проверки источников |
 | POST | `/companies/{inn}/applications/{id}/cancel` | клиент, своя компания | Отменить заявку |
+| GET | `/companies/{inn}/applications/{id}/checks` | клиент, своя компания | Что банк проверил в заявке агента: комплектность, условия, дубли. Без внутренних сообщений |
 | POST | `/companies/{inn}/applications/{id}/confirm` | клиент, своя компания | Подтвердить заявку, которую подготовил агент: согласия и редакция (agent.revision), которую видел клиент; редакция устарела — 409 |
 | POST | `/companies/{inn}/applications/{id}/documents` | клиент, своя компания | Загрузить документ (PDF/JPG/PNG/CSV/TXT до 5 МБ); kind: BANK_STATEMENT \| OTHER |
 | GET | `/companies/{inn}/applications/{id}/explanation` | клиент, своя компания | Решение по заявке простыми словами (только по reason codes паспорта решения) |
@@ -536,18 +645,37 @@ erDiagram
 | POST | `/companies/{inn}/feed/events` | клиент, своя компания | События ленты: IMPRESSION, CLICK, DISMISS (карточка больше не показывается), APPLY (заявка из карточки, applicationId) |
 | GET | `/companies/{inn}/loans` | клиент, своя компания | Кредиты компании: остаток, ближайший платёж, просрочка |
 | GET | `/companies/{inn}/loans/{id}` | клиент, своя компания | Кредит: график, операции, доступные действия |
+| POST | `/companies/{inn}/loans/{id}/draws` | клиент, своя компания | Занять из лимита овердрафта. Проценты — за дни и только на занятое |
+| POST | `/companies/{inn}/loans/{id}/early-repayment` | клиент, своя компания | Погасить досрочно на показанных условиях. Комиссии нет. Idempotency-Key обязателен |
+| POST | `/companies/{inn}/loans/{id}/early-repayment/quote` | клиент, своя компания | Расчёт досрочного погашения до подтверждения: сколько спишем, сколько сэкономит, новый график. Ничего не меняет |
+| GET | `/companies/{inn}/loans/{id}/export` | клиент, своя компания | График (kind=schedule) или операции (kind=operations) в CSV |
 | POST | `/companies/{inn}/loans/{id}/payments` | клиент, своя компания | Внести платёж со счёта. Idempotency-Key обязателен: повтор с тем же ключом второй раз не спишет. Лишнее — аванс до даты платежа |
+| POST | `/companies/{inn}/loans/{id}/restructurings` | клиент, своя компания | Попросить новый график; у овердрафта — продление лимита на 12 мес. Решает аналитик |
+| POST | `/companies/{inn}/loans/{id}/restructurings/preview` | клиент, своя компания | Каким станет график: отсрочка основного долга и продление. Ничего не меняет |
+| POST | `/companies/{inn}/loans/{id}/restructurings/{rid}/cancel` | клиент, своя компания | Отозвать запрос нового графика |
+| POST | `/companies/{inn}/loans/{id}/tranches/{no}/cancel` | клиент, своя компания | Отказаться от невыданного транша: плата за него больше не начисляется |
+| GET | `/companies/{inn}/loans/{id}/tranches/{no}/checks` | клиент, своя компания | Условия выдачи транша: что выполнено и что сделать |
+| POST | `/companies/{inn}/loans/{id}/tranches/{no}/documents` | клиент, своя компания | Документ транша: BASIS — основание, USAGE_PROOF — подтверждение трат этого транша |
+| POST | `/companies/{inn}/loans/{id}/tranches/{no}/request` | клиент, своя компания | Запросить выдачу транша: все условия должны быть выполнены |
 | GET | `/companies/{inn}/mandates` | клиент, своя компания | Доступы агентов: запросы, действующие, отозванные и истёкшие |
 | POST | `/companies/{inn}/mandates/{id}/confirm` | клиент, своя компания | Подтвердить доступ агента: срок считается с этого момента |
 | POST | `/companies/{inn}/mandates/{id}/revoke` | клиент, своя компания | Отклонить запрос или отозвать доступ: действует со следующего запроса агента, его неподтверждённые заявки закрываются |
 | GET | `/companies/{inn}/notifications` | клиент, своя компания | Уведомления клиента: последние 50 и число непрочитанных |
 | POST | `/companies/{inn}/notifications/read` | клиент, своя компания | Отметить все уведомления прочитанными |
 | POST | `/companies/{inn}/notifications/{id}/read` | клиент, своя компания | Отметить уведомление прочитанным |
+| GET | `/companies/{inn}/offer-preferences` | клиент, своя компания | Получать предложения и мягкий запрос в бюро — согласие клиента |
+| PUT | `/companies/{inn}/offer-preferences` | клиент, своя компания | Изменить. Отключили — открытые предложения отзываются |
+| GET | `/companies/{inn}/offers` | клиент, своя компания | Предварительно одобренные предложения: сумма, ставка, платёж, почему сейчас |
+| POST | `/companies/{inn}/offers/{id}/dismiss` | клиент, своя компания | «Неинтересно» с причиной: этот продукт не предлагаем 60 дней |
+| POST | `/companies/{inn}/offers/{id}/view` | клиент, своя компания | Клиент открыл предложение (для воронки) |
 | POST | `/companies/{inn}/recommendations` | клиент, своя компания | Подбор продуктов: текст разбирает локальная LLM по JSON-схеме (или правила), ранжирование P(одобрения) × ценность для клиента |
 | POST | `/companies/{inn}/registration` | без входа | Регистрация кабинета новой компании: первый вход задаёт пароль (от 8 символов), дальше вход только с ним; занятый ИНН — 409 |
 | POST | `/companies/{inn}/session` | без входа | Вход в кабинет компании по паролю: bearer-токен клиента на 8 часов, привязанный к ИНН (у демо-компаний — пароль стенда) |
 | POST | `/companies/{inn}/simulations` | клиент, своя компания | Симулятор «а что если»: тот же движок решений, ничего не сохраняется |
+| POST | `/companies/{inn}/tranche-advice` | клиент, своя компания | Частями или одной суммой: совет по правилам, план и выгода в рублях. 204 — продукт только одной суммой |
+| POST | `/demo/companies` | без входа | Добавить компанию по образцу демо-персоны (template: coffee \| logistics \| construction \| retail \| factory) |
 | POST | `/demo/faults` | без входа | Имитация сбоя внешнего источника (source: bki\|egrul\|pb\|girbo\|rko; mode: ok\|down\|slow) |
+| POST | `/demo/income` | сотрудник банка | Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика |
 | POST | `/demo/loans/{id}/advance` | сотрудник банка | Имитация времени по кредиту: {days \| months, behaviour: PAY \| MISS \| PARTIAL}. Флаг Demo:AllowTimeTravel и роль аналитика; флаг выключен — 404 |
 | POST | `/demo/reset` | без входа | Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах |
 | GET | `/demo/statements/{inn}` | без входа | Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента) |
@@ -739,7 +867,7 @@ sequenceDiagram
 
 ```bash
 python scripts/load_test.py seed                                   # scripts/load/personas.load.json: демо + 200 клонов
-COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.10 WEB_PORT=3100 API_PORT=8100 docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build --wait
+COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.250 WEB_PORT=3100 API_PORT=8100 docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build --wait
 python scripts/load_test.py run http://127.0.0.1:8100 --reset      # LOAD_STEP_DELAY_MS=1200 при up — демо-пауза
 docker compose -p alfa-c3 down -v
 ```

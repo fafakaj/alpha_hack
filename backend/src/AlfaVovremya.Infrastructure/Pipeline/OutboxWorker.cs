@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Infrastructure.Observability;
 using AlfaVovremya.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -113,6 +114,7 @@ public sealed class OutboxWorker(
     /// <summary>Один шаг одной заявки. Ошибка шага не ломает остальные сообщения пачки.</summary>
     internal async Task ProcessAsync(OutboxMessage message, CancellationToken ct)
     {
+        using var activity = Tracing.StartStep(message.Kind.ToString(), message.TraceParent);
         StepResult result;
         try
         {
@@ -128,6 +130,7 @@ public sealed class OutboxWorker(
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, ex.Message);
             logger.LogError(ex, "{Kind} {SubjectId}: шаг упал (попытка {Attempt})", message.Kind, message.SubjectId, message.Attempts);
             await FailAsync(message, ex.Message, sourceUnavailable: false, ct);
             return;

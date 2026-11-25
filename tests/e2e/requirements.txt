@@ -1,0 +1,5 @@
+pytest==8.4.2
+pytest-xdist==3.8.0
+pytest-randomly==3.16.0
+playwright==1.55.0
+requests==2.32.5

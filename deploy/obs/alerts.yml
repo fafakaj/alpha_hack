@@ -1,0 +1,37 @@
+# Каждый алерт: порог, смысл (summary) и что делать (runbook — раздел docs/observability.md)
+groups:
+  - name: alfa
+    rules:
+      - alert: QueueOld
+        expr: max by (kind) (alfa_outbox_oldest_pending_age_seconds) > 60
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "Очередь {{ $labels.kind }} стоит дольше минуты", runbook: "docs/observability.md#queueold" }
+      - alert: DeadLetter
+        expr: sum by (kind) (alfa_outbox_dead_letters) > 0
+        labels: { severity: page }
+        annotations: { summary: "Сообщения {{ $labels.kind }} исчерпали повторы", runbook: "docs/observability.md#deadletter" }
+      - alert: ErrorRate
+        expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) / clamp_min(sum(rate(http_server_request_duration_seconds_count[5m])), 0.001) > 0.02
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "Ошибок API больше 2%", runbook: "docs/observability.md#errorrate" }
+      - alert: CircuitOpen
+        expr: alfa_external_circuit_state == 2
+        for: 1m
+        labels: { severity: warn }
+        annotations: { summary: "Предохранитель {{ $labels.source }} разомкнут", runbook: "docs/observability.md#circuitopen" }
+      - alert: LoanDiscrepancy
+        expr: alfa_loan_discrepancies > 0
+        labels: { severity: page }
+        annotations: { summary: "Остатки кредита не сходятся с операциями", runbook: "docs/observability.md#loandiscrepancy" }
+      - alert: StorageDown
+        expr: alfa_document_store_up == 0
+        for: 1m
+        labels: { severity: warn }
+        annotations: { summary: "Хранилище документов недоступно", runbook: "docs/observability.md#storagedown" }
+      - alert: ApiDown
+        expr: up{job="alfa"} == 0
+        for: 1m
+        labels: { severity: page }
+        annotations: { summary: "API не отвечает на /metrics", runbook: "docs/observability.md#apidown" }

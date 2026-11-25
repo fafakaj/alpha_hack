@@ -22,13 +22,14 @@ public static class LoanCashflow
         var cash = new List<LoanCash>();
         foreach (var o in loan.Operations)
         {
-            if (o is { Kind: LoanOperationKind.Disbursement, Amount: > 0 }) cash.Add(new(At(o.BusinessDate), o.Amount, $"Выдача кредита {number}"));
-            if (o.Kind == LoanOperationKind.Payment) cash.Add(new(At(o.BusinessDate), -o.Amount, paymentName));
+            if (o.Kind == LoanOperationKind.Reversal) cash.Add(new(At(o.BusinessDate), o.Amount, $"Возврат платежа {number}"));
+            if (o is { Kind: LoanOperationKind.Disbursement or LoanOperationKind.Draw, Amount: > 0 }) cash.Add(new(At(o.BusinessDate), o.Amount, $"Выдача кредита {number}"));
+            if (o.Kind is LoanOperationKind.Payment or LoanOperationKind.EarlyRepayment) cash.Add(new(At(o.BusinessDate), -o.Amount, paymentName));
         }
         if (loan.Status == LoanStatus.Closed) return new LoanFlow(cash);
 
         // Наступившее и не внесённое банк ждёт уже сейчас — в прогнозе это завтра
-        var arrears = loan.CurrentSchedule.Where(i => i.IsDue(loanToday)).Sum(i => i.Left) + loan.PenaltyDue;
+        var arrears = loan.CurrentSchedule.Where(i => i.IsDue(loanToday)).Sum(i => i.Left) + loan.PenaltyDue + (loan.OverdraftOverdueSince is null ? 0 : loan.OverdraftDebt);
         var advance = Math.Max(0, loan.AdvanceBalance - arrears);
         if (arrears > loan.AdvanceBalance)
             cash.Add(new(today.AddDays(1), loan.AdvanceBalance - arrears, loan.DaysPastDue > 0 ? $"Просрочка по кредиту {number}" : paymentName));
@@ -38,6 +39,6 @@ public static class LoanCashflow
             advance -= fromAdvance;
             if (item.Left > fromAdvance) cash.Add(new(At(item.DueOn), fromAdvance - item.Left, paymentName));
         }
-        return revolving ? new LoanFlow(cash, loan.ApprovedAmount, loan.Rate) : new LoanFlow(cash);
+        return revolving ? new LoanFlow(cash, loan.AvailableLimit, loan.Rate) : new LoanFlow(cash);
     }
 }
