@@ -6,7 +6,9 @@ drill_sql() {
 }
 
 drill_migrator() {
-    docker run --rm --network "$project-net" --memory=512m --cpus=1 \
+    local container_args=()
+    if [[ -n ${copy_container:-} ]]; then container_args+=(--name "$copy_container"); fi
+    docker run --rm "${container_args[@]}" --network "$project-net" --memory=512m --cpus=1 \
         -e "ConnectionStrings__Postgres=Host=$project-pg;Database=postgres;Username=postgres;Password=$salt" \
         -e Demo__Seed=false -e Documents__Store=s3 -e "Documents__ServiceUrl=http://$project-s3:8333" \
         -e Documents__AccessKey=verify -e "Documents__SecretKey=$salt" \
@@ -48,7 +50,25 @@ SQL
     drill_snapshot before
     docker start "$project-pg" "$project-s3" >/dev/null
     ready "$project"
-    drill_migrator --migrate-documents
+    # Interrupt only our disposable migrator after its first committed batch.
+    local copied=0 first_pid copy_name="$project-copy"
+    copy_container="$copy_name" drill_migrator --migrate-documents > "$root/first-copy.log" 2>&1 &
+    first_pid=$!
+    while kill -0 "$first_pid" 2>/dev/null; do
+        copied=$(drill_sql "$project" -c 'SELECT count(*) FROM document_objects WHERE "Key" IS NOT NULL')
+        if (( copied > 0 )); then break; fi
+        sleep 0.1
+    done
+    test "$copied" -gt 0 && test "$copied" -lt 1000
+    docker kill "$copy_name" >/dev/null
+    if wait "$first_pid"; then echo "Expected the migration to be interrupted" >&2; return 1; fi
+    copied=$(drill_sql "$project" -c 'SELECT count(*) FROM document_objects WHERE "Key" IS NOT NULL')
+    test "$copied" -gt 0 && test "$copied" -lt 1000
+    local resumed
+    resumed=$(drill_migrator --migrate-documents)
+    printf '%s\n' "$resumed" | tail -1
+    grep -Fq "Скопировано $((1000-copied)), сверено 1000, удалено из БД 0" <<< "$resumed"
+    printf 'interrupted_after_committed=%d resumed_remaining=%d\n' "$copied" "$((1000-copied))"
     drill_migrator --migrate-documents --delete
     test "$(drill_sql "$project" -c 'SELECT count(*) FROM document_contents')" = 0
     drill_snapshot after

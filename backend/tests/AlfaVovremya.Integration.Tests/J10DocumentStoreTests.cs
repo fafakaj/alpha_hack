@@ -94,7 +94,14 @@ public sealed class J10DocumentStoreTests(PostgresFixture postgres) : IAsyncLife
     public async Task J10_R2_R3_file_goes_to_the_bucket_and_the_database_keeps_only_the_key()
     {
         await using var services = Services();
-        var id = await AddAsync(services, "%PDF договор");
+        var id = Guid.NewGuid();
+        await using (var writer = services.CreateAsyncScope())
+        {
+            using var input = System.IO.Pipelines.PipeReader.Create(Bytes("%PDF договор")).AsStream();
+            Assert.False(input.CanSeek);
+            await writer.ServiceProvider.GetRequiredService<IDocumentStore>().AddAsync(Guid.NewGuid(), id, input, "application/pdf", Ct);
+            await writer.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync(Ct);
+        }
         Assert.Equal("%PDF договор", await ReadAsync(services, id));
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

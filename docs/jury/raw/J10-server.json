@@ -1,0 +1,57 @@
+{
+  "source": "8b8bacd",
+  "qa_project": "alfa-j411-verify",
+  "synthetic_application_status": "REJECTED",
+  "preview_candidates": 1,
+  "moved": 1,
+  "second_run_moved": 0,
+  "inline_snapshot_cleared": true,
+  "archive_checksum": "59464b5999062a9db23effca6672b939a9d8189ab41ed8dabaf136ba0505f6f7",
+  "bank_response_sha256_before_and_after": "bda837ea7b8c6454c8fc7c5543da7ecaabfffba55e7bfdedf180d9402abfbb12",
+  "client_response_sha256_before_and_after": "8af839caa1669d729f2120eae55fba5329261d901bab4b85b972214040d97d09",
+  "table_size_samples": 8,
+  "bucket_metrics": {
+    "alfa_bucket_bytes": 357844,
+    "alfa_bucket_objects": 21,
+    "alfa_bucket_measured_timestamp_seconds": 1795643667
+  },
+  "storage": {
+    "image": "chrislusf/seaweedfs:3.97",
+    "platform": "linux/amd64",
+    "published_ports": [],
+    "identity_count": 1,
+    "actions": [
+      "List:documents",
+      "Read:documents",
+      "Write:documents"
+    ],
+    "policy_mode": "0o600",
+    "policy_external_to_source_tree": true,
+    "volume_encryption_flag": true
+  },
+  "regressions": {
+    "server_archive_suite": {
+      "passed": 13,
+      "failed": 0
+    },
+    "server_postgres_rollback": {
+      "passed": 1,
+      "failed": 0
+    },
+    "application_suite": {
+      "passed": 359,
+      "failed": 0
+    },
+    "qa_analyst_download_and_foreign_application": {
+      "passed": 1,
+      "failed": 0
+    },
+    "qa_stop_storage_during_upload": {
+      "test_revision": "41c03f2",
+      "passed": 1,
+      "failed": 0,
+      "expected_upload_http_status": 503,
+      "unrelated_application": "APPROVED"
+    }
+  }
+}
