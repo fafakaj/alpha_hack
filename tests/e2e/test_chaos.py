@@ -1,4 +1,5 @@
 """Падения контейнеров. Отдельно и последовательно: pytest -m chaos -p no:randomly."""
+from concurrent.futures import ThreadPoolExecutor, wait
 import os
 import subprocess
 
@@ -60,7 +61,12 @@ def test_storage_stopped_upload_is_503_and_application_unchanged(make):
         yield (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"s.pdf\"\r\n"
                "Content-Type: application/pdf\r\n\r\n%PDF-1.4 ").encode()
         # Requests has written the first chunk; the file and multipart boundary are still incomplete.
-        container("stop", "storage")
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            stopping = executor.submit(container, "stop", "storage")
+            # Keep sending the file while SeaweedFS shuts down gracefully.
+            while not wait([stopping], timeout=0.2).done:
+                yield b" " * 2048
+            stopping.result()
         yield b"demo" + f"\r\n--{boundary}--\r\n".encode()
 
     try:
