@@ -4,6 +4,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/AlfaVovremya.Domain/AlfaVovremya.Domain.csproj" />
     <ProjectReference Include="..\AlfaVovremya.TestKit\AlfaVovremya.TestKit.csproj" />
   </ItemGroup>
   <ItemGroup>

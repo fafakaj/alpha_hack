@@ -1,0 +1,10 @@
+{
+  "stryker-config": {
+    "project": "AlfaVovremya.Domain.csproj",
+    "test-runner": "mtp",
+    "test-projects": ["AlfaVovremya.Domain.Tests.csproj"],
+    "mutate": ["**/Lending/*.cs", "**/Scoring/*.cs", "**/Agents/AgentMandate.cs", "**/Applications/ApplicationActions.cs"],
+    "concurrency": 1,
+    "reporters": ["cleartext", "json", "html"]
+  }
+}
