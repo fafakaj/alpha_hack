@@ -33,23 +33,24 @@ public sealed class DocumentPolicy
 
     public DocumentKind Validate(UploadedFile file)
     {
-        if (file.Content.Length == 0) throw new DomainException("Файл пустой");
-        if (file.Content.LongLength > MaxSizeBytes) throw new DomainException("Файл больше 5 МБ");
+        if (file.Length == 0) throw new DomainException("Файл пустой");
+        if (file.Length > MaxSizeBytes) throw new DomainException("Файл больше 5 МБ");
 
         var extension = Path.GetExtension(file.FileName);
         if (!AllowedTypes.TryGetValue(extension, out var mimeTypes) || !mimeTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
             throw new DomainException("Допустимы PDF, JPG, PNG (сканы и фото документов) или выписка 1С (.txt) и CSV");
 
+        var head = StatementParser.Preview(file);
         if (BinaryTypes.TryGetValue(extension, out var binary))
         {
-            if (!file.Content.AsSpan().StartsWith(binary.Signature))
+            if (!head.AsSpan().StartsWith(binary.Signature))
                 throw new DomainException($"Содержимое файла не похоже на {binary.Name}");
         }
         else
         {
-            if (file.Content.Take(4096).Any(b => b == 0))
+            if (Array.IndexOf(head, (byte)0) >= 0)
                 throw new DomainException("Текстовый файл содержит двоичные данные");
-            if (StatementParser.LooksLikeStatement(file.Content))
+            if (StatementParser.LooksLikeStatement(head))
                 return DocumentKind.BankStatement;
         }
         var name = SafeName(file.FileName).ToLowerInvariant();

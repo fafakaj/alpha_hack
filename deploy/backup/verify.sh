@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "$0")"
+if [[ $# -ne 0 && ( $# -ne 1 || $1 != --1000-documents ) ]]; then echo "Usage: verify.sh [--1000-documents]" >&2; exit 2; fi
 root=$(mktemp -d)
 t=$(basename "$root" | tr '[:upper:].' '[:lower:]-')
 project=alfa-drill-$t
@@ -27,13 +28,22 @@ start() {
         -e POSTGRES_PASSWORD="$salt" --mount "type=volume,src=${p}_pgdata,dst=/var/lib/postgresql/data" "$pg" >/dev/null
     docker run -d --network "$project-net" --name "$p-s3" --label "com.docker.compose.project=$p" --label com.docker.compose.service=storage \
         -p 127.0.0.1::8333 --mount "type=volume,src=${p}_storage,dst=/data" --mount "type=bind,src=$cfg,dst=/etc/seaweedfs/s3.json,readonly" \
-        "$sw" server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json -volume.max=5 -master.volumeSizeLimitMB=32 >/dev/null
+        "$sw" server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json -filer.encryptVolumeData -volume.max=10 -master.volumeSizeLimitMB=32 >/dev/null
+    ready "$p"
+}
+ready() {
+    local p=$1
     endpoint=http://$(docker port "$p-s3" 8333/tcp)
     for n in $(seq 1 80); do if docker exec "$p-pg" pg_isready -U postgres >/dev/null && s3 "$endpoint/" >/dev/null 2>&1; then return; fi; sleep 1; done
     echo "Сервисы не готовы"; return 1
 }
 s3() { curl -fsS --max-time 10 --user "verify:$salt" --aws-sigv4 'aws:amz:us-east-1:s3' "$@"; }
 start "$project"
+if [[ ${1:-} == --1000-documents ]]; then
+    source ./document-drill.sh
+    verify_documents
+    exit
+fi
 printf 'Файл для приёмки J10\n' > "$root/document"
 sha=$(sha256sum "$root/document" | cut -d' ' -f1)
 s3 -X PUT "$endpoint/documents" >/dev/null

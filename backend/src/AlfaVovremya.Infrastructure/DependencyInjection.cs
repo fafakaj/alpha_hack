@@ -38,7 +38,7 @@ public static class DependencyInjection
             .Validate(o => o.ClosedSnapshotDays > 0, "Срок хранения снимка должен быть положительным")
             .ValidateOnStart();
         var documents = configuration.GetSection(DocumentStoreOptions.Section).Get<DocumentStoreOptions>() ?? new DocumentStoreOptions();
-        if (documents.UseS3)
+        if (documents.UseS3 || (documents.AccessKey.Length > 0 && documents.SecretKey.Length > 0))
         {
             services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(documents.AccessKey, documents.SecretKey, new AmazonS3Config
             {
@@ -49,7 +49,11 @@ public static class DependencyInjection
                 RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
                 ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
             }));
-            services.AddScoped<IDocumentStore, S3DocumentStore>();
+            services.AddScoped<S3DocumentStore>();
+        }
+        if (documents.UseS3)
+        {
+            services.AddScoped<IDocumentStore>(sp => sp.GetRequiredService<S3DocumentStore>());
             services.AddScoped<DocumentMigration>();
             services.AddScoped<SnapshotArchive>();
             if (measureBucket)

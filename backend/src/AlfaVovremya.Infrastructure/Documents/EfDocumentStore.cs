@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AlfaVovremya.Infrastructure.Documents;
 
 /// <summary>Файлы в PostgreSQL (bytea). Режим по умолчанию для тестов и запуска без хранилища; на стенде — <see cref="S3DocumentStore"/>.</summary>
-public sealed class EfDocumentStore(AppDbContext db, TimeProvider clock) : IDocumentStore
+public sealed class EfDocumentStore(AppDbContext db, TimeProvider clock, S3DocumentStore? migratedFiles = null) : IDocumentStore
 {
     public Task AddAsync(Guid applicationId, Guid documentId, Stream content, string contentType, CancellationToken ct)
     {
@@ -19,6 +19,10 @@ public sealed class EfDocumentStore(AppDbContext db, TimeProvider clock) : IDocu
         return Task.CompletedTask;
     }
 
-    public async Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct) =>
-        await db.DocumentContents.Where(d => d.Id == documentId).Select(d => d.Content).FirstOrDefaultAsync(ct) is { } bytes ? new MemoryStream(bytes, writable: false) : null;
+    public async Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct)
+    {
+        var bytes = await db.DocumentContents.Where(d => d.Id == documentId).Select(d => d.Content).FirstOrDefaultAsync(ct);
+        if (bytes is not null) return new MemoryStream(bytes, writable: false);
+        return migratedFiles is null ? null : await migratedFiles.OpenObjectAsync(documentId, ct);
+    }
 }

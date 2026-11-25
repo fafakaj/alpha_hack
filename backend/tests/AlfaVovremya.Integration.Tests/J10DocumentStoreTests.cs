@@ -1,8 +1,10 @@
+using System.Security.Cryptography;
 using System.Text;
 using AlfaVovremya.Api;
 using AlfaVovremya.Application;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Infrastructure.Documents;
@@ -15,6 +17,8 @@ using Amazon.S3.Model;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using IMigrator = Microsoft.EntityFrameworkCore.Migrations.IMigrator;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AlfaVovremya.Integration.Tests;
@@ -163,6 +167,27 @@ public sealed class J10DocumentStoreTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
+    public async Task J10_R6_switch_reads_already_migrated_files_and_restore_allows_an_offline_rollback()
+    {
+        await using var sql = Services(s3: false);
+        await using var services = Services();
+        var id = await AddAsync(sql, "Документ для возврата");
+        await using var scope = services.CreateAsyncScope();
+        var migration = scope.ServiceProvider.GetRequiredService<DocumentMigration>();
+        Assert.Equal(1, await migration.CopyAsync(Ct));
+        Assert.Equal((1, 1), await migration.VerifyAndDeleteAsync(true, Ct));
+
+        var rollbackSettings = Settings;
+        rollbackSettings["Documents:Store"] = "postgres";
+        await using var rollback = postgres.CreateServices(_clock, settings: rollbackSettings);
+        Assert.Equal("Документ для возврата", await ReadAsync(rollback, id));
+        Assert.Equal(0, await Migration.MoveDocumentsAsync(services, ["--restore"], Ct));
+        Assert.Equal(0, await migration.RestoreAsync(Ct));
+        await _storage.StopAsync(Ct);
+        Assert.Equal("Документ для возврата", await ReadAsync(sql, id));
+    }
+
+    [Fact]
     public async Task J10_parallel_uploads_do_not_mix()
     {
         await using var services = Services();
@@ -216,6 +241,71 @@ public sealed class J10DocumentStoreTests(PostgresFixture postgres) : IAsyncLife
         await s3.PutObjectAsync(new PutObjectRequest { BucketName = "documents", Key = $"snapshots/{closed.Id:N}/{hash}", ContentBody = "{}" }, Ct);
         db.ChangeTracker.Clear();
         await Assert.ThrowsAsync<ExternalSourceUnavailableException>(() => repository.FindAsync(closed.Id, Ct));
+    }
+
+    [Fact]
+    public async Task J10_R8_disbursement_keeps_its_snapshot_until_the_loan_closes()
+    {
+        await using var services = Services();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var archive = scope.ServiceProvider.GetRequiredService<SnapshotArchive>();
+        var cutoff = _clock.GetUtcNow().AddDays(-365);
+        var application = ScoredApplication(cutoff.AddDays(-1), close: true);
+        db.Applications.Add(application);
+        await db.SaveChangesAsync(Ct);
+        await db.Applications.Where(a => a.Id == application.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(a => a.Status, ApplicationStatus.Disbursed), Ct);
+        Assert.Equal(0, await archive.RunAsync(cutoff, false, Ct));
+        var loan = Loan.Open(application.Id, application.CompanyInn, ProductCode.Express, null,
+            new Offer(450_000, 12, 0.24m, 43_000, 66_000), cutoff.AddDays(-1));
+        db.Loans.Add(loan);
+        await db.SaveChangesAsync(Ct);
+        Assert.Equal(0, await archive.RunAsync(cutoff, true, Ct));
+        await db.Loans.Where(l => l.Id == loan.Id).ExecuteUpdateAsync(u => u.SetProperty(l => l.Status, LoanStatus.Closed), Ct);
+        Assert.Equal(1, await archive.RunAsync(cutoff, true, Ct));
+        Assert.Equal(0, await archive.RunAsync(cutoff, true, Ct));
+    }
+
+    [Fact]
+    public async Task J10_R8_migration_preserves_the_key_and_contents_of_an_existing_main_archive()
+    {
+        await using var services = Services();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var application = ScoredApplication(_clock.GetUtcNow().AddDays(-400), close: true);
+        db.Applications.Add(application);
+        await db.SaveChangesAsync(Ct);
+        var key = $"archive/snapshots/{application.Id:N}.json";
+        var payload = await db.Database.SqlQuery<string>(
+            $"""SELECT "Snapshot"::text AS "Value" FROM loan_applications WHERE "Id" = {application.Id}""").SingleAsync(Ct);
+        var json = Encoding.UTF8.GetBytes(payload);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(json));
+        using var stream = new MemoryStream(json);
+        await scope.ServiceProvider.GetRequiredService<IAmazonS3>().PutObjectAsync(
+            new PutObjectRequest { BucketName = "documents", Key = key, InputStream = stream }, Ct);
+
+        // The temporary table mirrors the published schema and is private to this connection.
+        await db.Database.OpenConnectionAsync(Ct);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261125200057_TrancheAmendments", Ct);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TEMP TABLE snapshot_archives ("ApplicationId" uuid PRIMARY KEY, "Key" varchar(120) NOT NULL,
+                "Sha256" varchar(64) NOT NULL, "SizeBytes" bigint NOT NULL, "ArchivedAt" timestamptz NOT NULL)
+            """, Ct);
+        await db.Database.ExecuteSqlAsync(
+            $"""INSERT INTO snapshot_archives VALUES ({application.Id}, {key}, {hash}, {json.Length}, now())""", Ct);
+        await db.Database.ExecuteSqlAsync($"""UPDATE loan_applications SET "Snapshot" = NULL WHERE "Id" = {application.Id}""", Ct);
+        await migrator.MigrateAsync(cancellationToken: Ct);
+        db.ChangeTracker.Clear();
+        var repository = scope.ServiceProvider.GetRequiredService<ILoanApplicationRepository>();
+        var restored = await repository.FindAsync(application.Id, Ct);
+        Assert.Equal(application.Snapshot!.Registration, restored!.Snapshot!.Registration);
+        var archive = scope.ServiceProvider.GetRequiredService<SnapshotArchive>();
+        Assert.Equal(1, await archive.RestoreAsync(Ct));
+        Assert.Equal(0, await archive.RestoreAsync(Ct));
+        Assert.True(await db.Applications.AnyAsync(a => a.Id == application.Id && a.Snapshot != null &&
+            EF.Property<string?>(a, SnapshotArchive.KeyColumn) == null, Ct));
     }
 
     [Fact]

@@ -425,6 +425,10 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<string>("Snapshot")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("SnapshotArchiveKey")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("SnapshotArchiveSha256")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

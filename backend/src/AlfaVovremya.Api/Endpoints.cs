@@ -134,9 +134,8 @@ public static class Endpoints
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
                 await s.GetOwnedAsync(inn, id, ct);
-                using var buffer = new MemoryStream();
-                await file.CopyToAsync(buffer, ct);
-                var application = await s.UploadDocumentAsync(id, new UploadedFile(file.FileName, file.ContentType, buffer.ToArray(), ParseEnum<DocumentKind>(kind)), Actor(user), ct);
+
+                var application = await s.UploadDocumentAsync(id, new UploadedFile(file.FileName, file.ContentType, file.Length, file.OpenReadStream, ParseEnum<DocumentKind>(kind)), Actor(user), ct);
                 return Results.Ok(ApplicationDto.ForClient(application));
             })
             .DisableAntiforgery()
