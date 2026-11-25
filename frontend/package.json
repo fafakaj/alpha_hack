@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/check-build.mjs && node scripts/package-gateways.mjs",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@alfalab/core-components": "50.34.0",
@@ -21,9 +22,13 @@
     "react-router-dom": "7.18.4"
   },
   "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "6.1.1",
+    "@vitest/coverage-v8": "5.1.1",
+    "jsdom": "31.0.1",
     "typescript": "5.9.3",
     "vite": "8.3.1",
     "vitest": "5.1.1"

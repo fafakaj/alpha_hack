@@ -5,7 +5,7 @@
     python scripts/docs_facts.py --print    # только показать
 
 В тексте число стоит между метками: <!--f:tests-->654<!--/f-->. Тесты бэкенда считает `dotnet test --list-tests`
-(нужна сборка, Docker не нужен), фронта — `npx vitest list`. --no-tests — не считать тесты и не трогать их числа.
+(нужна сборка, Docker не нужен), фронта — из JSON-отчёта Vitest после раскрытия параметризованных тестов. --no-tests — не считать тесты и не трогать их числа.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,10 +79,13 @@ def facts(with_tests: bool) -> dict[str, str]:
     }
     if with_tests:
         parts = {p: backend_tests(p) for p in ("Domain", "Application", "Integration")}
-        listed = run(["npx", "vitest", "list"], "frontend")
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "vitest.json"
+            run(["npx", "vitest", "run", "--reporter=json", f"--outputFile={report}"], "frontend")
+            count_frontend = json.loads(report.read_text())["numTotalTests"]
         result |= {f"tests_{p.lower()}": n for p, n in parts.items()}
         result["tests"] = sum(parts.values())
-        result["tests_frontend"] = len([line for line in listed.splitlines() if " > " in line])
+        result["tests_frontend"] = count_frontend
     return {k: str(v) for k, v in result.items()}
 
 
