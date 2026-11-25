@@ -156,6 +156,7 @@ public sealed class J01OfferTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J1-R4
     public async Task J1_acceptance_scan_send_view_apply_disburse_and_funnel()
     {
         await using var api = await ApiAsync();
@@ -356,6 +357,7 @@ public sealed class J01OfferTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J1-R3
     public async Task J1_R1_two_scans_at_once_leave_one_open_offer_per_product()
     {
         await postgres.ResetAsync();

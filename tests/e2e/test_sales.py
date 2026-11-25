@@ -56,10 +56,21 @@ def test_client_dismisses_offer_with_reason_it_disappears(offered, manager):
     assert coffee.get(f"{coffee.base}/offers") == []
 
 
+# verifies: J1-R8
 def test_client_switches_offers_off_manager_cannot_send(offered, manager):
     coffee, offer = offered
     coffee.call("PUT", f"{coffee.base}/offer-preferences", {"enabled": False, "softBureau": False}, expect=200)
     manager.post(f"/backoffice/offers/{offer['id']}/send", expect=422)
+
+
+def test_manager_sees_client_dismissal_reason_counted_once(offered, manager):
+    # verifies: J1-R15
+    coffee, offer = offered
+    reason = f"Изменились планы по предложению {offer['id']}"
+    manager.post(f"/backoffice/offers/{offer['id']}/send")
+    coffee.post(f"{coffee.base}/offers/{offer['id']}/dismiss", {"reason": reason})
+    reasons = manager.get("/backoffice/offers/metrics")["dismissReasons"]
+    assert [row["count"] for row in reasons if row["reason"] == reason] == [1]
 
 
 def test_manager_assigns_agent_without_access_is_refused(offered, manager):

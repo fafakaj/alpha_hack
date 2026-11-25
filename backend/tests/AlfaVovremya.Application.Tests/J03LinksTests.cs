@@ -61,6 +61,7 @@ public class J03LinksTests
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync() => await OwnExposures.LoadAsync(_repository, Inn, null, _clock.GetUtcNow(), Ct, _repository.Loans);
 
     [Fact]
+    // verifies: J3-R15
     public async Task R15_exposure_is_the_remaining_debt_and_closed_loan_is_none()
     {
         var loan = await DisburseAsync(ProductCode.Express, 800_000, 24);
@@ -76,6 +77,7 @@ public class J03LinksTests
 
     [Fact]
     // verifies: J16-R4
+    // verifies: J3-R15
     public async Task R15_new_overdraft_is_allowed_only_after_the_previous_one_is_closed()
     {
         var loan = await DisburseAsync(ProductCode.Overdraft, 450_000, 12);

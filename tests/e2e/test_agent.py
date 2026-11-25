@@ -50,6 +50,7 @@ def send_checked(agent, draft, path):
     return agent.post(send_path(path, completed_checks(agent, path, draft["agent"]["revision"])))
 
 
+# verifies: J8-R1
 def test_agent_logs_in_and_reads_own_profile(agent):
     assert agent.get("/agent/me")["id"]
 

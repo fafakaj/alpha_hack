@@ -29,6 +29,7 @@ public sealed class OllamaConcurrencyTests
     }
 
     [Fact]
+    // verifies: J8-R11
     public async Task J8_chat_and_schema_share_capacity_and_cancellation_releases_it()
     {
         using var model = new SlowModel();

@@ -106,6 +106,7 @@ def allowed(repo: Repo) -> set[str]:
     return {line.split("—")[0].strip() for line in lines if line.strip() and not line.startswith("#")}
 
 
+# verifies: J6-R1
 def check_names(repo: Repo, report: Report):
     types, words = declared(repo)
     allow = allowed(repo)
@@ -389,6 +390,7 @@ def check_commands(repo: Repo, report: Report):
 COUNTED = re.compile(r"(?<![\w,.–-])(\d{2,})\s+(?:интеграционн\w+|тест(?:ов|а|ы)?\b|метод(?:ов|а)\b|e2e|сквозн\w+ сценари\w+|сценари(?:ев|я)\b|запрос(?:ов|а)\b|таблиц\w*\b)")
 
 
+# verifies: J6-R2
 def check_numbers(repo: Repo, report: Report):
     """Число тестов, методов, сценариев и таблиц устаревает первым: его ставит scripts/docs_facts.py между метками."""
     for doc in filter(repo.has, DESCRIBES):

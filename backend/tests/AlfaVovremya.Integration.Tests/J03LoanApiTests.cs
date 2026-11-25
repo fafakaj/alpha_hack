@@ -57,6 +57,7 @@ public sealed class J03LoanApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J3-R3
     public async Task Story_issued_missed_overdue_paid_default_is_visible_to_client_and_bank()
     {
         await using var api = await ApiAsync();

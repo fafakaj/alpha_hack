@@ -166,6 +166,7 @@ public class J02TrancheTests
     }
 
     [Fact]
+    // verifies: J2-R3
     public void J2_R6_two_signatures_info_request_and_decline()
     {
         var loan = Issue();
@@ -192,6 +193,7 @@ public class J02TrancheTests
     }
 
     [Fact]
+    // verifies: J2-R3
     public void J2_R4_undrawn_tranches_expire_after_twelve_months()
     {
         var loan = Issue();

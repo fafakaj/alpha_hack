@@ -375,6 +375,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     // ---------- Сценарий клиента ----------
 
     [Fact]
+    // verifies: J8-R7
     public async Task Client_confirms_access_then_application_and_bank_sees_agent_channel()
     {
         await using var api = await ApiAsync();
@@ -418,6 +419,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J8-R8
     public async Task Stale_revision_is_409_missing_consents_422_hidden_draft_404()
     {
         await using var api = await ApiAsync();

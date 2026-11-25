@@ -21,6 +21,7 @@ def live():
 
 
 # verifies: J6-R4
+# verifies: J8-R3
 def test_contract_live_openapi_equals_saved_file(live):
     saved = json.loads((ROOT / "docs/api/openapi.json").read_text())
     live, saved = ({k: v for k, v in d.items() if k != "servers"} for d in (live, saved))
@@ -28,6 +29,7 @@ def test_contract_live_openapi_equals_saved_file(live):
 
 
 # verifies: J6-R4
+# verifies: J8-R3
 def test_contract_postman_covers_every_method(live):
     def requests_of(items):
         for item in items:

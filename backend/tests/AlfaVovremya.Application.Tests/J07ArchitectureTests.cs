@@ -35,6 +35,7 @@ public class J07ArchitectureTests
     };
 
     [Fact]
+    // verifies: J7-R5
     public void Layers_look_only_inwards()
     {
         static string[] References(string assembly) => [.. Assembly.Load(assembly).GetReferencedAssemblies().Select(a => a.Name!)];
@@ -56,6 +57,7 @@ public class J07ArchitectureTests
     }
 
     [Fact]
+    // verifies: J7-R5
     public void Foreign_repositories_are_used_only_from_the_agreed_list()
     {
         var violations = new List<string>();
@@ -71,6 +73,7 @@ public class J07ArchitectureTests
     }
 
     [Fact]
+    // verifies: J7-R5
     public void J17_R4_draft_gates_know_nothing_about_scoring()
     {
         foreach (var file in Files("AlfaVovremya.Application").Concat(Files("AlfaVovremya.Domain")).Where(f => f.Contains($"{Path.DirectorySeparatorChar}DraftChecks{Path.DirectorySeparatorChar}")))
@@ -93,6 +96,7 @@ public class J07ArchitectureTests
 
     /// <summary>Связи модулей сейчас образуют циклы — список известен и не растёт. Разрыв: общие порты и события, docs/extending.md.</summary>
     [Fact]
+    // verifies: J7-R5
     public void Module_cycles_do_not_grow()
     {
         var edges = Modules.ToDictionary(m => m, _ => new HashSet<string>());

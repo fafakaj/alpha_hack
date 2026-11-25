@@ -52,6 +52,7 @@ it('J16. Вид залога и оценка сохраняются при пе�
   expect(pledgeFromParams(new URLSearchParams('ctype=UNKNOWN&cvalue=100'))).toBeUndefined();
 });
 
+// verifies: J1-R7
 it('J1. Просмотр условий мягкого запроса не даёт согласия до явного выбора', async () => {
   const change = vi.fn();
   render(<Consent id="softBureau" checked={false} onChange={change} />);
