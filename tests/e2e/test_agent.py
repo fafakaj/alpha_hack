@@ -1,8 +1,10 @@
 """У каждого сценария свой клиент. Подтверждения проходят через его кабинет."""
+import json
 import os
 
 import pytest
-from conftest import CONSENTS, Http, wait_until
+from playwright.sync_api import expect
+from conftest import CONSENTS, PASSWORD, WEB, Http, wait_until
 
 pytestmark = pytest.mark.api
 
@@ -89,3 +91,67 @@ def test_new_client_has_no_agent_access(coffee):
 
 def test_client_confirms_unknown_access_is_404(coffee):
     coffee.post(f"{coffee.base}/mandates/00000000-0000-0000-0000-000000000001/confirm", expect=404)
+
+def test_client_must_approve_a_mandate_extension(agent, coffee, mandate, anonymous, log):
+    # verifies: J17-R8
+    coffee.post(mandate + "/confirm")
+    original = next(m for m in coffee.get(coffee.base + "/mandates") if mandate.endswith(m["id"]))
+    path = f"/agent/mandates/{original['id']}/renewals"
+    request = agent.post(path, {"days": 14})
+    assert (request["validUntil"], request["rights"]) == (original["validUntil"], original["rights"])
+    decision = mandate + "/renewals/" + request["renewal"]["id"]
+    agent.post(decision, {"approve": True}, expect=403)
+    another = anonymous.post("/agent/login", {"login": "demin", "password": "alfa-demo"})
+    Http(log, another["accessToken"]).post(path, {"days": 5}, expect=404)
+    confirmed = coffee.post(decision, {"approve": True})
+    assert confirmed["validUntil"] == request["renewal"]["proposedUntil"]
+    assert confirmed["rights"] == original["rights"] and not confirmed.get("renewal")
+    coffee.post(decision, {"approve": True}, expect=409)
+
+@pytest.mark.browser
+def test_agent_and_client_see_and_confirm_a_renewal_in_their_cabinets(page, agent, coffee, mandate):
+    # verifies: J17-R7, J17-R8
+    coffee.post(mandate + "/confirm")
+    page.goto(WEB + "/agent/")
+    page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
+    page.goto(f"{WEB}/agent/clients/{coffee.inn}")
+    page.get_by_label("Продлить на сколько дней").fill("14")
+    page.get_by_role("button", name="Запросить продление").click()
+    page.get_by_text("ждёт ответа клиента", exact=False).wait_for()
+
+    client = page.context.new_page()
+    # Кабинет демо-персоны открывает её отдельную тестовую копию через настоящий API.
+    def use_copy(route):
+        url = route.request.url.replace("/companies/165552601875/", coffee.base + "/")
+        if url.endswith("/session") and route.request.method == "POST":
+            route.continue_(url=url, post_data=json.dumps({"password": PASSWORD}))
+        else:
+            route.continue_(url=url)
+
+    client.route("**/companies/165552601875/**", use_copy)
+    client.goto(WEB + "/start")
+    client.evaluate("s => localStorage.setItem('alfa-vovremya-session', JSON.stringify(s))",
+                    {"personaId": "coffee", "userName": "Анна", "role": "Владелец"})
+    client.goto(WEB + "/app/agents")
+    expected = next(m["renewal"]["proposedUntil"] for m in coffee.get(coffee.base + "/mandates") if m.get("renewal"))
+    confirm = client.get_by_role("button", name="Подтвердить продление")
+    confirm.click()
+    confirm.wait_for(state="detached")
+    assert next(m for m in coffee.get(coffee.base + "/mandates") if mandate.endswith(m["id"]))["validUntil"] == expected
+
+
+@pytest.mark.browser
+def test_agent_can_open_superseded_checks_for_the_previous_revision(page, agent, active_draft):
+    # verifies: J17-R7
+    draft, path = active_draft
+    revision = draft["agent"]["revision"]
+    agent.call("PUT", path + f"?expectedRevision={revision}", {
+        "product": "EXPRESS", "amount": 500_000, "termMonths": 24,
+        "purpose": "Кофемашина", "collateral": False, "umbrella": False,
+    }, expect=200)
+    page.goto(WEB + "/agent/")
+    page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
+    page.goto(WEB + path)
+    summary = page.get_by_text(f"Устаревшие проверки редакции {revision}", exact=True)
+    summary.click()
+    expect(page.locator("details[open] li")).to_have_count(8)

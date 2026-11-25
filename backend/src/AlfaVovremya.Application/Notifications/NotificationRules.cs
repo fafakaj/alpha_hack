@@ -73,6 +73,15 @@ public static class NotificationRules
 
     public static IEnumerable<Notification> For(AgentMandate m, MandateChanged e) => e.Status switch
     {
+        MandateStatus.Active when e.Change == MandateChange.RenewalRequested =>
+            [new Notification(RecipientRole.Client, m.CompanyInn, "Агент просит продлить доступ",
+                $"{m.AgentName} запрашивает продление до {e.ProposedUntil:dd.MM.yyyy}. Права остаются прежними.", e.OccurredAt, mandateId: m.Id)],
+        MandateStatus.Active when e.Change == MandateChange.RenewalConfirmed =>
+            [new Notification(RecipientRole.Agent, m.AgentId, "Клиент продлил доступ",
+                $"Новая дата окончания доступа — {m.ValidUntil:dd.MM.yyyy}.", e.OccurredAt, mandateId: m.Id)],
+        MandateStatus.Active when e.Change == MandateChange.RenewalDeclined =>
+            [new Notification(RecipientRole.Agent, m.AgentId, "Клиент отклонил продление",
+                $"Доступ действует до {m.ValidUntil:dd.MM.yyyy}.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Pending => [new Notification(RecipientRole.Client, m.CompanyInn, "Агент просит доступ",
             $"{m.AgentName} ({m.AgentOrganization}) хочет готовить для вас заявки на кредит. За оформление агент получает вознаграждение от банка.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Active => [new Notification(RecipientRole.Agent, m.AgentId, "Клиент подтвердил доступ",

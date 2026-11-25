@@ -23,11 +23,22 @@ def fetch(base: str, document: str = "v1") -> dict:
         return json.load(r)
 
 
+def preserve_property_order(value, previous):
+    """Порядок ключей JSON свободный. Сохраняем его при выгрузке для читаемого diff."""
+    if isinstance(value, dict) and isinstance(previous, dict):
+        keys = [key for key in previous if key in value] + [key for key in value if key not in previous]
+        return {key: preserve_property_order(value[key], previous.get(key)) for key in keys}
+    return value
+
+
 if __name__ == "__main__":
     base = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8088"
     for document, name in DOCUMENTS.items():
         doc = canonical(fetch(base, document))
         target = os.path.join(ROOT, "docs", "api", name)
+        if os.path.exists(target):
+            with open(target, encoding="utf-8") as previous:
+                doc = preserve_property_order(doc, json.load(previous))
         with open(target, "w", encoding="utf-8") as f:
             f.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
         print(f"{target}: OpenAPI {doc['openapi']}, {sum(len(ops) for ops in doc['paths'].values())} методов, {len(doc.get('components', {}).get('schemas', {}))} схем")

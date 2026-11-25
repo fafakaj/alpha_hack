@@ -28,6 +28,10 @@ public static class ClientAgentEndpoints
                 MandateDto.From(await s.ConfirmAsync(inn, id, Endpoints.Actor(user), ct), clock.GetUtcNow()))
             .Problems(NotFound, Conflict)
             .WithSummary("Подтвердить доступ агента: срок считается с этого момента");
+        mandates.MapPost("/{id:guid}/renewals/{renewalId:guid}", async (string inn, Guid id, Guid renewalId, RenewalDecision r,
+            [FromHeader(Name = DemoUserHeader)] string? user, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
+                MandateDto.From(await s.DecideRenewalAsync(inn, id, renewalId, r.Approve, Endpoints.Actor(user), ct), clock.GetUtcNow()))
+            .Problems(404, 409).WithSummary("Подтвердить или отклонить продление доступа агента");
         mandates.MapPost("/{id:guid}/revoke", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
                 MandateDto.From(await s.RevokeAsync(inn, id, Endpoints.Actor(user), ct), clock.GetUtcNow()))
             .Problems(NotFound, Conflict)
@@ -119,13 +123,14 @@ public sealed record MandateDto(
     DateTimeOffset ValidUntil,
     DateTimeOffset? ClosedAt,
     string? DecidedBy,
-    bool AgentReceivesCommission = true)
+    bool AgentReceivesCommission = true,
+    MandateRenewal? Renewal = null)
 {
     private static readonly MandateRights[] Single = [MandateRights.ViewApplications, MandateRights.PrepareApplications, MandateRights.UploadDocuments];
 
     public static MandateDto From(AgentMandate m, DateTimeOffset now) => new(
         m.Id, m.AgentName, m.AgentOrganization, m.StatusAt(now), Single.Where(r => m.Rights.HasFlag(r)).ToList(),
-        m.TermDays, m.RequestedAt, m.ConfirmedAt, m.ValidUntil, m.ClosedAt, m.DecidedBy);
+        m.TermDays, m.RequestedAt, m.ConfirmedAt, m.ValidUntil, m.ClosedAt, m.DecidedBy, Renewal: m.RenewalAt(now));
 }
 
 public sealed record NotificationDto(Guid Id, string Title, string Text, DateTimeOffset CreatedAt, bool Read, Guid? ApplicationId, Guid? MandateId);

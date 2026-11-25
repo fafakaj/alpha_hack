@@ -32,7 +32,10 @@ public enum MandateRights
     All = ViewApplications | PrepareApplications | UploadDocuments,
 }
 
-public sealed record MandateChanged(Guid MandateId, MandateStatus Status, DateTimeOffset OccurredAt) : IDomainEvent;
+public sealed record MandateRenewal(Guid Id, int Days, DateTimeOffset RequestedAt, DateTimeOffset ProposedUntil);
+public enum MandateChange { StatusChanged, RenewalRequested, RenewalConfirmed, RenewalDeclined }
+public sealed record MandateChanged(Guid MandateId, MandateStatus Status, DateTimeOffset OccurredAt,
+    MandateChange Change = MandateChange.StatusChanged, DateTimeOffset? ProposedUntil = null) : IDomainEvent;
 
 /// <summary>
 /// Доступ агента к клиенту банка: агент запрашивает, клиент подтверждает, срок ограничен, отозвать можно в любой момент.
@@ -72,6 +75,38 @@ public sealed class AgentMandate : AggregateRoot
     /// <summary>Кто из клиента подтвердил, отклонил или отозвал — подпись для журнала.</summary>
     public string? DecidedBy { get; private set; }
     public uint Version { get; private set; }
+
+    public MandateRenewal? PendingRenewal { get; private set; }
+
+    public MandateRenewal? RenewalAt(DateTimeOffset now) =>
+        StatusAt(now) == MandateStatus.Active && PendingRenewal is { } pending && now < pending.RequestedAt.AddDays(RequestLifetimeDays)
+            ? pending : null;
+
+    public void RequestRenewal(int days, DateTimeOffset now)
+    {
+        Ensure(MandateStatus.Active, now, "Продлить можно только действующий доступ");
+        if (days is < 1 or > MaxTermDays) throw new DomainException($"Срок продления — от 1 до {MaxTermDays} дней");
+        if (RenewalAt(now) is { } pending)
+        {
+            if (pending.Days == days) return;
+            throw new DomainException("Клиент ещё рассматривает запрос на продление");
+        }
+        PendingRenewal = new(Guid.CreateVersion7(now), days, now, ValidUntil.AddDays(days));
+        Raise(new MandateChanged(Id, Status, now, MandateChange.RenewalRequested, PendingRenewal.ProposedUntil));
+    }
+
+    public void DecideRenewal(Guid requestId, bool approve, string actor, DateTimeOffset now)
+    {
+        if (RenewalAt(now) is not { } renewal || renewal.Id != requestId)
+            throw new StaleVersionException("Запрос на продление уже не действует. Обновите список доступов");
+        if (approve)
+        {
+            ValidUntil = renewal.ProposedUntil;
+            DecidedBy = actor;
+        }
+        PendingRenewal = null;
+        Raise(new MandateChanged(Id, Status, now, approve ? MandateChange.RenewalConfirmed : MandateChange.RenewalDeclined));
+    }
 
     public AgentRef Agent => new(AgentId, AgentName, AgentOrganization);
 
@@ -121,6 +156,7 @@ public sealed class AgentMandate : AggregateRoot
     {
         if (StatusAt(now) is not (MandateStatus.Pending or MandateStatus.Active))
             throw new DomainException("Этот доступ уже не действует");
+        PendingRenewal = null;
         Status = MandateStatus.Revoked;
         ClosedAt = now;
         DecidedBy = actor;
@@ -132,6 +168,7 @@ public sealed class AgentMandate : AggregateRoot
     {
         if (StatusAt(now) != MandateStatus.Expired) throw new DomainException("Срок доступа ещё не вышел");
         if (Status == MandateStatus.Expired) return;
+        PendingRenewal = null;
         Status = MandateStatus.Expired;
         ClosedAt = ValidUntil;
         Raise(new MandateChanged(Id, Status, now));

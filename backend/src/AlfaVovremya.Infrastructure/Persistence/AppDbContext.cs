@@ -242,6 +242,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
         modelBuilder.Entity<AgentMandate>(b =>
         {
+            JsonColumn(b.Property(m => m.PendingRenewal));
             b.ToTable("agent_mandates");
             b.HasKey(m => m.Id);
             b.Property(m => m.Id).ValueGeneratedNever();
@@ -314,7 +315,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var steps = new List<OutboxMessage>();
-        await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
+        var revisedDrafts = await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
@@ -370,7 +371,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         foreach (var message in ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added))
             message.Entity.TraceParent ??= Observability.Tracing.Current;
-        return await base.SaveChangesAsync(cancellationToken);
+        if (revisedDrafts.Count == 0) return await base.SaveChangesAsync(cancellationToken);
+        // Правка условий и закрытие старых проверок становятся видны вместе. Worker может
+        // закончить старую проверку во время правки: его результат не мешает сохранить новые условия.
+        await using var transaction = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        var written = await base.SaveChangesAsync(cancellationToken);
+        foreach (var (id, revision) in revisedDrafts)
+        {
+            await DraftChecks.Where(c => c.ApplicationId == id && c.Revision < revision && c.Status != CheckStatus.Superseded)
+                .ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, CheckStatus.Superseded), cancellationToken);
+        }
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return written;
     }
 
     /// <summary>Для какого статуса событие требует шага конвейера: переход в статус или перезапуск аналитиком.</summary>

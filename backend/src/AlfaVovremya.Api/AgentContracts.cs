@@ -7,6 +7,9 @@ using AlfaVovremya.Domain.Scoring;
 
 namespace AlfaVovremya.Api;
 
+public sealed record RenewalRequest(int Days);
+public sealed record RenewalDecision([property: System.Text.Json.Serialization.JsonRequired] bool Approve);
+
 public sealed record AgentMandateRequest(string Inn, MandateRights[]? Rights, int TermDays = AgentMandate.DefaultTermDays);
 
 public sealed record AgentDraftRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose,
@@ -30,13 +33,13 @@ public sealed record AgentCommissionDto(Guid Id, Guid ApplicationId, decimal Amo
 public sealed record AgentMandateRow(Guid Id, string CompanyInn, string AgentName, string AgentOrganization,
     MandateStatus Status, IReadOnlyList<MandateRights> Rights, int TermDays, DateTimeOffset RequestedAt,
     DateTimeOffset? ConfirmedAt, DateTimeOffset ValidUntil, DateTimeOffset? ClosedAt, string? DecidedBy,
-    bool AgentReceivesCommission)
+    bool AgentReceivesCommission, MandateRenewal? Renewal = null)
 {
     public static AgentMandateRow From(AgentMandate mandate, DateTimeOffset now)
     {
         var dto = MandateDto.From(mandate, now);
         return new(mandate.Id, mandate.CompanyInn, dto.AgentName, dto.AgentOrganization, dto.Status, dto.Rights,
             dto.TermDays, dto.RequestedAt, dto.ConfirmedAt, dto.ValidUntil, dto.ClosedAt, dto.DecidedBy,
-            dto.AgentReceivesCommission);
+            dto.AgentReceivesCommission, dto.Renewal);
     }
 }

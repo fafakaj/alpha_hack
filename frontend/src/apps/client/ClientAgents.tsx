@@ -16,6 +16,7 @@ interface Mandate {
   rights: string[];
   termDays: number;
   validUntil: string;
+  renewal?: { id: string; proposedUntil: string };
 }
 const statuses: Record<string, string> = {
   ACTIVE: 'Действует',
@@ -37,11 +38,11 @@ export function ClientAgents() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const awaiting = applications.filter((a) => a.companyInn === persona.company.inn && a.status === 'AWAITING_CLIENT');
-  async function respond(id: string, action: string) {
+  async function respond(id: string, action: string, decision?: { approve: boolean }) {
     setBusy(true);
     setError('');
     try {
-      await request('POST', base + '/mandates/' + id + '/' + action);
+      await request('POST', base + '/mandates/' + id + '/' + action, decision);
       mandates.refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -84,6 +85,19 @@ export function ClientAgents() {
               {m.status === 'PENDING' ? 'срок после подтверждения: ' + m.termDays + ' дн.' : 'до ' + formatDate(m.validUntil)}
             </p>
             <p>Права агента: {m.rights.map((r) => rights[r] ?? r).join(', ')}.</p>
+            {m.renewal && (
+              <div className="stack">
+                <p>Агент просит продлить доступ до {formatDate(m.renewal.proposedUntil)} с теми же правами.</p>
+                <div className="row">
+                  <button disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: true })}>
+                    Подтвердить продление
+                  </button>
+                  <button disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: false })}>
+                    Отклонить продление
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="row">
               {m.status === 'PENDING' && (
                 <button disabled={busy} onClick={() => void respond(m.id, 'confirm')}>

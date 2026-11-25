@@ -21,6 +21,7 @@ export interface Mandate {
   companyName?: string;
   status: MandateStatus;
   validUntil: string;
+  renewal?: { id: string; proposedUntil: string };
   rights: Right[];
 }
 export interface ClientProfile {
@@ -76,6 +77,8 @@ export type AssignedOffer = ClientOffer & {
   collateralValue?: number;
 };
 export interface Check {
+  revision: number;
+  isStale: boolean;
   retryPending?: boolean;
   gate: string;
   status: string;
@@ -87,6 +90,7 @@ export interface Checks {
   revision: number;
   token: string;
   items: Check[];
+  previous?: Check[];
 }
 export interface Quote {
   outcome: string;

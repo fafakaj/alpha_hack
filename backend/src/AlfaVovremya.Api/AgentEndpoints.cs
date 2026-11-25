@@ -50,6 +50,10 @@ public static class AgentEndpoints
             (await mandates.ListByAgentAsync(AgentAuth.Current(http), ct)).Select(m => AgentMandateRow.From(m, clock.GetUtcNow())))
             .WithSummary("Клиенты и состояние доступа");
 
+        agent.MapPost("/mandates/{id:guid}/renewals", async (Guid id, RenewalRequest r, HttpContext http,
+            AgentMandateService mandates, TimeProvider clock, CancellationToken ct) =>
+                AgentMandateRow.From(await mandates.RequestRenewalAsync(AgentAuth.Current(http), id, r.Days, ct), clock.GetUtcNow()))
+            .Problems(404, 409, 422).WithSummary("Запросить продление действующего доступа");
         agent.MapPost("/mandates", async (AgentMandateRequest r, HttpContext http, AgentMandateService mandates, TimeProvider clock, CancellationToken ct) =>
         {
             var rights = r.Rights?.Aggregate(MandateRights.None, (selected, right) => selected | right) ?? MandateRights.All;

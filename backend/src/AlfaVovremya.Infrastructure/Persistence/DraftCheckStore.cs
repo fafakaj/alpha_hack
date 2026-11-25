@@ -22,7 +22,7 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
         check.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
     }
 
-    public static async Task TrackDraftsAsync(AppDbContext db, List<OutboxMessage> work, CancellationToken ct)
+    public static async Task<List<(Guid Id, int Revision)>> TrackDraftsAsync(AppDbContext db, List<OutboxMessage> work, CancellationToken ct)
     {
         var changed = db.ChangeTracker.Entries<LoanApplication>()
             .Where(e => e.Entity.Channel == ApplicationChannel.Agent && e.Entity.Status == ApplicationStatus.Draft &&
@@ -31,12 +31,6 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
         foreach (var entry in changed)
         {
             var draft = entry.Entity;
-            if (entry.State != EntityState.Added)
-            {
-                var oldRows = await db.DraftChecks.Where(c => c.ApplicationId == draft.Id &&
-                    c.Revision != draft.DraftRevision && c.Status != CheckStatus.Superseded).ToListAsync(ct);
-                foreach (var old in oldRows) old.Status = CheckStatus.Superseded;
-            }
             foreach (var gate in DraftGates.Types.Keys)
             {
                 var row = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = gate };
@@ -46,29 +40,42 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
         }
 
         var grants = db.ChangeTracker.Entries<AgentMandate>()
-            .Where(e => e.Entity.DomainEvents.OfType<MandateChanged>().Any(m => m.Status == MandateStatus.Active))
+            .Where(e => e.Entity.DomainEvents.OfType<MandateChanged>().Any(m => m.Status == MandateStatus.Active &&
+                m.Change is MandateChange.StatusChanged or MandateChange.RenewalConfirmed))
             .Select(e => e.Entity).ToList();
         foreach (var grant in grants)
         {
+            // Worker использует другой DbContext и мог завершить проверку после загрузки черновика.
+            foreach (var tracked in db.ChangeTracker.Entries<DraftCheck>()
+                .Where(e => e.State == EntityState.Unchanged && e.Entity.Gate == "MANDATE_VALID").ToList())
+                tracked.State = EntityState.Detached;
             var affected = await (
                 from c in db.DraftChecks
                 join a in db.Applications on c.ApplicationId equals a.Id
                 where a.Status == ApplicationStatus.Draft && a.AgentId == grant.AgentId && a.CompanyInn == grant.CompanyInn
                     && a.DraftRevision == c.Revision && c.Gate == "MANDATE_VALID"
                 select c).ToListAsync(ct);
-            foreach (var row in affected.Where(c => c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded)))
+            foreach (var row in affected.Where(c => c.Status is not (CheckStatus.Queued or CheckStatus.Superseded)))
             {
                 Reset(row);
                 work.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = row.Id });
             }
         }
+        return changed.Where(e => e.State != EntityState.Added).Select(e => (e.Entity.Id, e.Entity.DraftRevision)).ToList();
     }
 
     public async Task<DraftCheckList> ReadAsync(LoanApplication draft, CancellationToken ct)
     {
         var rows = await Rows(draft).AsNoTracking().OrderBy(c => c.Gate).ToListAsync(ct);
         await MarkPendingRetriesAsync(rows, ct);
-        return new(draft.DraftRevision, rows);
+        var cutoff = clock.GetUtcNow().AddDays(-1);
+        foreach (var row in rows) row.IsStale = row.FinishedAt <= cutoff;
+        var history = db.DraftChecks.Where(c => c.ApplicationId == draft.Id && c.Revision < draft.DraftRevision);
+        var previousRevision = history.OrderByDescending(c => c.Revision).Select(c => c.Revision).Take(1);
+        var previous = await history.AsNoTracking().Where(c => previousRevision.Contains(c.Revision))
+            .OrderBy(c => c.Gate).ToListAsync(ct);
+        foreach (var row in previous) row.IsStale = true;
+        return new(draft.DraftRevision, rows) { Previous = previous };
     }
 
     private async Task MarkPendingRetriesAsync(List<DraftCheck> rows, CancellationToken ct)
@@ -84,8 +91,11 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
     public Task<DraftCheckList> PrepareSendAsync(LoanApplication draft, CancellationToken ct) =>
         RefreshAsync(draft, retry: false, ct);
 
-    public Task<DraftCheckList> RetryAsync(LoanApplication draft, CancellationToken ct) =>
-        RefreshAsync(draft, retry: true, ct);
+    public async Task<DraftCheckList> RetryAsync(LoanApplication draft, CancellationToken ct)
+    {
+        await RefreshAsync(draft, retry: true, ct);
+        return await ReadAsync(draft, ct);
+    }
 
     private IQueryable<DraftCheck> Rows(LoanApplication draft) =>
         db.DraftChecks.Where(c => c.ApplicationId == draft.Id && c.Revision == draft.DraftRevision);
@@ -101,7 +111,7 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
         await MarkPendingRetriesAsync(rows, ct);
         var queue = rows.Where(c => !c.RetryPending &&
             c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded) &&
-            (c.FinishedAt < now.AddDays(-1) || retry && c.Status is (CheckStatus.Warning or CheckStatus.Blocked or CheckStatus.Failed)))
+            (c.FinishedAt <= now.AddDays(-1) || retry && c.Status is (CheckStatus.Warning or CheckStatus.Blocked or CheckStatus.Failed)))
             .ToList();
         foreach (var code in DraftGates.Types.Keys.Except(rows.Select(c => c.Gate)))
         {

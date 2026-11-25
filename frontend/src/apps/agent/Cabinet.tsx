@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatDate, formatPercent, formatRub } from '../../shared/domain/money';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
-import { appUrl, call, rights, type Application, type ClientProfile, type MandateStatus, type Right } from './api';
+import { appUrl, call, rights, type Application, type ClientProfile, type Mandate, type MandateStatus, type Right } from './api';
 import type { Portfolio } from './main';
 import { ActionLog } from './ActionLog';
 import type { AssignedOffer } from './api';
@@ -163,6 +163,32 @@ function Profile({ inn }: { inn: string }) {
     </section>
   );
 }
+function RequestRenewal({ mandate, refresh }: { mandate: Mandate; refresh: () => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  if (mandate.renewal) return <small>Продление до {formatDate(mandate.renewal.proposedUntil)} ждёт ответа клиента.</small>;
+  return (
+    <form onSubmit={async (event) => {
+      event.preventDefault();
+      const days = Number(new FormData(event.currentTarget).get('days'));
+      setPending(true);
+      setError('');
+      try {
+        await call(`/mandates/${mandate.id}/renewals`, 'POST', { days });
+        refresh();
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setPending(false);
+      }
+    }}>
+      <label>Продлить на сколько дней <input name="days" type="number" min={1} max={365} defaultValue={90} required /></label>
+      <button disabled={pending}>Запросить продление</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
 export function Clients({ data, refresh }: Props) {
   const { inn } = useParams();
   const [msg, setMsg] = useState('');
@@ -189,6 +215,7 @@ export function Clients({ data, refresh }: Props) {
                   </small>
                   <small>{c.rights.map((r) => rights[r]).join(', ')}</small>
                 </div>
+                {c.status === 'ACTIVE' && <RequestRenewal mandate={c} refresh={refresh} />}
                 {c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS') && (
                   <Link to={`/agent/clients/${c.companyInn}/new`}>Новая заявка</Link>
                 )}
