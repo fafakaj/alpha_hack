@@ -350,6 +350,7 @@ function Funnel() {
               <th className="num">Одобрено</th>
               <th className="num">Выдано</th>
               <th className="num">Сумма</th>
+              <th className="num">Медиана до заявки, дней</th>
             </tr>
           </thead>
           <tbody>
@@ -365,6 +366,7 @@ function Funnel() {
                 <td className="num">{r.approved}</td>
                 <td className="num">{r.disbursed}</td>
                 <td className="num">{formatRubShort(r.disbursedAmount)}</td>
+                <td className="num">{r.medianDaysToApply == null ? '—' : r.medianDaysToApply.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}</td>
               </tr>
             ))}
           </tbody>

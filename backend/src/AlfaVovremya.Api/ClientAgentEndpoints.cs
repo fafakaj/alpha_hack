@@ -63,6 +63,10 @@ public static class ClientAgentEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .WithSummary("Отметить все уведомления прочитанными");
 
+    }
+
+    public static void MapBankNotifications(this RouteGroupBuilder api)
+    {
         var bank = api.MapGroup("/backoffice/notifications").WithTags("Уведомления").RequiresAnalyst();
         bank.MapGet("", (bool? unread, NotificationService s, CancellationToken ct) => ListAsync(s, Recipient.Bank, unread, ct))
             .WithSummary("Уведомления аналитиков — общая очередь: прочитал один, прочитали все");

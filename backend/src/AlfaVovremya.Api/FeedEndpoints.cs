@@ -51,6 +51,10 @@ public static class FeedEndpoints
             .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status429TooManyRequests)
             .WithSummary("События ленты: IMPRESSION, CLICK, DISMISS (карточка больше не показывается), APPLY (заявка из карточки, applicationId)");
 
+    }
+
+    public static void MapBankFeedApi(this RouteGroupBuilder api)
+    {
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис");
         backoffice.MapGet("/feed/cards", async (FeedService s, CancellationToken ct) =>
                 (await s.ListCardsAsync(ct)).Select(FeedCardDto.From))

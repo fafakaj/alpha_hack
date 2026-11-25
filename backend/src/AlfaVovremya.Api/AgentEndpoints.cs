@@ -117,8 +117,8 @@ public static class AgentEndpoints
         var app = client.MapGroup("/applications/{id:guid}");
         app.MapGet("", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             ApplicationDto.ForAgent(await drafts.GetAsync(AgentAuth.Current(http), inn, id, ct))).WithSummary("Карточка заявки агента");
-        app.MapPut("", async (string inn, Guid id, AgentDraftRequest r, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), ct))).WithSummary("Изменить условия черновика");
+        app.MapPut("", async (string inn, Guid id, AgentDraftRequest r, int? expectedRevision, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
+            ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), expectedRevision, ct))).WithSummary("Изменить условия черновика");
         app.MapPost("/send", async (string inn, Guid id, int? expectedRevision, string? checkToken, bool? acknowledgeWarnings,
             HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             ApplicationDto.ForAgent(await drafts.SendAsync(AgentAuth.Current(http), inn, id, ct, acknowledgeWarnings == true,

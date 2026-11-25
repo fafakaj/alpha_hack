@@ -119,7 +119,7 @@ public class AgentChannelTests
         var own = await SubmitAsync("coffee", ProductCode.Express, 500_000, 12);
 
         await Assert.ThrowsAsync<NotFoundException>(() => _drafts.GetAsync(Rival, Inn("coffee"), mine.Id, Ct));
-        await Assert.ThrowsAsync<NotFoundException>(() => _drafts.UpdateAsync(Rival, Inn("coffee"), mine.Id, Express, Ct));
+        await Assert.ThrowsAsync<NotFoundException>(() => _drafts.UpdateAsync(Rival, Inn("coffee"), mine.Id, Express, mine.DraftRevision, Ct));
         await Assert.ThrowsAsync<NotFoundException>(() => _drafts.GetAsync(Agent, Inn("coffee"), own.Id, Ct));
         Assert.Empty(await _drafts.ListAsync(Rival, Ct));
     }

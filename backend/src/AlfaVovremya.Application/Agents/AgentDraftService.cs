@@ -69,8 +69,13 @@ public sealed class AgentDraftService(
         return draft;
     }
 
-    public Task<LoanApplication> UpdateAsync(AgentRef agent, string inn, Guid id, DraftTerms terms, CancellationToken ct) =>
-        MutateAsync(agent, inn, id, a => a.UpdateDraft(agent, Rounded(terms), clock.GetUtcNow()), ct);
+    public Task<LoanApplication> UpdateAsync(AgentRef agent, string inn, Guid id, DraftTerms terms, int? expectedRevision, CancellationToken ct) =>
+        MutateAsync(agent, inn, id, draft =>
+        {
+            if (draft.DraftRevision != expectedRevision)
+                throw new StaleVersionException("Условия черновика изменились. Проверьте текущую редакцию перед сохранением");
+            draft.UpdateDraft(agent, Rounded(terms), clock.GetUtcNow());
+        }, ct);
 
     public async Task<LoanApplication> SendAsync(AgentRef agent, string inn, Guid id, CancellationToken ct,
         bool acknowledgeWarnings = false, ViewedDraftChecks? viewed = null)

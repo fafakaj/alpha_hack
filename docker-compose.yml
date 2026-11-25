@@ -6,7 +6,7 @@ name: alfa-vovremya
 
 # Общее для процессов банка: один образ, роль задаёт Host__Surfaces (api, worker), базу готовит migrator
 x-backend-env: &backend-env
-  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=alfa;Username=alfa;Password=${POSTGRES_PASSWORD:-alfa_local_dev}
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=alfa;Username=alfa;Password=${POSTGRES_PASSWORD:-alfa_local_dev};Maximum Pool Size=${DB_POOL_SIZE:-8}
   External__BaseUrl: http://gateway-integration:8080/
   Database__MigrateOnStartup: "false"
   Demo__Seed: "false"
@@ -152,7 +152,7 @@ services:
   api:
     <<: *backend
     networks: [public, bank, data, integration]
-    environment:
+    environment: &api-env
       <<: *backend-env
       Host__Surfaces: api
       Cors__Origins__0: http://localhost:${WEB_PORT:-3000}
@@ -203,13 +203,47 @@ services:
     mem_limit: 768m
     depends_on: *after-migrator
 
+  api-client:
+    <<: *backend
+    networks: [public, data, integration]
+    environment:
+      <<: *api-env
+      Host__Surfaces: client
+    depends_on: *after-migrator
+
+  api-agent:
+    <<: *backend
+    networks: [public, data, integration]
+    environment:
+      <<: *api-env
+      Host__Surfaces: agent
+    depends_on: *after-migrator
+
+  api-bank:
+    <<: *backend
+    networks: [bank, data, integration]
+    environment:
+      <<: *api-env
+      Host__Surfaces: bank
+    depends_on: *after-migrator
+
+  jobs:
+    <<: *backend
+    networks: [data, integration]
+    environment:
+      <<: *backend-env
+      Host__Surfaces: jobs
+    depends_on: *after-migrator
+
   gateway-public:
     <<: *gateway
     environment:
       GATEWAY: public
     ports: ["${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:8080"]
     depends_on:
-      api:
+      api-client:
+        condition: service_healthy
+      api-agent:
         condition: service_healthy
     networks:
       public:
@@ -223,7 +257,7 @@ services:
       BANK_ALLOW_CIDRS: ${BANK_ALLOW_CIDRS:-}
     ports: ["${BANK_BIND:-127.0.0.1}:${BANK_PORT:-3001}:8080"]
     depends_on:
-      api:
+      api-bank:
         condition: service_healthy
     networks:
       bank:
@@ -310,6 +344,7 @@ services:
     image: grafana/grafana:12.1.1
     profiles: ["obs"]
     environment:
+      GF_SECURITY_CONTENT_SECURITY_POLICY: "true"
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-alfa-demo}
       GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"

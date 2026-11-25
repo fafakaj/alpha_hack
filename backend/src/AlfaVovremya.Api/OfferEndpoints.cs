@@ -85,6 +85,10 @@ public static class OfferEndpoints
         mine.MapPut("/offer-preferences", async (string inn, OfferPreferenceDto r, OfferService s, CancellationToken ct) => Preference(await s.SetPreferenceAsync(inn, r.Enabled, r.SoftBureau, ct)))
             .Problems(BadRequest, Conflict).WithSummary("Изменить. Отключили — открытые предложения отзываются");
 
+    }
+
+    public static void MapBankOfferApi(this RouteGroupBuilder api)
+    {
         var bank = api.MapGroup("/backoffice/offers").WithTags("Предложения").RequiresStaff(BackofficeAuth.OffersPolicy);
         bank.MapGet("", async (OfferService s, IBorrowerDataGateway gateway, CancellationToken ct) =>
             {

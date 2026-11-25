@@ -69,6 +69,7 @@ export interface FunnelRow {
   approved: number;
   disbursed: number;
   disbursedAmount: number;
+  medianDaysToApply?: number | null;
   dismissed: number;
 }
 

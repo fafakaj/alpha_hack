@@ -12,6 +12,8 @@ using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.DraftChecks;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.TestKit;
+using AlfaVovremya.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AlfaVovremya.Integration.Tests;
@@ -87,7 +89,7 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
     {
         await using var services = await ServicesAsync();
         var id = await DraftAsync(services);
-        await InAsync<AgentDraftService>(services, d => d.UpdateAsync(Agent, Coffee, id, Growth with { Amount = 3_000_000 }, Ct));
+        await InAsync<AgentDraftService>(services, d => d.UpdateAsync(Agent, Coffee, id, Growth with { Amount = 3_000_000 }, 1, Ct));
         await InAsync<DraftCheckService>(services, async c => Assert.Equal((false, false), await c.RunAsync(id, 1, Ct)));
         await WorkAsync(services);
         Assert.Equal(DraftCheckStatus.Passed, (await StatesAsync(services, id))[DraftGateCode.TermsAllowed]);
@@ -97,13 +99,20 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
     public async Task J17_R6_silent_source_fails_the_gate_retries_and_does_not_stop_the_sale()
     {
         var gateway = new FakeBorrowerGateway(_clock);
-        await using var services = await ServicesAsync(gateway);
+        await using var services = await ServicesAsync(gateway, settings: new() { ["Pipeline:MaxAttempts"] = "2" });
         var id = await DraftAsync(services);
         gateway.Down[EnrichmentSources.Account] = true;
         await WorkAsync(services);
         var states = await StatesAsync(services, id);
         Assert.Equal(DraftCheckStatus.Failed, states[DraftGateCode.TurnoverKnown]);
         Assert.Equal(DraftCheckStatus.Passed, states[DraftGateCode.NoDuplicate]); // остальные гейты от источника не зависят
+        await Assert.ThrowsAsync<ChecksRunningException>(() =>
+            InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, true, Ct)));
+        // Переносим только срок следующей попытки в собственной базе теста.
+        await InAsync<AppDbContext>(services, db => db.Outbox
+            .Where(m => m.Kind == OutboxKind.DraftCheck && m.ProcessedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(m => m.AvailableAt, DateTimeOffset.UtcNow.AddSeconds(-1)), Ct));
+        await WorkAsync(services);
         await InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, true, Ct));
         var sent = await GetAsync<AgentDraftService, LoanApplication>(services, d => d.GetAsync(Agent, Coffee, id, Ct));
         Assert.Contains(sent.History, h => h.Note?.Contains("TURNOVER_KNOWN", StringComparison.Ordinal) == true);

@@ -22,6 +22,13 @@ public sealed class J07HostSurfacesTests(PostgresFixture postgres)
     [InlineData("worker", "/openapi/v1.json", HttpStatusCode.NotFound)]
     [InlineData("worker", "/health/live", HttpStatusCode.OK)]
     [InlineData("worker", "/metrics", HttpStatusCode.OK)]
+    [InlineData("client", "/api/v1/products", HttpStatusCode.OK)]
+    [InlineData("client", "/api/v1/agent/me", HttpStatusCode.NotFound)]
+    [InlineData("agent", "/api/v1/agent/me", HttpStatusCode.Unauthorized)]
+    [InlineData("agent", "/api/v1/backoffice/products", HttpStatusCode.NotFound)]
+    [InlineData("bank", "/api/v1/backoffice/products", HttpStatusCode.Unauthorized)]
+    [InlineData("bank", "/api/v1/products", HttpStatusCode.NotFound)]
+    [InlineData("jobs", "/api/v1/products", HttpStatusCode.NotFound)]
     [InlineData("api,worker", "/api/v1/products", HttpStatusCode.OK)]
     public async Task Process_serves_only_its_surface(string surfaces, string path, HttpStatusCode expected)
     {
@@ -37,7 +44,7 @@ public sealed class J07HostSurfacesTests(PostgresFixture postgres)
     [InlineData("worker", false, true)]
     [InlineData(" api , worker ", true, true)]
     public void Surfaces_are_read_from_config(string? value, bool api, bool worker) =>
-        Assert.Equal(new HostSurfaces(api, worker), HostSurfaces.From(Config(value)));
+        Assert.Equal((api, worker), (HostSurfaces.From(Config(value)).Api, HostSurfaces.From(Config(value)).Worker));
 
     [Fact]
     public void Typo_in_surfaces_stops_the_start() =>

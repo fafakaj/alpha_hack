@@ -7,7 +7,8 @@ scrape_configs:
   # Свои у worker — только предохранители: источники вызывает он. Остальное — из базы, его отдаёт api
   - job_name: alfa-worker
     metrics_path: /metrics
-    static_configs: [{ targets: ["worker:8080"] }]
+    dns_sd_configs:
+      - { names: ["worker"], type: A, port: 8080, refresh_interval: 5s }
     metric_relabel_configs:
       - { source_labels: [__name__], regex: "alfa_external_circuit_state|up", action: keep }
   - job_name: otel

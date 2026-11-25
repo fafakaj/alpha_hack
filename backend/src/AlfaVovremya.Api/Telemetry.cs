@@ -19,7 +19,7 @@ public static class Telemetry
         var endpoint = builder.Configuration["Otel:Endpoint"];
         if (string.IsNullOrWhiteSpace(endpoint)) return;
         builder.Services.AddOpenTelemetry()
-            .ConfigureResource(r => r.AddService(surfaces.Api ? "api" : "worker"))
+            .ConfigureResource(r => r.AddService(surfaces.ServiceName))
             .WithTracing(t => t
                 .AddSource(Tracing.SourceName, "Npgsql")
                 .AddAspNetCoreInstrumentation(o => o.Filter = context => !context.Request.Path.StartsWithSegments("/health") && !context.Request.Path.StartsWithSegments("/metrics"))

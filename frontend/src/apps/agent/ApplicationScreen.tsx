@@ -14,7 +14,7 @@ function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheA
   return call<TrancheAdvice | undefined>(`/clients/${encodeURIComponent(inn)}/tranche-advice`, 'POST', body);
 }
 import { CollateralFields, completePledge, type PledgeDraft } from '../../shared/ui/CollateralFields';
-import { appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
+import { AgentError, appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
 import { HintPanel } from './HintPanel';
 import type { Portfolio } from './main';
 import { ProposalForm } from './Proposal';
@@ -47,12 +47,14 @@ export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): voi
 function Editor({
   inn,
   existing,
+  conflicted,
   offer,
   refresh,
   updated,
 }: {
   inn: string;
   existing?: Application;
+  conflicted?(): void;
   offer?: AssignedOffer;
   refresh(): void;
   updated?(a: Application): void;
@@ -100,13 +102,14 @@ function Editor({
     collateralValue: useCollateral ? pledge.value : undefined,
   };
   const base = `/clients/${encodeURIComponent(inn)}`;
-  async function execute(fn: () => Promise<void>) {
+  async function execute(fn: () => Promise<void>, onConflict?: () => void) {
     setBusy(true);
     setError('');
     try {
       await fn();
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof AgentError && err.status === 409 && onConflict) onConflict();
+      else setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -129,7 +132,7 @@ function Editor({
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       createKey.current = { terms: key, key: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('') };
     }
-    const path = existing ? appPath(inn, existing.id) : `${base}/applications`;
+    const path = existing ? `${appPath(inn, existing.id)}?expectedRevision=${existing.agent.revision}` : `${base}/applications`;
     const result = await call<Application>(
       path,
       existing ? 'PUT' : 'POST',
@@ -152,7 +155,7 @@ function Editor({
       className="card"
       onSubmit={(e) => {
         e.preventDefault();
-        void execute(save);
+        void execute(save, conflicted);
       }}
       onChange={() => setQuote(undefined)}
     >
@@ -363,7 +366,7 @@ function Details({
   const [loan, setLoan] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState<Application>();
   const [epoch, reload] = useState(0);
   const [file, setFile] = useState<File>();
   const [kind, setKind] = useState('OTHER');
@@ -442,7 +445,7 @@ function Details({
   async function action(name: string) {
     const a = await call<Application>(`${path}/${name}`, 'POST');
     setApp(a);
-    setEdit(false);
+    setEdit(undefined);
   }
   if (!app)
     return (
@@ -480,7 +483,7 @@ function Details({
           </p>
         )}
         {canPrepare && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
-          <button className="subtle" disabled={busy} onClick={() => setEdit(!edit)}>
+          <button className="subtle" disabled={busy} onClick={() => setEdit(edit ? undefined : app)}>
             {edit ? 'Скрыть редактор' : 'Изменить условия'}
           </button>
         )}
@@ -488,13 +491,20 @@ function Details({
       </section>
       {canPrepare && edit && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
         <Editor
-          key={app.agent.revision}
+          key={edit.agent.revision}
           inn={inn}
-          existing={app}
+          existing={edit}
+          conflicted={() => {
+            setEdit(undefined);
+            setChecks(undefined);
+            setAckToken('');
+            setError('Условия черновика изменились. Проверьте текущую редакцию перед сохранением.');
+            reload(v => v + 1);
+          }}
           refresh={refresh}
           updated={(a) => {
             setApp(a);
-            setEdit(false);
+            setEdit(undefined);
             setChecks(undefined);
           }}
         />
@@ -517,7 +527,7 @@ function Details({
                     (hasUpload && ['DOCS_READY', 'TURNOVER_KNOWN'].includes(c.gate) ? (
                       <a href="#agent-upload">{c.action}</a>
                     ) : canPrepare && ['TERMS_ALLOWED', 'NO_DUPLICATE'].includes(c.gate) ? (
-                      <button className="subtle" onClick={() => setEdit(true)}>
+                      <button className="subtle" onClick={() => setEdit(app)}>
                         {c.action}
                       </button>
                     ) : c.gate === 'MANDATE_VALID' ? (

@@ -29,21 +29,21 @@ public static class Endpoints
     private const int TooManyRequests = StatusCodes.Status429TooManyRequests;
     private const int Unavailable = StatusCodes.Status503ServiceUnavailable; // внешний источник недоступен
 
-    public static void MapApi(this WebApplication app)
+    public static void MapApi(this WebApplication app, HostSurfaces surfaces)
     {
         var api = app.MapGroup("/api/v1");
+        if (surfaces.Client) MapClientApi(api);
+        if (surfaces.Agent) api.MapAgentApi();
+        if (surfaces.Bank) MapBankApi(api);
+    }
 
+    private static void MapClientApi(RouteGroupBuilder api)
+    {
         api.MapGet("/products", () => ProductCatalog.All)
             .RequireRateLimiting("catalog")
             .CachedFor(60)
             .Produces<IReadOnlyList<CreditProduct>>()
             .WithTags("Каталог").WithSummary("Кредитные продукты для МСБ");
-
-        api.MapGet("/backoffice/products", () => ProductCatalog.All)
-            .RequiresStaff(BackofficeAuth.AnyStaffPolicy)
-            .RequireRateLimiting("catalog")
-            .Produces<IReadOnlyList<CreditProduct>>()
-            .WithTags("Каталог").WithSummary("Каталог продуктов в кабинете банка");
 
         var companies = api.MapGroup("/companies").WithTags("Компании");
         companies.MapGet("/", (CompanyInsightsService s, CancellationToken ct) => s.ListDemoCompaniesAsync(ct))
@@ -162,15 +162,56 @@ public static class Endpoints
             .Problems(NotFound, Unprocessable)
             .WithSummary("Решение по заявке простыми словами (только по reason codes паспорта решения)");
 
-        api.MapBackofficeAuth();
+        var ai = api.MapGroup("").WithTags("ИИ");
+
+        ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>
+            {
+                var available = await llm.IsAvailableAsync(ct);
+                return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
+            })
+            .RequireRateLimiting("catalog")
+            .CachedFor(60)
+            .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
+        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
+                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct, preview), ct))
+            .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
+            .RequireRateLimiting("assistant")
+            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
+            .RequiresClient()
+            .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
+
+        companies.MapGet("/{inn}/demo-statement", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
+            {
+                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать.
+                // Как и остальные демо-методы — только на демо-стенде
+                if (!config.GetValue("Demo:AllowStatement", false)) return Results.NotFound();
+                var company = await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
+                var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
+                var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
+                return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
+            })
+            .RequiresClient()
+            .Produces(StatusCodes.Status200OK, typeof(string), "text/plain")
+            .RequireRateLimiting("client")
+            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
+            .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
+
         api.MapClientSession();
         api.MapClientAgentApi();
-        api.MapAgentApi();
         api.MapClientDraftChecks();
         api.MapLoanApi();
         api.MapOfferApi();
         api.MapFeedApi();
-        api.MapMetricsApi();
+    }
+
+    private static void MapBankApi(RouteGroupBuilder api)
+    {
+        api.MapGet("/backoffice/products", () => ProductCatalog.All)
+            .RequiresStaff(BackofficeAuth.AnyStaffPolicy)
+            .RequireRateLimiting("catalog")
+            .Produces<IReadOnlyList<CreditProduct>>()
+            .WithTags("Каталог").WithSummary("Каталог продуктов в кабинете банка");
+
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequiresAnalyst();
         backoffice.MapGet("/applications", async (string? status, LoanApplicationService s, CancellationToken ct) =>
                 (await s.ListForBackofficeAsync(ParseEnum<ApplicationStatus>(status), ct)).Select(ApplicationDto.From))
@@ -209,24 +250,11 @@ public static class Endpoints
             .WithSummary("Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет");
 
         var ai = api.MapGroup("").WithTags("ИИ");
+
         ai.MapGet("/backoffice/ai-actions", async (AlfaVovremya.Application.Autonomy.AgentAutopilot autopilot, CancellationToken ct) => (await autopilot.JournalAsync(ct)).Select(AiActionDto.From))
             .RequiresAnalyst()
             .WithSummary("Журнал автономии: что предложил ИИ, на каком уровне и что решил человек");
-        ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>
-            {
-                var available = await llm.IsAvailableAsync(ct);
-                return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
-            })
-            .RequireRateLimiting("catalog")
-            .CachedFor(60)
-            .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
-        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
-                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct, preview), ct))
-            .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
-            .RequireRateLimiting("assistant")
-            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
-            .RequiresClient()
-            .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
+
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
             .RequiresAnalyst()
@@ -257,22 +285,6 @@ public static class Endpoints
             .Produces(StatusCodes.Status204NoContent)
             .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах");
-
-        companies.MapGet("/{inn}/demo-statement", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
-            {
-                // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать.
-                // Как и остальные демо-методы — только на демо-стенде
-                if (!config.GetValue("Demo:AllowStatement", false)) return Results.NotFound();
-                var company = await gateway.FindRegistrationAsync(new Inn(inn).Value, ct) ?? throw new NotFoundException($"Компания с ИНН {inn} не найдена");
-                var account = await gateway.GetAccountProfileAsync(company.Inn, ct);
-                var content = DemoStatement.Build(company, account, DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
-                return Results.File(content, "text/plain; charset=windows-1251", $"kl_to_1c_{company.Inn}.txt");
-            })
-            .RequiresClient()
-            .Produces(StatusCodes.Status200OK, typeof(string), "text/plain")
-            .RequireRateLimiting("client")
-            .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
-            .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
 
         api.MapPost("/demo/companies", async (DemoCompanyRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
             {
@@ -307,6 +319,13 @@ public static class Endpoints
             .Produces(NotFound)
             .Problems(BadRequest)
             .WithTags("Демо").WithSummary("Имитация сбоя внешнего источника (source: bki|egrul|pb|girbo|rko; mode: ok|down|slow)");
+
+        api.MapBackofficeAuth();
+        api.MapBankNotifications();
+        api.MapBankLoanApi();
+        api.MapBankOfferApi();
+        api.MapBankFeedApi();
+        api.MapMetricsApi();
     }
 
     private static readonly HashSet<string> DemoFaultSources = new(StringComparer.OrdinalIgnoreCase) { "bki", "egrul", "pb", "girbo", "rko" };

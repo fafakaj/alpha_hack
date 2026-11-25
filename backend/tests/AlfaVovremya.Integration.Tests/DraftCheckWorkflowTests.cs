@@ -36,7 +36,7 @@ public sealed class DraftCheckWorkflowTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<DraftChecksPendingException>(() => drafts.SendAsync(agent, inn, draft.Id, ct, true));
 
         var originalRevision = draft.DraftRevision;
-        await drafts.UpdateAsync(agent, inn, draft.Id, terms with { TermMonths = 36 }, ct);
+        await drafts.UpdateAsync(agent, inn, draft.Id, terms with { TermMonths = 36 }, draft.DraftRevision, ct);
         var db = s.GetRequiredService<AppDbContext>();
         var superseded = await db.DraftChecks.AsNoTracking()
             .Where(c => c.ApplicationId == draft.Id && c.Revision == originalRevision).ToListAsync(ct);

@@ -6,6 +6,9 @@ using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Application.Offers;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
+using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Domain.Offers;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.TestKit;
@@ -56,6 +59,51 @@ public sealed class J01OfferTests(PostgresFixture postgres)
         (await GetAsync(manager, "/backoffice/offers")).EnumerateArray().First(o => o.GetProperty("companyInn").GetString() == inn && (product is null || o.GetProperty("product").GetString() == product));
 
     [Fact]
+    public async Task J1_R17_funnel_counts_actual_draws_and_times_each_channel()
+    {
+        await using var api = await ApiAsync();
+        using var manager = await StaffAsync(api, "manager");
+        var now = api.Clock.GetUtcNow();
+        var factory = SeedPersonas.Get("factory").Inn;
+        var first = await OutboxWorkerTests.SubmitAsync(api.Services, "factory", ProductCode.Secured, 25_000_000, 60);
+        var second = await OutboxWorkerTests.SubmitAsync(api.Services, "coffee", ProductCode.Express, 1_200_000, 12);
+        await using var scope = api.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        BankOffer Track(Guid id, string inn, ProductCode product, decimal amount, int months, int days, OfferChannel channel)
+        {
+            var offer = new BankOffer(inn, new(product, amount, months, 0.21m, 0, product == ProductCode.Secured, null),
+                OfferTrigger.Regular, [], OfferPolicy.Priority(OfferTrigger.Regular, false, null), false, false, false,
+                "test", "test", new(0, default, 1), now.AddDays(-10));
+            offer.Send(channel, "manager", now.AddDays(-days));
+            offer.Apply(id, now);
+            db.BankOffers.Add(offer);
+            return offer;
+        }
+        Track(first, factory, ProductCode.Secured, 25_000_000, 60, 2, OfferChannel.Client).Finish(true, now);
+        Track(second, Coffee, ProductCode.Express, 1_200_000, 12, 6, OfferChannel.Campaign);
+        var loan = Loan.Open(first, factory, ProductCode.Secured, null,
+            new Offer(25_000_000, 60, 0.21m, 0, 0, Tranches: [new(1, 10_000_000, 0, "Станки", "Договор"),
+                new(2, 8_000_000, 3, "Монтаж", "Акт"), new(3, 7_000_000, 6, "Пуск", "Акт пуска")]), now);
+        db.Loans.Add(loan);
+        await db.SaveChangesAsync(Ct);
+        var metrics = await GetAsync(manager, "/backoffice/offers/metrics");
+        Assert.Equal(10_000_000m, metrics.GetProperty("total").GetProperty("disbursedAmount").GetDecimal());
+        Assert.Equal(4d, metrics.GetProperty("medianDaysToApply").GetDouble());
+        var channels = metrics.GetProperty("byChannel").EnumerateArray().ToDictionary(r => r.GetProperty("key").GetString()!);
+        Assert.Equal(2d, channels["Client"].GetProperty("medianDaysToApply").GetDouble());
+        Assert.Equal(6d, channels["Campaign"].GetProperty("medianDaysToApply").GetDouble());
+        loan.AttachTrancheDocument(new(Guid.NewGuid(), 1, TrancheDocumentKind.UsageProof, "act.pdf", "application/pdf", 2, now));
+        loan.AttachTrancheDocument(new(Guid.NewGuid(), 2, TrancheDocumentKind.Basis, "bill.pdf", "application/pdf", 2, now));
+        var facts = new TrancheFacts([], 25_000_000, 25_000_000);
+        loan.RequestTranche(2, facts, now);
+        loan.ApproveTranche(2, facts, "Аналитик", "analyst", null, false, now);
+        await db.SaveChangesAsync(Ct);
+        var updated = (await GetAsync(manager, "/backoffice/offers/metrics")).GetProperty("total");
+        Assert.Equal(18_000_000m, updated.GetProperty("disbursedAmount").GetDecimal());
+        Assert.Equal(1, updated.GetProperty("disbursed").GetInt32());
+    }
+
+    [Fact]
     public async Task J1_acceptance_scan_send_view_apply_disburse_and_funnel()
     {
         await using var api = await ApiAsync();
@@ -96,6 +144,7 @@ public sealed class J01OfferTests(PostgresFixture postgres)
         for (var i = 0; i < 10 && await worker.ProcessBatchAsync(Ct) > 0; i++) { }
 
         var total = (await GetAsync(manager, "/backoffice/offers/metrics")).GetProperty("total");
+        Assert.Equal(0m, total.GetProperty("disbursedAmount").GetDecimal());
         Assert.Equal((1, 1, 1, 1), (total.GetProperty("sent").GetInt32(), total.GetProperty("viewed").GetInt32(), total.GetProperty("applied").GetInt32(), total.GetProperty("disbursed").GetInt32()));
         Assert.Contains("Данных мало", (await GetAsync(manager, "/backoffice/offers/metrics")).GetProperty("effectNote").GetString(), StringComparison.Ordinal);
     }

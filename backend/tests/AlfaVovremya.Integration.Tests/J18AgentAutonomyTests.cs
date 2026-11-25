@@ -110,6 +110,8 @@ public sealed class J18AgentAutonomyTests(PostgresFixture postgres)
         config["Ai:MaxAutonomy"] = "2";
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agent.PostAsync(path, null, Ct)).StatusCode);
         config["Ai:MaxAutonomy"] = "0";
+        var hintUrl = $"/api/v1/agent/clients/{Inn}/applications/{Guid.NewGuid()}/hint";
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agent.GetAsync(hintUrl, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agent.PostAsJsonAsync(Proposals, new { text = Goal }, Ct)).StatusCode);
         config["Ai:MaxAutonomy"] = "3";
         (await company.PostAsync(mandate + "/revoke", null, Ct)).EnsureSuccessStatusCode();

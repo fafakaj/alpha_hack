@@ -38,7 +38,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplicationLayer();
 var surfaces = HostSurfaces.From(builder.Configuration);
 builder.AddTelemetry(surfaces);
-builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker);
+builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker, runJobs: surfaces.Jobs);
 builder.Services.AddScoped<DemoData>();
 // Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
 if (surfaces.Api && builder.Configuration.GetValue("Database:MigrateOnStartup", true))
@@ -203,7 +203,7 @@ if (surfaces.Api)
 {
     app.MapOpenApi("/openapi/{documentName}.json");
     app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API").AddDocument("v1"));
-    app.MapApi();
+    app.MapApi(surfaces);
 }
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });

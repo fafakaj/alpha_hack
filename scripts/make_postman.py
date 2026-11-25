@@ -455,7 +455,7 @@ folders.append({
         wait_draft_checks("Дождаться повторных проверок", draft),
         req("Предупреждения требуют подтверждения → 422", "POST", draft + "/send?expectedRevision={{currentDraftRevision}}&checkToken={{currentChecksToken}}", tests=status_is(422)),
         upload,
-        req("Уменьшить сумму до 450 тыс. ₽", "PUT", draft, {**terms, "amount": 450000}, tests=status_is(200, [save_revision])),
+        req("Уменьшить сумму до 450 тыс. ₽", "PUT", draft + "?expectedRevision={{currentDraftRevision}}", {**terms, "amount": 450000}, tests=status_is(200, [save_revision])),
         wait_draft_checks("Дождаться проверок изменённой редакции", draft),
         req("Отправить клиенту с подтверждением предупреждений", "POST", draft + "/send?expectedRevision={{currentDraftRevision}}&checkToken={{currentChecksToken}}&acknowledgeWarnings=true", tests=status_is(200)),
         req("Клиент видит краткий итог", "GET", client_draft + "/draft-checks", tests=status_is(200, [

@@ -232,6 +232,10 @@ public static class LoanEndpoints
             .Problems(BadRequest, NotFound, Conflict, StatusCodes.Status413PayloadTooLarge)
             .WithSummary("Документ транша: BASIS — основание, USAGE_PROOF — подтверждение трат этого транша");
 
+    }
+
+    public static void MapBankLoanApi(this RouteGroupBuilder api)
+    {
         var bank = api.MapGroup("/backoffice/loans").WithTags("Бэк-офис").RequiresAnalyst();
         bank.MapGet("", async (string? status, string? delay, string? signal, LoanService s, CancellationToken ct) =>
                 PortfolioDto.From(await s.PortfolioAsync(ct), await s.ListAsync(Endpoints.ParseEnum<LoanStatus>(status), Endpoints.ParseEnum<DelayBucket>(delay), Endpoints.ParseEnum<SignalCode>(signal), ct),

@@ -1,5 +1,6 @@
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 
@@ -21,6 +22,19 @@ public class AgentDraftTests
         var a = Draft();
         a.SendToClient(Agent, Now);
         return a;
+    }
+
+    [Fact]
+    public void Client_history_records_changes_to_tranche_date_and_document()
+    {
+        var first = new PlannedTranche(1, 3_000_000, 0, "Аванс", "Договор");
+        var second = new PlannedTranche(2, 3_000_000, 3, "Монтаж", "Акт");
+        var terms = Terms with { Product = ProductCode.Growth, Amount = 6_000_000, TermMonths = 36, Tranches = [first, second] };
+        var draft = LoanApplication.CreateDraft(Company, Agent, terms, null, Now);
+        draft.UpdateDraft(Agent, terms with { Tranches = [first, second with { Month = 4, Document = "Смета" }] }, Now);
+        var changes = ClientHistory.Of(draft).Where(e => e.Note?.StartsWith("Изменения:") == true).Select(e => e.Note);
+        Assert.Equal(["Изменения: редакция 2, транш 2, месяц выдачи: 3 → 4",
+            "Изменения: редакция 2, транш 2, документ: Акт → Смета"], changes);
     }
 
     [Fact]

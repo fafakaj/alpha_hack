@@ -3777,7 +3777,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}",
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}?expectedRevision={{currentDraftRevision}}",
             "description": "",
             "body": {
               "mode": "raw",

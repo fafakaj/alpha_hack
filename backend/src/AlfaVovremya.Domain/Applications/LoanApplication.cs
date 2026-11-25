@@ -285,7 +285,7 @@ public sealed class LoanApplication : AggregateRoot
         EnsureOwnAgent(agent);
         if (!StatusTransitions.NotSent.Contains(Status))
             throw new DomainException("Клиент уже подтвердил заявку — изменить её нельзя");
-        var previous = new DraftTerms(Product, Amount, TermMonths, Purpose, Collateral, Umbrella, Pledge);
+        var previous = new DraftTerms(Product, Amount, TermMonths, Purpose, Collateral, Umbrella, Pledge, Tranches);
         if (terms.OfferId.HasValue && terms.OfferId != BankOfferId)
             throw new DomainException("Привязать другое предложение к готовому черновику нельзя");
         ApplyTerms(terms);
@@ -310,6 +310,18 @@ public sealed class LoanApplication : AggregateRoot
         RecordChange("цель", previous.Purpose, Purpose);
         RecordChange("залог", PledgeDescription(previous.Pledge), PledgeDescription(Pledge));
         RecordChange("поручительство", previous.Umbrella ? "да" : "нет", Umbrella ? "да" : "нет");
+        var beforePlan = previous.Tranches ?? [];
+        var afterPlan = Tranches ?? [];
+        for (var i = 0; i < Math.Max(beforePlan.Count, afterPlan.Count); i++)
+        {
+            var before = beforePlan.ElementAtOrDefault(i);
+            var after = afterPlan.ElementAtOrDefault(i);
+            var prefix = $"транш {i + 1}";
+            RecordChange($"{prefix}, сумма, ₽", before?.Amount.ToString("0.##") ?? "—", after?.Amount.ToString("0.##") ?? "—");
+            RecordChange($"{prefix}, месяц выдачи", before?.Month.ToString() ?? "—", after?.Month.ToString() ?? "—");
+            RecordChange($"{prefix}, цель", before?.Purpose ?? "", after?.Purpose ?? "");
+            RecordChange($"{prefix}, документ", before?.Document ?? "", after?.Document ?? "");
+        }
         if (terms.TrancheAdvice is { } advice) RecordTrancheAdvice(advice, Author.Of(agent), now);
     }
 

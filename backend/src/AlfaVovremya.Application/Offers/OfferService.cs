@@ -11,7 +11,7 @@ namespace AlfaVovremya.Application.Offers;
 
 public sealed record CampaignPreview(int Companies, int Offers, int ExcludedByFrequency, int ExcludedByControl);
 
-public sealed record FunnelRow(string Key, int Calculated, int Sent, int Viewed, int Applied, int Approved, int Disbursed, decimal DisbursedAmount, int Dismissed);
+public sealed record FunnelRow(string Key, int Calculated, int Sent, int Viewed, int Applied, int Approved, int Disbursed, decimal DisbursedAmount, int Dismissed, double? MedianDaysToApply);
 
 /// <param name="Effect">Разница долей заявок между группой показа и контрольной; null — данных мало.</param>
 public sealed record OfferMetrics(FunnelRow Total, IReadOnlyList<FunnelRow> ByChannel, IReadOnlyList<FunnelRow> ByTrigger, IReadOnlyList<FunnelRow> ByProduct, IReadOnlyList<DismissReason> DismissReasons,
@@ -207,14 +207,22 @@ public sealed class OfferService(
             foreach (var a in await applications.ListByCompanyAsync(inn, ct)) apps[a.Id] = a;
             ownLoans.AddRange(await loans.ListByCompanyAsync(inn, ct));
         }
+        var disbursed = ownLoans.ToDictionary(l => l.ApplicationId, l => l.Operations
+            .Where(op => op.Kind is LoanOperationKind.Disbursement or LoanOperationKind.Draw).Sum(op => op.Amount));
         bool Approved(BankOffer o) => o.ApplicationId is { } id && apps.TryGetValue(id, out var a)
             && a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer);
         FunnelRow Row(string key, IEnumerable<BankOffer> source)
         {
             var rows = source.ToList();
+            var days = (from offer in rows
+                        where offer.SentAt.HasValue && offer.ApplicationId.HasValue
+                        let submitted = apps.GetValueOrDefault(offer.ApplicationId.GetValueOrDefault())?.SubmittedAt
+                        where submitted.HasValue
+                        select (submitted.GetValueOrDefault() - offer.SentAt.GetValueOrDefault()).TotalDays).Order().ToArray();
+            double? median = days.Length == 0 ? null : (days[(days.Length - 1) / 2] + days[days.Length / 2]) / 2;
             return new(key, rows.Count, rows.Count(o => o.SentAt is not null), rows.Count(o => o.ViewedAt is not null), rows.Count(o => o.ApplicationId is not null), rows.Count(Approved),
-                rows.Count(o => o.Status == OfferStatus.Disbursed), rows.Where(o => o.Status == OfferStatus.Disbursed).Sum(o => o.ApplicationId is { } id && apps.TryGetValue(id, out var a) ? a.Decision?.Offer?.Amount ?? 0 : 0),
-                rows.Count(o => o.Status == OfferStatus.Dismissed));
+                rows.Count(o => o.Status == OfferStatus.Disbursed), rows.Where(o => o.Status == OfferStatus.Disbursed && o.ApplicationId.HasValue).Sum(o => disbursed.GetValueOrDefault(o.ApplicationId.GetValueOrDefault())),
+                rows.Count(o => o.Status == OfferStatus.Dismissed), median);
         }
         // Эффект — по компаниям: подали ли заявку на предложенный продукт после расчёта. У контрольной группы — те же правила
         var shown = all.Where(o => !o.Control && o.SentAt is not null).GroupBy(o => o.CompanyInn).ToList();
@@ -232,16 +240,16 @@ public sealed class OfferService(
         decimal? shownRate = shown.Count == 0 ? null : (decimal)await AppliedAsync(shown) / shown.Count;
         decimal? controlRate = held.Count == 0 ? null : (decimal)await AppliedAsync(held) / held.Count;
         var enough = shown.Count >= OfferPolicy.MinObservations && held.Count >= OfferPolicy.MinObservations;
-        var days = appIds.Where(o => o.SentAt is not null && apps.ContainsKey(o.ApplicationId!.Value)).Select(o => (apps[o.ApplicationId!.Value].CreatedAt - o.SentAt!.Value).TotalDays).Order().ToList();
+        var total = Row("Всего", all);
         var fromOffers = ownLoans.Where(l => appIds.Any(o => o.ApplicationId == l.ApplicationId)).ToList();
-        return new OfferMetrics(Row("Всего", all),
+        return new OfferMetrics(total,
             [.. all.Where(o => o.Channel is not null).GroupBy(o => o.Channel!.Value).Select(g => Row(g.Key.ToString(), g))],
             [.. all.GroupBy(o => o.Trigger).Select(g => Row(g.Key.ToString(), g))],
             [.. all.GroupBy(o => o.Product).Select(g => Row(ProductCatalog.Get(g.Key).Name, g))],
             [.. all.Where(o => o.DismissReason is not null).GroupBy(o => o.DismissReason!).Select(g => new DismissReason(g.Key, g.Count())).OrderByDescending(r => r.Count)],
             shown.Count, held.Count, shownRate, controlRate, enough ? shownRate - controlRate : null,
             enough ? "Разница долей заявок: показали минус контрольная группа" : $"Данных мало: нужно от {OfferPolicy.MinObservations} компаний в каждой группе (контрольная — {control.Percent}%)",
-            days.Count == 0 ? null : days[days.Count / 2], fromOffers.Count, fromOffers.Count(l => l.DaysPastDue > 0 || l.Status == LoanStatus.Default));
+            total.MedianDaysToApply, fromOffers.Count, fromOffers.Count(l => l.DaysPastDue > 0 || l.Status == LoanStatus.Default));
     }
 
     // ---------- Общее ----------

@@ -151,7 +151,7 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
       {checks.data && <p>{checks.data.summary}</p>}
       <AgentPlanSummary plan={a.tranches} advice={a.trancheAdvice}/>
       {a.events
-        .filter((e) => e.role === 'AGENT' && e.note?.startsWith('Изменения:'))
+        .filter((e) => e.role === 'AGENT' && e.note?.startsWith(`Изменения: редакция ${a.agent?.revision},`))
         .map((e, i) => (
           <p key={i}>{e.note}</p>
         ))}

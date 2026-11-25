@@ -469,7 +469,7 @@ def agent_channel():
     assert sent["status"] == "AWAITING_CLIENT", sent
 
     checked("POST", borrower_path + "/return", body={"revision": new_revision, "comment": "Уменьшите сумму до 450 тыс. ₽"})
-    revised = checked("PUT", draft_path, headers=agent, body={**terms, "amount": 450_000})
+    revised = checked("PUT", f"{draft_path}?expectedRevision={new_revision}", headers=agent, body={**terms, "amount": 450_000})
     latest = revised["agent"]["revision"]
     assert latest > new_revision, revised
     checked("POST", send_path(wait_checks(latest), True), headers=agent)

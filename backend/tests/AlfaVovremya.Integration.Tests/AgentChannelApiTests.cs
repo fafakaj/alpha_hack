@@ -60,7 +60,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     private static Task<LoanApplication> EditAsync(ApiFactory api, string inn, Guid id, DraftTerms terms) => InScopeAsync(api, async s =>
     {
         var service = s.GetRequiredService<AgentDraftService>();
-        var draft = await service.UpdateAsync(Agent, inn, id, terms, Ct);
+        var draft = await service.UpdateAsync(Agent, inn, id, terms, (await service.GetAsync(Agent, inn, id, Ct)).DraftRevision, Ct);
         return await CompleteAndSendAsync(s, draft);
     });
 
@@ -305,7 +305,12 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         var created = await JsonAsync(await agent.PostAsJsonAsync(applications, terms, Ct));
         var id = created.GetProperty("id").GetGuid();
         var url = $"{applications}/{id}";
-        var changed = await JsonAsync(await agent.PutAsJsonAsync(url, terms with { amount = 900_000 }, Ct));
+        var editUrl = $"{url}?expectedRevision=1";
+        var changed = await JsonAsync(await agent.PutAsJsonAsync(editUrl, terms with { amount = 900_000 }, Ct));
+        Assert.Equal(HttpStatusCode.Conflict, (await agent.PutAsJsonAsync(editUrl, terms, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await agent.PutAsJsonAsync(url, terms, Ct)).StatusCode);
+        var retained = await JsonAsync(await agent.GetAsync(url, Ct));
+        Assert.Equal(900_000m, retained.GetProperty("amount").GetDecimal());
         var revision = changed.GetProperty("agent").GetProperty("revision").GetInt32();
         Assert.Equal(2, revision);
         Assert.Equal(HttpStatusCode.Conflict, (await agent.PostAsync(url + "/send", null, Ct)).StatusCode);
@@ -444,7 +449,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         // Обе стороны прочитали одну версию
         var forClient = clientScope.ServiceProvider.GetRequiredService<ILoanApplicationRepository>();
         var seen = (await forClient.FindAsync(id, Ct))!;
-        await agentScope.ServiceProvider.GetRequiredService<AgentDraftService>().UpdateAsync(Agent, Coffee, id, Express with { Amount = 3_000_000 }, Ct);
+        await agentScope.ServiceProvider.GetRequiredService<AgentDraftService>().UpdateAsync(Agent, Coffee, id, Express with { Amount = 3_000_000 }, seen.DraftRevision, Ct);
 
         seen.ConfirmByClient(new ConsentSet(true, true, true), 1, "Клиент", api.Clock.GetUtcNow());
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => forClient.SaveChangesAsync(Ct));
