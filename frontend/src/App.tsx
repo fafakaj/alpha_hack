@@ -7,6 +7,7 @@ import { Logo } from './components/Brand';
 import { api } from './api/client';
 import { NoAccess } from './components/Gated';
 import { MascotLoader } from './components/MascotLoader';
+import { BanknotesMIcon } from '@alfalab/icons-glyph/BanknotesMIcon';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
@@ -23,10 +24,14 @@ import { Apply } from './pages/Apply';
 import { Backoffice } from './pages/Backoffice';
 import { BackofficeCard } from './pages/BackofficeCard';
 import { BackofficeFeed } from './pages/BackofficeFeed';
+import { BackofficeLoan } from './pages/BackofficeLoan';
+import { BackofficeLoans } from './pages/BackofficeLoans';
 import { BackofficeMetrics } from './pages/BackofficeMetrics';
 import type { BankOutletContext } from './pages/bankContext';
 import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
+import { LoanPage } from './pages/LoanPage';
+import { Loans } from './pages/Loans';
 import { Onboarding } from './pages/Onboarding';
 import { Products } from './pages/Products';
 import { Simulator } from './pages/Simulator';
@@ -151,6 +156,7 @@ function CabinetLayout() {
     { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
     { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
     { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
+    { to: '/app/loans', label: 'Мои кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
   ];
   return (
     <>
@@ -223,6 +229,12 @@ function BankLayout() {
                 <NavLabel full="Очередь заявок" short="Очередь" />
               </NavLink>
             )}
+            {signedIn && bank.isUnderwriter && (
+              <NavLink to="/backoffice/loans">
+                <BanknotesMIcon aria-hidden={true} />
+                <NavLabel full="Портфель" short="Портфель" />
+              </NavLink>
+            )}
             {signedIn && (
               <>
                 <NavLink to="/backoffice/metrics">
@@ -254,7 +266,7 @@ function BankLayout() {
         <div className="content">
           {!bank.checked ? null : signedIn ? (
             analystOnly && !bank.isUnderwriter ? (
-              <NoAccess what={path === '/backoffice' ? 'Очередь заявок' : 'Карточка заявки'} who="Кредитный аналитик" you={bank.isMarketing ? 'Маркетинг' : bank.name!}>
+              <NoAccess what={path === '/backoffice' ? 'Очередь заявок' : path.startsWith('/backoffice/loans') ? 'Кредитный портфель' : 'Карточка заявки'} who="Кредитный аналитик" you={bank.isMarketing ? 'Маркетинг' : bank.name!}>
                 <Link to="/backoffice/metrics" className="link">Метрики пилота</Link>
                 <Link to="/backoffice/feed" className="link">Лента клиентов</Link>
               </NoAccess>
@@ -293,11 +305,15 @@ export function App() {
         <Route path="apply/:productId" element={<Apply />} />
         <Route path="applications" element={<Applications />} />
         <Route path="applications/:id" element={<ApplicationPage />} />
+        <Route path="loans" element={<Loans />} />
+        <Route path="loans/:id" element={<LoanPage />} />
       </Route>
       <Route path="/backoffice" element={<BankLayout />}>
         <Route index element={<Backoffice />} />
         <Route path="metrics" element={<BackofficeMetrics />} />
         <Route path="feed" element={<BackofficeFeed />} />
+        <Route path="loans" element={<BackofficeLoans />} />
+        <Route path="loans/:id" element={<BackofficeLoan />} />
         <Route path=":id" element={<BackofficeCard />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

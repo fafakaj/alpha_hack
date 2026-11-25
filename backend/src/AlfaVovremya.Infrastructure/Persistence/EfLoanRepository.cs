@@ -1,3 +1,4 @@
+using System.Data;
 using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Lending;
@@ -12,10 +13,20 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
     /// <summary>График и операции — отдельными запросами: их произведение за годы просрочки — сотни тысяч строк.</summary>
     private IQueryable<Loan> Loans => db.Loans.AsSplitQuery();
 
-    public Task<Loan?> FindAsync(Guid id, CancellationToken ct) => Loans.FirstOrDefaultAsync(l => l.Id == id, ct);
+    public Task<Loan?> FindAsync(Guid id, CancellationToken ct) => SnapshotAsync(() => Loans.FirstOrDefaultAsync(l => l.Id == id, ct), ct);
 
     public async Task<IReadOnlyList<Loan>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
-        await Loans.Where(l => l.CompanyInn == companyInn).OrderByDescending(l => l.Number).ToListAsync(ct);
+        await SnapshotAsync(() => Loans.Where(l => l.CompanyInn == companyInn).OrderByDescending(l => l.Number).ToListAsync(ct), ct);
+
+    /// <summary>Отдельные запросы видят один и тот же момент: иначе остаток был бы до чужого платежа, а операции — уже после.</summary>
+    private async Task<T> SnapshotAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is not null) return await read();
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var result = await read();
+        await tx.CommitAsync(ct);
+        return result;
+    }
 
     public async Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, int limit, CancellationToken ct) =>
         await WithBucket(db.Loans)
@@ -53,7 +64,13 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
     {
         try
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            // Строку кредита занимаем до вставки операций. Иначе обе вставки держали бы её «на чтение» (внешний ключ)
+            // и ждали друг друга при обновлении — взаимная блокировка вместо конфликта версии
+            foreach (var id in db.ChangeTracker.Entries<Loan>().Where(e => e.State == EntityState.Modified).Select(e => e.Entity.Id).Order())
+                await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM loans WHERE "Id" = {id} FOR UPDATE""", ct);
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return true;
         }
         // Кто записал первым, тот и прав: версия кредита (xmin) или номер операции уже заняты

@@ -1,0 +1,179 @@
+/* Кредит после выдачи (J3): «Мои кредиты», карточка, портфель банка */
+.loan-card h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.loan-card h2 a {
+  text-decoration: none;
+}
+.loan-card h2 a:hover {
+  text-decoration: underline;
+}
+.loan-card.late,
+.loan-late {
+  border-left: 4px solid var(--negative);
+}
+.loan-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  margin: 14px 0 4px;
+}
+.loan-facts dt,
+.loan-list dt {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.loan-facts dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.loan-list {
+  margin: 12px 0;
+}
+.loan-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.loan-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.loan-progress {
+  margin-top: 12px;
+}
+.loan-bar {
+  display: block;
+  height: 8px;
+  margin-bottom: 6px;
+  border-radius: 4px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.loan-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #0b7a33;
+}
+.loan-top,
+.loan-pay,
+.page > .loan-top ~ .card {
+  margin-bottom: 16px;
+}
+.card:has(> .loan-buckets) {
+  margin-bottom: 16px;
+}
+.loan-pay-row {
+  align-items: flex-end;
+}
+.loan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.loan-field input {
+  width: 200px;
+  max-width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #8a8b93;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 18px;
+}
+.loan-ok {
+  color: #0b7a33;
+}
+.loan-bad {
+  color: var(--accent-text);
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Портфель: корзины — кнопки-фильтры */
+.loan-buckets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.loan-bucket {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.loan-bucket b {
+  font-size: 20px;
+}
+.loan-bucket.on {
+  border-color: #0b1f35;
+}
+.loan-bucket .loan-bar {
+  width: 100%;
+  margin: 6px 0 0;
+  background: #dfe1e6;
+}
+.loan-bucket:not(.b-none) .loan-bar > span {
+  background: #a35c00;
+}
+.loan-bucket.b-default .loan-bar > span {
+  background: var(--accent-text);
+}
+.loan-demo {
+  border: 2px dashed #a3a4ab;
+}
+.loan-demo-tag {
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: #121213;
+  color: #fff;
+  font-size: 13px;
+}
+.loan-behaviour {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+.loan-behaviour legend {
+  margin-bottom: 6px;
+}
+.loan-behaviour label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid #a3a4ab;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.loan-behaviour label.on {
+  border-color: #0b1f35;
+  background: var(--chip);
+}
+@media (max-width: 900px) {
+  .loan-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .loan-buckets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

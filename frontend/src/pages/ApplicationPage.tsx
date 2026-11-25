@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { GatedButton } from '../components/Gated';
+import { LoanOfApplication } from '../components/LoanBits';
 import { OverdraftCost } from '../components/OverdraftCost';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Mascot } from '../components/Mascot';
@@ -410,15 +411,21 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   }
 
   if (app.status === 'DISBURSED' && d?.offer && app.productId === 'overdraft') {
-    return <OverdraftConnected offer={d.offer} />;
+    return (
+      <>
+        <OverdraftConnected offer={d.offer} />
+        <div className="card">
+          <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
+        </div>
+      </>
+    );
   }
 
   if (app.status === 'DISBURSED' && d?.offer) {
     return (
       <div className="card">
         <h3>{formatRub(d.offer.amount)} на вашем счёте</h3>
-        <p className="muted">Первый платёж — через месяц.</p>
-        <Schedule offer={d.offer} />
+        <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
       </div>
     );
   }

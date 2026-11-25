@@ -123,7 +123,7 @@ public static class LoanEndpoints
         var bank = api.MapGroup("/backoffice/loans").WithTags("Бэк-офис").RequiresAnalyst();
         bank.MapGet("", async (string? status, string? delay, LoanService s, CancellationToken ct) =>
                 PortfolioDto.From(await s.PortfolioAsync(ct), await s.ListAsync(Endpoints.ParseEnum<LoanStatus>(status), Endpoints.ParseEnum<DelayBucket>(delay), ct)))
-            .WithSummary("Портфель: сводка, корзины просрочки и кредиты по фильтру (status; delay: NONE | UP_TO_30 | UP_TO_60 | BEFORE_DEFAULT | DEFAULT)");
+            .WithSummary("Портфель: сводка, корзины просрочки и кредиты по фильтру (status; delay: NONE | UP_TO30 | UP_TO60 | BEFORE_DEFAULT | DEFAULT)");
         bank.MapGet("/{id:guid}", async (Guid id, LoanService s, IConfiguration config, CancellationToken ct) => BankLoanDto.From(await s.GetAsync(id, ct), TimeTravel(config)))
             .Problems(NotFound)
             .WithSummary("Карточка кредита: график, операции, сверка остатков");

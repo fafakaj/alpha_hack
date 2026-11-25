@@ -11,7 +11,7 @@ public sealed record LoanNextStep(string Title, string Text, decimal? Amount = n
         if (loan.Status == LoanStatus.Default)
             return new("Кредит в дефолте", $"Просрочка {loan.DaysPastDue} дн. Вернуться в график можно только полным погашением — начните с просроченной суммы и пеней.", loan.DueNow);
         if (loan.DaysPastDue > 0)
-            return new($"Просрочка {loan.DaysPastDue} дн.", $"Внесите просроченную сумму: каждый день на неё начисляется {LendingPolicy.PenaltyRatePerDay:P2} пеней, и новые кредиты банк не выдаёт.", loan.DueNow);
+            return new($"Просрочка {loan.DaysPastDue} дн.", $"Внесите просроченную сумму: каждый день на неё начисляется {LendingPolicy.PenaltyRatePerDay * 100:0.##}% пеней, и новые кредиты банк не выдаёт.", loan.DueNow);
         if (loan.DueNow > 0)
             return loan.NextPayment is { } today && today.DueOn == loan.BusinessDate
                 ? new("Сегодня день платежа", $"{what} по графику — {today.DueOn:dd.MM.yyyy}. Внесите сегодня, чтобы не было пеней.", loan.DueNow, today.DueOn)

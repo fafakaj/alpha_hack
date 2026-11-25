@@ -77,6 +77,21 @@ public sealed class J03LoanDayTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Payment_and_days_at_the_same_time_both_pass()
+    {
+        await using var services = postgres.CreateServices(_clock);
+        var id = await LoanAsync(services);
+        var days = await With(services, s => s.AdvanceAsync(id, null, 1, PaymentBehaviour.Miss, Ct));
+        await Task.WhenAll(
+            With(services, s => s.ProcessDaysAsync(id, days, Ct)),
+            With(services, async s => (await s.PayAsync(Inn, id, 1_000, "Клиент", "k", Ct)).Version > 0));
+
+        var loan = await With(services, s => s.GetAsync(id, Ct));
+        Assert.Equal((days.Until, 1_000m), (loan.BusinessDate, loan.Operations.Where(o => o.Kind == LoanOperationKind.Payment).Sum(o => o.Amount)));
+        Assert.Empty(loan.Reconcile());
+    }
+
+    [Fact]
     public async Task Payment_needs_key_belongs_to_owner_and_is_not_repeated()
     {
         await using var services = postgres.CreateServices(_clock);

@@ -93,7 +93,7 @@ def api_table() -> str:
     def who(path: str, op: dict) -> str:
         if not op.get("security"):
             return "без входа"
-        return "сотрудник банка" if path.startswith("/backoffice") else "клиент, своя компания"
+        return "сотрудник банка" if path.startswith(("/backoffice", "/demo")) else "клиент, своя компания"
 
     rows = []
     for path, ops in json.loads(read("docs/api/openapi.json"))["paths"].items():
