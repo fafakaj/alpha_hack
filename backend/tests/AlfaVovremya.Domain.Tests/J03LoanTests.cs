@@ -173,7 +173,8 @@ public class J03LoanTests
         var loan = Open();
         var first = loan.NextPayment!;
         RunTo(loan, first.DueOn.AddDays(10));
-        Assert.Equal(LendingPolicy.Penalty(first.Total) * 10, loan.PenaltyDue);
+        var daily = Math.Round(first.Total * 0.0005m, 2, MidpointRounding.AwayFromZero);
+        Assert.Equal(daily * 10, loan.PenaltyDue);
     }
 
     [Fact]

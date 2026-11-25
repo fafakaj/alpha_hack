@@ -136,6 +136,8 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
     {
         await using var services = postgres.CreateServices(_clock);
         var id = await DisburseAsync(services);
+        var issued = await Db(services, db => db.Loans.AsNoTracking().SingleAsync(Ct));
+        var originalSchedule = issued.Schedule.OrderBy(p => p.DueOn).Select(p => (p.DueOn, p.Total)).ToArray();
         await Db(services, db => db.Loans.ExecuteDeleteAsync(Ct)); // как база, где выдача была до появления кредитов
         _clock.Now += TimeSpan.FromDays(10);
 
@@ -143,6 +145,8 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
         Assert.Equal(0, await Do(services, s => ActivatorUtilities.CreateInstance<LoanBackfill>(s).RunAsync(Ct)));
         var loan = await Db(services, db => db.Loans.AsNoTracking().SingleAsync(Ct));
         Assert.Equal(id, loan.ApplicationId);
+        Assert.Equal(originalSchedule, loan.Schedule.OrderBy(p => p.DueOn).Select(p => (p.DueOn, p.Total)).ToArray());
+        Assert.Equal(issued.PrincipalOutstanding, loan.PrincipalOutstanding);
         // Дата — из журнала заявки, а не день переноса
         Assert.Equal(BankDay.Of(_clock.GetUtcNow()).AddDays(-10), loan.OpenedOn);
     }

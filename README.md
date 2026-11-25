@@ -201,12 +201,14 @@ python ml/train.py
 dotnet test --solution AlfaVovremya.slnx
 ```
 
-Всего тестов бэкенда — <!--f:tests-->940<!--/f-->, фронта — <!--f:tests_frontend-->101<!--/f--> (`npm test` в `frontend/`).
+Всего тестов бэкенда — <!--f:tests-->941<!--/f-->, фронта — <!--f:tests_frontend-->101<!--/f--> (`npm test` в `frontend/`).
 
-Для сквозной проверки работающего API (<!--f:e2e-->12<!--/f--> сценариев; сбрасывает демо-данные):
+Сквозные проверки используют тестовые компании. В каталоге `tests/e2e` определено <!--f:e2e-->96<!--/f--> тестовых функций. Для быстрого прогона на запущенном стенде выполните команды ниже. Полный сценарий и настройка Chromium описаны в [руководстве](tests/e2e/README.md).
 
 ```bash
-python scripts/e2e_smoke.py http://localhost:8088
+python -m venv .venv
+.venv/bin/pip install -r tests/e2e/requirements.txt
+.venv/bin/pytest tests/e2e -n 4 -m smoke
 ```
 
 Документы сверяются с кодом:

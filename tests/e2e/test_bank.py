@@ -21,7 +21,9 @@ def test_analyst_sends_counteroffer_within_policy_client_sees_it(waiting, analys
     client, app = waiting
     decided = analyst.decide(app, "COUNTER_OFFER", amount=45_000_000, termMonths=96, rate=0.21)
     assert decided["decision"]["decidedBy"] == "UNDERWRITER" and decided["history"][-1]["actor"].startswith("Андеррайтер")
-    assert client.application(app)["decision"]["offer"]["amount"] == 45_000_000
+    offer = client.application(app)["decision"]["offer"]
+    assert (decided["status"], offer["amount"], offer["termMonths"]) == ("COUNTER_OFFER", 45_000_000, 96)
+    assert len(decided["checks"]) == 7
 
 
 def test_analyst_sends_counteroffer_with_wild_rate_is_refused(waiting, analyst):
@@ -38,7 +40,7 @@ def test_analyst_four_eyes_second_employee_confirms(waiting, staff):
     assert pending["status"] == "MANUAL_REVIEW" and pending["pendingDecision"]["verdict"] == "APPROVE"
     assert "другой сотрудник" in first.decide(waiting[1], "APPROVE", expect=422)["detail"]
     approved = second.decide(waiting[1], "APPROVE")
-    assert approved["status"] == "APPROVED"
+    assert approved["status"] == "APPROVED" and approved.get("pendingDecision") is None
     assert len({h["actor"] for h in approved["history"] if h["actor"].startswith("Андеррайтер")}) == 2
 
 

@@ -1,4 +1,5 @@
 """Изоляция: у каждого теста своя компания (уникальный верный ИНН) и свой вход. Общие — только токены сотрудников банка, они ничего не меняют."""
+import functools
 import hashlib
 import json
 import os
@@ -49,7 +50,8 @@ class Http:
 
     def call(self, method, path, body=None, expect=None, headers=None, files=None, data=None):
         request_id = uuid.uuid4().hex
-        h = {"X-Request-Id": request_id, **({"Authorization": f"Bearer {self.token}"} if self.token else {}), **(headers or {})}
+        span_id = uuid.uuid4().hex[:16]
+        h = {"X-Request-Id": request_id, "traceparent": f"00-{request_id}-{span_id}-01", **({"Authorization": f"Bearer {self.token}"} if self.token else {}), **(headers or {})}
         r = requests.request(method, API + path, json=body if files is None and data is None else None, data=data, files=files, headers=h, timeout=60)
         try:
             out = r.json() if r.text else None
@@ -58,7 +60,7 @@ class Http:
         # Для входа и регистрации достаточно статуса и идентификатора запроса.
         auth = path.endswith(("/login", "/registration", "/session"))
         self.log.append({"method": method, "path": path, "body": None if auth else body,
-                         "status": r.status_code, "requestId": request_id, "answer": None if auth else out})
+                         "status": r.status_code, "requestId": r.headers.get("X-Request-Id", request_id), "traceId": r.headers.get("X-Request-Id", request_id), "answer": None if auth else out})
         if expect is not None:
             details = "" if auth else str(out)[:400]
             assert r.status_code == expect, f"{method} {path}: {r.status_code}, ждали {expect}: {details}"
@@ -83,11 +85,11 @@ def wait_until(get, ready, what, timeout=45):
 
 
 class Company(Http):
-    def __init__(self, log, template):
+    def __init__(self, log, template, analyst_token=None):
         super().__init__(log)
         self.inn = new_inn(template in ("coffee", "retail"))
         self.base = f"/companies/{self.inn}"
-        Http(log, staff_token("analyst")).post("/demo/companies", {"inn": self.inn, "template": template}, expect=204)
+        Http(log, analyst_token or staff_token("analyst")).post("/demo/companies", {"inn": self.inn, "template": template}, expect=204)
         self.token = self.post(f"{self.base}/registration", {"password": PASSWORD})["accessToken"]
 
     def submit(self, product, amount, term, purpose="Цель", expect=201, key=None, **extra):
@@ -143,14 +145,14 @@ def log(request):
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     report = (yield).get_result()
-    if report.when == "call" and report.failed:
+    if report.failed:
         item.failed = True
 
 
 @pytest.fixture
-def make(log):
+def make(log, staff_session):
     """make("coffee") — компания теста по образцу демо-персоны."""
-    return lambda template="coffee": Company(log, template)
+    return lambda template="coffee": Company(log, template, staff_session("analyst"))
 
 
 @pytest.fixture
@@ -163,19 +165,19 @@ def anonymous(log):
     return Http(log)
 
 
-_tokens = {}
-
-
 def staff_token(name):
-    if name not in _tokens:
-        _tokens[name] = Http([]).post("/backoffice/login", {"login": name, "password": "alfa-demo"})["accessToken"]
-    return _tokens[name]
+    return Http([]).post("/backoffice/login", {"login": name, "password": "alfa-demo"})["accessToken"]
+
+
+@pytest.fixture(scope="session")
+def staff_session():
+    return functools.lru_cache(maxsize=8)(staff_token)
 
 
 @pytest.fixture
-def staff(log):
+def staff(log, staff_session):
     def login(name):
-        return Bank(log, staff_token(name))
+        return Bank(log, staff_session(name))
 
     return login
 

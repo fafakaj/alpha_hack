@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -70,7 +71,8 @@ def facts(with_tests: bool) -> dict[str, str]:
         "statuses": len(re.findall(r"^\s*([A-Z]\w+),", status, re.M)),
         "stop_rules": len(re.findall(r":\s*IStopRule\b", read(f"{domain}/Scoring/DecisionEngine.cs"))),
         "features": len(re.findall(r":\s*IScoringFeature\b", read(f"{domain}/Scoring/ScoringFeatures.cs"))),
-        "e2e": len(re.findall(r"^@scenario\(", read("scripts/e2e_smoke.py"), re.M)),
+        "e2e": sum(isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+                   for path in (ROOT / "tests/e2e").glob("test_*.py") for node in ast.parse(path.read_text()).body),
         "policy": re.search(r'Version = "([^"]+)"', read(f"{domain}/Scoring/CreditPolicy.cs")).group(1),
         "dotnet": json.loads(read("backend/global.json"))["sdk"]["version"],
         "postgres": re.search(r"image: postgres:([\d.]+)", compose).group(1),

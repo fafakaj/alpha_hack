@@ -38,7 +38,8 @@ def test_client_opens_foreign_loan_is_404(coffee, loan, make):
     other.get(f"{other.base}/loans/{loan['id']}", expect=404)
 
 
-def test_client_moves_time_is_403(coffee, loan):
+def test_client_moves_time_is_403(coffee, loan, anonymous):
+    anonymous.post(f"/demo/loans/{loan['id']}/advance", {"months": 1, "behaviour": "PAY"}, expect=401)
     coffee.post(f"/demo/loans/{loan['id']}/advance", {"months": 1, "behaviour": "PAY"}, expect=403)
 
 
@@ -160,10 +161,23 @@ def test_bank_counts_reason_of_submitted_tranche_choice_once(make, analyst):
 
 @pytest.mark.journey
 def test_loan_lives_from_issue_to_close(coffee, loan, analyst):
+    app = coffee.application({"id": loan["applicationId"]})
+    offer = app["decision"]["offer"]
+    assert (loan["status"], loan["principalOutstanding"], loan["nextStep"]["amount"]) == ("ACTIVE", offer["amount"], offer["monthlyPayment"])
     analyst.advance(loan, "PAY", months=1)
     analyst.advance(loan, "MISS", months=1)
     late = analyst.advance(loan, "MISS", days=10)
-    coffee.pay(loan, late["dueNow"])
+    def delayed_ids():
+        return {item["id"] for item in analyst.get("/backoffice/loans?delay=UP_TO30")["loans"]}
+
+    assert loan["id"] in delayed_ids()
+    key = uuid.uuid4().hex
+    paid = coffee.pay(loan, late["dueNow"], key)
+    repeated = coffee.pay(loan, late["dueNow"], key)
+    assert paid["loan"]["status"] == "ACTIVE" and paid["loan"]["dueNow"] == 0
+    assert len(repeated["operations"]) == len(paid["operations"])
+    assert loan["id"] not in delayed_ids()
+    assert analyst.get(f"/backoffice/loans/{loan['id']}")["discrepancies"] == []
     closed = analyst.advance(loan, "PAY", months=24)
     assert closed["status"] == "CLOSED"
     assert analyst.get(f"/backoffice/loans/{loan['id']}")["discrepancies"] == []
