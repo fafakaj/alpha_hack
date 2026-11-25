@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import BANK_WEB, PASSWORD, WEB
+from conftest import BANK_WEB, PASSWORD, WEB, new_inn
 
 pytestmark = pytest.mark.browser
 
@@ -26,6 +26,64 @@ def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):
     page.goto(WEB)
     page.get_by_role("heading", level=1).first.wait_for()
     assert calls == []
+
+
+@pytest.mark.parametrize("individual", [False, True], ids=["company", "individual"])
+def test_new_client_registers_reloads_and_signs_in(page, individual):
+    # verifies: J16-R5
+    inn = new_inn(individual)
+    secret = "cabinet-" + inn
+    base = f"/api/v1/companies/{inn}"
+    requested = []
+    page.on("request", lambda r: requested.extend(re.findall(r"/companies/(\d+)", r.url)))
+
+    def identify():
+        page.goto(f"{WEB}/app/start")
+        page.get_by_label("ИНН компании или ИП").fill(inn)
+        page.get_by_role("button", name="Найти").click()
+
+    def finish(company_name):
+        page.get_by_role("heading", name=company_name, exact=True).wait_for()
+        page.get_by_role("button", name="Далее").click()
+        for label in page.locator(".consent label").all()[:2]:
+            label.click()
+        page.get_by_role("button", name="Открыть кабинет").click()
+        page.get_by_role("heading", name=company_name, exact=True, level=1).wait_for()
+
+    identify()
+    page.locator("#ob-password").fill(secret)
+    if individual:
+        page.locator(".consent label").click()
+    with page.expect_response(lambda r: r.url.endswith(base)) as profile, page.expect_response(
+        lambda r: r.url.endswith(base + "/registration")
+    ) as registered:
+        page.get_by_role("button", name="Создать кабинет").click()
+    assert registered.value.ok
+    registration = profile.value.json()["registration"]
+    assert registration["inn"] == inn
+    assert inn in registration["director"]
+    assert inn in registration["ogrn"]
+    name = registration["name"]
+    finish(name)
+    with page.expect_response(lambda r: r.url.endswith(base + "/applications")) as applications:
+        page.reload()
+    assert applications.value.json() == []
+    page.get_by_role("heading", name=name, level=1).wait_for()
+    page.get_by_role("button", name="Выйти").click()
+    identify()
+    page.get_by_role("button", name="Кабинет уже есть — войти").click()
+    page.locator("#ob-password").fill(secret)
+    with page.expect_response(lambda r: r.url.endswith(base + "/session")) as signed_in:
+        page.get_by_role("button", name="Войти", exact=True).click()
+    assert signed_in.value.ok
+    page.get_by_role("heading", name=name, exact=True).wait_for()
+    page.get_by_role("button", name="Далее").click()
+    assert page.locator(".consent input").last.is_checked() == individual
+    for label in page.locator(".consent label").all()[:2]:
+        label.click()
+    page.get_by_role("button", name="Открыть кабинет").click()
+    page.get_by_role("heading", name=name, level=1).wait_for()
+    assert set(requested) == {inn}
 
 
 def test_client_opens_calculator_sees_decision(page):

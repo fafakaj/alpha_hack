@@ -281,7 +281,7 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->21<!--/f-->, последняя — <!--f:last_migration-->ArchivedSnapshots<!--/f-->.
+Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->22<!--/f-->, последняя — <!--f:last_migration-->TrancheAmendments<!--/f-->.
 
 ```mermaid
 erDiagram

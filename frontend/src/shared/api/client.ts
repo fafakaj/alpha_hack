@@ -3,7 +3,7 @@ import type { PlannedTranche, TrancheAdviceRecord } from './loans';
 import { sessionCached } from './sessionCache';
 import { readAiStream, type AiStreamOptions } from './aiStream';
 import { PERSONAS } from '../domain/personas';
-import type { AppStatus, CollateralType, Decision, LoanApplication, Offer, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
+import type { AppStatus, CollateralType, Decision, Industry, LoanApplication, Offer, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
 const BASE = '/api/v1';
 
@@ -308,7 +308,7 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     id: a.id,
     number: a.number,
     companyInn: a.companyInn,
-    personaId: PERSONAS.find((p) => p.company.inn === a.companyInn)?.id ?? 'unknown',
+    personaId: PERSONAS.find((p) => p.company.inn === a.companyInn)?.id ?? a.companyInn,
     productId: a.product.toLowerCase() as ProductId,
     amount: a.amount,
     termMonths: a.termMonths,
@@ -391,7 +391,7 @@ export interface CashflowDto {
 }
 
 export interface CompanyProfileDto {
-  registration: { inn: string; ogrn: string; name: string; form: string; okved: string; region: string; registeredAt: string; director: string; employees: number };
+  registration: { inn: string; ogrn: string; name: string; form: 'ООО' | 'ИП'; okved: string; industry: Uppercase<Industry>; region: string; registeredAt: string; director: string; employees: number };
   businessAgeMonths: number;
   bankSeesTurnover: boolean;
   averageMonthlyTurnover: number;
@@ -433,7 +433,7 @@ export interface ClientDebtDto {
 }
 
 export interface EnrichmentSnapshotDto {
-  registration: { inn: string; name: string; form: string; okved: string; region: string; registeredAt: string; status: 'ACTIVE' | 'LIQUIDATING' };
+  registration: { inn: string; name: string; form: 'ООО' | 'ИП'; okved: string; industry: Uppercase<Industry>; region: string; registeredAt: string; status: 'ACTIVE' | 'LIQUIDATING' };
   flags: { massAddress: boolean; taxDebt: boolean; bankrupt?: boolean; accountsSuspended?: boolean; enforcementDebt?: number };
   statements: { revenueLastYear: number; revenuePrevYear: number };
   bureau: { loans: Array<{ creditor: string; balance: number; monthlyPayment: number }>; overdueNow: boolean; overdue30Last12m: number; inquiries30d: number };

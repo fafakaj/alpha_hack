@@ -13,8 +13,8 @@ export interface Draft {
 /** Что видит клиент, открыв продукт впервые: запрос из его сценария в границах продукта */
 export function defaultDraft(product: CreditProduct, demo: Persona['demoRequest']): Draft {
   return {
-    amount: clamp(demo.amount, product.minAmount, product.maxAmount),
-    term: clamp(demo.termMonths, product.minTerm, product.maxTerm),
+    amount: clamp(demo?.amount ?? product.minAmount, product.minAmount, product.maxAmount),
+    term: clamp(demo?.termMonths ?? product.minTerm, product.minTerm, product.maxTerm),
   };
 }
 

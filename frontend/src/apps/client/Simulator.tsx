@@ -52,15 +52,15 @@ export function Simulator() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { persona } = usePersona();
-  const initialProduct = (params.get('product') as ProductId) || persona.demoRequest.productId;
+  const initialProduct = (params.get('product') as ProductId) || persona.demoRequest?.productId || 'express';
   const [productId, setProductId] = useState<ProductId>(initialProduct);
   const product = productById(productId);
   // Поле может временно выходить за границы, пока клиент печатает; в расчёт идут только допустимые значения
   // Ввод помним отдельно по каждому продукту
   const [drafts, setDrafts] = useState<Partial<Record<ProductId, Draft>>>(() => ({
     [initialProduct]: {
-      amount: clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount),
-      term: clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm),
+      amount: clamp(Number(params.get('amount')) || (persona.demoRequest?.amount ?? product.minAmount), product.minAmount, product.maxAmount),
+      term: clamp(Number(params.get('term')) || (persona.demoRequest?.termMonths ?? product.minTerm), product.minTerm, product.maxTerm),
     },
   }));
   const { amount: amountInput, term: termInput } = draftFor(drafts, product, persona.demoRequest);
@@ -72,7 +72,7 @@ export function Simulator() {
   const [umbrella, setUmbrella] = useState(params.get('umbrella') === '1');
   const [collateral, setCollateral] = useState(product.collateral === 'required');
   // Оценка залога: из ссылки, иначе из демо-сценария компании. Без неё сервер не ограничит сумму залогом
-  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
+  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest?.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
   // Овердрафт уже подключён — второй не выдаём, поэтому калькулятор без явного продукта открываем на экспресс-кредите
   const { activeOverdraft } = useBankCashflow();
@@ -99,7 +99,7 @@ export function Simulator() {
   const needsStatementOnly = decision?.needsStatement === true && decision.outcome === 'REJECTED';
   // Верх шкалы — лимит клиента на этих условиях; расчёт прошлого продукта для неё не годится
   const top = sliderTop(product, decisionProduct === productId ? decision?.limit : undefined);
-  const tranche = useTrancheAdvice(persona.company.inn, productId, amount, term, persona.demoRequest.productId === productId ? persona.demoRequest.purpose : product.purposes[0], decision?.offer?.rate, null);
+  const tranche = useTrancheAdvice(persona.company.inn, productId, amount, term, persona.demoRequest?.productId === productId ? persona.demoRequest.purpose : product.purposes[0], decision?.offer?.rate, null);
   const fixedTerm = product.minTerm === product.maxTerm;
 
   return (

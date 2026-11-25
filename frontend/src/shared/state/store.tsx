@@ -3,10 +3,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, clearClientSession, BANK_AUTH_EVENT, CLIENT_AUTH_EVENT, hasBankToken, setActor, setBankToken, startClientSession, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
 import { PERSONAS, personaById } from '../domain/personas';
-import type { LoanApplication } from '../domain/types';
+import type { LoanApplication, Persona } from '../domain/types';
 
 export interface Session {
   personaId: string;
+  registeredPersona?: Persona;
   userName: string;
   role: string;
 }
@@ -18,6 +19,7 @@ interface Store {
   session: Session | null;
   /** Персона текущей сессии (для бэк-офиса без сессии — первая) */
   personaId: string;
+  persona: Persona;
   login(session: Session): void;
   logout(): void;
   switchCompany(personaId: string): void;
@@ -50,7 +52,13 @@ const StoreContext = createContext<Store | null>(null);
 function loadSession(): Session | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as Session) : null;
+    if (!raw) return null;
+    const session = JSON.parse(raw) as Session;
+    if (session.registeredPersona) {
+      const p = session.registeredPersona;
+      return p.id === session.personaId && p.company.inn === p.id && p.company.name ? session : null;
+    }
+    return PERSONAS.some((p) => p.id === session.personaId) ? session : null;
   } catch {
     return null;
   }
@@ -89,8 +97,9 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
   const [aiModel, setAiModel] = useState<string | null>(null);
   const appsRef = useRef(applications);
   appsRef.current = applications;
-  const scopeRef = useRef({ bankView, inn: personaById(session?.personaId ?? PERSONAS[0].id).company.inn, hasSession: !!session });
-  scopeRef.current = { bankView, inn: personaById(session?.personaId ?? PERSONAS[0].id).company.inn, hasSession: !!session };
+  const persona = session?.registeredPersona ?? personaById(session?.personaId ?? PERSONAS[0].id);
+  const scopeRef = useRef({ bankView, inn: persona.company.inn, hasSession: !!session });
+  scopeRef.current = { bankView, inn: persona.company.inn, hasSession: !!session };
 
   useEffect(() => setActor(session?.userName ?? 'Клиент'), [session]);
 
@@ -98,7 +107,10 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
     try {
       const scope = scopeRef.current;
       if (scope.bankView) setApplications(hasBankToken() ? await bankQueue() : []);
-      else if (scope.hasSession) setApplications(await api.companyApplications(scope.inn));
+      else if (scope.hasSession) {
+        const rows = await api.companyApplications(scope.inn);
+        if (scopeRef.current.inn === scope.inn && scopeRef.current.hasSession) setApplications(rows);
+      }
       else setApplications([]);
       setOnline(true);
     } catch (e) {
@@ -109,20 +121,20 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
 
   // Вход в кабинет выбранной компании (онбординг, «Попробовать как предприниматель», демо-панель): токен клиента заранее
   useEffect(() => {
-    if (session) startClientSession(personaById(session.personaId).company.inn);
-  }, [session]);
+    if (session) startClientSession(persona.company.inn);
+  }, [session, persona]);
 
   // Кабинет своей (не демо) компании требует пароль заново — выходим, онбординг спросит пароль
   useEffect(() => {
     const onAuth = (e: Event) => {
-      if (session && (e as CustomEvent<string>).detail === personaById(session.personaId).company.inn) {
+      if (session && (e as CustomEvent<string>).detail === persona.company.inn) {
         saveSession(null);
         setSession(null);
       }
     };
     window.addEventListener(CLIENT_AUTH_EVENT, onAuth);
     return () => window.removeEventListener(CLIENT_AUTH_EVENT, onAuth);
-  }, [session]);
+  }, [session, persona]);
 
   // Смена компании или раздела — сразу перечитываем список. Первую загрузку делает опрос ниже:
   // второй запрос при открытии страницы только тратит лимит чтений (RateLimits:ReadsPerMinute)
@@ -169,11 +181,11 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
   );
 
   const store = useMemo<Store>(() => {
-    const personaId = session?.personaId ?? PERSONAS[0].id;
-    const inn = personaById(personaId).company.inn;
+    const inn = persona.company.inn;
     return {
       session,
-      personaId,
+      persona,
+      personaId: persona.id,
       login: (s) => {
         saveSession(s);
         setSession(s);
@@ -217,7 +229,7 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
       retryPipeline: (id) => run(() => api.retryPipeline(id)),
       reset: () => run(() => api.reset()),
     };
-  }, [session, applications, online, error, refresh, bkiDown, aiModel, run]);
+  }, [session, persona, applications, online, error, refresh, bkiDown, aiModel, run]);
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

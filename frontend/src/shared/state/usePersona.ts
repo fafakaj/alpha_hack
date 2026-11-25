@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type CashflowDto, type CompanyProfileDto } from '../api/client';
 import type { CashflowForecast, DayPoint } from '../domain/cashflow';
-import { personaById } from '../domain/personas';
 import { useStore } from './store';
 
 /**
@@ -9,14 +8,13 @@ import { useStore } from './store';
  * не отсюда, а из API: useBankCashflow и useCompanyProfile.
  */
 export function usePersona() {
-  const { personaId } = useStore();
+  const { persona } = useStore();
   return useMemo(() => {
-    const persona = personaById(personaId);
     const reg = new Date(persona.company.registeredAt);
     const now = new Date();
     const businessAgeMonths = (now.getFullYear() - reg.getFullYear()) * 12 + now.getMonth() - reg.getMonth() - (now.getDate() < reg.getDate() ? 1 : 0);
     return { persona, businessAgeMonths };
-  }, [personaId]);
+  }, [persona]);
 }
 
 /**
