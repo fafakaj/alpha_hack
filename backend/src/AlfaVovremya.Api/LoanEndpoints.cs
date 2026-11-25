@@ -31,7 +31,19 @@ public sealed record ReversalRequest(string? Reason);
 
 public sealed record TrancheDecisionRequest(TrancheVerdict Verdict, string? Comment);
 
-public sealed record IncomeDropRequest(string Inn, decimal Factor);
+/// <summary>Lines — все невыданные транши договора с новыми датами, суммами, целями и документами.</summary>
+public sealed record PlanChangeRequest(IReadOnlyList<PlanChangeLine>? Lines, string? Reason);
+
+/// <summary>Fingerprint — отпечаток плана, который видел клиент.</summary>
+public sealed record PlanChangeSignRequest(string? Fingerprint);
+
+public sealed record PlanChangeDecisionRequest(bool Approve, string? Comment);
+
+/// <summary>Изменение плана траншей. Клиенту — без имени аналитика.</summary>
+public sealed record PlanChangeDto(Guid Id, string Reason, IReadOnlyList<PlanChangeLine> Lines, string Fingerprint, PlanChangeStatus Status, DateTimeOffset RequestedAt, string? Comment, DateTimeOffset? SignedAt, string? DecidedBy = null);
+
+/// <summary>Spent — сколько денег кредита уже потрачено на цель: на стенде покупки в выписке нет, и остаток выглядел бы полным.</summary>
+public sealed record IncomeDropRequest(string Inn, decimal Factor, decimal Spent = 0);
 
 public sealed record IncomeDropDto(string Inn, decimal Factor, int LoansChecked);
 
@@ -89,7 +101,8 @@ public sealed record LoanPaymentDto(int No, DateOnly DueOn, decimal Total, decim
 public sealed record LoanOperationDto(int No, DateOnly BusinessDate, DateTimeOffset At, LoanOperationKind Kind, decimal Amount, decimal Principal, decimal Interest, decimal Fee, decimal Penalty, string Actor, Guid Id, Guid? ReversalOf, string? Note, bool CanReverse = false);
 
 public sealed record LoanDetailsDto(LoanDto Loan, IReadOnlyList<LoanPaymentDto> Schedule, IReadOnlyList<LoanOperationDto> Operations, IReadOnlyList<AvailableAction> AvailableActions, decimal MaxPayment,
-    IReadOnlyList<RestructuringDto> Restructurings, IReadOnlyList<TrancheDto> Tranches, int MaxExtendMonths, DateOnly? DrawdownEnd)
+    IReadOnlyList<RestructuringDto> Restructurings, IReadOnlyList<TrancheDto> Tranches, int MaxExtendMonths, DateOnly? DrawdownEnd,
+    IReadOnlyList<PlanChangeDto> PlanChanges)
 {
     public static LoanDetailsDto ForClient(Loan l) => new(
         LoanDto.From(l),
@@ -101,7 +114,8 @@ public sealed record LoanDetailsDto(LoanDto Loan, IReadOnlyList<LoanPaymentDto> 
         l.Restructurings.OrderByDescending(r => r.RequestedAt).Select(r => RestructuringDto.ForClient(l, r)).ToList(),
         l.Tranches.OrderBy(t => t.No).Select(t => TrancheDto.ForClient(l, t)).ToList(),
         l.Status == LoanStatus.Closed ? 0 : l.MaxExtendMonths,
-        l.Tranches.Count > 0 ? l.DrawdownEnd : null);
+        l.Tranches.Count > 0 ? l.DrawdownEnd : null,
+        l.PlanChanges.OrderByDescending(c => c.RequestedAt).Select(c => new PlanChangeDto(c.Id, c.Reason, c.Lines, c.Fingerprint, c.Status, c.RequestedAt, c.Comment, c.SignedAt)).ToList());
 }
 
 /// <summary>
@@ -120,6 +134,7 @@ public sealed record BankLoanDto(LoanDetailsDto Details, string CompanyInn, stri
             AvailableActions = ActionCatalog.For(l, ActorRole.Underwriter, timeTravel),
             Operations = details.Operations.Select(o => o with { CanReverse = reversible.Contains(o.Id) }).ToList(),
             Restructurings = details.Restructurings.Select(r => l.Restructurings.First(x => x.Id == r.Id) is var x ? r with { FirstSignedBy = x.FirstSignedBy, DecidedBy = x.DecidedBy, Dscr = x.Dscr } : r).ToList(),
+            PlanChanges = details.PlanChanges.Select(c => c with { DecidedBy = l.PlanChanges.First(x => x.Id == c.Id).DecidedBy }).ToList(),
             Tranches = details.Tranches.Select(t => l.FindTranche(t.No) is var x ? t with { FirstSignedBy = x.FirstSignedBy, DecidedBy = x.DecidedBy } : t).ToList(),
         }, l.CompanyInn, l.AgentId, l.Reconcile(), l.Signals.OrderByDescending(x => x.RaisedAt).Select(LoanDto.Signal).ToList(), dscr, checks);
     }
@@ -220,6 +235,18 @@ public static class LoanEndpoints
         mine.MapPost("/{id:guid}/tranches/{no:int}/cancel", async (string inn, Guid id, int no, LoanService s, CancellationToken ct) => LoanDetailsDto.ForClient(await s.CancelTrancheAsync(inn, id, no, ct)))
             .Problems(NotFound, Conflict)
             .WithSummary("Отказаться от невыданного транша: плата за него больше не начисляется");
+        mine.MapPost("/{id:guid}/plan-changes", async (string inn, Guid id, PlanChangeRequest r, [FromHeader(Name = "X-Demo-User")] string? user, LoanService s, CancellationToken ct) =>
+                LoanDetailsDto.ForClient(await s.RequestPlanChangeAsync(inn, id, r.Lines ?? [], r.Reason, Endpoints.Actor(user), ct)))
+            .Problems(BadRequest, NotFound, Conflict)
+            .WithSummary("Попросить изменить план невыданных траншей. Решает аналитик, действует после новой подписи клиента");
+        mine.MapPost("/{id:guid}/plan-changes/{rid:guid}/cancel", async (string inn, Guid id, Guid rid, LoanService s, CancellationToken ct) =>
+                LoanDetailsDto.ForClient(await s.CancelPlanChangeAsync(inn, id, rid, ct)))
+            .Problems(NotFound, Conflict)
+            .WithSummary("Отозвать изменение плана");
+        mine.MapPost("/{id:guid}/plan-changes/{rid:guid}/sign", async (string inn, Guid id, Guid rid, PlanChangeSignRequest r, [FromHeader(Name = "X-Demo-User")] string? user, LoanService s, CancellationToken ct) =>
+                LoanDetailsDto.ForClient(await s.SignPlanChangeAsync(inn, id, rid, r.Fingerprint, Endpoints.Actor(user), ct)))
+            .Problems(BadRequest, NotFound, Conflict)
+            .WithSummary("Подписать новый план траншей. Отпечаток должен совпасть с тем планом, который видел клиент");
         mine.MapPost("/{id:guid}/tranches/{no:int}/documents", async (string inn, Guid id, int no, IFormFile file, [FromForm] string? kind, LoanService s, CancellationToken ct) =>
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
@@ -255,6 +282,10 @@ public static class LoanEndpoints
                 CardAsync(s.DecideTrancheAsync(id, no, r.Verdict, BackofficeAuth.Actor(user), BackofficeAuth.Login(user), r.Comment, ct), s, config, ct))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable, Unavailable)
             .WithSummary("Решение по траншу: APPROVE | REQUEST_INFO | DECLINE. От 50 млн ₽ или при красном сигнале — две подписи");
+        bank.MapPost("/{id:guid}/plan-changes/{rid:guid}/decision", (Guid id, Guid rid, PlanChangeDecisionRequest r, ClaimsPrincipal user, LoanService s, IConfiguration config, CancellationToken ct) =>
+                CardAsync(s.DecidePlanChangeAsync(id, rid, r.Approve, BackofficeAuth.Actor(user), r.Comment, ct), s, config, ct))
+            .Problems(BadRequest, NotFound, Conflict)
+            .WithSummary("Решение по изменению плана траншей. Согласие план не меняет — нужна подпись клиента");
         bank.MapGet("/{id:guid}/documents/{documentId:guid}", async (Guid id, Guid documentId, LoanService s, IDocumentStore store, CancellationToken ct) =>
             {
                 var document = (await s.GetAsync(id, ct)).TrancheDocuments.FirstOrDefault(d => d.Id == documentId) ?? throw new NotFoundException("Документа нет в кредите");
@@ -271,13 +302,14 @@ public static class LoanEndpoints
                 var inn = new AlfaVovremya.Domain.Common.Inn(r.Inn).Value;
                 if (r.Factor is < 0 or > 2) return Results.Problem("factor — доля от обычных поступлений: 0…2", statusCode: BadRequest);
                 var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
-                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/incomes", new { inn, factor = r.Factor }, ct);
+                if (r.Spent < 0) return Results.Problem("spent — сколько денег кредита потрачено, не меньше нуля", statusCode: BadRequest);
+                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/incomes", new { inn, factor = r.Factor, spent = r.Spent }, ct);
                 if (!response.IsSuccessStatusCode) return Results.Problem("mock-external не принял переключатель", statusCode: Unavailable);
                 return Results.Ok(new IncomeDropDto(inn, r.Factor, await signals.RefreshCompanyAsync(inn, ct)));
             })
             .RequiresAnalyst()
             .Produces<IncomeDropDto>().Problems(BadRequest, NotFound, Unprocessable, Unavailable)
-            .WithTags("Демо").WithSummary("Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика");
+            .WithTags("Демо").WithSummary("Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть) и spent — сколько денег кредита потрачено на цель. Флаг Demo:AllowTimeTravel и роль аналитика");
 
         // Сдвигает дату одного кредита, а не часы сервера. Флаг независим от Demo:AllowReset
         api.MapPost("/demo/loans/{id:guid}/advance", async (Guid id, AdvanceLoanRequest r, IConfiguration config, LoanService s, ILoggerFactory logs, ClaimsPrincipal user, CancellationToken ct) =>

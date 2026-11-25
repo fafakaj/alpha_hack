@@ -4,6 +4,7 @@ using AlfaVovremya.Application.Metrics;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
@@ -269,4 +270,21 @@ public class PilotMetricsTests
     [InlineData(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 0.9, 9.1)]
     public void Percentile_interpolates_like_postgres(double[] sorted, double p, double expected) =>
         Assert.Equal(expected, PilotMetricsService.Percentile(sorted, p));
+
+    /// <summary>J2-R20: что посоветовали и что с советом сделали.</summary>
+    [Fact]
+    public async Task J2_R20_tranche_advice_is_counted_with_choice_benefit_and_decline_reasons()
+    {
+        async Task SubmitWithAsync(string persona, TrancheAdviceRecord? advice) => await _service.SubmitAsync(Inn(persona),
+            new SubmitApplicationCommand(ProductCode.Growth, 6_000_000, 36, "Тест", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual, TrancheAdvice: advice), "Клиент", null, CancellationToken.None);
+        await SubmitWithAsync("logistics", new(AlfaVovremya.Domain.Lending.TrancheAdvice.Parts, 300_000, TrancheAdviceChoice.Applied));
+        await SubmitWithAsync("coffee", new(AlfaVovremya.Domain.Lending.TrancheAdvice.Parts, 100_000, TrancheAdviceChoice.Declined, "Деньги нужны сразу"));
+        await SubmitWithAsync("construction", null);
+
+        var stats = (await _sut.CollectAsync(CancellationToken.None)).TrancheAdvice;
+
+        Assert.Equal((2, 1, 0, 1), (stats.Shown, stats.Applied, stats.Changed, stats.Declined));
+        Assert.Equal(200_000, stats.AverageBenefit);
+        Assert.Equal(new ReasonCount("Деньги нужны сразу", 1), Assert.Single(stats.DeclineReasons));
+    }
 }

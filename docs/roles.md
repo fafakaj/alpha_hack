@@ -97,6 +97,7 @@
 | `GET /backoffice/loans/{id:guid}/documents/{documentId:guid}` |  |  |  | ✅ |  |  |
 | `GET /backoffice/loans/{id:guid}/export` |  |  |  | ✅ |  |  |
 | `POST /backoffice/loans/{id:guid}/operations/{oid:guid}/reversal` |  |  |  | ✅ |  |  |
+| `POST /backoffice/loans/{id:guid}/plan-changes/{rid:guid}/decision` |  |  |  | ✅ |  |  |
 | `POST /backoffice/loans/{id:guid}/restructurings/{rid:guid}/decision` |  |  |  | ✅ |  |  |
 | `POST /backoffice/loans/{id:guid}/tranches/{no:int}/decision` |  |  |  | ✅ |  |  |
 | `POST /backoffice/login` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -107,12 +108,12 @@
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
-| `POST /demo/companies` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `POST /demo/faults` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /companies/{inn}/demo-statement` |  | ✅ |  |  |  |  |
+| `POST /demo/companies` |  |  |  | ✅ | ✅ | ✅ |
+| `POST /demo/faults` |  |  |  | ✅ | ✅ | ✅ |
 | `POST /demo/income` |  |  |  | ✅ |  |  |
 | `POST /demo/loans/{id:guid}/advance` |  |  |  | ✅ |  |  |
-| `POST /demo/reset` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `GET /demo/statements/{inn}` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `POST /demo/reset` |  |  |  | ✅ | ✅ | ✅ |
 
 ### Заявки
 
@@ -166,6 +167,9 @@
 | `POST /companies/{inn}/loans/{id:guid}/early-repayment/quote` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/loans/{id:guid}/export` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/payments` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/loans/{id:guid}/plan-changes` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/loans/{id:guid}/plan-changes/{rid:guid}/cancel` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/loans/{id:guid}/plan-changes/{rid:guid}/sign` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/restructurings` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/restructurings/preview` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/restructurings/{rid:guid}/cancel` |  | ✅ |  |  |  |  |

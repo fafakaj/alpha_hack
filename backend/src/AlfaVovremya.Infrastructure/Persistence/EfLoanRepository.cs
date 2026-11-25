@@ -68,8 +68,11 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
             .Select(r => new { l.Id, l.Number, l.CompanyInn, r.RequestedAt, r.Reason, r.Status })).AsNoTracking().ToListAsync(ct);
         var tranches = await db.Loans.SelectMany(l => l.Tranches.Where(t => t.Status == TrancheStatus.Requested)
             .Select(t => new { l.Id, l.Number, l.CompanyInn, t.RequestedAt, t.No, t.Purpose })).AsNoTracking().ToListAsync(ct);
+        var plans = await db.Loans.SelectMany(l => l.PlanChanges.Where(c => c.Status == PlanChangeStatus.Requested)
+            .Select(c => new { l.Id, l.Number, l.CompanyInn, c.RequestedAt, c.Reason })).AsNoTracking().ToListAsync(ct);
         return [.. restructurings.Select(r => new LoanRequestRow(r.Id, r.Number, r.CompanyInn, r.Status == RestructuringStatus.AwaitingSecond ? "Новый график: нужна вторая подпись" : "Новый график", r.RequestedAt, r.Reason))
-            .Concat(tranches.Select(t => new LoanRequestRow(t.Id, t.Number, t.CompanyInn, $"Транш {t.No}", t.RequestedAt ?? default, t.Purpose))).OrderBy(r => r.At)];
+            .Concat(tranches.Select(t => new LoanRequestRow(t.Id, t.Number, t.CompanyInn, $"Транш {t.No}", t.RequestedAt ?? default, t.Purpose)))
+            .Concat(plans.Select(c => new LoanRequestRow(c.Id, c.Number, c.CompanyInn, "План траншей", c.RequestedAt, c.Reason))).OrderBy(r => r.At)];
     }
 
     public async Task<IReadOnlyList<BucketMigration>> MigrationsAsync(CancellationToken ct) =>

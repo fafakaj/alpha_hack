@@ -5,7 +5,6 @@ import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { CalculatorMIcon } from '@alfalab/icons-glyph/CalculatorMIcon';
 import { DocumentLinesMIcon } from '@alfalab/icons-glyph/DocumentLinesMIcon';
 import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
-import { MagnifierMIcon } from '@alfalab/icons-glyph/MagnifierMIcon';
 import { PERSONAS } from '../../shared/domain/personas';
 import { Logo } from '../../shared/ui/Brand';
 import { ErrorToast, GiftIcon, NavLabel, ProductsGate } from '../../shared/ui/Chrome';
@@ -59,12 +58,11 @@ function CabinetLayout() {
   if (!store.session) return <Navigate to={`/app/start?return=${encodeURIComponent(pathname + search)}`} replace />;
   const links = [
     { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
-    { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
+    { to: '/app/offers', label: 'Предложения', short: 'Для вас', icon: <GiftIcon /> },
+    { to: '/app/applications', label: 'Заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
+    { to: '/app/loans', label: 'Кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
+    { to: '/app/agents', label: 'Агенты', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} /> },
     { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
-    { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
-    { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
-    { to: '/app/loans', label: 'Мои кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
-    { to: '/app/agents', label: 'Агенты и уведомления', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} /> },
   ];
   return (
     <>

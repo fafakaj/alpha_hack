@@ -416,6 +416,29 @@ export function BackofficeMetrics() {
         )}
       </section>
 
+      <section className="card" aria-labelledby="advice-title" style={{ marginTop: 20 }}>
+        <h3 id="advice-title">Совет «частями или одной суммой»</h3>
+        {m.trancheAdvice.shown === 0 ? (
+          <p className="small muted">Заявок с советом ещё не было.</p>
+        ) : (
+          <>
+            <p>
+              Показан в {m.trancheAdvice.shown} заявках: применён — {m.trancheAdvice.applied}, план изменён — {m.trancheAdvice.changed}, отклонён — {m.trancheAdvice.declined}.
+              {m.trancheAdvice.averageBenefit !== undefined && ` Средняя выгода, где советовали части, — ${formatRubShort(m.trancheAdvice.averageBenefit)}.`}
+            </p>
+            {m.trancheAdvice.declineReasons.length > 0 && (
+              <ul className="small">
+                {m.trancheAdvice.declineReasons.map((r) => (
+                  <li key={r.reason}>
+                    {r.reason} — {r.count}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+
       <section className="card" aria-labelledby="attention-title" style={{ marginTop: 20 }}>
         <h3 id="attention-title">Требуют внимания</h3>
         <p className="small muted" style={{ margin: '4px 0 12px' }}>

@@ -113,10 +113,9 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/agent-browser" --no-save --no-audit --no-fund playwright@1.64.1 axe-core@4.14.1
           "$RUNNER_TEMP/agent-browser/node_modules/.bin/playwright" install --with-deps chromium
-          curl --fail --silent --show-error -X POST http://localhost:8088/api/v1/demo/reset
+          TOKEN=$(curl --fail --silent --show-error -X POST http://localhost:3001/api/v1/backoffice/login -H 'Content-Type: application/json' -d '{"login":"analyst","password":"alfa-demo"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')
+          curl --fail --silent --show-error -X POST http://localhost:3001/api/v1/demo/reset -H "Authorization: Bearer $TOKEN"
           NODE_PATH="$RUNNER_TEMP/agent-browser/node_modules" AXE_PATH="$RUNNER_TEMP/agent-browser/node_modules/axe-core/axe.min.js" node scripts/agent_browser.mjs
-      - name: E2E
-        run: python3 scripts/e2e_smoke.py http://localhost:8088
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"

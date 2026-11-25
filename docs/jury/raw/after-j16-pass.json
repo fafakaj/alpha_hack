@@ -1,0 +1,202 @@
+[
+ {
+  "persona": "coffee",
+  "product": "overdraft",
+  "http": 200,
+  "outcome": "APPROVED",
+  "amount": 500000,
+  "payment": 10416.67,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "coffee",
+  "product": "express",
+  "http": 200,
+  "outcome": "APPROVED",
+  "amount": 500000,
+  "payment": 46917.59,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "coffee",
+  "product": "growth",
+  "http": 200,
+  "outcome": "APPROVED",
+  "amount": 1000000,
+  "payment": 93113.77,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "coffee",
+  "product": "secured",
+  "http": 422,
+  "outcome": null,
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "logistics",
+  "product": "overdraft",
+  "http": 200,
+  "outcome": "COUNTER_OFFER",
+  "amount": 1800000,
+  "payment": 37500,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "logistics",
+  "product": "express",
+  "http": 200,
+  "outcome": "APPROVED",
+  "amount": 5000000,
+  "payment": 192248.02,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "logistics",
+  "product": "growth",
+  "http": 200,
+  "outcome": "COUNTER_OFFER",
+  "amount": 5500000,
+  "payment": 207212.87,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "logistics",
+  "product": "secured",
+  "http": 422,
+  "outcome": null,
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "construction",
+  "product": "overdraft",
+  "http": 200,
+  "outcome": "REJECTED",
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "construction",
+  "product": "express",
+  "http": 200,
+  "outcome": "REJECTED",
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "construction",
+  "product": "growth",
+  "http": 200,
+  "outcome": "REJECTED",
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "construction",
+  "product": "secured",
+  "http": 422,
+  "outcome": null,
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "retail",
+  "product": "overdraft",
+  "http": 200,
+  "outcome": "COUNTER_OFFER",
+  "amount": 400000,
+  "payment": 8333.33,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "retail",
+  "product": "express",
+  "http": 200,
+  "outcome": "APPROVED",
+  "amount": 1000000,
+  "payment": 52125.4,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "retail",
+  "product": "growth",
+  "http": 200,
+  "outcome": "APPROVED",
+  "amount": 1000000,
+  "payment": 51385.65,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "retail",
+  "product": "secured",
+  "http": 422,
+  "outcome": null,
+  "amount": null,
+  "payment": null,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "factory",
+  "product": "overdraft",
+  "http": 200,
+  "outcome": "MANUAL_REVIEW",
+  "amount": 1200000,
+  "payment": 26000,
+  "shown": null,
+  "problems": []
+ },
+ {
+  "persona": "factory",
+  "product": "express",
+  "http": 200,
+  "outcome": "MANUAL_REVIEW",
+  "amount": 700000,
+  "payment": 27279.56,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "factory",
+  "product": "growth",
+  "http": 200,
+  "outcome": "MANUAL_REVIEW",
+  "amount": 1000000,
+  "payment": 27618.91,
+  "shown": true,
+  "problems": []
+ },
+ {
+  "persona": "factory",
+  "product": "secured",
+  "http": 200,
+  "outcome": "MANUAL_REVIEW",
+  "amount": 55000000,
+  "payment": 1081202.68,
+  "shown": true,
+  "problems": []
+ }
+]

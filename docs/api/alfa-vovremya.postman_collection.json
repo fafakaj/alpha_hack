@@ -108,10 +108,45 @@
           ]
         },
         {
+          "name": "Вход аналитика для демо-методов",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"analyst\",\n  \"password\": \"alfa-demo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Сброс демо-данных (повторный прогон)",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/demo/reset",
             "description": ""
           },
@@ -834,8 +869,13 @@
           "name": "Демо-выписка 1С из банк-клиента другого банка",
           "request": {
             "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/api/v1/demo/statements/{{innRetail}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenRetail}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innRetail}}/demo-statement",
             "description": ""
           },
           "event": [
@@ -1544,6 +1584,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -1643,6 +1687,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -2695,10 +2743,45 @@
       "description": "Самостоятельный сценарий для демо-стенда с разрешённым сбросом. В Collection Runner запускайте папку целиком. Для предложений ИИ нужен Ai:MaxAutonomy=3.",
       "item": [
         {
+          "name": "Вход аналитика для демо-методов",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"analyst\",\n  \"password\": \"alfa-demo\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('bankToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Восстановить демо-данные перед агентским сценарием",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/demo/reset",
             "description": ""
           },
@@ -4312,7 +4395,7 @@
       "name": "9. Остальные методы: ошибки понятны",
       "item": [
         {
-          "name": "Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль ан",
+          "name": "Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть) и spent — сколько денег кредита потр",
           "request": {
             "method": "POST",
             "header": [
@@ -4349,6 +4432,10 @@
           "request": {
             "method": "POST",
             "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
               {
                 "key": "Content-Type",
                 "value": "application/json"
@@ -4837,6 +4924,105 @@
           ]
         },
         {
+          "name": "Попросить изменить план невыданных траншей. Решает аналитик, действует после новой подписи клиента",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/loans/00000000-0000-0000-0000-000000000000/plan-changes",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отозвать изменение плана",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/loans/00000000-0000-0000-0000-000000000000/plan-changes/00000000-0000-0000-0000-000000000000/cancel",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписать новый план траншей. Отпечаток должен совпасть с тем планом, который видел клиент",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/loans/00000000-0000-0000-0000-000000000000/plan-changes/00000000-0000-0000-0000-000000000000/sign",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Документ транша: BASIS — основание, USAGE_PROOF — подтверждение трат этого транша",
           "request": {
             "method": "POST",
@@ -4975,6 +5161,39 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/backoffice/loans/00000000-0000-0000-0000-000000000000/tranches/2/decision",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Решение по изменению плана траншей. Согласие план не меняет — нужна подпись клиента",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bankToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/backoffice/loans/00000000-0000-0000-0000-000000000000/plan-changes/00000000-0000-0000-0000-000000000000/decision",
             "description": "",
             "body": {
               "mode": "raw",

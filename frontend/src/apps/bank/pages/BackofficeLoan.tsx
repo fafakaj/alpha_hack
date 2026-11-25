@@ -1,3 +1,4 @@
+import { PlanDiff } from '../../../shared/ui/PlanChange';
 import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
@@ -76,6 +77,7 @@ export function BackofficeLoan() {
       </div>
       <RestructuringDecision data={data} onDone={set} />
       <TrancheDecision data={data} onDone={set} />
+      <PlanChangeDecision data={data} onDone={set} />
       {reversing && <Reversal loanId={loan.id} operation={reversing} onDone={set} close={() => setReversing(null)} />}
       <LoanTables details={data.details} download={(kind) => bankLoansApi.exportBank(loan.id, kind)} onReverse={actionOf(availableActions, 'REVERSE')?.allowed ? setReversing : undefined} />
       {data.signalHistory.length > 0 && (
@@ -154,19 +156,20 @@ function TimeTravel({ loan, inn, reload }: { loan: LoanDto; inn: string; reload:
       </div>
       <div className="row" style={{ marginTop: 10 }}>
         <span className="label">Поступления клиента</span>
-        {[
+        {([
           { label: 'Упали на 60%', factor: 0.4 },
           { label: 'Нет поступлений', factor: 0 },
+          { label: 'Нет поступлений, кредит потрачен', factor: 0, spent: loan.approvedAmount },
           { label: 'Как обычно', factor: 1 },
-        ].map((x) => (
+        ] as Array<{ label: string; factor: number; spent?: number }>).map((x) => (
           <Button
-            key={x.factor}
+            key={x.label}
             view="secondary"
             size={40}
             onClick={() => {
               setError(null);
               bankLoansApi
-                .setIncome(inn, x.factor)
+                .setIncome(inn, x.factor, x.spent)
                 .then(reload)
                 .catch((e: Error) => setError(e.message));
             }}
@@ -325,6 +328,37 @@ function TrancheDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: Bank
               Запросить документ
             </GatedButton>
             <GatedButton view="secondary" size={48} reason={needComment} onClick={() => void run(() => bankLoansApi.decideTranche(loan.id, asked.no, 'DECLINE', comment))}>
+              Отклонить
+            </GatedButton>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Клиент просит другой план траншей: согласие аналитика само ничего не меняет, клиент подпишет план заново */
+function PlanChangeDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: BankLoanDto) => void }) {
+  const { comment, busy, run, field, needComment } = useDecision(onDone);
+  const { loan, tranches, planChanges, availableActions } = data.details;
+  const asked = planChanges.find((c) => c.status === 'REQUESTED');
+  const waiting = planChanges.find((c) => c.status === 'AWAITING_SIGNATURE');
+  const action = actionOf(availableActions, 'DECIDE_PLAN_CHANGE');
+  if (!action || (!asked && !waiting)) return null;
+  return (
+    <section className="card loan-pay">
+      <h3>Изменение плана траншей</h3>
+      {waiting && <p className="muted">Согласовано ({waiting.decidedBy}). Новый план начнёт действовать после подписи клиента.</p>}
+      {asked && (
+        <>
+          <p>Причина клиента: {asked.reason}. Сумма договора не меняется.</p>
+          <PlanDiff tranches={tranches} lines={asked.lines} />
+          {field}
+          <div className="row">
+            <GatedButton view="accent" size={48} loading={busy} reason={action.reason ?? null} onClick={() => void run(() => bankLoansApi.decidePlanChange(loan.id, asked.id, true, comment))}>
+              Согласовать
+            </GatedButton>
+            <GatedButton view="secondary" size={48} reason={needComment} onClick={() => void run(() => bankLoansApi.decidePlanChange(loan.id, asked.id, false, comment))}>
               Отклонить
             </GatedButton>
           </div>

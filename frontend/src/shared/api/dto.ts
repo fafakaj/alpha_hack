@@ -383,4 +383,5 @@ export interface PilotMetricsDto {
     uplift?: number;
   };
   agentChannel: { total: AgentStatsDto; agents: AgentStatsDto[] };
+  trancheAdvice: { shown: number; applied: number; changed: number; declined: number; averageBenefit?: number; declineReasons: Array<{ reason: string; count: number }> };
 }

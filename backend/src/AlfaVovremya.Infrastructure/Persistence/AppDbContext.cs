@@ -111,6 +111,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<DraftCheck> DraftChecks => Set<DraftCheck>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
     public DbSet<DocumentObject> DocumentObjects => Set<DocumentObject>();
+    public DbSet<ArchivedSnapshot> ArchivedSnapshots => Set<ArchivedSnapshot>();
 
     /// <summary>Ключи Data Protection (подпись bearer-токенов бэк-офиса): общие для всех экземпляров API и переживают перезапуск.</summary>
     public DbSet<DataProtectionKeyRecord> DataProtectionKeys => Set<DataProtectionKeyRecord>();
@@ -226,6 +227,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(x => x.ContentType).HasMaxLength(100);
             b.HasIndex(x => x.Key).IsUnique().HasFilter("\"Key\" IS NOT NULL");
             b.HasIndex(x => x.ApplicationId);
+        });
+
+        modelBuilder.Entity<ArchivedSnapshot>(b =>
+        {
+            b.ToTable("snapshot_archives");
+            b.HasKey(x => x.ApplicationId);
+            b.Property(x => x.ApplicationId).ValueGeneratedNever();
+            b.Property(x => x.Key).HasMaxLength(120);
+            b.Property(x => x.Sha256).HasMaxLength(64);
+            b.HasOne<LoanApplication>().WithOne().HasForeignKey<ArchivedSnapshot>(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<OutboxMessage>(b =>
@@ -345,6 +356,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         {
             foreach (var signal in loan.TakeRaisedSignals())
                 Notifications.AddRange(NotificationRules.For(loan, signal));
+            foreach (var change in loan.TakeDecidedPlanChanges())
+                Notifications.AddRange(NotificationRules.For(loan, change));
             // Вознаграждение за следующие транши — в той же транзакции, что и их выдача
             foreach (var tranche in loan.TakeDisbursedTranches())
                 if (AgentCommission.For(loan, tranche, DateTimeOffset.UtcNow) is { } commission)

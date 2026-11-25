@@ -55,7 +55,7 @@ export interface SignalDto {
 
 /** Действие с причиной (F3): недоступное сейчас — с текстом, чужое роли — не приходит вовсе */
 export interface AvailableAction {
-  code: 'PAY' | 'EARLY_REPAY' | 'RESTRUCTURE' | 'DRAW' | 'REQUEST_TRANCHE' | 'DECIDE_RESTRUCTURING' | 'DECIDE_TRANCHE' | 'REVERSE' | 'ADVANCE';
+  code: 'PAY' | 'EARLY_REPAY' | 'RESTRUCTURE' | 'DRAW' | 'REQUEST_TRANCHE' | 'DECIDE_RESTRUCTURING' | 'DECIDE_TRANCHE' | 'REVERSE' | 'ADVANCE' | 'CHANGE_PLAN' | 'SIGN_PLAN' | 'DECIDE_PLAN_CHANGE';
   allowed: boolean;
   reasonCode?: string;
   reason?: string;
@@ -163,7 +163,29 @@ export interface LoanOperationDto {
   actor: string;
 }
 
+export interface PlanChangeLine {
+  no: number;
+  amount: number;
+  plannedOn: string;
+  purpose: string;
+  document: string;
+}
+
+/** Изменение плана после подписания: запрос клиента → согласие аналитика → новая подпись клиента */
+export interface PlanChangeDto {
+  id: string;
+  reason: string;
+  lines: PlanChangeLine[];
+  fingerprint: string;
+  status: 'REQUESTED' | 'AWAITING_SIGNATURE' | 'SIGNED' | 'DECLINED' | 'CANCELLED';
+  requestedAt: string;
+  comment?: string;
+  signedAt?: string;
+  decidedBy?: string;
+}
+
 export interface LoanDetailsDto {
+  planChanges: PlanChangeDto[];
   loan: LoanDto;
   schedule: Array<{ no: number; dueOn: string; total: number; principal: number; interest: number; fee: number; paid: number; state: PaymentState }>;
   operations: LoanOperationDto[];
@@ -234,6 +256,9 @@ export const loansApi = {
   trancheChecks: (inn: string, id: string, no: number) => request<TrancheCheck[]>('GET', `${loanPath(inn, id)}/tranches/${no}/checks`),
   requestTranche: (inn: string, id: string, no: number) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/tranches/${no}/request`),
   cancelTranche: (inn: string, id: string, no: number) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/tranches/${no}/cancel`),
+  requestPlanChange: (inn: string, id: string, lines: PlanChangeLine[], reason: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/plan-changes`, { lines, reason }),
+  cancelPlanChange: (inn: string, id: string, rid: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/plan-changes/${rid}/cancel`),
+  signPlanChange: (inn: string, id: string, rid: string, fingerprint: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/plan-changes/${rid}/sign`, { fingerprint }),
   uploadTrancheDocument: (inn: string, id: string, no: number, kind: 'BASIS' | 'USAGE_PROOF', file: File) => {
     const form = new FormData();
     form.append('file', file);
@@ -251,10 +276,11 @@ export const bankLoansApi = {
   exportBank: (id: string, kind: 'schedule' | 'operations') => requestBlob(`/backoffice/loans/${id}/export?kind=${kind}`),
   decideRestructuring: (id: string, rid: string, approve: boolean, comment: string) => request<BankLoanDto>('POST', `/backoffice/loans/${id}/restructurings/${rid}/decision`, { approve, comment }),
   decideTranche: (id: string, no: number, verdict: 'APPROVE' | 'REQUEST_INFO' | 'DECLINE', comment: string) => request<BankLoanDto>('POST', `/backoffice/loans/${id}/tranches/${no}/decision`, { verdict, comment }),
+  decidePlanChange: (id: string, rid: string, approve: boolean, comment: string) => request<BankLoanDto>('POST', `/backoffice/loans/${id}/plan-changes/${rid}/decision`, { approve, comment }),
   reverse: (id: string, operationId: string, reason: string) => request<BankLoanDto>('POST', `/backoffice/loans/${id}/operations/${operationId}/reversal`, { reason }),
   trancheDocument: (id: string, documentId: string) => requestBlob(`/backoffice/loans/${id}/documents/${documentId}`),
   /** Демо: поступления компании — доля от обычных; 1 — вернуть */
-  setIncome: (inn: string, factor: number) => request<{ loansChecked: number }>('POST', '/demo/income', { inn, factor }),
+  setIncome: (inn: string, factor: number, spent = 0) => request<{ loansChecked: number }>('POST', '/demo/income', { inn, factor, spent }),
   portfolio: (delay: string | null, signal: string | null = null) => {
     const query = new URLSearchParams({ ...(delay ? { delay } : {}), ...(signal ? { signal } : {}) }).toString();
     return request<PortfolioDto>('GET', `/backoffice/loans${query ? `?${query}` : ''}`);

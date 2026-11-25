@@ -68,6 +68,12 @@ public sealed class ExternalResilienceTests
         Assert.Equal(CircuitState.Open, states["egrul"]);
         Assert.Equal(CircuitState.Closed, states["rko"]);
         Assert.Equal(CircuitState.Closed, states["bki"]);
+
+        // J11-R5: попытки по источникам; метка — источник, а не путь с ИНН
+        var calls = services.GetRequiredService<ExternalCircuits>().Calls();
+        Assert.Equal(registryCalls, calls.Single(c => c is { Source: "egrul", Result: "error" }).Count);
+        Assert.Equal(1, calls.Single(c => c is { Source: "rko", Result: "refused" }).Count);
+        Assert.All(calls, c => Assert.Contains(c.Source, ExternalCircuits.Sources));
     }
 
     private static ServiceProvider Build(StubSources stub)

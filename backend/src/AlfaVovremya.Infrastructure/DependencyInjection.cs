@@ -33,6 +33,8 @@ public static class DependencyInjection
         // а коллекции маленькие (десяток событий), так что декартово произведение не страшно
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
+        services.AddScoped<SnapshotArchive>();
+        services.AddScoped<ISnapshotArchive>(sp => sp.GetRequiredService<SnapshotArchive>());
         services.Configure<DocumentStoreOptions>(configuration.GetSection(DocumentStoreOptions.Section));
         services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.Section));
         var documents = configuration.GetSection(DocumentStoreOptions.Section).Get<DocumentStoreOptions>() ?? new DocumentStoreOptions();
@@ -49,6 +51,7 @@ public static class DependencyInjection
             }));
             services.AddScoped<IDocumentStore, S3DocumentStore>();
             services.AddScoped<DocumentMigration>();
+            services.AddScoped<DocumentBackup>();
             services.AddScoped<AlfaVovremya.Application.Pipeline.IOutboxHandler, DocumentSweepHandler>();
         }
         else

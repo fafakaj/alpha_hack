@@ -46,10 +46,17 @@ public sealed class EfOfferRepository(AppDbContext db) : IOfferRepository
             await db.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException || LostRace(ex))
         {
             db.ChangeTracker.Clear();
             return false;
         }
     }
+
+    /// <summary>
+    /// Другой процесс записал те же предложения раньше: дубль или взаимная блокировка (EF вставляет строки в порядке ключей, и два скана
+    /// занимают продукты в разном порядке). Жертву блокировки Npgsql оборачивает в InvalidOperationException, поэтому ищем причину внутри.
+    /// </summary>
+    private static bool LostRace(Exception? ex) =>
+        ex is not null && (ex is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.DeadlockDetected } || LostRace(ex.InnerException));
 }

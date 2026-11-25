@@ -139,6 +139,27 @@ internal static class LoanModelConfiguration
             });
             b.Navigation(l => l.Tranches).UsePropertyAccessMode(PropertyAccessMode.Field);
 
+            b.OwnsMany(l => l.PlanChanges, c =>
+            {
+                c.ToTable("tranche_plan_changes");
+                c.WithOwner().HasForeignKey("LoanId");
+                c.HasKey(x => x.Id);
+                c.Property(x => x.Id).ValueGeneratedNever();
+                c.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+                c.Property(x => x.Reason).HasMaxLength(300);
+                c.Property(x => x.Comment).HasMaxLength(500);
+                c.Property(x => x.Fingerprint).HasMaxLength(64);
+                foreach (var who in new[] { nameof(TranchePlanChange.RequestedBy), nameof(TranchePlanChange.DecidedBy), nameof(TranchePlanChange.SignedBy) })
+                    c.Property<string?>(who).HasMaxLength(100);
+                c.Property(x => x.RequestedBy).IsRequired();
+                AppDbContext.JsonColumn(c.Property<IReadOnlyList<PlanChangeLine>?>(nameof(TranchePlanChange.Lines)));
+                c.Property(nameof(TranchePlanChange.Lines)).IsRequired();
+                c.Ignore(x => x.IsOpen);
+                // Открытый запрос — один, даже если два пришли одновременно
+                c.HasIndex("LoanId").IsUnique().HasFilter("\"Status\" IN ('Requested', 'AwaitingSignature')").HasDatabaseName("ux_tranche_plan_changes_open");
+            });
+            b.Navigation(l => l.PlanChanges).UsePropertyAccessMode(PropertyAccessMode.Field);
+
             b.OwnsMany(l => l.TrancheDocuments, d =>
             {
                 d.ToTable("tranche_documents");

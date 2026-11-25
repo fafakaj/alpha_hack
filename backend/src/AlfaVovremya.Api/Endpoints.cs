@@ -176,10 +176,10 @@ public static class Endpoints
                 ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct, BackofficeAuth.Login(user))))
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля");
-        backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
+        backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, ISnapshotArchive archive, CancellationToken ct) =>
             {
                 var a = await s.GetAsync(id, ct);
-                return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot, await s.ClientDebtAsync(a, ct));
+                return new BackofficeApplicationDto(ApplicationDto.From(a), a.Snapshot ?? await archive.FindAsync(id, ct), await s.ClientDebtAsync(a, ct));
             })
             .Problems(NotFound)
             .WithSummary("Карточка заявки со снимком данных источников");

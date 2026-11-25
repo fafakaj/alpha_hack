@@ -71,6 +71,13 @@ public static class NotificationRules
         new Notification(RecipientRole.Bank, null, $"Сигнал по кредиту К-{loan.Number}", signal.Message, signal.RaisedAt, loanId: loan.Id),
     ];
 
+    public static IEnumerable<Notification> For(Loan loan, TranchePlanChange change) =>
+    [
+        new Notification(RecipientRole.Client, loan.CompanyInn, $"Кредит К-{loan.Number}: план траншей",
+            change.Status == PlanChangeStatus.AwaitingSignature ? "Банк согласен изменить план. Он начнёт действовать, когда вы подпишете его заново." : $"Банк не согласился изменить план: {change.Comment}",
+            change.DecidedAt ?? change.RequestedAt, loanId: loan.Id),
+    ];
+
     public static IEnumerable<Notification> For(AgentMandate m, MandateChanged e) => e.Status switch
     {
         MandateStatus.Pending => [new Notification(RecipientRole.Client, m.CompanyInn, "Агент просит доступ",

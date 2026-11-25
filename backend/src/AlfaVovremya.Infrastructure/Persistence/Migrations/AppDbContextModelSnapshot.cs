@@ -908,6 +908,32 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.ToTable("offer_preferences", (string)null);
                 });
 
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Documents.ArchivedSnapshot", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ApplicationId");
+
+                    b.ToTable("snapshot_archives", (string)null);
+                });
+
             modelBuilder.Entity("AlfaVovremya.Infrastructure.Documents.DocumentObject", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1600,9 +1626,77 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("LoanId");
                         });
 
+                    b.OwnsMany("AlfaVovremya.Domain.Lending.TranchePlanChange", "PlanChanges", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Comment")
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)");
+
+                            b1.Property<DateTimeOffset?>("DecidedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("DecidedBy")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<string>("Fingerprint")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character varying(64)");
+
+                            b1.Property<string>("Lines")
+                                .IsRequired()
+                                .HasColumnType("jsonb");
+
+                            b1.Property<Guid>("LoanId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)");
+
+                            b1.Property<DateTimeOffset>("RequestedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("RequestedBy")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<DateTimeOffset?>("SignedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("SignedBy")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoanId")
+                                .IsUnique()
+                                .HasDatabaseName("ux_tranche_plan_changes_open")
+                                .HasFilter("\"Status\" IN ('Requested', 'AwaitingSignature')");
+
+                            b1.ToTable("tranche_plan_changes", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoanId");
+                        });
+
                     b.Navigation("BucketMoves");
 
                     b.Navigation("Operations");
+
+                    b.Navigation("PlanChanges");
 
                     b.Navigation("Restructurings");
 
@@ -1613,6 +1707,15 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Navigation("TrancheDocuments");
 
                     b.Navigation("Tranches");
+                });
+
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Documents.ArchivedSnapshot", b =>
+                {
+                    b.HasOne("AlfaVovremya.Domain.Applications.LoanApplication", null)
+                        .WithOne()
+                        .HasForeignKey("AlfaVovremya.Infrastructure.Documents.ArchivedSnapshot", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

@@ -68,7 +68,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var services = CreateServices(new FixedTimeProvider());
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlRawAsync(
-            "TRUNCATE document_objects, document_contents, draft_checks, ai_actions, bank_offers, offer_preferences, offer_campaigns, loan_signals, restructurings, loan_bucket_moves, tranches, tranche_documents, loan_operations, loan_schedule_items, loans, agent_commissions, agent_mandates, notifications, outbox_messages, application_history, application_documents, loan_applications");
+            "TRUNCATE snapshot_archives, tranche_plan_changes, document_objects, document_contents, draft_checks, ai_actions, bank_offers, offer_preferences, offer_campaigns, loan_signals, restructurings, loan_bucket_moves, tranches, tranche_documents, loan_operations, loan_schedule_items, loans, agent_commissions, agent_mandates, notifications, outbox_messages, application_history, application_documents, loan_applications");
     }
 }
 

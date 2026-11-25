@@ -1,3 +1,4 @@
+import { PlanChangePanel } from '../../../shared/ui/PlanChange';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -69,6 +70,7 @@ export function LoanPage() {
       {actionOf(data.availableActions, 'PAY')?.allowed && <PayForm key={loan.id} inn={inn} details={data} onPaid={set} />}
       <DrawForm inn={inn} details={data} onDone={set} />
       <TranchesPanel inn={inn} details={data} onDone={set} />
+      <PlanChangePanel inn={inn} details={data} onDone={set} />
       <EarlyRepayment inn={inn} details={data} onDone={set} />
       <RestructuringPanel inn={inn} details={data} onDone={set} />
       <LoanTables details={data} download={(kind) => loansApi.exportClient(inn, loan.id, kind)} />

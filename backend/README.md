@@ -96,10 +96,10 @@ dotnet test --solution AlfaVovremya.slnx                    # интеграци
 | `Database:MigrateOnStartup` | `true` | применять миграции при старте (`DatabaseMigrator` — до worker-а и сидеров, поэтому на пустой базе в логе нет ошибок) |
 | `Demo:Seed` | `true` | положить в очередь бэк-офиса демо-заявку завода |
 | `Demo:AllowTimeTravel` | `false` | `POST /demo/loans/{id}/advance` — имитация времени по кредиту; нужен ещё и вход аналитика; без флага — 404 (в compose включено, переменная `DEMO_ALLOW_TIME_TRAVEL`) |
-| `Demo:AllowReset` | `false` | демо-методы `POST /demo/reset`, `POST /demo/faults`, `GET /demo/statements/{inn}`; без флага — 404 (в compose включено для демо-стенда) |
+| `Demo:AllowReset` | `false` | демо-методы `POST /demo/reset`, `POST /demo/faults`, `POST /demo/companies` (роль сотрудника) и `GET /companies/{inn}/demo-statement` (токен компании); без флага — 404 (в compose включено для демо-стенда) |
 | `Ai:BaseUrl` / `Ai:Model` | `localhost:11434` / `qwen3:4b-instruct` | локальная LLM (Ollama); пусто — режим правил |
 | `ForwardedHeaders:KnownNetworks` | — | адреса прокси, которым API верит `X-Forwarded-For`; без настройки заголовок не принимается. В compose это один адрес nginx (`WEB_PROXY_IP`, по умолчанию `172.31.250.250`), а не вся подсеть: в ней и шлюз Docker, через который ходит хост. Нагрузочный стенд (`scripts/load/compose.load.yml`) доверяет и подсети — на этом держится `scripts/load_test.py`. Второй стенд — со своими `COMPOSE_SUBNET` и `WEB_PROXY_IP`: две сети с одной подсетью docker не создаёт |
-| `RateLimits:ReadsPerMinute` | `600` | лимит чтения по ИНН без входа (`GET /companies/{inn}`, `/companies/{inn}/applications`, `/demo/statements/{inn}`) на адрес клиента |
+| `RateLimits:ReadsPerMinute` | `600` | лимит чтения по ИНН без входа (`GET /companies/{inn}`, `/companies/{inn}/applications`, `/companies/{inn}/demo-statement`) на адрес клиента |
 | `Cors:Origins` | `localhost:5173`, `localhost:3000` | разрешённые источники |
 
 ## Миграции
@@ -110,7 +110,7 @@ dotnet ef migrations add <Name> -p src/AlfaVovremya.Infrastructure -s src/AlfaVo
 
 ## Что упрощено (и где это учтено)
 
-> **Демо-методы анонимны.** `POST /demo/reset` стирает все заявки, `POST /demo/faults` включает сбои внешних систем. Это нужно для показа кейса, поэтому вход для них не нужен. Защита — сеть: в compose веб и API открыты только на `127.0.0.1`. Показать стенд в сети можно через `WEB_BIND=0.0.0.0` — только в доверенной сети и на время показа. На проде `Demo:AllowReset` выключен, и методы отвечают 404.
+> **Демо-методы — только сотруднику банка** и только через банковский вход (J11-R6): `POST /demo/reset` стирает все заявки, `POST /demo/faults` включает сбои внешних систем. На сервере для показа — `DEMO_ALLOW_RESET=false`: методов нет вовсе, 404.
 
 - **Вход клиента — по паролю компании.** `POST /companies/{inn}/session` выдаёт bearer-токен роли `client` с ИНН на 8 часов (у демо-компаний — пароль стенда `ClientAuth:DemoPassword`, у новой — свой, заданный при регистрации, PBKDF2 в `client_credentials`). Регистрация есть в API, но только для компаний, которые знает `mock-external`; интерфейс принимает пять демо-компаний, произвольный ИНН — нет (J16-R5). Методы `/companies/{inn}/…` пускают только токен этой компании: без токена — 401, чужая компания — 403, чужая заявка по своему ИНН — 404. Попытки входа ограничены на адрес и ИНН (`client-login`), а после 20 неверных паролей за 15 минут вход в кабинет закрывается независимо от адреса. Токен подтверждает компанию, но не человека: имя приходит заголовком `X-Demo-User`, поэтому автор действий клиента в журнале — всегда «Клиент», а имя — только подпись: «Клиент (назвался: Анна Смирнова)». Выдать себя за аналитика или конвейер нельзя. Бэк-офис — вход по демо-учёткам (`Backoffice:Users`) и bearer-токен с ролями: `underwriter` разбирает заявки, `marketing` управляет лентой; метрики видят обе. Ключи токенов (Data Protection) хранятся в PostgreSQL (`data_protection_keys`): токен переживает перезапуск API и подходит любому экземпляру. Целевая схема — OIDC: ИНН и роли берутся из токена (см. architecture.md §3).
 - **Подпись без step-up**: в целевом решении это повторное подтверждение в кабинете.

@@ -3,6 +3,7 @@ using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -112,7 +113,12 @@ public sealed record PilotMetrics(
     ModelStability Model,
     MoneyStats Money,
     ControlGroupStats ControlGroup,
-    AgentChannelStats AgentChannel);
+    AgentChannelStats AgentChannel,
+    TrancheAdviceStats TrancheAdvice);
+
+/// <summary>Совет «частями или одной суммой» (J2-R20): что показали в поданных заявках и что с ним сделали.</summary>
+/// <param name="AverageBenefit">Средняя выгода по заявкам, где советовали части, ₽; null — таких нет.</param>
+public sealed record TrancheAdviceStats(int Shown, int Applied, int Changed, int Declined, decimal? AverageBenefit, IReadOnlyList<ReasonCount> DeclineReasons);
 
 /// <summary>
 /// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
@@ -173,7 +179,19 @@ public sealed class PilotMetricsService(
             Stability(apps, now, ScorecardModel.Embedded),
             Money(apps, await OverdraftForecastsAsync(apps, ct)),
             ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent),
-            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)));
+            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)),
+            AdviceOf(apps));
+    }
+
+    public static TrancheAdviceStats AdviceOf(IReadOnlyList<LoanApplication> apps)
+    {
+        var shown = apps.Select(a => a.TrancheAdvice).OfType<TrancheAdviceRecord>().ToList();
+        var parts = shown.Where(a => a.Advice == AlfaVovremya.Domain.Lending.TrancheAdvice.Parts).ToList();
+        int Count(TrancheAdviceChoice choice) => shown.Count(a => a.Choice == choice);
+        return new TrancheAdviceStats(shown.Count, Count(TrancheAdviceChoice.Applied), Count(TrancheAdviceChoice.Changed), Count(TrancheAdviceChoice.Declined),
+            parts.Count == 0 ? null : Math.Round(parts.Average(a => a.Benefit)),
+            [.. shown.Where(a => a.Choice == TrancheAdviceChoice.Declined).GroupBy(a => string.IsNullOrWhiteSpace(a.Reason) ? "Причину не указали" : a.Reason.Trim())
+                .Select(g => new ReasonCount(g.Key, g.Count())).OrderByDescending(x => x.Count).ThenBy(x => x.Reason, StringComparer.Ordinal).Take(5)]);
     }
 
     /// <summary>Статусы после того, как клиент принял оферту: «взял» кредит.</summary>

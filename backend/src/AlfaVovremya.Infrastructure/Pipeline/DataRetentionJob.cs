@@ -19,6 +19,7 @@ public sealed class RetentionOptions
     public int DraftCheckDays { get; set; } = 90;
     public int AiActionDays { get; set; } = 365;
     public int ClosedOfferDays { get; set; } = 365;
+    public int SnapshotDays { get; set; } = 365;
 }
 
 public sealed record RetentionLine(string Data, int Days, int Rows, string Action);
@@ -57,6 +58,13 @@ public sealed class DataRetentionJob(IServiceScopeFactory scopes, IOptions<Reten
         await Do("проверки черновиков", o.DraftCheckDays, db.DraftChecks.Where(c => c.StartedAt < now.AddDays(-o.DraftCheckDays)));
         await Do("действия ИИ", o.AiActionDays, db.AiActions.Where(a => a.At < now.AddDays(-o.AiActionDays)));
         await Do("закрытые предложения", o.ClosedOfferDays, db.BankOffers.Where(b => b.ClosedAt < now.AddDays(-o.ClosedOfferDays)));
+        // Снимки закрытых заявок не удаляем, а переносим в архив с хешем: решение должно оставаться воспроизводимым
+        var archive = scope.ServiceProvider.GetRequiredService<SnapshotArchive>();
+        var before = now.AddDays(-o.SnapshotDays);
+        if (documents.Value.UseS3)
+            lines.Add(o.Delete
+                ? new("снимки закрытых заявок", o.SnapshotDays, await archive.RunAsync(before, ct), "перенесено в архив")
+                : new("снимки закрытых заявок", o.SnapshotDays, await archive.Candidates(before).CountAsync(ct), "перенеслось бы в архив (режим отчёта)"));
         if (documents.Value.UseS3 && !await db.Outbox.AnyAsync(m => m.Kind == OutboxKind.DocumentSweep && m.ProcessedAt == null, ct))
         {
             db.Outbox.Add(new OutboxMessage { Kind = OutboxKind.DocumentSweep, SubjectId = Guid.CreateVersion7(), CreatedAt = now, AvailableAt = now });

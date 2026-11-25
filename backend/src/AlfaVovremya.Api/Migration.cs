@@ -29,6 +29,23 @@ public static class Migration
         return 0;
     }
 
+    /// <summary>Копия файлов хранилища в папку и обратно: scripts/backup.py.</summary>
+    public const string BackupArgument = "--backup-documents", RestoreArgument = "--restore-documents";
+
+    public static async Task<int> BackupAsync(IServiceProvider services, string folder, bool restore, CancellationToken ct = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var backup = scope.ServiceProvider.GetService<AlfaVovremya.Infrastructure.Documents.DocumentBackup>();
+        if (backup is null)
+        {
+            Console.Error.WriteLine("Documents:Store не s3 — файлы в базе, отдельная копия не нужна");
+            return 1;
+        }
+        var (files, bytes) = restore ? await backup.RestoreAsync(folder, ct) : await backup.SaveAsync(folder, ct);
+        Console.WriteLine($"{(restore ? "Восстановлено" : "Скопировано")} файлов: {files}, байт: {bytes}, хеши сошлись");
+        return 0;
+    }
+
     public static async Task<int> RunAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await ActivatorUtilities.CreateInstance<DatabaseMigrator>(services).StartAsync(ct);

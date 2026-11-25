@@ -985,3 +985,19 @@
     translate: none;
   }
 }
+
+/* Цифры в карточке — пример, а не данные посетителя (J4-R3) */
+.hero-example {
+  position: absolute;
+  right: 0;
+  bottom: -6px;
+  color: #5c6270;
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .hero-example {
+    left: 0;
+    bottom: -4px;
+    text-align: center;
+  }
+}

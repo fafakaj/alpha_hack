@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoanOperationDto } from '../src/shared/api/loans';
-import { actionOf, foldPenalties, formatDay, parseMoney, paymentProblem, planProblem, scalePlan } from '../src/shared/domain/loans';
+import { actionOf, foldPenalties, formatDay, parseMoney, paymentProblem, planChangeProblem, planProblem, scalePlan } from '../src/shared/domain/loans';
 
 const op = (no: number, kind: LoanOperationDto['kind'], businessDate: string, amount: number): LoanOperationDto => ({
   no, kind, businessDate, amount, at: '', principal: 0, interest: 0, fee: 0, penalty: kind === 'PENALTY' ? amount : 0, actor: '', id: String(no), canReverse: false,
@@ -70,5 +70,21 @@ describe('J2-R2: план траншей в контроферте', () => {
 
   it('плана не было — дату второго транша система не придумывает', () => {
     expect(planProblem(scalePlan(undefined, 45_000_000, 30_000_000, 'Стройка'), 30_000_000, 1_000_000)).toMatch(/через сколько месяцев/);
+  });
+});
+
+describe('J2-R12: изменение плана после подписания', () => {
+  const lines = [
+    { no: 2, amount: 12_000_000, plannedOn: '2027-03-24', purpose: 'Монтаж', document: '' },
+    { no: 3, amount: 13_000_000, plannedOn: '2027-07-24', purpose: 'Пуск', document: '' },
+  ];
+  const check = (l = lines) => planChangeProblem(l, 25_000_000, '2026-11-24', '2027-11-24');
+
+  it('верный план можно отправить', () => expect(check()).toBeNull());
+  it('сумма договора не меняется', () => expect(check([lines[0], { ...lines[1], amount: 14_000_000 }])).toMatch(/должна остаться/));
+  it('дата прошла, не по порядку, после периода выборки', () => {
+    expect(check([{ ...lines[0], plannedOn: '2026-11-24' }, lines[1]])).toMatch(/позже 24\.11\.2026/);
+    expect(check([lines[0], { ...lines[1], plannedOn: '2027-03-24' }])).toMatch(/позже предыдущего/);
+    expect(check([lines[0], { ...lines[1], plannedOn: '2027-12-01' }])).toMatch(/до 24\.11\.2027/);
   });
 });

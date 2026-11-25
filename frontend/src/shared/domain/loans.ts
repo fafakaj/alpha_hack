@@ -1,3 +1,4 @@
+import type { PlanChangeLine } from '../api/loans';
 import type { AvailableAction, Behaviour, LoanOperationDto, LoanStatus, PaymentState, PlannedTranche, TrancheStatus } from '../api/loans';
 import { PERSONAS } from './personas';
 import type { StatusTone } from './status';
@@ -84,6 +85,19 @@ export function planProblem(plan: PlannedTranche[], amount: number, minTranche: 
   if (plan.some((t, i) => i > 0 && t.month <= plan[i - 1].month)) return 'Каждый следующий транш — позже предыдущего';
   if (plan.some((t) => t.month > 12)) return 'Выбрать деньги нужно за 12 месяцев';
   if (plan.some((t) => !t.purpose.trim())) return 'У каждого транша должна быть цель';
+  return null;
+}
+
+/** Почему новый план нельзя отправить аналитику; те же правила проверит сервер */
+export function planChangeProblem(lines: PlanChangeLine[], total: number, today: string, drawdownEnd: string | undefined): string | null {
+  const sum = lines.reduce((s, l) => s + l.amount, 0);
+  if (sum !== total) return `Сумма невыданных траншей должна остаться ${formatMoney(total)}, сейчас ${formatMoney(sum)}`;
+  for (const [i, line] of lines.entries()) {
+    if (!line.plannedOn || line.plannedOn <= today) return `Транш ${line.no}: дата — позже ${formatDay(today)}`;
+    if (i > 0 && line.plannedOn <= lines[i - 1].plannedOn) return `Транш ${line.no} должен идти позже предыдущего`;
+    if (drawdownEnd && line.plannedOn > drawdownEnd) return `Выбрать деньги нужно до ${formatDay(drawdownEnd)}`;
+    if (!line.purpose.trim()) return 'У каждого транша должна быть цель';
+  }
   return null;
 }
 

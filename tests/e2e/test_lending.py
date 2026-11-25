@@ -66,6 +66,13 @@ def test_client_income_drops_signal_comes_before_due_date(coffee, loan, analyst)
     assert any("К-" in n["title"] for n in coffee.get(f"{coffee.base}/notifications")["items"])
 
 
+def test_client_spends_loan_and_income_stops_shortage_signal_comes_before_due_date(coffee, loan, analyst):
+    analyst.post("/demo/income", {"inn": coffee.inn, "factor": 0, "spent": loan["approvedAmount"]})
+    card = coffee.get(f"{coffee.base}/loans/{loan['id']}")["loan"]
+    signal = next(s for s in card["signals"] if s["code"] == "SHORT_FOR_PAYMENT")
+    assert signal["level"] == "RED" and signal["raisedOn"] < card["nextStep"]["on"]
+
+
 def test_client_income_recovers_signal_closes_itself(coffee, loan, analyst):
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 0.2})
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 1})
@@ -148,3 +155,28 @@ def test_loan_lives_from_issue_to_close(coffee, loan, analyst):
     closed = analyst.advance(loan, "PAY", months=24)
     assert closed["status"] == "CLOSED"
     assert analyst.get(f"/backoffice/loans/{loan['id']}")["discrepancies"] == []
+
+
+def test_client_changes_tranche_plan_only_after_analyst_and_new_signature(make, analyst):
+    """J2-R12: запрос → согласие банка → новая подпись клиента."""
+    c = make("factory")
+    plan = [{"no": 1, "amount": 20_000_000, "month": 0, "purpose": "Станки", "document": "Договор"}, {"no": 2, "amount": 20_000_000, "month": 4, "purpose": "Пуск", "document": "Акт"}]
+    app = c.submit("SECURED", 40_000_000, 120, "Модернизация производства", collateral=True, collateralType="REAL_ESTATE", collateralValue=95_000_000, tranches=plan)
+    c.wait(app, "MANUAL_REVIEW")
+    analyst.decide(app, "APPROVE")
+    c.accept_and_sign(app)
+    loan = c.loan(app)
+    path, card = f"{c.base}/loans/{loan['loan']['id']}", f"/backoffice/loans/{loan['loan']['id']}"
+    second = loan["tranches"][1]
+    later = loan["drawdownEnd"]
+    lines = [{"no": 2, "amount": 20_000_000, "plannedOn": later, "purpose": "Пуск линии", "document": "Акт пуска"}]
+    c.post(f"{path}/plan-changes", {"lines": [{**lines[0], "amount": 25_000_000}], "reason": "Больше"}, expect=422)
+    change = c.post(f"{path}/plan-changes", {"lines": lines, "reason": "Подрядчик сдвинул монтаж"})["planChanges"][0]
+    c.post(f"{path}/plan-changes/{change['id']}/sign", {"fingerprint": change["fingerprint"]}, expect=422)
+    c.post(f"{card}/plan-changes/{change['id']}/decision", {"approve": True}, expect=403)
+    analyst.post(f"{card}/plan-changes/{change['id']}/decision", {"approve": True})
+    assert c.loan(app)["tranches"][1]["plannedOn"] == second["plannedOn"]  # согласие банка план ещё не меняет
+    c.post(f"{path}/plan-changes/{change['id']}/sign", {"fingerprint": "другой"}, expect=422)
+    signed = c.post(f"{path}/plan-changes/{change['id']}/sign", {"fingerprint": change["fingerprint"]})
+    assert (signed["tranches"][1]["plannedOn"], signed["planChanges"][0]["status"]) == (later, "SIGNED")
+    assert any("план траншей" in n["title"] for n in c.get(f"{c.base}/notifications")["items"])

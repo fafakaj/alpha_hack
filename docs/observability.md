@@ -8,7 +8,7 @@ J12. Что меряем, где смотреть, когда вмешивать
 OTEL_ENDPOINT=http://collector:4317 docker compose --profile obs up -d
 ```
 
-Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo` (`GRAFANA_PASSWORD`). Порт открыт только на localhost. Без профиля стенд работает как раньше: метрики отдаёт `/metrics`, логи — `docker compose logs`.
+Grafana — через банковский вход: `http://localhost:3001/grafana/`, логин `admin`, пароль `alfa-demo` (`GRAFANA_PASSWORD`). Своего порта у неё нет. Без профиля стенд работает как раньше: метрики отдаёт `/metrics`, логи — `docker compose logs`.
 
 | Что | Инструмент | Путь данных |
 |---|---|---|
@@ -35,6 +35,7 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 | `alfa_outbox_oldest_pending_age_seconds` | Возраст самого старого сообщения, с | < 10 | > 60 — алерт [QueueOld](#queueold) |
 | `alfa_outbox_dead_letters` | Сообщения, исчерпавшие повторы | 0 | > 0 — алерт [DeadLetter](#deadletter) |
 | `alfa_external_circuit_state` | Предохранитель источника: 0 замкнут, 1 пробный, 2 разомкнут | 0 | 2 дольше минуты — [CircuitOpen](#circuitopen) |
+| `alfa_external_calls_total` | Попытки вызова источника `source` и исход `result`: `ok`, `refused` (4xx), `error` (5xx), `no_answer`. С запуска экземпляра | `ok` > 95% | Растут `error` и `no_answer` — журнал gateway-integration по этому источнику |
 | `alfa_database_bytes` | Размер базы | — | Следим за ростом |
 | `alfa_table_bytes` | Самые большие таблицы с индексами | — | Выросла одна — сроки хранения, `docs/data-lifecycle.md` |
 | `alfa_document_bytes` | Размер документов клиентов | — | План ёмкости хранилища |

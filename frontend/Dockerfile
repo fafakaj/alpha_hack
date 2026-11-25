@@ -16,7 +16,7 @@ RUN npm run build
 # nginx без root: слушает 8080, pid и временные файлы — в /tmp (в compose — tmpfs при read_only)
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine AS gateway
 COPY gateway/http.conf /etc/nginx/conf.d/00-http.conf
-COPY gateway/api.conf gateway/headers.conf /etc/nginx/gateway/
+COPY gateway/api.conf gateway/headers.conf gateway/listen.conf /etc/nginx/gateway/
 EXPOSE 8080
 
 # Публичный вход: лендинг, кабинеты клиента и агента. Кода бэк-офиса в образе нет
