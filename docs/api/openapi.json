@@ -12513,6 +12513,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/OfferStatus"
+          },
+          "renewalLoanId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -14868,6 +14875,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/OfferStatus"
+          },
+          "renewalLoanId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -18351,7 +18365,8 @@
           "DISMISSED",
           "DECLINED",
           "EXPIRED",
-          "WITHDRAWN"
+          "WITHDRAWN",
+          "RENEWAL_REQUESTED"
         ]
       },
       "OfferTrigger": {
@@ -19579,6 +19594,13 @@
               "null",
               "string"
             ]
+          },
+          "offerId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
