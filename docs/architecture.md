@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->933<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->162<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->938<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->166<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -281,7 +281,7 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->21<!--/f-->, последняя — <!--f:last_migration-->ArchivedSnapshots<!--/f-->.
+Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->23<!--/f-->, последняя — <!--f:last_migration-->TrancheAmendments<!--/f-->.
 
 ```mermaid
 erDiagram
@@ -569,7 +569,7 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->126<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
+Методов — <!--f:api_methods-->130<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
@@ -599,6 +599,7 @@ erDiagram
 | GET | `/agent/commissions` | агент, действующий доступ | Начисленные вознаграждения агента |
 | POST | `/agent/login` | без входа | Вход в кабинет агента |
 | POST | `/agent/mandates` | агент, действующий доступ | Запросить доступ у действующего клиента банка |
+| POST | `/agent/mandates/{id}/renewals` | агент, действующий доступ | Запросить продление действующего доступа |
 | GET | `/agent/me` | агент, действующий доступ | Профиль агента |
 | GET | `/agent/notifications` | агент, действующий доступ | Уведомления агента |
 | POST | `/agent/notifications/read` | агент, действующий доступ | Прочитать все уведомления |
@@ -628,6 +629,7 @@ erDiagram
 | GET | `/backoffice/loans/{id}/documents/{documentId}` | сотрудник банка | Скачать документ транша |
 | GET | `/backoffice/loans/{id}/export` | сотрудник банка | График (kind=schedule) или операции (kind=operations) в CSV |
 | POST | `/backoffice/loans/{id}/operations/{oid}/reversal` | сотрудник банка | Сторно платежа новой операцией со ссылкой на прежнюю; причина обязательна |
+| POST | `/backoffice/loans/{id}/plan-changes` | сотрудник банка | Предложить клиенту изменение плана траншей по договору |
 | POST | `/backoffice/loans/{id}/restructurings/{rid}/decision` | сотрудник банка | Решение по новому графику. DSCR считает движок решений; от 50 млн ₽ — две подписи |
 | POST | `/backoffice/loans/{id}/tranches/{no}/decision` | сотрудник банка | Решение по траншу: APPROVE \| REQUEST_INFO \| DECLINE. От 50 млн ₽ или при красном сигнале — две подписи |
 | POST | `/backoffice/login` | без входа | Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README) |
@@ -671,6 +673,7 @@ erDiagram
 | POST | `/companies/{inn}/loans/{id}/early-repayment/quote` | клиент, своя компания | Расчёт досрочного погашения до подтверждения: сколько спишем, сколько сэкономит, новый график. Ничего не меняет |
 | GET | `/companies/{inn}/loans/{id}/export` | клиент, своя компания | График (kind=schedule) или операции (kind=operations) в CSV |
 | POST | `/companies/{inn}/loans/{id}/payments` | клиент, своя компания | Внести платёж со счёта. Idempotency-Key обязателен: повтор с тем же ключом второй раз не спишет. Лишнее — аванс до даты платежа |
+| POST | `/companies/{inn}/loans/{id}/plan-changes/{proposal}/sign` | клиент, своя компания | Подписать указанную редакцию плана оставшихся траншей |
 | POST | `/companies/{inn}/loans/{id}/restructurings` | клиент, своя компания | Попросить новый график; у овердрафта — продление лимита на 12 мес. Решает аналитик |
 | POST | `/companies/{inn}/loans/{id}/restructurings/preview` | клиент, своя компания | Каким станет график: отсрочка основного долга и продление. Ничего не меняет |
 | POST | `/companies/{inn}/loans/{id}/restructurings/{rid}/cancel` | клиент, своя компания | Отозвать запрос нового графика |
@@ -680,6 +683,7 @@ erDiagram
 | POST | `/companies/{inn}/loans/{id}/tranches/{no}/request` | клиент, своя компания | Запросить выдачу транша: все условия должны быть выполнены |
 | GET | `/companies/{inn}/mandates` | клиент, своя компания | Доступы агентов: запросы, действующие, отозванные и истёкшие |
 | POST | `/companies/{inn}/mandates/{id}/confirm` | клиент, своя компания | Подтвердить доступ агента: срок считается с этого момента |
+| POST | `/companies/{inn}/mandates/{id}/renewals/{renewalId}` | клиент, своя компания | Подтвердить или отклонить продление доступа агента |
 | POST | `/companies/{inn}/mandates/{id}/revoke` | клиент, своя компания | Отклонить запрос или отозвать доступ: действует со следующего запроса агента, его неподтверждённые заявки закрываются |
 | GET | `/companies/{inn}/notifications` | клиент, своя компания | Уведомления клиента: последние 50 и число непрочитанных |
 | POST | `/companies/{inn}/notifications/read` | клиент, своя компания | Отметить все уведомления прочитанными |

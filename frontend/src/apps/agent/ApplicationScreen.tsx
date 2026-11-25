@@ -460,7 +460,7 @@ function Details({
     !checks ||
     checks.revision !== app.agent.revision ||
     !checks.items.length ||
-    checks.items.some((c) => c.retryPending || ['QUEUED', 'RUNNING'].includes(c.status));
+    checks.items.some((c) => c.isStale || c.retryPending || ['QUEUED', 'RUNNING'].includes(c.status));
   const blocked = !!checks?.items.some((c) => c.status === 'BLOCKED');
   const warning = !!checks?.items.some((c) => !c.retryPending && ['WARNING', 'FAILED'].includes(c.status));
   const hasUpload = canUpload && (isDraft || app.status === 'NEED_INFO');
@@ -523,7 +523,7 @@ function Details({
                   <div>
                     <strong>{gates[c.gate] ?? c.gate}</strong>
                     <small>
-                      {checksText[c.status] ?? c.status} · {c.message}
+                      {c.isStale ? 'Устарело · прошло 24 часа' : (checksText[c.status] ?? c.status)} · {c.message}
                     </small>
                   </div>
                   {c.action &&
@@ -543,6 +543,16 @@ function Details({
             </ul>
           ) : (
             <p>Ожидаем проверки…</p>
+          )}
+          {!!checks?.previous?.length && (
+            <details>
+              <summary>Устаревшие проверки редакции {checks.previous[0].revision}</summary>
+              <ul>
+                {checks.previous.map((c) => (
+                  <li key={c.gate}>{gates[c.gate] ?? c.gate} · {c.message}</li>
+                ))}
+              </ul>
+            </details>
           )}
           {canPrepare ? (
             <>

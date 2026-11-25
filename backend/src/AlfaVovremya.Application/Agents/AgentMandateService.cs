@@ -36,6 +36,24 @@ public sealed class AgentMandateService(
         return mandate;
     }
 
+    public async Task<AgentMandate> RequestRenewalAsync(AgentRef agent, Guid id, int days, CancellationToken ct)
+    {
+        var mandate = await agents.FindMandateAsync(id, ct);
+        if (mandate is null || mandate.AgentId != agent.Id) throw new NotFoundException($"Доступ {id} не найден");
+        mandate.RequestRenewal(days, clock.GetUtcNow());
+        await agents.SaveChangesAsync(ct);
+        return mandate;
+    }
+
+    public Task<AgentMandate> DecideRenewalAsync(string inn, Guid id, Guid renewalId, bool approve, string actor, CancellationToken ct) =>
+        agents.WithRevocationLockAsync(id, new Inn(inn).Value, async () =>
+        {
+            var mandate = await OwnedAsync(inn, id, ct);
+            mandate.DecideRenewal(renewalId, approve, actor, clock.GetUtcNow());
+            await agents.SaveChangesAsync(ct);
+            return mandate;
+        }, ct);
+
     public Task<IReadOnlyList<AgentMandate>> ListByAgentAsync(AgentRef agent, CancellationToken ct) => agents.ListMandatesByAgentAsync(agent.Id, ct);
 
     /// <summary>

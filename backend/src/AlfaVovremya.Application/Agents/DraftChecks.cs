@@ -19,11 +19,15 @@ public sealed class DraftCheck
     public int Attempt { get; set; }
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool RetryPending { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool IsStale { get; set; }
     public uint Version { get; set; }
 }
 
 public sealed record DraftCheckList(int Revision, IReadOnlyList<DraftCheck> Items)
 {
+    public IReadOnlyList<DraftCheck> Previous { get; init; } = [];
+
     // xmin меняется при каждом результате и повторе. Порядок выдачи строк не должен влиять на отпечаток.
     public string Token
     {
