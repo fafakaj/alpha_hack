@@ -74,6 +74,13 @@ public static class Endpoints
             .Problems(BadRequest, Unprocessable, TooManyRequests)
             .RequiresClient()
             .WithSummary("Частями или одной суммой: совет по правилам, план и выгода в рублях. 204 — продукт только одной суммой");
+        companies.MapPost("/{inn}/tranche-advice/impressions", async (string inn, TrancheImpressionRequest r,
+            AlfaVovremya.Application.Feed.FeedService feed, CancellationToken ct) =>
+        {
+            await feed.RecordTrancheImpressionAsync(inn, r.ImpressionId, ct);
+            return Results.NoContent();
+        }).RequiresClient().RequireRateLimiting("client").Produces(204).Problems(BadRequest, Unprocessable, TooManyRequests)
+            .WithSummary("Учесть видимый клиенту совет по траншам");
         companies.MapPost("/{inn}/recommendations", (string inn, RecommendationRequest r, ProductRecommender s, CancellationToken ct) =>
                 s.RecommendAsync(inn, new NeedRequest(Limit(r.Text, NeedParser.MaxTextLength), r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct))
             .RequireRateLimiting("assistant")

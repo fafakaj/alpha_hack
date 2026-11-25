@@ -139,6 +139,23 @@ def test_client_asks_tranche_advice_depends_on_purpose(make, purpose, advice):
     assert r["advice"] == advice and r["isExample"] is True
 
 
+def test_bank_counts_reason_of_submitted_tranche_choice_once(make, analyst):
+    # verifies: J2-R20
+    company = make("logistics")
+    reason = f"Один платёж по договору {uuid.uuid4().hex}"
+    request = {"product": "GROWTH", "amount": 10_000_000, "termMonths": 36, "purpose": "Расширение производства"}
+    advice = company.post(f"{company.base}/tranche-advice", request)
+    assert advice["advice"] == "PARTS"
+    choice = {"advice": advice["advice"], "benefit": advice["benefit"], "choice": "DECLINED", "reason": reason}
+    key = uuid.uuid4().hex
+    first = company.submit("GROWTH", 10_000_000, 36, purpose=request["purpose"], trancheAdvice=choice, key=key)
+    again = company.submit("GROWTH", 10_000_000, 36, expect=200, purpose=request["purpose"], trancheAdvice=choice, key=key)
+    assert first["id"] == again["id"]
+    stats = analyst.get("/backoffice/metrics")["trancheAdvice"]
+    assert {"reason": reason, "count": 1} in stats["declineReasons"]
+    assert stats["declined"] >= 1 and stats["averageBenefit"] is not None
+
+
 @pytest.mark.journey
 def test_loan_lives_from_issue_to_close(coffee, loan, analyst):
     analyst.advance(loan, "PAY", months=1)

@@ -519,6 +519,7 @@ export interface AgentStatsDto {
 }
 
 export interface PilotMetricsDto {
+  trancheAdvice: { shown: number; applied: number; changed: number; declined: number; averageBenefit?: number; declineReasons: Array<{ reason: string; count: number }> };
   generatedAt: string;
   applications: number;
   funnels: Array<{ source: 'RADAR' | 'MANUAL' | 'SIMULATOR'; title: string; shown?: number; clicked?: number; applications: number; decided: number; approved: number; disbursed: number; started: number; sent: number; startToSent?: number }>;

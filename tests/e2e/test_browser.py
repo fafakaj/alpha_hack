@@ -34,6 +34,26 @@ def test_client_opens_calculator_sees_decision(page):
     page.get_by_text("Предварительно одобряем на этих условиях").wait_for()
 
 
+def test_visible_tranche_advice_is_recorded_and_shown_to_bank(page):
+    # verifies: J2-R20
+    as_persona(page, "factory", "Марина Ларина")
+    page.set_viewport_size({"width": 1280, "height": 600})
+    impressions = []
+    page.on("request", lambda r: impressions.append(r) if r.url.endswith("/tranche-advice/impressions") else None)
+    page.goto(f"{WEB}/app/simulator?product=secured&amount=45000000&term=60")
+    card = page.locator(".tranche-advice")
+    card.wait_for()
+    assert impressions == []
+    with page.expect_response(lambda r: r.url.endswith("/tranche-advice/impressions")) as shown:
+        card.scroll_into_view_if_needed()
+    assert shown.value.status == 204
+    assert impressions[0].post_data_json["impressionId"]
+    as_staff(page, "analyst")
+    page.goto(f"{BANK_WEB}/backoffice/metrics")
+    panel = page.get_by_role("region", name="Советы по траншам")
+    panel.get_by_text(re.compile(r"Показано на экранах клиента и агента: [1-9]")).wait_for()
+
+
 @pytest.mark.parametrize(("button", "expected"), [(r"^Оформить 1,2 млн", 1_200_000), (r"^Подать на 5 млн", 5_000_000)])
 def test_client_submits_selected_calculator_amount(page, make, button, expected):
     # verifies: J16-R2

@@ -1,3 +1,4 @@
+import { requestId } from '../api/requestId';
 // Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера.
 // Локально храним «сессию» (какая компания зашла); токен кабинета компании — в api/client.ts.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -203,7 +204,7 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
       submit: async (input) => {
         let id = '';
         await run(async () => {
-          id = (await api.submit(inn, input, crypto.randomUUID())).id;
+          id = (await api.submit(inn, input, requestId())).id;
         });
         return id;
       },

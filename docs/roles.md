@@ -57,6 +57,7 @@
 | `POST /agent/clients/{inn}/recommendations` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/simulations` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/tranche-advice` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/tranche-advice/impressions` |  |  | ✅ |  |  |  |
 | `GET /agent/commissions` |  |  | ✅ |  |  |  |
 | `POST /agent/login` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /agent/mandates` |  |  | ✅ |  |  |  |
@@ -159,6 +160,7 @@
 | `POST /companies/{inn}/session` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /companies/{inn}/simulations` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/tranche-advice` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/tranche-advice/impressions` |  | ✅ |  |  |  |  |
 
 ### Кредиты
 

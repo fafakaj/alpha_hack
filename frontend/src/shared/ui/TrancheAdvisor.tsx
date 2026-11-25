@@ -1,6 +1,7 @@
+import { requestId } from '../api/requestId';
 import { Button } from '@alfalab/core-components/button';
-import { useEffect, useState } from 'react';
-import { loansApi, type PlannedTranche, type TrancheAdvice, type TrancheAdviceRecord } from '../api/loans';
+import { useEffect, useRef, useState } from 'react';
+import { loansApi, type PlannedTranche, type TrancheAdvice } from '../api/loans';
 import { formatRub, formatRubShort } from '../domain/money';
 import type { ProductId } from '../domain/types';
 
@@ -34,9 +35,40 @@ export function useTrancheAdvice(inn: string, product: ProductId, amount: number
   return { advice: fresh ? state?.advice : undefined, error: fresh ? state?.error : undefined, fresh };
 }
 
-export function TrancheAdviceCard({ advice }: { advice: TrancheAdvice }) {
+export function TrancheAdviceCard({ advice, inn, recordImpression = loansApi.recordTrancheImpression }: {
+  advice: TrancheAdvice;
+  inn: string;
+  recordImpression?: (inn: string, impressionId: string) => Promise<void>;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!card.current) return;
+    const impressionId = requestId();
+    let pending = false;
+    let retry: number | undefined;
+    let active = true;
+    let attempts = 0;
+    const record = () => {
+      if (pending || !active) return;
+      pending = true;
+      attempts++;
+      recordImpression(inn, impressionId).then(() => observer.disconnect()).catch(() => {
+        pending = false;
+        if (active && attempts < 2) retry = window.setTimeout(record, 1000);
+      });
+    };
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) record();
+    });
+    observer.observe(card.current);
+    return () => {
+      active = false;
+      observer.disconnect();
+      window.clearTimeout(retry);
+    };
+  }, [advice, inn, recordImpression]);
   return (
-    <div className="tranche-advice" aria-live="polite">
+    <div ref={card} className="tranche-advice" aria-live="polite">
       <b>
         {TITLE[advice.advice]}
         {advice.isExample && advice.plan.length > 0 ? ' · пример плана' : ''}
@@ -120,10 +152,4 @@ export function TranchePlanEditor({ plan, onChange, amount, purpose, locked }: {
       </div>
     </div>
   );
-}
-
-export function adviceRecord(advice: TrancheAdvice | undefined, plan: PlannedTranche[] | null): TrancheAdviceRecord | undefined {
-  if (!advice) return undefined;
-  const followed = advice.advice === 'EITHER' || (advice.advice === 'PARTS') === (plan !== null);
-  return { advice: advice.advice, benefit: advice.benefit, choice: followed ? (advice.isExample && plan ? 'CHANGED' : 'APPLIED') : 'DECLINED' };
 }

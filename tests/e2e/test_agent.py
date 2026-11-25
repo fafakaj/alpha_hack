@@ -1,6 +1,7 @@
 """У каждого сценария свой клиент. Подтверждения проходят через его кабинет."""
 import json
 import os
+import uuid
 
 import pytest
 from playwright.sync_api import expect
@@ -79,6 +80,17 @@ def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_
 
 def test_anonymous_opens_agent_methods_is_401(anonymous):
     anonymous.get("/agent/applications", expect=401)
+
+
+def test_agent_can_record_tranche_impression_only_with_active_mandate(agent, coffee, mandate):
+    # verifies: J2-R20
+    path = f"/agent/clients/{coffee.inn}/tranche-advice/impressions"
+    display = {"impressionId": str(uuid.uuid4())}
+    agent.post(path, display, expect=404)
+    coffee.post(mandate + "/confirm")
+    agent.post(path, display, expect=204)
+    coffee.post(mandate + "/revoke")
+    agent.post(path, display, expect=404)
 
 
 def test_client_opens_agent_methods_is_403(coffee):

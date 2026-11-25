@@ -314,7 +314,7 @@ export function Simulator() {
         <section className="calc-section">
           <h2>Одной суммой или частями</h2>
           <p className="muted">Проценты — только с выданного. Этапы и даты вы введёте в заявке; здесь — сравнение за весь срок.</p>
-          <TrancheAdviceCard advice={tranche.advice} />
+          <TrancheAdviceCard inn={persona.company.inn} advice={tranche.advice} />
         </section>
       )}
 

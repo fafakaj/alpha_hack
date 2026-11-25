@@ -91,6 +91,14 @@ public static class AgentEndpoints
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
             return r.Calculate(clock);
         }).Produces<TrancheAdviceResult>().Produces(204).WithSummary("Рассчитать и объяснить клиенту план траншей");
+        client.MapPost("/tranche-advice/impressions", async (string inn, TrancheImpressionRequest r, HttpContext http,
+            AgentMandateService mandates, AlfaVovremya.Application.Feed.FeedService feed, CancellationToken ct) =>
+        {
+            await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
+            await feed.RecordTrancheImpressionAsync(inn, r.ImpressionId, ct);
+            return Results.NoContent();
+        }).Produces(204).WithSummary("Учесть видимый агенту совет по траншам");
+
         client.MapGet("", async (string inn, HttpContext http, AgentMandateService mandates, IBorrowerDataGateway gateway, CancellationToken ct) =>
         {
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.ViewApplications, ct);

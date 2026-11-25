@@ -8,8 +8,12 @@ import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
 import type { PlannedTranche, TrancheAdvice, loansApi } from '../../shared/api/loans';
 import type { ProductId } from '../../shared/domain/types';
 import type { AssignedOffer } from './api';
-import { planProblem } from '../../shared/domain/loans';
-import { adviceRecord, canSplit, TrancheAdviceCard, TranchePlanEditor, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
+import { adviceRecord, sameTranchePlan, planProblem } from '../../shared/domain/loans';
+import { canSplit, TrancheAdviceCard, TranchePlanEditor, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
+
+function recordAgentImpression(inn: string, impressionId: string) {
+  return call<void>(`/clients/${encodeURIComponent(inn)}/tranche-advice/impressions`, 'POST', { impressionId });
+}
 
 function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheAdvice>[1]) {
   return call<TrancheAdvice | undefined>(`/clients/${encodeURIComponent(inn)}/tranche-advice`, 'POST', body);
@@ -78,17 +82,14 @@ function Editor({
   const [quote, setQuote] = useState<Quote>();
   const [plan,setPlan]=useState<PlannedTranche[] | null>(existing?.tranches?.length ? existing.tranches : null);
   const [needAllNow,setNeedAllNow]=useState(false);
+  const [suggestedPlan, setSuggestedPlan] = useState<PlannedTranche[]>(existing?.trancheAdvice?.choice === 'APPLIED' ? existing.tranches ?? [] : []);
   const [changedPlan,setChangedPlan]=useState(existing?.trancheAdvice?.choice === 'CHANGED');
   const [reason,setReason]=useState(existing?.trancheAdvice?.reason ?? '');
   const productId=product.toLowerCase() as ProductId;
   const split=canSplit(productId);
   const planError = split && plan && current ? planProblem(plan, Number(amount), Math.max(current.minAmount, Number(amount) * 0.1), Number(months)) : null;
   const tranche=useTrancheAdvice(inn,productId,Number(amount),Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,needAllNow,fetchAgentAdvice);
-  const record=tranche.fresh ? adviceRecord(tranche.advice, plan) : undefined;
-  const chosenAdvice=record && { ...record,
-    choice: changedPlan && record.choice==='APPLIED' ? 'CHANGED' as const : record.choice,
-    reason: record.choice==='DECLINED' ? reason.trim() : undefined,
-  };
+  const chosenAdvice = adviceRecord(tranche.advice, plan, changedPlan, reason);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const createKey = useRef({ terms: '', key: '' });
@@ -282,7 +283,7 @@ function Editor({
           {tranche.advice && (
             <div>
               <h3>Как объяснить клиенту</h3>
-              <TrancheAdviceCard advice={tranche.advice} />
+              <TrancheAdviceCard inn={inn} recordImpression={recordAgentImpression} advice={tranche.advice} />
             </div>
           )}
           {!tranche.fresh && <p role="status">Рассчитываем условия выдачи…</p>}
@@ -290,6 +291,7 @@ function Editor({
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!plan} onChange={()=>{setPlan(null);setChangedPlan(false);}}/>Одной суммой</label>
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!!plan} onChange={()=>{
             const parts=tranche.advice?.plan;
+            setSuggestedPlan(parts ?? []);
             const first=Math.floor(Number(amount)/2);
             setPlan(parts?.length ? parts.map(t=>({...t,month:0})) : [
               {no:1,amount:first,month:0,purpose,document:''},
@@ -297,8 +299,8 @@ function Editor({
             ]);
             setChangedPlan(false);
           }}/>Частями</label>
-          {plan && <TranchePlanEditor plan={plan} onChange={next=>{setPlan(next);setChangedPlan(true);}} amount={Number(amount)} purpose={purpose}/>}
-          {record?.choice==='DECLINED' && <label>Почему клиенту подходит другой вариант<textarea required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+          {plan && <TranchePlanEditor plan={plan} onChange={next=>{setPlan(next);setChangedPlan(!sameTranchePlan(next, suggestedPlan));}} amount={Number(amount)} purpose={purpose}/>}
+          {chosenAdvice?.choice==='DECLINED' && <label>Почему клиенту подходит другой вариант<textarea required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
         </fieldset>}
         <button type="submit">{busy ? 'Подождите…' : 'Сохранить черновик'}</button>
       </fieldset>

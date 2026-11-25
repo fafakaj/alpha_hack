@@ -117,6 +117,8 @@ public enum FeedEventKind
     /// (<see cref="Metrics.PilotMetricsService.StartCardId"/>). Доходимость «начал → отправил» — в воронке пилота.
     /// </summary>
     Start,
+    /// <summary>Совет по траншам появился на экране. CardId — идентификатор показа.</summary>
+    TrancheAdviceShown,
 }
 
 /// <summary>Событие ленты для метрик пилота. CardId — код материала или системной карточки (radar, status-…).</summary>

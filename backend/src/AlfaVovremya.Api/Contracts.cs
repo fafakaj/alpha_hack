@@ -42,6 +42,8 @@ public sealed record TrancheAdviceRequest(ProductCode Product, decimal Amount, i
     }
 }
 
+public sealed record TrancheImpressionRequest(Guid ImpressionId);
+
 public sealed record ConsentsDto(bool CreditBureau, bool PersonalData, bool TaxData);
 
 public sealed record RecommendationRequest(string? Text, LoanPurpose? Purpose, decimal? Amount, int? TermMonths, bool? Collateral);

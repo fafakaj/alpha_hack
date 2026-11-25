@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->938<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->166<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->939<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->166<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->33<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -569,7 +569,7 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->130<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
+Методов — <!--f:api_methods-->132<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
@@ -596,6 +596,7 @@ erDiagram
 | POST | `/agent/clients/{inn}/recommendations` | агент, действующий доступ | Подобрать продукт клиенту по его потребности |
 | POST | `/agent/clients/{inn}/simulations` | агент, действующий доступ | Предварительный расчёт условий |
 | POST | `/agent/clients/{inn}/tranche-advice` | агент, действующий доступ | Рассчитать и объяснить клиенту план траншей |
+| POST | `/agent/clients/{inn}/tranche-advice/impressions` | агент, действующий доступ | Учесть видимый агенту совет по траншам |
 | GET | `/agent/commissions` | агент, действующий доступ | Начисленные вознаграждения агента |
 | POST | `/agent/login` | без входа | Вход в кабинет агента |
 | POST | `/agent/mandates` | агент, действующий доступ | Запросить доступ у действующего клиента банка |
@@ -698,6 +699,7 @@ erDiagram
 | POST | `/companies/{inn}/session` | без входа | Вход в кабинет компании по паролю: bearer-токен клиента на 8 часов, привязанный к ИНН (у демо-компаний — пароль стенда) |
 | POST | `/companies/{inn}/simulations` | клиент, своя компания | Симулятор «а что если»: тот же движок решений, ничего не сохраняется |
 | POST | `/companies/{inn}/tranche-advice` | клиент, своя компания | Частями или одной суммой: совет по правилам, план и выгода в рублях. 204 — продукт только одной суммой |
+| POST | `/companies/{inn}/tranche-advice/impressions` | клиент, своя компания | Учесть видимый клиенту совет по траншам |
 | POST | `/demo/companies` | сотрудник банка | Добавить компанию по образцу демо-персоны (template: coffee \| logistics \| construction \| retail \| factory) |
 | POST | `/demo/faults` | сотрудник банка | Имитация сбоя внешнего источника (source: bki\|egrul\|pb\|girbo\|rko; mode: ok\|down\|slow) |
 | POST | `/demo/income` | сотрудник банка | Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика |
