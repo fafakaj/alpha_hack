@@ -104,7 +104,7 @@
 
 | Требование | Проверка |
 |---|---|
-| J5-R1. `<Gated action="…">` читает `availableActions` (F3): нет действия — не рисует, `allowed=false` — неактивный элемент с причиной. | [test_browser, строка 173](../tests/e2e/test_browser.py#L173) · [test_browser, строка 185](../tests/e2e/test_browser.py#L185) |
+| J5-R1. `<Gated action="…">` читает `availableActions` (F3): нет действия — не рисует, `allowed=false` — неактивный элемент с причиной. | [client-session.test, строка 35](../frontend/tests/client-session.test.ts#L35) · [test_browser, строка 173](../tests/e2e/test_browser.py#L173) · [test_browser, строка 185](../tests/e2e/test_browser.py#L185) |
 | J5-R2. Неактивный элемент — `aria-disabled`, а не `disabled`: получает фокус. Причина — тултип по наведению, фокусу и нажатию **и** текстом рядом для главного действия экрана; `aria-describedby`. `title` для причин не используем. | [reasons.test, строка 29](../frontend/tests/reasons.test.ts#L29) |
 | J5-R3. `<Hidden>`: «Видно только банку» вместо пустоты — у агента на месте оценки, у менеджера на месте PD. | Нет отмеченного теста. Требуется сверка. |
 | J5-R4. `/…` чужой роли — экран «Нет доступа»: какая роль нужна, куда можно пойти. Тихая переадресация `BankLayout` для маркетинга убирается. | Нет отмеченного теста. Требуется сверка. |
@@ -250,7 +250,7 @@
 |---|---|
 | J15-R1. Матрица `docs/traceability.md`: требование ТЗ и каждый `J-R` → тест → документ → статус. Собирается скриптом по меткам в тестах; в CI пустая клетка — ошибка. | Нет отмеченного теста. Требуется сверка. |
 | J15-R2. Покрытие бэкенда измеряется (сейчас нет) и публикуется; порог — `Domain` ≥ 90%, `Application` ≥ 80%, изменённый код ≥ 80%. Сначала записать текущее как «до». | Нет отмеченного теста. Требуется сверка. |
-| J15-R3. Фронт: Vitest + Testing Library (сейчас 0 тестов): расчёты и форматирование, статусы, `Gated`, формы, ошибки, черновики. Порог `shared` ≥ 80%. | [formatting.test, строка 5](../frontend/tests/formatting.test.ts#L5) · [formatting.test, строка 17](../frontend/tests/formatting.test.ts#L17) |
+| J15-R3. Фронт: Vitest + Testing Library (сейчас 0 тестов): расчёты и форматирование, статусы, `Gated`, формы, ошибки, черновики. Порог `shared` ≥ 80%. | [access.test, строка 8](../frontend/tests/access.test.tsx#L8) · [access.test, строка 18](../frontend/tests/access.test.tsx#L18) · [client-session.test, строка 59](../frontend/tests/client-session.test.ts#L59) · [client-session.test, строка 67](../frontend/tests/client-session.test.ts#L67) · [client-session.test, строка 74](../frontend/tests/client-session.test.ts#L74) · [client-session.test, строка 85](../frontend/tests/client-session.test.ts#L85) · [formatting.test, строка 5](../frontend/tests/formatting.test.ts#L5) · [formatting.test, строка 17](../frontend/tests/formatting.test.ts#L17) · [simulation-state.test, строка 43](../frontend/tests/simulation-state.test.ts#L43) |
 | J15-R4. Мутационное тестирование `Lending`, `Scoring`, прав — Stryker.NET; результат в отчёт. | Нет отмеченного теста. Требуется сверка. |
 | J15-R5. Нефункциональные: нагрузка (J7), сбои (`chaos`), безопасность (матрица прав, Trivy, gitleaks, ZAP baseline), доступность (axe), миграции с базы отбора, восстановление. | Нет отмеченного теста. Требуется сверка. |
 | J15-R6. Качество ИИ: 40 вопросов, доля верных фактов, срабатывания защиты, время — с моделью и без. | Нет отмеченного теста. Требуется сверка. |
@@ -263,10 +263,10 @@
 | Требование | Проверка |
 |---|---|
 | J16-R1. Все расчёты платежа — на сервере. `annuityPayment` во фронте удаляется, `Apply` берёт расчёт из API. | Нет отмеченного теста. Требуется сверка. |
-| J16-R2. Полный проход: 5 компаний × 4 продукта × (минимум, типовая, максимум, выше лимита) × залог × поручительство. Автоматически через API: инварианты «калькулятор = заявка = оферта», «сумма ≤ лимит», «платёж > 0», «причина у каждого отказа». Плюс ручной проход интерфейса. | [J16CalculatorTests, строка 85](../backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs#L85) · [test_browser, строка 117](../tests/e2e/test_browser.py#L117) |
+| J16-R2. Полный проход: 5 компаний × 4 продукта × (минимум, типовая, максимум, выше лимита) × залог × поручительство. Автоматически через API: инварианты «калькулятор = заявка = оферта», «сумма ≤ лимит», «платёж > 0», «причина у каждого отказа». Плюс ручной проход интерфейса. | [J16CalculatorTests, строка 85](../backend/tests/AlfaVovremya.Application.Tests/J16CalculatorTests.cs#L85) · [simulation-state.test, строка 32](../frontend/tests/simulation-state.test.ts#L32) · [simulation-state.test, строка 55](../frontend/tests/simulation-state.test.ts#L55) · [test_browser, строка 117](../tests/e2e/test_browser.py#L117) |
 | J16-R3. Ввод: пусто, буквы, отрицательное, дробное, вставка с пробелами, очень большое, быстрая смена параметров (устаревший ответ не показывается). | [calculator.test, строка 78](../frontend/tests/calculator.test.ts#L78) |
 | J16-R4. Овердрафт: второй при действующем, после закрытия, при структурном оттоке, без оборотов, с открытой заявкой. | Нет отмеченного теста. Требуется сверка. |
-| J16-R5. Новый ИНН: либо работает регистрация синтетической компании (mock генерирует профиль по ИНН), либо текст README и экрана одинаков. **Делаем регистрацию.** | [test_browser, строка 33](../tests/e2e/test_browser.py#L33) |
+| J16-R5. Новый ИНН: либо работает регистрация синтетической компании (mock генерирует профиль по ИНН), либо текст README и экрана одинаков. **Делаем регистрацию.** | [client-session.test, строка 25](../frontend/tests/client-session.test.ts#L25) · [client-session.test, строка 48](../frontend/tests/client-session.test.ts#L48) · [simulation-state.test, строка 22](../frontend/tests/simulation-state.test.ts#L22) · [test_browser, строка 33](../tests/e2e/test_browser.py#L33) |
 | J16-R6. Журнал найденного — в `docs/testing.md`: шаги, ожидалось, получилось, тест, коммит. | Нет отмеченного теста. Требуется сверка. |
 
 ## J17

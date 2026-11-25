@@ -13,7 +13,7 @@ TAG = re.compile(r"\bJ0*(\d+)[-_]R(\d+(?:_R\d+)*)", re.I)
 
 def test_references():
     references = defaultdict(set)
-    for folder, pattern in (("backend/tests", "*.cs"), ("frontend/tests", "*.test.ts"), ("tests/e2e", "test_*.py")):
+    for folder, pattern in (("backend/tests", "*.cs"), ("frontend/tests", "*.test.ts"), ("frontend/tests", "*.test.tsx"), ("tests/e2e", "test_*.py")):
         for path in sorted((ROOT / folder).rglob(pattern)):
             if {"obj", "bin"} & set(path.parts):
                 continue

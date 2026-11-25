@@ -16,10 +16,9 @@ export interface SimulationRequest {
  * Пока идёт пересчёт, отдаём прошлый ответ (fresh = false); ответ на устаревшие параметры отбрасываем.
  */
 export function useSimulation(inn: string, r: SimulationRequest, enabled = true) {
-  const [remote, setRemote] = useState<{ key: string; productId: ProductId; decision: Decision } | null>(null);
-  const [offline, setOffline] = useState(false);
+  const [remote, setRemote] = useState<{ key: string; inn: string; productId: ProductId; decision: Decision } | null>(null);
   // Сервер не принял параметры (422: например, сумма или срок вне границ продукта) — показываем его объяснение
-  const [refusal, setRefusal] = useState<{ key: string; detail: string } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; detail?: string } | null>(null);
   const key = `${inn}|${r.productId}|${r.amount}|${r.termMonths}|${r.collateral}|${r.umbrella}|${r.pledge?.type}|${r.pledge?.value}`;
   useEffect(() => {
     if (!enabled) return;
@@ -29,14 +28,12 @@ export function useSimulation(inn: string, r: SimulationRequest, enabled = true)
         .simulate(inn, r)
         .then((d) => {
           if (!alive) return;
-          setRemote({ key, productId: r.productId, decision: d });
-          setOffline(false);
-          setRefusal(null);
+          setRemote({ key, inn, productId: r.productId, decision: d });
+          setFailure(null);
         })
         .catch((e: unknown) => {
           if (!alive) return;
-          if (e instanceof ApiError && e.status === 422) setRefusal({ key, detail: e.message });
-          else setOffline(true);
+          setFailure({ key, detail: e instanceof ApiError && e.status === 422 ? e.message : undefined });
         });
     }, 250);
     return () => {
@@ -45,12 +42,14 @@ export function useSimulation(inn: string, r: SimulationRequest, enabled = true)
     };
     // Все параметры запроса — в ключе
   }, [key, enabled]);
+  const current = remote?.inn === inn ? remote : null;
+  const error = failure?.key === key ? failure : null;
   return {
-    decision: remote?.decision,
+    decision: current?.decision,
     /** К какому продукту относится показанный расчёт */
-    decisionProduct: remote?.productId,
-    fresh: remote?.key === key,
-    offline,
-    rejected: refusal?.key === key ? refusal.detail.replace(/\.?$/, '.') : null,
+    decisionProduct: current?.productId,
+    fresh: current?.key === key && !error,
+    offline: error !== null && error.detail === undefined,
+    rejected: error?.detail?.replace(/\.?$/, '.') ?? null,
   };
 }
