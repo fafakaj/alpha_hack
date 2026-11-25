@@ -102,7 +102,7 @@ class Api:
             self.tokens[inn] = body["accessToken"]
         return body["accessToken"]
 
-    def call(self, method, path, body=None, headers=None, raw=None, content_type="application/json"):
+    def call(self, method, path, body=None, headers=None, raw=None, content_type="application/json", binary=False):
         # Методы кабинета компании — с токеном её сессии
         company = re.match(r"/companies/(\d+)(/|$)", path)
         if company and not path.endswith("/session") and "Authorization" not in (headers or {}):
@@ -118,7 +118,10 @@ class Api:
             started = time.perf_counter()
             try:
                 with urllib.request.urlopen(req, timeout=60) as resp:
-                    text = resp.read().decode("utf-8")
+                    payload = resp.read()
+                    if binary:
+                        return resp.status, payload, time.perf_counter() - started
+                    text = payload.decode("utf-8")
                     return resp.status, (json.loads(text) if text else None), time.perf_counter() - started
             except urllib.error.HTTPError as e:
                 text = e.read().decode("utf-8")
@@ -156,10 +159,8 @@ def submit(api, i, template, inn):
 
 def statement_upload(api, item):
     inn = item["inn"]
-    headers = {**client_headers(item["i"]), "Authorization": "Bearer " + api.token(inn)}
-    request = urllib.request.Request(f"{api.base}/companies/{inn}/demo-statement", headers=headers)
-    with urllib.request.urlopen(request, timeout=60) as resp:
-        statement = resp.read()
+    status, statement, _ = api.call("GET", f"/companies/{inn}/demo-statement", binary=True)
+    assert status == 200, (inn, status)
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nBANK_STATEMENT\r\n"
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"kl_to_1c.txt\"\r\n"
