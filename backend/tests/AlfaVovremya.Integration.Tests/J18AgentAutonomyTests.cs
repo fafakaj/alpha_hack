@@ -63,6 +63,7 @@ public sealed class J18AgentAutonomyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J18-R4
     public async Task J18_confirmation_once_across_concurrent_requests_quota_and_undo_are_audited()
     {
         await using var api = await OpenAsync();

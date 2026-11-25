@@ -109,6 +109,7 @@ def api_table() -> str:
     return "\n".join(["| Метод | Путь | Вход | Что делает |", "|---|---|---|---|", *lines]) + "\n"
 
 
+# verifies: J6-R3
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")

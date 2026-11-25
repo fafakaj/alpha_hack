@@ -278,6 +278,7 @@ public sealed class J01OfferTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J3-R16
     public async Task J1_R5_overdue_blocks_offers()
     {
         await using var api = await ApiAsync();

@@ -96,6 +96,7 @@ jobs:
         run: python scripts/docs_check.py
       - name: Требования жюри и связанные с ними тесты
         run: python scripts/traceability.py --check
+      # verifies: J9-R5
       - name: Собрать диаграммы C4
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
@@ -136,6 +137,7 @@ jobs:
           DEMO_ALLOW_RESET: "true"
           RATE_SUBMISSIONS: "2000" # прогон в несколько потоков идёт с одного адреса
           RATE_LOGIN: "500"
+      # verifies: J11-R2
       - name: Сети шлюзов
         run: |
           for gateway in gateway-public gateway-bank gateway-integration; do

@@ -228,6 +228,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J5-R5
     public async Task Every_new_client_method_is_closed_for_other_roles_and_companies()
     {
         await using var api = await ApiAsync();
@@ -248,6 +249,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J8-R2 J8-R4
     public async Task All_agent_routes_enforce_role_and_company_access_at_the_next_request()
     {
         await using var api = await ApiAsync(new Dictionary<string, string?>

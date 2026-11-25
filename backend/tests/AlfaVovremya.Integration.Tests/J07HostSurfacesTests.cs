@@ -30,6 +30,7 @@ public sealed class J07HostSurfacesTests(PostgresFixture postgres)
     [InlineData("bank", "/api/v1/products", HttpStatusCode.NotFound)]
     [InlineData("jobs", "/api/v1/products", HttpStatusCode.NotFound)]
     [InlineData("api,worker", "/api/v1/products", HttpStatusCode.OK)]
+    // verifies: J7-R1
     public async Task Process_serves_only_its_surface(string surfaces, string path, HttpStatusCode expected)
     {
         await using var app = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?> { ["Host:Surfaces"] = surfaces });

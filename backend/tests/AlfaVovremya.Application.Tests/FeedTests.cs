@@ -209,6 +209,7 @@ public class FeedTests
     }
 
     [Fact]
+    // verifies: J16-R4
     public async Task Open_overdraft_application_replaces_radar_with_status_card()
     {
         var app = await SubmitAndDecideAsync("coffee", ProductCode.Overdraft, 450_000, 12, ApplicationSource.Radar);

@@ -168,6 +168,7 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
     // ---------- J18 ----------
 
     [Fact]
+    // verifies: J18-R3 J18-R4
     public async Task J18_acceptance_ai_proposes_agent_confirms_and_the_journal_shows_both()
     {
         await using var services = await ServicesAsync();
@@ -187,6 +188,7 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J18-R3
     public async Task J18_rights_are_the_agents_own_and_injection_changes_nothing()
     {
         await using var services = await ServicesAsync();

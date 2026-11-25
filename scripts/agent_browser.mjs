@@ -26,6 +26,7 @@ async function actor() {
   page.on('pageerror', (e) => failures.push(e.message));
   return page;
 }
+// verifies: J15-R5
 async function shot(page, name) {
   await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true, animations: 'disabled' });
   if (!axeSource || name.startsWith('failed-') || (!name.startsWith('J4-') && !new URL(page.url()).pathname.startsWith('/agent'))) return;

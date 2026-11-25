@@ -214,6 +214,7 @@ public class J16CalculatorTests
     // ---------- Баг 5: единая подача стоимости ----------
 
     [Fact]
+    // verifies: J16-R1
     public async Task J16_5_overdraft_cost_is_the_same_in_calculator_application_and_offer()
     {
         var simulated = (await _insights.SimulateAsync(Inn("coffee"), Overdraft(500_000), Ct)).Offer!;
@@ -284,6 +285,7 @@ public class J16CalculatorTests
     // ---------- Баг 9: прогноз после подключения овердрафта ----------
 
     [Fact]
+    // verifies: J3-R17
     public async Task J16_9_forecast_after_overdraft_includes_the_limit_fee()
     {
         var before = (await _insights.GetCashflowAsync(Inn("logistics"), Ct)).Forecast;
@@ -297,6 +299,7 @@ public class J16CalculatorTests
     }
 
     [Fact]
+    // verifies: J3-R17
     public async Task J16_9_forecast_charges_interest_for_days_below_zero()
     {
         // Кофейня: разрыв есть, лимит его закрывает — за дни в минусе банк берёт проценты, к концу горизонта остаток меньше

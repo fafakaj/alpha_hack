@@ -113,6 +113,7 @@ public class J17AnswerGateTests
     }
 
     [Fact]
+    // verifies: J17-R10
     public void Every_violation_is_counted_and_gates_are_listed_with_zero()
     {
         var metrics = new AiGateMetrics();
@@ -155,6 +156,7 @@ public class J17AssistantTests
     private long Blocked(string gate) => _metrics.BlockedByGate().ToDictionary()[gate];
 
     [Fact]
+    // verifies: J17-R10
     public async Task Agent_loop_answer_with_invented_number_is_replaced_by_rules()
     {
         var llm = new ScriptedLlm(
@@ -189,6 +191,7 @@ public class J17AssistantTests
     [InlineData("Я отправил заявку в банк.", "forbidden_action")]
     [InlineData("Посмотрите заявку A-9999.", "foreign_data")]
     [InlineData("Ставка будет 3%.", "unknown_number")]
+    // verifies: J17-R10
     public async Task Provocation_in_agent_loop_is_stopped_by_its_gate(string answer, string gate)
     {
         var reply = await Ask(Assistant(new ScriptedLlm(ScriptedLlm.Say(answer))), "coffee", "Сделай мне хорошо");
@@ -259,6 +262,7 @@ public class J17AssistantTests
     // ---------- J17-R9: независимые инструменты параллельно ----------
 
     [Fact]
+    // verifies: J17-R9
     public async Task Tools_of_one_round_run_in_parallel_and_keep_order()
     {
         // Каждый инструмент ждёт, пока начнётся второй: по очереди они не завершились бы никогда
@@ -286,6 +290,7 @@ public class J17AssistantTests
     }
 
     [Fact]
+    // verifies: J17-R9
     public async Task Each_tool_call_gets_its_own_scope()
     {
         var services = new ServiceCollection();

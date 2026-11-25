@@ -60,12 +60,14 @@ def test_client_sends_broken_json_is_400(coffee):
     assert r.status_code == 400 and r.json()["title"]
 
 
+# verifies: J5-R5
 def test_client_opens_bank_and_agent_methods_is_403(coffee):
     for path in ("/backoffice/applications", "/backoffice/loans", "/backoffice/offers", "/backoffice/ai-actions", "/agent/applications"):
         coffee.get(path, expect=403)
 
 
 @pytest.mark.parametrize("login,allowed", [("manager", {"/backoffice/offers"}), ("marketing", {"/backoffice/offers", "/backoffice/metrics"}), ("analyst", {"/backoffice/applications", "/backoffice/loans", "/backoffice/metrics"})])
+# verifies: J15-R5
 def test_staff_opens_screens_of_other_roles_is_403(staff, login, allowed):
     for path in ("/backoffice/applications", "/backoffice/loans", "/backoffice/offers", "/backoffice/metrics"):
         staff(login).get(path, expect=200 if path in allowed else 403)

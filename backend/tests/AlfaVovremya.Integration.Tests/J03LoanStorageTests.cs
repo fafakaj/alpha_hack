@@ -55,6 +55,7 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
     // ---------- Кредит при выдаче ----------
 
     [Fact]
+    // verifies: J3-R1 J3-R5
     public async Task Disbursement_creates_one_loan_with_schedule_of_the_offer()
     {
         await using var services = postgres.CreateServices(_clock);
@@ -130,6 +131,7 @@ public sealed class J03LoanStorageTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
+    // verifies: J3-R2
     public async Task Backfill_creates_loans_for_old_disbursements_once()
     {
         await using var services = postgres.CreateServices(_clock);

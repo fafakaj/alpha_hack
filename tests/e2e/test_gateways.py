@@ -23,6 +23,7 @@ from conftest import BANK_WEB, WEB
     ("/health", 404, 404),
     ("/unknown", 404, 404),
 ])
+# verifies: J11-R1
 def test_route_matrix(path, public, bank):
     for origin, expected in ((WEB, public), (BANK_WEB, bank)):
         assert requests.get(origin + path, timeout=10).status_code == expected

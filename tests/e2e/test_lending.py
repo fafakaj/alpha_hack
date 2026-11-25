@@ -58,6 +58,7 @@ def test_client_repays_early_on_stale_quote_is_refused(coffee, loan, analyst):
     coffee.post(path, {"mode": "SHORTER_TERM", "expectedTotal": quote["total"]}, headers={"Idempotency-Key": uuid.uuid4().hex}, expect=422)
 
 
+# verifies: J3-R14
 def test_client_income_drops_signal_comes_before_due_date(coffee, loan, analyst):
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 0.2})
     card = coffee.get(f"{coffee.base}/loans/{loan['id']}")["loan"]
@@ -66,6 +67,7 @@ def test_client_income_drops_signal_comes_before_due_date(coffee, loan, analyst)
     assert any("К-" in n["title"] for n in coffee.get(f"{coffee.base}/notifications")["items"])
 
 
+# verifies: J3-R14
 def test_client_income_recovers_signal_closes_itself(coffee, loan, analyst):
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 0.2})
     analyst.post("/demo/income", {"inn": coffee.inn, "factor": 1})

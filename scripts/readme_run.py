@@ -17,6 +17,7 @@ from pathlib import Path
 BLOCK = re.compile(r"<!-- run expect=\"([^\"]*)\" -->\n+```bash\n(.*?)^```", re.S | re.M)
 
 
+# verifies: J6-R4
 def main() -> int:
     readme = Path(sys.argv[sys.argv.index("--readme") + 1]) if "--readme" in sys.argv else Path(__file__).resolve().parent.parent / "README.md"
     blocks = BLOCK.findall(readme.read_text(encoding="utf-8"))
