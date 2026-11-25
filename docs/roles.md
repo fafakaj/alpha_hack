@@ -60,6 +60,7 @@
 | `GET /agent/commissions` |  |  | ✅ |  |  |  |
 | `POST /agent/login` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /agent/mandates` |  |  | ✅ |  |  |  |
+| `POST /agent/mandates/{id:guid}/renewals` |  |  | ✅ |  |  |  |
 | `GET /agent/me` |  |  | ✅ |  |  |  |
 | `GET /agent/notifications` |  |  | ✅ |  |  |  |
 | `POST /agent/notifications/read` |  |  | ✅ |  |  |  |
@@ -77,6 +78,7 @@
 | `POST /companies/{inn}/applications/{id:guid}/return` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/mandates/` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/mandates/{id:guid}/confirm` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/mandates/{id:guid}/renewals/{renewalId:guid}` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/mandates/{id:guid}/revoke` |  | ✅ |  |  |  |  |
 
 ### Бэк-офис
