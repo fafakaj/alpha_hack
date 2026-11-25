@@ -38,5 +38,6 @@ function include(id) {
 }
 include('index.html');
 const bytes = [...initial].reduce((sum, id) => sum + statSync(join('dist', manifest[id].file)).size, 0);
+// verifies: J4-R3
 assert(bytes <= 678000 * 0.4, `Лендинг загружает ${bytes} байт JS`);
 console.log(`Лендинг: ${bytes} байт JS с зависимостями. Четыре входа, границы импортов проверены.`);

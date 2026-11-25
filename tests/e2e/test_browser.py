@@ -21,10 +21,14 @@ def as_staff(page, login):
 
 
 def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):
+    # verifies: J4-R3_R4
     calls = []
     page.on("request", lambda r: calls.append(r.url) if "/api/v1/" in r.url else None)
     page.goto(WEB)
     page.get_by_role("heading", level=1).first.wait_for()
+    assert page.get_by_role("link", name="Войти", exact=True).get_attribute("href") == "/app/"
+    assert page.get_by_role("link", name="Стать клиентом", exact=True).first.get_attribute("href") == "/app/start"
+    assert page.locator("a[href*='backoffice'], a[href^='/agent']").count() == 0
     assert calls == []
 
 
@@ -162,12 +166,14 @@ def test_client_submits_selected_calculator_amount(page, make, button, expected)
 
 @pytest.mark.parametrize(("path", "text"), [("/app/loans", "Мои кредиты"), ("/app/offers", "Получать предложения")])
 def test_client_opens_screen(page, path, text):
+    # verifies: J3-R18 J4-R7
     as_persona(page)
     page.goto(WEB + path)
     page.get_by_text(text).first.wait_for()
 
 
 def test_manager_opens_portfolio_sees_no_access(page):
+    # verifies: J5-R4
     as_staff(page, "manager")
     page.get_by_role("heading", name="Возможности").wait_for()
     page.goto(f"{BANK_WEB}/backoffice/loans")
@@ -205,6 +211,7 @@ def test_only_manager_can_recalculate_offers_in_ui(page, role, may_scan):
 
 @pytest.mark.parametrize("path", ["/", "/app", "/app/loans", "/app/offers", "/app/simulator"])
 def test_phone_390_has_no_horizontal_scroll(page, path):
+    # verifies: J4-R9
     page.set_viewport_size({"width": 390, "height": 844})
     as_persona(page)
     page.goto(WEB + path)
@@ -213,6 +220,7 @@ def test_phone_390_has_no_horizontal_scroll(page, path):
 
 
 def test_four_apps_keep_their_sessions_on_reload(page):
+    # verifies: J4-R5
     public, client, agent, bank = [page, *(page.context.new_page() for _ in range(3))]
     public.goto(WEB)
     assert public.get_by_role("link", name="Войти", exact=True).count() == 1
