@@ -69,3 +69,5 @@ dotnet tool run dotnet-stryker --config-file stryker-config.json
 ```
 
 Обычный прогон использует Microsoft.Testing.Platform и xUnit v3. Для Stryker проект `AlfaVovremya.Mutation.Tests` собирает те же файлы доменных тестов с адаптером xUnit v2 для VSTest. Так сборщик покрытия видит, какой тест выполнил изменённую строку. Фикстуры и утверждения общие для обоих запусков. Версия Stryker закреплена в `backend/dotnet-tools.json`. Итоговые HTML и JSON появляются в `StrykerOutput` после завершения прогона. [Настройки Stryker.NET](https://stryker-mutator.io/docs/stryker-net/configuration/) · [Статусы изменений](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/)
+
+Для отчёта жюри выполните из корня `python scripts/mutation_summary.py путь/к/mutation-report.json SHA`. Укажите коммит, из которого собрали изменяемые файлы. Скрипт сверяет их содержимое с Git, проверяет итоговые статусы и выводит число обнаруженных, пропущенных и непокрытых изменений по каждому файлу. В сводке сохраняется контрольная сумма полного отчёта.
