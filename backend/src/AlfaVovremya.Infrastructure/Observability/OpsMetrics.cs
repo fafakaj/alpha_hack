@@ -113,7 +113,7 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
             await db.BankOffers.CountAsync(o => o.Control, ct),
             [.. Enum.GetValues<AlfaVovremya.Domain.Lending.DelayBucket>().Select(b => KeyValuePair.Create(Name(b), delays.Count(l => AlfaVovremya.Domain.Lending.DelayBuckets.Of(l.DaysPastDue) == b)))],
             delays.Sum(l => l.PrincipalOutstanding),
-            [.. checks.Select(c => (Name(c.Key.Gate), Name(c.Key.Status), c.Count)).OrderBy(c => c.Item1, StringComparer.Ordinal)],
+            [.. checks.Select(c => (c.Key.Gate, Name(c.Key.Status), c.Count)).OrderBy(c => c.Item1, StringComparer.Ordinal)],
             await db.Applications.CountAsync(a => a.Status == AlfaVovremya.Domain.Applications.ApplicationStatus.AwaitingClient, ct),
             [.. ai.Select(a => (a.Key.Level, Name(a.Key.Status), a.Count)).OrderBy(a => a.Level)],
             await db.Database.SqlQuery<long>($"SELECT pg_database_size(current_database()) AS \"Value\"").SingleAsync(ct),

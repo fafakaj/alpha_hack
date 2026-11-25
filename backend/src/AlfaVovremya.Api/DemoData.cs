@@ -13,6 +13,7 @@ namespace AlfaVovremya.Api;
 /// (радар кофейни, контроферта логистики) работают как раньше. Действия агента здесь — за него, пока нет входа агента (A4).
 /// </summary>
 public sealed class DemoData(
+    AlfaVovremya.Infrastructure.Pipeline.DemoDraftChecks checks,
     LoanApplicationService loans,
     AgentMandateService mandates,
     AgentDraftService drafts,
@@ -88,6 +89,12 @@ public sealed class DemoData(
         return await drafts.CreateAsync(agent, inn, terms, key, ct);
     }
 
-    private async Task<LoanApplication?> SentOnceAsync(AgentRef agent, string inn, string client, DraftTerms terms, string key, CancellationToken ct) =>
-        await DraftOnceAsync(agent, inn, client, terms, key, ct) is { } draft ? await drafts.SendAsync(agent, inn, draft.Id, ct) : null;
+    private async Task<LoanApplication?> SentOnceAsync(AgentRef agent, string inn, string client, DraftTerms terms, string key, CancellationToken ct)
+    {
+        var draft = await DraftOnceAsync(agent, inn, client, terms, key, ct)
+            ?? await applications.FindByIdempotencyKeyAsync(inn, $"{agent.Id}:{key}", ct);
+        if (draft?.Status != ApplicationStatus.Draft || draft.History.Any(e => e.To == ApplicationStatus.AwaitingClient)) return null;
+        await checks.CompleteAsync(draft, ct);
+        return await drafts.SendAsync(agent, inn, draft.Id, ct, acknowledgeWarnings: true);
+    }
 }

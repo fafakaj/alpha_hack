@@ -63,5 +63,5 @@ npm run build                                    # проверка типов +
 - `src/state/store.tsx` — сессия, заявки (кабинет — своей компании, бэк-офис — очередь аналитика), роли бэк-офиса, опрос статусов.
 - `src/state/usePersona.ts` — демо-персона сессии; прогноз, остаток и профиль компании из API.
 - `src/domain/` — персоны (метаданные демо), каталог продуктов (загрузка из API), типы прогноза, лента (события показа, клика, скрытия), тексты согласий.
-- `src/domain/calculator.ts`, `src/domain/reasons.ts` — правила экранов без React, тесты — `tests/`, их <!--f:tests_frontend-->29<!--/f-->.
+- `src/domain/calculator.ts`, `src/domain/reasons.ts` — правила экранов без React, тесты — `tests/`, их <!--f:tests_frontend-->30<!--/f-->.
 - `src/pages/`, `src/components/` — экраны; `landing.css`, `cabinet.css`, `styles.css` — стили.

@@ -29,7 +29,18 @@ public sealed record SubmitApplicationRequest(
     Guid? OfferId = null);
 
 /// <summary>Совет «частями или одной суммой». Plan — если клиент ввёл этапы; Rate пустая — базовая ставка продукта.</summary>
-public sealed record TrancheAdviceRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Plan = null, bool NeedAllNow = false);
+public sealed record TrancheAdviceRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Plan = null, bool NeedAllNow = false)
+{
+    internal IResult Calculate(TimeProvider clock)
+    {
+        var product = ProductCatalog.Get(Product);
+        product.EnsureTermsAllowed(Amount, TermMonths);
+        if (Rate is < 0.01m or > 1m) throw new DomainException("Ставка — от 1% до 100%");
+        var advice = TrancheAdvisor.Advise(Product, Amount, TermMonths, Rate ?? product.BaseRate, (Purpose ?? "").Trim(),
+            DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Plan, NeedAllNow);
+        return advice is null ? Results.NoContent() : Results.Ok(advice);
+    }
+}
 
 public sealed record ConsentsDto(bool CreditBureau, bool PersonalData, bool TaxData);
 

@@ -111,6 +111,7 @@ export interface Offer {
   limitFeePerMonth?: number;
   /** До какого момента клиент может принять условия (ISO); просроченную оферту сервер не примет */
   validUntil?: string;
+  tranches?: PlannedTranche[] | null;
   /** Овердрафт: стоимость лимита, посчитанная сервером; у кредита поля нет */
   revolving?: RevolvingCost;
 }
@@ -169,6 +170,7 @@ export interface Decision {
 }
 
 export interface AppEvent {
+  role?: string;
   at: number;
   from: AppStatus | null;
   to: AppStatus;
@@ -176,7 +178,10 @@ export interface AppEvent {
   note?: string;
 }
 
+export interface ApplicationAgent { name: string; organization: string; revision: number; receivesCommission: boolean }
+
 export interface LoanApplication {
+  agent?: ApplicationAgent;
   id: string;
   /** Человекочитаемый номер «A-1001» */
   number: string;

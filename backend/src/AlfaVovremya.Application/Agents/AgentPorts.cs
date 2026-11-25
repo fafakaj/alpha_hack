@@ -12,6 +12,10 @@ public interface IAgentDirectory
 /// <summary>Доступы и вознаграждения агентов. Хранятся в той же БД, что заявки.</summary>
 public interface IAgentRepository
 {
+    /// <summary>Удерживает действующий мандат до записи черновика. Отзыв подождёт завершения операции.</summary>
+    Task<T> WithCreationLockAsync<T>(string agentId, string inn, Func<Task<T>> create, CancellationToken ct);
+    /// <summary>Удерживает мандат с момента чтения списка черновиков до сохранения отзыва.</summary>
+    Task<T> WithRevocationLockAsync<T>(Guid id, string inn, Func<Task<T>> revoke, CancellationToken ct);
     Task<AgentMandate?> FindMandateAsync(Guid id, CancellationToken ct);
 
     /// <summary>Незакрытый доступ (Pending или Active по записи; срок мог уже выйти) — не больше одного на пару агент–клиент.</summary>

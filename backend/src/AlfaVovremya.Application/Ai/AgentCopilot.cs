@@ -19,10 +19,11 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
 {
     private const int MaxPoints = 6;
 
-    public async Task<AiPoints> HintAsync(AgentRef agent, string inn, Guid id, CancellationToken ct)
+    public async Task<AiPoints> HintAsync(AgentRef agent, string inn, Guid id, CancellationToken ct, Func<AiPoints, Task>? preview = null)
     {
         var application = await drafts.GetAsync(agent, inn, id, ct);
         var rules = await RulesAsync(application, ct);
+        if (preview is not null) await preview(new AiPoints(rules, "rules", null));
         if (await llm.IsAvailableAsync(ct))
         {
             try

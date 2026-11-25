@@ -39,6 +39,18 @@
       "value": ""
     },
     {
+      "key": "agentPassword",
+      "value": "alfa-demo"
+    },
+    {
+      "key": "agentToken",
+      "value": ""
+    },
+    {
+      "key": "secondAgentToken",
+      "value": ""
+    },
+    {
       "key": "managerToken",
       "value": ""
     },
@@ -2679,6 +2691,1505 @@
       ]
     },
     {
+      "name": "8. Агент готовит заявку, клиент подтверждает, банк выдаёт",
+      "description": "Самостоятельный сценарий для демо-стенда с разрешённым сбросом. В Collection Runner запускайте папку целиком. Для предложений ИИ нужен Ai:MaxAutonomy=3.",
+      "item": [
+        {
+          "name": "Восстановить демо-данные перед агентским сценарием",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/demo/reset",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.unset('checkWaitStart');",
+                  "pm.collectionVariables.set('tries', 0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент входит для согласований",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/session",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{clientPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tokenCoffee', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход агента demin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"demin\",\n  \"password\": \"{{agentPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('agentToken', pm.response.json().accessToken);",
+                  "pm.test('Срок токена — 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вход агента sokolova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/login",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"sokolova\",\n  \"password\": \"{{agentPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('secondAgentToken', pm.response.json().accessToken);",
+                  "pm.test('Срок токена — 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Профиль агента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/me",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Вошёл Дёмин', () => pm.expect(pm.response.json().id).to.eql('agent-2'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Кабинет агента без входа → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/agent/tasks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиенту кабинет агента закрыт → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/tasks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Запросить у кофейни доступ на 30 дней",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/mandates",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inn\": \"{{innCoffee}}\",\n  \"rights\": [\n    \"VIEW_APPLICATIONS\",\n    \"PREPARE_APPLICATIONS\",\n    \"UPLOAD_DOCUMENTS\"\n  ],\n  \"termDays\": 30\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('requestedGrant', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Реквизиты до согласия клиента → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент подтверждает доступ Дёмину",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/mandates/{{requestedGrant}}/confirm",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиенты агента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Реквизиты клиента после согласия",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('В ответе отсутствуют внутренние оценки банка', () => {",
+                  "  pm.expect(pm.response.text()).not.to.match(/\"(pd|grade|score|riskClass|bureauReport)\"\\s*:/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент подбирает продукты",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/recommendations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"нужно 500 тыс. рублей на оборудование\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('В ответе отсутствуют внутренние оценки банка', () => {",
+                  "  pm.expect(pm.response.text()).not.to.match(/\"(pd|grade|score|riskClass|bureauReport)\"\\s*:/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент рассчитывает условия",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/simulations",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 500000,\n  \"termMonths\": 24,\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('В ответе отсутствуют внутренние оценки банка', () => {",
+                  "  pm.expect(pm.response.text()).not.to.match(/\"(pd|grade|score|riskClass|bureauReport)\"\\s*:/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать запасной черновик",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 500000,\n  \"termMonths\": 24,\n  \"purpose\": \"Кофемашина для второй стойки\",\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('spareDraft', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отменить запасной черновик",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{spareDraft}}/cancel",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Предложение ИИ по запросу агента",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Нужно 500 тыс. рублей на оборудование на 24 месяца\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('proposalId', pm.response.json().id);",
+                  "pm.test('Требуется подтверждение', () => pm.expect(pm.response.json().level).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Журнал предложений",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Чужое предложение недоступно → 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{secondAgentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals/{{proposalId}}/confirm",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент подтверждает создание черновика",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals/{{proposalId}}/confirm",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Создан черновик', () => pm.expect(pm.response.json().status).to.eql('DRAFT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент отменяет создание до первой отправки",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals/{{proposalId}}/undo",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать рабочий черновик",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 500000,\n  \"termMonths\": 24,\n  \"purpose\": \"Кофемашина для второй стойки\",\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('workingDraft', pm.response.json().id);",
+                  "pm.collectionVariables.set('currentDraftRevision', pm.response.json().agent.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Список своих заявок",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/applications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Задачи с очередностью",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/tasks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Открыть карточку агента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('В ответе отсутствуют внутренние оценки банка', () => {",
+                  "  pm.expect(pm.response.text()).not.to.match(/\"(pd|grade|score|riskClass|bureauReport)\"\\s*:/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Другому агенту заявка недоступна → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{secondAgentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подсказка к черновику",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/hint",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Дождаться первых проверок",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/checks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "const rows = result.items;",
+                  "if (!rows.length || rows.some(row => ['QUEUED', 'RUNNING'].includes(row.status))) {",
+                  "  const started = Number(pm.collectionVariables.get('checkWaitStart') || Date.now());",
+                  "  pm.collectionVariables.set('checkWaitStart', started);",
+                  "  if (Date.now() - started < 60000) { setTimeout(() => {}, 600); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.unset('checkWaitStart');",
+                  "pm.collectionVariables.set('currentChecksToken', result.token);",
+                  "pm.test('Проверки текущей редакции завершены', () => {",
+                  "  pm.expect(result.revision).to.eql(Number(pm.collectionVariables.get('currentDraftRevision')));",
+                  "  pm.expect(rows.map(r => r.gate)).to.have.members(['CLIENT_ACTIVE','MANDATE_VALID','TERMS_ALLOWED','NO_DUPLICATE','DOCS_READY','TURNOVER_KNOWN','DATA_FRESH','OFFER_MATCH']);",
+                  "  rows.forEach(r => pm.expect(['PASSED','WARNING']).to.include(r.status));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Предложить повтор проверок",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/proposals",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tool\": \"RETRY_CHECKS\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('retryProposal', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подтвердить повтор проверок",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals/{{retryProposal}}/confirm",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Дождаться проверок после действия ИИ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/checks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "const rows = result.items;",
+                  "if (!rows.length || rows.some(row => ['QUEUED', 'RUNNING'].includes(row.status))) {",
+                  "  const started = Number(pm.collectionVariables.get('checkWaitStart') || Date.now());",
+                  "  pm.collectionVariables.set('checkWaitStart', started);",
+                  "  if (Date.now() - started < 60000) { setTimeout(() => {}, 600); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.unset('checkWaitStart');",
+                  "pm.collectionVariables.set('currentChecksToken', result.token);",
+                  "pm.test('Проверки текущей редакции завершены', () => {",
+                  "  pm.expect(result.revision).to.eql(Number(pm.collectionVariables.get('currentDraftRevision')));",
+                  "  pm.expect(rows.map(r => r.gate)).to.have.members(['CLIENT_ACTIVE','MANDATE_VALID','TERMS_ALLOWED','NO_DUPLICATE','DOCS_READY','TURNOVER_KNOWN','DATA_FRESH','OFFER_MATCH']);",
+                  "  rows.forEach(r => pm.expect(['PASSED','WARNING']).to.include(r.status));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент повторяет проверки вручную",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/checks/retry",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Дождаться повторных проверок",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/checks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "const rows = result.items;",
+                  "if (!rows.length || rows.some(row => ['QUEUED', 'RUNNING'].includes(row.status))) {",
+                  "  const started = Number(pm.collectionVariables.get('checkWaitStart') || Date.now());",
+                  "  pm.collectionVariables.set('checkWaitStart', started);",
+                  "  if (Date.now() - started < 60000) { setTimeout(() => {}, 600); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.unset('checkWaitStart');",
+                  "pm.collectionVariables.set('currentChecksToken', result.token);",
+                  "pm.test('Проверки текущей редакции завершены', () => {",
+                  "  pm.expect(result.revision).to.eql(Number(pm.collectionVariables.get('currentDraftRevision')));",
+                  "  pm.expect(rows.map(r => r.gate)).to.have.members(['CLIENT_ACTIVE','MANDATE_VALID','TERMS_ALLOWED','NO_DUPLICATE','DOCS_READY','TURNOVER_KNOWN','DATA_FRESH','OFFER_MATCH']);",
+                  "  rows.forEach(r => pm.expect(['PASSED','WARNING']).to.include(r.status));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Предупреждения требуют подтверждения → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/send?expectedRevision={{currentDraftRevision}}&checkToken={{currentChecksToken}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент прикладывает счёт к черновику",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "multipart/form-data; boundary=alfa-draft-document"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/documents",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "--alfa-draft-document\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nOTHER\r\n--alfa-draft-document\r\nContent-Disposition: form-data; name=\"file\"; filename=\"invoice.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7 demo invoice\r\n--alfa-draft-document--\r\n"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('currentDraftRevision', pm.response.json().agent.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Уменьшить сумму до 450 тыс. ₽",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": \"EXPRESS\",\n  \"amount\": 450000,\n  \"termMonths\": 24,\n  \"purpose\": \"Кофемашина для второй стойки\",\n  \"collateral\": false,\n  \"umbrella\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('currentDraftRevision', pm.response.json().agent.revision);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Дождаться проверок изменённой редакции",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/checks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "const rows = result.items;",
+                  "if (!rows.length || rows.some(row => ['QUEUED', 'RUNNING'].includes(row.status))) {",
+                  "  const started = Number(pm.collectionVariables.get('checkWaitStart') || Date.now());",
+                  "  pm.collectionVariables.set('checkWaitStart', started);",
+                  "  if (Date.now() - started < 60000) { setTimeout(() => {}, 600); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.unset('checkWaitStart');",
+                  "pm.collectionVariables.set('currentChecksToken', result.token);",
+                  "pm.test('Проверки текущей редакции завершены', () => {",
+                  "  pm.expect(result.revision).to.eql(Number(pm.collectionVariables.get('currentDraftRevision')));",
+                  "  pm.expect(rows.map(r => r.gate)).to.have.members(['CLIENT_ACTIVE','MANDATE_VALID','TERMS_ALLOWED','NO_DUPLICATE','DOCS_READY','TURNOVER_KNOWN','DATA_FRESH','OFFER_MATCH']);",
+                  "  rows.forEach(r => pm.expect(['PASSED','WARNING']).to.include(r.status));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отправить клиенту с подтверждением предупреждений",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/send?expectedRevision={{currentDraftRevision}}&checkToken={{currentChecksToken}}&acknowledgeWarnings=true",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент видит краткий итог",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}/draft-checks",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Внутренний протокол скрыт', () => pm.expect(pm.response.json()).not.to.have.property('items'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент подтверждает условия и согласия",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}/confirm",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": \"{{currentDraftRevision}}\",\n  \"consents\": {\n    \"creditBureau\": true,\n    \"personalData\": true,\n    \"taxData\": true\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ждём решение по агентской заявке",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"APPROVED\", \"COUNTER_OFFER\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент не принимает оферту → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}/offer/accept",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент принимает оферту по агентской заявке",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}/offer/accept",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент подписывает агентскую заявку",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}/sign",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ждём выдачу по агентской заявке",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/{{workingDraft}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const app = pm.response.json();",
+                  "const target = [\"DISBURSED\"];",
+                  "if (!target.includes(app.status)) {",
+                  "  const tries = Number(pm.collectionVariables.get('tries') || 0) + 1;",
+                  "  pm.collectionVariables.set('tries', tries);",
+                  "  if (tries < 40) { setTimeout(() => {}, 1000); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "}",
+                  "pm.collectionVariables.set('tries', 0);",
+                  "pm.test('Статус ' + app.status, () => pm.expect(target).to.include(app.status));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент видит статус кредита",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}/loan",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Только статус кредита', () => pm.expect(pm.response.json()).to.deep.equal({status:'ACTIVE'}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Комиссия за выданный кредит",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/commissions",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const earned = pm.response.json().filter(c => c.applicationId === pm.collectionVariables.get('workingDraft'));",
+                  "pm.test('Вознаграждение начислено один раз', () => { pm.expect(earned.length).to.eql(1); pm.expect(earned[0].amount).to.be.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Уведомления агента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/notifications",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('agentNotification', pm.response.json().items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент читает уведомление",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/notifications/{{agentNotification}}/read",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Агент читает остальные уведомления",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/notifications/read",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент отзывает разрешение",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/mandates/{{requestedGrant}}/revoke",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "После отзыва заявка недоступна → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/applications/{{workingDraft}}",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "8. Предложения банка",
       "item": [
         {
@@ -2907,6 +4418,97 @@
             ],
             "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/applications/00000000-0000-0000-0000-000000000000/checks",
             "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Действующие предложения банка, порученные этому агенту",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/offers",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Рассчитать и объяснить клиенту план траншей",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/tranche-advice",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отклонить предложение агента",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{agentToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/agent/clients/{{innCoffee}}/proposals/00000000-0000-0000-0000-000000000000/reject",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
           },
           "event": [
             {

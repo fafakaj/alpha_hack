@@ -1,4 +1,6 @@
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Infrastructure.Ai;
 using AlfaVovremya.Infrastructure.Documents;
@@ -55,7 +57,9 @@ public static class DependencyInjection
         }
         services.AddScoped<AlfaVovremya.Application.Lending.ILoanRepository, EfLoanRepository>();
         services.AddScoped<AlfaVovremya.Application.Offers.IOfferRepository, EfOfferRepository>();
-        services.AddScoped<AlfaVovremya.Application.DraftChecks.IDraftCheckRepository, EfDraftCheckRepository>();
+        services.AddScoped<IDraftCheckStore, DraftCheckStore>();
+        services.AddScoped<IOutboxHandler, DraftCheckHandler>();
+        services.AddScoped<DemoDraftChecks>();
         services.AddScoped<AlfaVovremya.Application.Autonomy.IAiActionRepository, EfAiActionRepository>();
         services.Configure<AlfaVovremya.Application.Autonomy.AutonomyOptions>(configuration.GetSection(AlfaVovremya.Application.Autonomy.AutonomyOptions.Section));
         services.AddScoped<AlfaVovremya.Application.Agents.IAgentRepository, EfAgentRepository>();

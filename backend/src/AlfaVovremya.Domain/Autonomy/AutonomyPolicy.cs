@@ -90,11 +90,15 @@ public sealed class AiAction
     public string? DecidedBy { get; private set; }
     public DateTimeOffset? DecidedAt { get; private set; }
     public Guid? ResultId { get; private set; }
+    public DateTimeOffset? ConfirmedAt { get; private set; }
+    public DateTimeOffset? UndoneAt { get; private set; }
 
     public void Confirm(string by, Guid? result, DateTimeOffset now)
     {
         if (Status != AiActionStatus.Proposed) throw new DomainException("Это предложение уже решено");
         (Status, DecidedBy, DecidedAt, ResultId) = (AiActionStatus.Confirmed, by, now, result);
+        ConfirmedAt = now;
+        Level = 3;
     }
 
     public void Reject(string by, DateTimeOffset now)
@@ -107,5 +111,6 @@ public sealed class AiAction
     {
         if (Status != AiActionStatus.Confirmed) throw new DomainException("Откатывать нечего");
         (Status, DecidedAt) = (AiActionStatus.RolledBack, now);
+        UndoneAt = now;
     }
 }

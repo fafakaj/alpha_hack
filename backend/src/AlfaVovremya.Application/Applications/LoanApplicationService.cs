@@ -129,6 +129,12 @@ public sealed class LoanApplicationService(
         var company = await CloseExpiredOffersAsync(application.CompanyInn, ct);
         if (OwnExposures.Duplicate(company.Where(a => a.Id != id), application.Product, await LoansAsync(application.CompanyInn, ct)) is { } duplicate) throw DuplicateError(duplicate);
         application.ConfirmByClient(consents, revision, actor, clock.GetUtcNow());
+        if (application.BankOfferId is { } idFromOffer && offers is not null)
+        {
+            var offer = await offers.GetAsync(idFromOffer, ct);
+            if (application.AgentId is { } agentId && offer.AssignedTo(agentId, application.CompanyInn, clock.GetUtcNow()) && offer.Product == application.Product)
+                offer.Apply(application.Id, clock.GetUtcNow());
+        }
         try
         {
             await repository.SaveChangesAsync(ct);

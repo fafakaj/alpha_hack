@@ -20,6 +20,7 @@ import { PERSONAS } from './domain/personas';
 import { useProducts } from './domain/products';
 import { ApplicationPage } from './pages/ApplicationPage';
 import { Applications } from './pages/Applications';
+import { ClientAgents, Notifications } from './pages/ClientAgents';
 import { Apply } from './pages/Apply';
 import { Backoffice } from './pages/Backoffice';
 import { BackofficeCard } from './pages/BackofficeCard';
@@ -169,6 +170,7 @@ function CabinetLayout() {
     { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
     { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
     { to: '/app/loans', label: 'Мои кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
+    { to: '/app/agents', label: 'Агенты и уведомления', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} /> },
   ];
   return (
     <>
@@ -249,6 +251,9 @@ function BankLayout() {
                 <BriefcaseMIcon aria-hidden={true} />
                 <NavLabel full="Очередь заявок" short="Очередь" />
               </NavLink>
+            )}
+            {signedIn && bank.isUnderwriter && (
+              <NavLink to="/backoffice/notifications"><NavLabel full="Уведомления" short="Уведомления" /></NavLink>
             )}
             {signedIn && bank.isUnderwriter && (
               <NavLink to="/backoffice/loans">
@@ -334,6 +339,7 @@ export function App() {
         <Route path="simulator" element={<Simulator />} />
         <Route path="apply/:productId" element={<Apply />} />
         <Route path="applications" element={<Applications />} />
+        <Route path="agents" element={<ClientAgents />} />
         <Route path="applications/:id" element={<ApplicationPage />} />
         <Route path="offers" element={<Offers />} />
         <Route path="loans" element={<Loans />} />
@@ -342,6 +348,7 @@ export function App() {
       <Route path="/backoffice" element={<BankLayout />}>
         <Route index element={<Backoffice />} />
         <Route path="metrics" element={<BackofficeMetrics />} />
+        <Route path="notifications" element={<main className="page"><Notifications base="/backoffice" /></main>} />
         <Route path="feed" element={<BackofficeFeed />} />
         <Route path="offers" element={<BackofficeOffers />} />
         <Route path="loans" element={<BackofficeLoans />} />

@@ -84,11 +84,17 @@ public sealed class OfferService(
 
     // ---------- Агент: только при действующем доступе (R10). Метод API — в кабинете агента ----------
 
+    public async Task<BankOffer?> FindAssignedAsync(AgentRef agent, string inn, Guid id, CancellationToken ct)
+    {
+        var offer = await offers.FindAsync(id, ct);
+        return offer?.AssignedTo(agent.Id, inn, clock.GetUtcNow()) == true ? offer : null;
+    }
+
     public async Task<IReadOnlyList<BankOffer>> ListForAgentAsync(AgentRef agent, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var allowed = (await agents.ListMandatesByAgentAsync(agent.Id, ct)).Where(m => m.Allows(MandateRights.PrepareApplications, now)).Select(m => m.CompanyInn).ToHashSet();
-        return [.. (await offers.ListByAgentAsync(agent.Id, ct)).Where(o => o.IsOpen && o.ValidUntil > now && allowed.Contains(o.CompanyInn))];
+        return [.. (await offers.ListByAgentAsync(agent.Id, ct)).Where(o => allowed.Contains(o.CompanyInn) && o.AssignedTo(agent.Id, o.CompanyInn, now))];
     }
 
     // ---------- Менеджер ----------
@@ -252,7 +258,8 @@ public sealed class OfferService(
     {
         var offer = await offers.FindAsync(id, ct);
         // Неотправленное и контрольное клиенту неотличимо от несуществующего
-        return offer is { Control: false, SentAt: not null } && offer.CompanyInn == new Inn(inn).Value ? offer : throw new NotFoundException($"Предложение {id} не найдено");
+        return offer is { Control: false, SentAt: not null, Channel: OfferChannel.Client or OfferChannel.Campaign } && offer.CompanyInn == new Inn(inn).Value
+            ? offer : throw new NotFoundException($"Предложение {id} не найдено");
     }
 
     private async Task<BankOffer> ChangeOwnAsync(string inn, Guid id, Action<BankOffer> change, CancellationToken ct) => await ChangeAsync(await OwnAsync(inn, id, ct), change, ct);

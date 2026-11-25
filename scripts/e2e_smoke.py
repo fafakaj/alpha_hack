@@ -393,44 +393,104 @@ def loan_life():
     print(f"    {loan['number']}: просрочка {late['daysPastDue']} дн., пени {late['penaltyDue']} ₽, закрыт {card()['loan']['closedOn']}")
 
 
-@scenario("Агент: клиент отвечает на доступ, подтверждает свою редакцию заявки, отзывает доступ (действия агента — из демо-данных)")
+@scenario("Агент: запрос доступа → черновик → фоновые проверки → возврат и правка → подтверждение → выдача → комиссия → отзыв")
 def agent_channel():
-    # Вход агента — заглушка (задача A4): без токена 401, токеном клиента 403, вход 501
-    status, _ = call("GET", "/agent/applications")
-    assert status == 401, status
-    status, _ = call("GET", "/agent/applications", headers={"Authorization": f"Bearer {client_token(INN['coffee'])}"})
-    assert status == 403, status
-    # Стройка: запрос доступа ждёт ответа
-    mandates = f"/companies/{INN['construction']}/mandates"
-    _, pending = call("GET", mandates)
-    assert pending[0]["status"] == "PENDING", pending
-    status, _ = call("POST", f"/companies/{INN['coffee']}/mandates/{pending[0]['id']}/confirm")
-    assert status == 404, f"чужой запрос доступа: {status}"
-    status, active = call("POST", f"{mandates}/{pending[0]['id']}/confirm")
-    assert status == 200 and active["status"] == "ACTIVE", (status, active)
-    # Логистика: заявка агента ждёт клиента; черновик, который агент не отправлял, клиенту не виден
-    _, apps = call("GET", f"/companies/{INN['logistics']}/applications")
-    assert not any(a["status"] == "DRAFT" for a in apps), apps
-    app = next(a for a in apps if a["status"] == "AWAITING_CLIENT")
-    _, queue = call("GET", "/backoffice/applications", headers=BANK)
-    assert all(a["id"] != app["id"] for a in queue), "банк видит неподтверждённую заявку"
-    confirm = path(app) + "/confirm"
-    status, _ = call("POST", confirm, {"revision": app["agent"]["revision"] + 1, "consents": CONSENTS})
-    assert status == 409, f"подтверждение не той редакции: {status}"
-    status, _ = call("POST", confirm, {"revision": app["agent"]["revision"], "consents": {**CONSENTS, "taxData": False}})
-    assert status == 422, f"подтверждение без согласия: {status}"
-    status, sent = call("POST", confirm, {"revision": app["agent"]["revision"], "consents": CONSENTS})
-    assert status == 200 and sent["status"] == "SUBMITTED" and sent["channel"] == "AGENT", (status, sent)
-    done = wait_for(sent, {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"})
-    roles = [h.get("role") for h in done["history"]]
-    assert roles[:2] == ["AGENT", "AGENT"] and "CLIENT" in roles and "SYSTEM" in roles, roles
-    # Отзыв: неподтверждённый черновик агента закрывается, отправленная в банк заявка — нет
-    _, granted = call("GET", f"/companies/{INN['logistics']}/mandates")
-    status, revoked = call("POST", f"/companies/{INN['logistics']}/mandates/{granted[0]['id']}/revoke")
-    assert status == 200 and revoked["status"] == "REVOKED", (status, revoked)
-    status, notes = call("GET", f"/companies/{INN['logistics']}/notifications")
-    assert status == 200 and notes["unread"] > 0, notes
-    print(f"    {done['number']}: {done['status']}, уведомлений у клиента: {notes['unread']}")
+    def checked(method, route, expected=200, **kwargs):
+        code, response = call(method, route, **kwargs)
+        assert code == expected, (method, route, code, response)
+        return response
+
+    def login(name, password):
+        response = checked("POST", "/agent/login", body={"login": name, "password": password})
+        return {"Authorization": "Bearer " + response["accessToken"]}
+
+    agent = login(os.getenv("AGENT2_LOGIN", "demin"), os.getenv("AGENT2_PASSWORD", "alfa-demo"))
+    other = login(os.getenv("AGENT_LOGIN", "sokolova"), os.getenv("AGENT_PASSWORD", "alfa-demo"))
+    assert checked("GET", "/agent/me", headers=agent)["id"] != checked("GET", "/agent/me", headers=other)["id"]
+
+    # Этой паре доступ был отозван в демо-данных. Новый запрос проходит реальный цикл.
+    inn = INN["coffee"]
+    client = f"/companies/{inn}"
+    portfolio = f"/agent/clients/{inn}/applications"
+    checked("GET", "/agent/applications", 401, anonymous=True)
+    checked("GET", "/agent/applications", 403, headers={"Authorization": f"Bearer {client_token(inn)}"})
+    mandate = checked("POST", "/agent/mandates", headers=agent, body={
+        "inn": inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS", "UPLOAD_DOCUMENTS"],
+    })
+    assert mandate["status"] == "PENDING", mandate
+    terms = {"product": "EXPRESS", "amount": 500_000, "termMonths": 24,
+             "purpose": "Кофемашина для второй стойки", "collateral": False, "umbrella": False}
+    checked("POST", portfolio, 404, headers=agent, body=terms)
+    mandate_path = f"{client}/mandates/{mandate['id']}"
+    authorized = checked("POST", mandate_path + "/confirm")
+    assert authorized["status"] == "ACTIVE", authorized
+    once = {**agent, "Idempotency-Key": str(uuid.uuid4())}
+    draft = checked("POST", portfolio, headers=once, body=terms)
+    assert draft["status"] == "DRAFT" and draft["channel"] == "AGENT", draft
+    assert checked("POST", portfolio, headers=once, body=terms)["id"] == draft["id"]
+    draft_path = f"{portfolio}/{draft['id']}"
+    borrower_path = path(draft)
+    checked("GET", draft_path, 404, headers=other)
+    checked("GET", borrower_path, 404)
+    assert all(row["id"] != draft["id"] for row in checked("GET", client + "/applications"))
+
+    def wait_checks(revision):
+        deadline = time.monotonic() + 60
+        while True:
+            result = checked("GET", draft_path + "/checks", headers=agent)
+            rows = result["items"]
+            if result["revision"] == revision and len(rows) == 8 and all(
+                    row["status"] not in ("QUEUED", "RUNNING", "SUPERSEDED") for row in rows):
+                assert all(row["status"] in ("PASSED", "WARNING") for row in rows), rows
+                return result
+            assert time.monotonic() < deadline, result
+            time.sleep(0.8)
+
+    def send_path(result, acknowledge):
+        return (f"{draft_path}/send?expectedRevision={result['revision']}&checkToken={result['token']}"
+                f"&acknowledgeWarnings={'true' if acknowledge else 'false'}")
+
+    def docs_status(result):
+        return next(row["status"] for row in result["items"] if row["gate"] == "DOCS_READY")
+
+    revision = draft["agent"]["revision"]
+    initial = wait_checks(revision)
+    assert docs_status(initial) == "WARNING", initial
+    checked("POST", send_path(initial, False), 422, headers=agent)
+    upload, content_type = multipart("invoice.pdf", "application/pdf", b"%PDF-1.7 invoice", "OTHER")
+    uploaded = checked("POST", draft_path + "/documents", headers=agent, raw=upload, content_type=content_type)
+    new_revision = uploaded["agent"]["revision"]
+    checked_document = wait_checks(new_revision)
+    assert new_revision > revision and docs_status(checked_document) == "PASSED", uploaded
+    checked("POST", send_path(initial, True), 409, headers=agent)
+    sent = checked("POST", send_path(checked_document, True), headers=agent)
+    assert sent["status"] == "AWAITING_CLIENT", sent
+
+    checked("POST", borrower_path + "/return", body={"revision": new_revision, "comment": "Уменьшите сумму до 450 тыс. ₽"})
+    revised = checked("PUT", draft_path, headers=agent, body={**terms, "amount": 450_000})
+    latest = revised["agent"]["revision"]
+    assert latest > new_revision, revised
+    checked("POST", send_path(wait_checks(latest), True), headers=agent)
+    checked("POST", borrower_path + "/confirm", 409, body={"revision": new_revision, "consents": CONSENTS})
+    checked("POST", borrower_path + "/confirm", 422, body={"revision": latest, "consents": {**CONSENTS, "taxData": False}})
+    confirmed = checked("POST", borrower_path + "/confirm", body={"revision": latest, "consents": CONSENTS})
+    assert confirmed["status"] == "SUBMITTED" and confirmed["amount"] == 450_000, confirmed
+    decided = wait_for(confirmed, {"APPROVED", "COUNTER_OFFER", "REJECTED", "MANUAL_REVIEW"}, timeout=60)
+    assert decided["status"] in {"APPROVED", "COUNTER_OFFER"}, decided["status"]
+    checked("POST", borrower_path + "/offer/accept", 403, headers=agent)
+    checked("POST", borrower_path + "/offer/accept")
+    checked("POST", borrower_path + "/sign")
+    wait_for(confirmed, {"DISBURSED"})
+    assert checked("GET", draft_path + "/loan", headers=agent)["status"] == "ACTIVE"
+    commissions = [c for c in checked("GET", "/agent/commissions", headers=agent) if c["applicationId"] == draft["id"]]
+    assert len(commissions) == 1 and commissions[0]["amount"] > 0, commissions
+    final = checked("GET", draft_path, headers=agent)
+    assert {"AGENT", "CLIENT", "SYSTEM"} <= {event["role"] for event in final["history"]}, final["history"]
+    revoked = checked("POST", mandate_path + "/revoke")
+    assert revoked["status"] == "REVOKED", revoked
+    checked("GET", draft_path, 404, headers=agent)
+    assert all(a["id"] != draft["id"] for a in checked("GET", "/agent/applications", headers=agent))
+    print(f"    {final['number']}: {final['status']}, комиссия {commissions[0]['amount']:,.0f} ₽; доступ отозван")
 
 
 @scenario("Контракт: живой OpenAPI совпадает с docs/api/openapi.json, Postman покрывает каждый метод")

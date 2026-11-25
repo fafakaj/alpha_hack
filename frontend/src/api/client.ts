@@ -1,6 +1,7 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
 import type { PlannedTranche, TrancheAdviceRecord } from './loans';
 import { sessionCached } from './sessionCache';
+import { readAiStream, type AiStreamOptions } from './aiStream';
 import { PERSONAS } from '../domain/personas';
 import type { AppStatus, CollateralType, Decision, LoanApplication, Offer, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
@@ -142,8 +143,9 @@ export async function requestBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false, stream?: AiStreamOptions<T>): Promise<T> {
   const headers: Record<string, string> = { 'X-Demo-User': encodeURIComponent(actorName), ...extraHeaders };
+  if (stream) headers.Accept = 'application/x-ndjson';
   // Имитация времени по кредиту — демо-метод, но под токеном аналитика
   const bankCall = path.startsWith('/backoffice') || path.startsWith('/demo/loans/') || path === '/demo/income';
   if (bankCall && bankToken) headers.Authorization = `Bearer ${bankToken}`;
@@ -157,11 +159,13 @@ export async function request<T>(method: string, path: string, body?: unknown, e
   }
   let response: Response;
   try {
-    response = await fetch(BASE + path, { method, headers, body: payload });
+    response = await fetch(BASE + path, { method, headers, body: payload, signal: stream?.signal });
   } catch {
+    stream?.signal.throwIfAborted();
     throw new ApiError('Нет связи с сервером. Запустите docker compose up', 0);
   }
   if (response.status === 204) return undefined as T;
+  if (response.ok && stream) return readAiStream(response, stream);
   const text = await response.text();
   let data: unknown;
   try {
@@ -174,7 +178,7 @@ export async function request<T>(method: string, path: string, body?: unknown, e
   // свой кабинет — снова на вход по паролю
   if (response.status === 401 && inn) {
     saveClientToken(inn, null);
-    if (!retried && DEMO_INNS.has(inn)) return request<T>(method, path, body, extraHeaders, true);
+    if (!retried && DEMO_INNS.has(inn)) return request<T>(method, path, body, extraHeaders, true, stream);
     window.dispatchEvent(new CustomEvent(CLIENT_AUTH_EVENT, { detail: inn }));
   }
   if (!response.ok) {
@@ -252,6 +256,7 @@ export interface CounterOfferPreview {
 }
 
 export interface ApplicationDto {
+  agent?: import('../domain/types').ApplicationAgent;
   tranches?: PlannedTranche[];
   trancheAdvice?: TrancheAdviceRecord;
   id: string;
@@ -274,7 +279,7 @@ export interface ApplicationDto {
   updatedAt: string;
   enrichmentAttempts: number;
   decision?: DecisionDto;
-  history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; note?: string }>;
+  history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; role?: string; note?: string }>;
   documents: Array<{ id: string; fileName: string; kind: string }>;
   checks?: SourceCheck[];
   pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
@@ -308,7 +313,8 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     status: a.status,
     createdAt: Date.parse(a.createdAt),
     updatedAt: Date.parse(a.updatedAt),
-    events: a.history.map((h) => ({ at: Date.parse(h.at), from: h.from ?? null, to: h.to, actor: h.actor, note: h.note })),
+    agent: a.agent,
+    events: a.history.map((h) => ({ at: Date.parse(h.at), from: h.from ?? null, to: h.to, actor: h.actor, role: h.role, note: h.note })),
     documents: a.documents.map((d) => d.fileName),
     decision: a.decision ? toDecision(a.decision) : undefined,
     enrichmentRetries: a.enrichmentAttempts,
@@ -666,8 +672,8 @@ export const api = {
 
   /** Статус ассистента — из кэша сессии: его спрашивает каждая страница, а меняется он редко */
   aiStatus: () => sessionCached('ai-status', () => request<{ llmAvailable: boolean; model?: string; mode: string }>('GET', '/ai/status')),
-  ask: (inn: string, message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>) =>
-    request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }),
+  ask: (inn: string, message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>, stream?: AiStreamOptions<AssistantReply>) =>
+    request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }, undefined, false, stream),
   explain: (inn: string, id: string) => request<AiText>('GET', `/companies/${inn}/applications/${id}/explanation`),
   copilot: (id: string) => request<AiPoints>('GET', `/backoffice/applications/${id}/copilot`),
 

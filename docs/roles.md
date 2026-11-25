@@ -37,20 +37,34 @@
 |---|---|---|---|---|---|---|
 | `GET /agent/applications` |  |  | ✅ |  |  |  |
 | `GET /agent/clients` |  |  | ✅ |  |  |  |
+| `GET /agent/clients/{inn}/` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/applications` |  |  | ✅ |  |  |  |
-| `GET /agent/clients/{inn}/applications/{id:guid}` |  |  | ✅ |  |  |  |
-| `PUT /agent/clients/{inn}/applications/{id:guid}` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/applications/{applicationId:guid}/proposals` |  |  | ✅ |  |  |  |
+| `GET /agent/clients/{inn}/applications/{id:guid}/` |  |  | ✅ |  |  |  |
+| `PUT /agent/clients/{inn}/applications/{id:guid}/` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/applications/{id:guid}/cancel` |  |  | ✅ |  |  |  |
+| `GET /agent/clients/{inn}/applications/{id:guid}/checks/` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/applications/{id:guid}/checks/retry` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/applications/{id:guid}/documents` |  |  | ✅ |  |  |  |
 | `GET /agent/clients/{inn}/applications/{id:guid}/hint` |  |  | ✅ |  |  |  |
+| `GET /agent/clients/{inn}/applications/{id:guid}/loan` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/applications/{id:guid}/send` |  |  | ✅ |  |  |  |
+| `GET /agent/clients/{inn}/proposals` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/proposals` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/proposals/{id:guid}/confirm` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/proposals/{id:guid}/reject` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/proposals/{id:guid}/undo` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/recommendations` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/simulations` |  |  | ✅ |  |  |  |
+| `POST /agent/clients/{inn}/tranche-advice` |  |  | ✅ |  |  |  |
 | `GET /agent/commissions` |  |  | ✅ |  |  |  |
 | `POST /agent/login` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `POST /agent/mandates` |  |  | ✅ |  |  |  |
 | `GET /agent/me` |  |  | ✅ |  |  |  |
 | `GET /agent/notifications` |  |  | ✅ |  |  |  |
+| `POST /agent/notifications/read` |  |  | ✅ |  |  |  |
+| `POST /agent/notifications/{id:guid}/read` |  |  | ✅ |  |  |  |
+| `GET /agent/offers` |  |  | ✅ |  |  |  |
 | `GET /agent/tasks` |  |  | ✅ |  |  |  |
 
 ### Агенты клиента
@@ -59,6 +73,7 @@
 |---|---|---|---|---|---|---|
 | `GET /companies/{inn}/applications/{id:guid}/checks` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/confirm` |  | ✅ |  |  |  |  |
+| `GET /companies/{inn}/applications/{id:guid}/draft-checks` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/return` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/mandates/` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/mandates/{id:guid}/confirm` |  | ✅ |  |  |  |  |

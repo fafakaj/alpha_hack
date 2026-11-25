@@ -85,6 +85,39 @@ public sealed class MigrationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Agent_cabinet_keeps_existing_results_and_transfers_pending_revision_work()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = postgres.CreateServices(_clock, database: "migration_" + Guid.NewGuid().ToString("N")[..8]);
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261125114608_OutboxTrace", ct);
+        var now = _clock.GetUtcNow();
+        var draftId = await InsertOldAsync(db, "Draft", now);
+        var previousCheck = Guid.NewGuid();
+        var aiAction = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE loan_applications SET "Channel"='Agent', "DraftRevision"=2 WHERE "Id"={draftId};
+            INSERT INTO draft_checks ("Id","ApplicationId","Revision","Gate","Status","Message","StartedAt","FinishedAt","Attempt")
+            VALUES ({previousCheck},{draftId},1,'DocsReady','Passed','Документ приложен',{now},{now},1);
+            INSERT INTO outbox_messages ("Kind","SubjectId","Step","CreatedAt","AvailableAt","Attempts")
+            VALUES ('DraftCheck',{draftId},'2',{now},{now},0);
+            INSERT INTO ai_actions ("Id","At","Role","ActorId","CompanyInn","Request","Tool","Level","Input","Status","DecidedAt")
+            VALUES ({aiAction},{now},'Agent','agent-1','165552601875','Сохранить','CreateDraft',3,'null','Confirmed',{now});
+            """, ct);
+        await migrator.MigrateAsync(cancellationToken: ct);
+
+        var original = await db.DraftChecks.AsNoTracking().SingleAsync(c => c.Id == previousCheck, ct);
+        Assert.Equal(("DOCS_READY", "Документ приложен", 1), (original.Gate, original.Message, original.Attempt));
+        var current = await db.DraftChecks.Where(c => c.ApplicationId == draftId && c.Revision == 2).Select(c => c.Id).ToListAsync(ct);
+        Assert.Equal(8, current.Count);
+        Assert.Equal(current.Count, await db.Outbox.CountAsync(m => current.Contains(m.SubjectId) && m.ProcessedAt == null, ct));
+        Assert.False(await db.Outbox.AnyAsync(m => m.SubjectId == draftId && m.ProcessedAt == null, ct));
+        Assert.Equal(now, (await db.AiActions.AsNoTracking().SingleAsync(a => a.Id == aiAction, ct)).ConfirmedAt);
+    }
+
+    [Fact]
     public async Task Worker_on_empty_database_starts_only_after_migrations()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -1,4 +1,5 @@
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Domain.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
         var (status, title) = exception switch
         {
             StaleVersionException => (StatusCodes.Status409Conflict, "Данные изменились — обновите страницу"),
+            AiActionLimitException => (429, "Лимит действий агента"),
+            DraftChecksPendingException => (409, "Проверки ещё идут"),
             DomainException => (StatusCodes.Status422UnprocessableEntity, "Нарушено бизнес-правило"),
             NotFoundException => (StatusCodes.Status404NotFound, "Не найдено"),
             ExternalSourceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Внешний источник временно недоступен"),
@@ -27,8 +30,9 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(exception, "Необработанная ошибка {Path}", context.Request.Path);
 
+        if (exception is DraftChecksPendingException) context.Response.Headers.RetryAfter = "2";
         context.Response.StatusCode = status;
-        return await problems.TryWriteAsync(new ProblemDetailsContext
+        var details = new ProblemDetailsContext
         {
             HttpContext = context,
             Exception = exception,
@@ -39,6 +43,9 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
                 // Текст Kestrel про размер тела — по-английски и с числом байт: 413 описывает RequestBodyLimit.Describe
                 Detail = status is StatusCodes.Status500InternalServerError or StatusCodes.Status413PayloadTooLarge ? null : exception.Message,
             },
-        });
+        };
+        if (exception is DraftChecksPendingException) details.ProblemDetails.Extensions["retryAfter"] = 2;
+        if (exception is DraftChecksBlockedException blocked) details.ProblemDetails.Extensions["blocked"] = blocked.Messages;
+        return await problems.TryWriteAsync(details);
     }
 }

@@ -8,7 +8,7 @@ using AlfaVovremya.Domain.Products;
 namespace AlfaVovremya.Api;
 
 /// <summary>Предложение клиенту: без внутренней оценки, приоритета и контрольной группы.</summary>
-public sealed record ClientOfferDto(Guid Id, ProductCode Product, string ProductName, decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, bool Collateral, string Why, IReadOnlyList<string> Reasons,
+public record ClientOfferDto(Guid Id, ProductCode Product, string ProductName, decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, bool Collateral, string Why, IReadOnlyList<string> Reasons,
     bool NeedsAnalyst, bool WithBureau, DateTimeOffset ValidUntil, OfferStatus Status)
 {
     public static ClientOfferDto From(BankOffer o) => new(o.Id, o.Product, ProductCatalog.Get(o.Product).Name, o.Amount, o.TermMonths, o.Rate, o.MonthlyPayment, o.Collateral, OfferPolicy.Text(o.Trigger), o.Reasons,
@@ -16,6 +16,15 @@ public sealed record ClientOfferDto(Guid Id, ProductCode Product, string Product
 }
 
 public sealed record OfferPreferenceDto(bool Enabled, bool SoftBureau);
+
+public sealed record AgentBankOfferDto : ClientOfferDto
+{
+    public AgentBankOfferDto(BankOffer offer) : base(From(offer))
+        => (CompanyInn, CollateralType, CollateralValue) = (offer.CompanyInn, offer.CollateralType, offer.CollateralValue);
+    public string CompanyInn { get; }
+    public CollateralType? CollateralType { get; }
+    public decimal? CollateralValue { get; }
+}
 
 public sealed record DismissOfferRequest(string? Reason);
 

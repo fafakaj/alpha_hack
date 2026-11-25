@@ -76,7 +76,7 @@ static void DescribeContract(Microsoft.AspNetCore.OpenApi.OpenApiOptions o, Open
         {
             Type = SecuritySchemeType.Http,
             Scheme = "bearer",
-            Description = "Токен на 8 часов (accessToken): сотрудника банка — из POST /api/v1/backoffice/login, компании — из POST /api/v1/companies/{inn}/session",
+            Description = "Токен на 8 часов (accessToken): сотрудника банка — из POST /api/v1/backoffice/login, компании — из POST /api/v1/companies/{inn}/session, агента — из POST /api/v1/agent/login",
         };
         return Task.CompletedTask;
     });
@@ -103,6 +103,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 builder.Services.AddBackofficeAuth();
 builder.Services.AddClientAuth();
 builder.Services.AddAgentAuth();
+builder.Services.AddScoped<AgentAutonomyService>();
 
 // Защита от перебора и автоматизации: отправка заявок и симулятор
 builder.Services.AddRateLimiter(o =>

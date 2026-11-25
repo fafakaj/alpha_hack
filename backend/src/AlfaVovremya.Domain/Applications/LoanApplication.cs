@@ -50,7 +50,8 @@ public readonly record struct Author(string Name, ActorRole Role, string? Id = n
 public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note, ActorRole? Role = null, string? ActorId = null);
 
 /// <summary>Условия заявки, которые готовит агент и проверяет клиент.</summary>
-public sealed record DraftTerms(ProductCode Product, decimal Amount, int TermMonths, string Purpose, bool Collateral, bool Umbrella, Pledge? Pledge = null, IReadOnlyList<PlannedTranche>? Tranches = null);
+public sealed record DraftTerms(ProductCode Product, decimal Amount, int TermMonths, string Purpose, bool Collateral, bool Umbrella,
+    Pledge? Pledge = null, IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null);
 
 /// <summary>Statement — итоги разобранной выписки (только у выписки 1С/CSV); сам файл лежит в хранилище документов.</summary>
 public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null);
@@ -103,6 +104,7 @@ public sealed class LoanApplication : AggregateRoot
 
     public decimal? CollateralValue { get; private set; }
     public ApplicationSource Source { get; private set; }
+    public Guid? BankOfferId { get; private set; }
     public ConsentSet Consents { get; private set; }
     public ApplicationStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -262,7 +264,8 @@ public sealed class LoanApplication : AggregateRoot
             AgentName = agent.Name,
             AgentOrganization = agent.Organization,
             DraftRevision = 1,
-            Source = ApplicationSource.Manual,
+            Source = terms.OfferId.HasValue ? ApplicationSource.BankOffer : ApplicationSource.Manual,
+            BankOfferId = terms.OfferId,
             Status = ApplicationStatus.Draft,
             CreatedAt = now,
             UpdatedAt = now,
@@ -270,6 +273,7 @@ public sealed class LoanApplication : AggregateRoot
         };
         draft.ApplyTerms(terms);
         draft._history.Add(new ApplicationEvent(now, null, ApplicationStatus.Draft, agent.Actor, "Агент создал черновик", ActorRole.Agent, agent.Id));
+        if (terms.TrancheAdvice is { } advice) draft.RecordTrancheAdvice(advice, Author.Of(agent), now);
         return draft;
     }
 
@@ -281,19 +285,41 @@ public sealed class LoanApplication : AggregateRoot
         EnsureOwnAgent(agent);
         if (!StatusTransitions.NotSent.Contains(Status))
             throw new DomainException("Клиент уже подтвердил заявку — изменить её нельзя");
+        var previous = new DraftTerms(Product, Amount, TermMonths, Purpose, Collateral, Umbrella, Pledge);
+        if (terms.OfferId.HasValue && terms.OfferId != BankOfferId)
+            throw new DomainException("Привязать другое предложение к готовому черновику нельзя");
         ApplyTerms(terms);
+        TrancheAdvice = null;
         DraftRevision++;
         UpdatedAt = now;
         if (Status == ApplicationStatus.AwaitingClient)
             MoveTo(ApplicationStatus.Draft, Author.Of(agent), "Агент забрал заявку и изменил условия", now);
         else
             Log(new ApplicationEvent(now, Status, Status, agent.Actor, "Агент изменил условия", ActorRole.Agent, agent.Id));
+
+        void RecordChange(string field, string before, string after)
+        {
+            if (before != after)
+                Log(new ApplicationEvent(now, Status, Status, agent.Actor,
+                    $"Изменения: редакция {DraftRevision}, {field}: {before} → {after}", ActorRole.Agent, agent.Id));
+        }
+
+        RecordChange("продукт", ProductCatalog.Get(previous.Product).Name, ProductCatalog.Get(Product).Name);
+        RecordChange("сумма, ₽", previous.Amount.ToString("0.##"), Amount.ToString("0.##"));
+        RecordChange("срок, мес.", previous.TermMonths.ToString(), TermMonths.ToString());
+        RecordChange("цель", previous.Purpose, Purpose);
+        RecordChange("залог", PledgeDescription(previous.Pledge), PledgeDescription(Pledge));
+        RecordChange("поручительство", previous.Umbrella ? "да" : "нет", Umbrella ? "да" : "нет");
+        if (terms.TrancheAdvice is { } advice) RecordTrancheAdvice(advice, Author.Of(agent), now);
     }
 
-    public void SendToClient(AgentRef agent, DateTimeOffset now)
+    private static string PledgeDescription(Pledge? pledge) => pledge is null ? "без залога"
+        : $"{(pledge.Type == Domain.Products.CollateralType.RealEstate ? "недвижимость" : "оборудование")}, {pledge.Value:0.##} ₽";
+
+    public void SendToClient(AgentRef agent, DateTimeOffset now, string? acknowledgement = null)
     {
         EnsureOwnAgent(agent);
-        MoveTo(ApplicationStatus.AwaitingClient, Author.Of(agent), "Отправлена клиенту на подтверждение", now);
+        MoveTo(ApplicationStatus.AwaitingClient, Author.Of(agent), acknowledgement ?? "Отправлена клиенту на подтверждение", now);
     }
 
     /// <summary>Агент удаляет свой черновик. Отправленную клиенту заявку отклоняет сам клиент.</summary>
@@ -462,13 +488,15 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>Документ загружает клиент или агент с доступом к клиенту — автор виден в журнале.</summary>
     public void AttachDocument(ApplicationDocument document, Author author, DateTimeOffset now)
     {
-        if (Status is not (ApplicationStatus.Draft or ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
+        var agentDraft = Status == ApplicationStatus.Draft && author.Role == ActorRole.Agent && author.Id == AgentId;
+        if (!agentDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
             throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
         if (_documents.Count >= 20)
             throw new DomainException("Слишком много документов в заявке");
         // Документы просил аналитик — заявка возвращается к нему; просила проверка полноты — снова на конвейер
         var backTo = InfoRequest is { ByAnalyst: true } ? ApplicationStatus.ManualReview : ApplicationStatus.Validation;
         _documents.Add(document);
+        if (agentDraft) DraftRevision++;
         UpdatedAt = now;
         if (Status == ApplicationStatus.NeedInfo)
             MoveTo(backTo, author, $"Загружен документ: {document.FileName}", now);

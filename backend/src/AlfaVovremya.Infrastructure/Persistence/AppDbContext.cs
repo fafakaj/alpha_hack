@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Agents;
@@ -6,7 +7,6 @@ using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Autonomy;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
-using AlfaVovremya.Domain.DraftChecks;
 using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Offers;
 using AlfaVovremya.Domain.Scoring;
@@ -108,6 +108,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<DraftCheck> DraftChecks => Set<DraftCheck>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
     public DbSet<DocumentObject> DocumentObjects => Set<DocumentObject>();
 
@@ -118,7 +119,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<AgentCommission> AgentCommissions => Set<AgentCommission>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Loan> Loans => Set<Loan>();
-    public DbSet<DraftCheck> DraftChecks => Set<DraftCheck>();
     public DbSet<AiAction> AiActions => Set<AiAction>();
     public DbSet<BankOffer> BankOffers => Set<BankOffer>();
     public DbSet<OfferPreference> OfferPreferences => Set<OfferPreference>();
@@ -129,6 +129,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        DraftCheckStore.Configure(modelBuilder);
         modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
         modelBuilder.Entity<DataProtectionKeyRecord>().ToTable("data_protection_keys");
         modelBuilder.Entity<ClientCredential>(e =>
@@ -285,18 +286,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
         LoanModelConfiguration.Apply(modelBuilder);
         OfferModelConfiguration.Apply(modelBuilder);
-        modelBuilder.Entity<DraftCheck>(b =>
-        {
-            b.ToTable("draft_checks");
-            b.HasKey(c => c.Id);
-            b.Property(c => c.Id).ValueGeneratedNever();
-            b.Property(c => c.Gate).HasConversion<string>().HasMaxLength(20);
-            b.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
-            b.Property(c => c.Message).HasMaxLength(300);
-            b.Property(c => c.Action).HasMaxLength(100);
-            b.HasIndex(c => new { c.ApplicationId, c.Revision, c.Gate }).IsUnique();
-            b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
-        });
         modelBuilder.Entity<AiAction>(b =>
         {
             b.ToTable("ai_actions");
@@ -324,14 +313,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var steps = new List<OutboxMessage>();
-        // Черновик создан, исправлен или получил документ — проверки редакции в той же транзакции (J17-R2, R8)
-        foreach (var entry in ChangeTracker.Entries<LoanApplication>().Where(e => e.Entity.Status == ApplicationStatus.Draft).ToList())
-        {
-            var changed = entry.State == EntityState.Added || entry.Property(a => a.DraftRevision).IsModified
-                || ChangeTracker.Entries<ApplicationDocument>().Any(d => d.State == EntityState.Added && entry.Entity.Documents.Contains(d.Entity));
-            if (changed && entry.Entity.Channel == ApplicationChannel.Agent)
-                steps.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = entry.Entity.Id, Step = entry.Entity.DraftRevision.ToString(System.Globalization.CultureInfo.InvariantCulture) });
-        }
+        await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
@@ -372,10 +354,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         {
             foreach (var changed in mandate.DomainEvents.OfType<MandateChanged>())
                 Notifications.AddRange(NotificationRules.For(mandate, changed));
-            // Доступ продлён — черновики этого агента проверяются заново
-            if (mandate.DomainEvents.OfType<MandateChanged>().Any(e => e.Status == MandateStatus.Active))
-                foreach (var draft in await Applications.Where(a => a.AgentId == mandate.AgentId && a.CompanyInn == mandate.CompanyInn && a.Status == ApplicationStatus.Draft).Select(a => new { a.Id, a.DraftRevision }).ToListAsync(cancellationToken))
-                    steps.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = draft.Id, Step = draft.DraftRevision.ToString(System.Globalization.CultureInfo.InvariantCulture) });
             mandate.ClearDomainEvents();
         }
         if (steps.Count > 0)

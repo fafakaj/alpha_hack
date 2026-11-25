@@ -14,19 +14,47 @@ public sealed class AgentDraftService(
     AgentMandateService mandates,
     LoanApplicationService loans,
     IAgentRepository agents,
-    TimeProvider clock)
+    TimeProvider clock,
+    IDraftCheckStore checks,
+    Offers.OfferService? offers = null)
 {
     private const int MaxKeyLength = 50;
 
-    public async Task<LoanApplication> CreateAsync(AgentRef agent, string inn, DraftTerms terms, string? idempotencyKey, CancellationToken ct)
+    public Task<LoanApplication> CreateAsync(AgentRef agent, string inn, DraftTerms terms, string? idempotencyKey, CancellationToken ct)
     {
-        await mandates.EnsureAsync(agent, inn, MandateRights.PrepareApplications, ct);
         var company = new Inn(inn);
+        return agents.WithCreationLockAsync(agent.Id, company.Value, () => CreateUnderMandateAsync(agent, company, terms, idempotencyKey, ct), ct);
+    }
+
+    private async Task<LoanApplication> CreateUnderMandateAsync(AgentRef agent, Inn company, DraftTerms terms, string? idempotencyKey, CancellationToken ct)
+    {
+        await mandates.EnsureAsync(agent, company.Value, MandateRights.PrepareApplications, ct);
         terms = Rounded(terms);
         if (idempotencyKey is { Length: > MaxKeyLength }) throw new DomainException($"Idempotency-Key — до {MaxKeyLength} символов");
         // Ключи агентов и клиента не пересекаются
         var key = idempotencyKey is null ? null : $"{agent.Id}:{idempotencyKey}";
-        if (key is not null && await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) is { } existing) return existing;
+        LoanApplication OwnReplay(LoanApplication saved) =>
+            saved.AgentId == agent.Id && saved.Channel == ApplicationChannel.Agent ? saved
+                : throw new DuplicateRequestException();
+        if (key is not null && await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) is { } existing)
+            return OwnReplay(existing);
+        if (terms.OfferId is { } id)
+        {
+            var offer = offers is null ? null : await offers.FindAssignedAsync(agent, company.Value, id, ct);
+            var now = clock.GetUtcNow();
+            if (offer is null)
+                throw new NotFoundException("Предложение не найдено");
+            if (offer.Product != terms.Product || offer.Amount != terms.Amount || offer.TermMonths != terms.TermMonths || offer.Collateral != terms.Collateral)
+                throw new DomainException("Для черновика по предложению выберите предложенные условия");
+            if (offer.CollateralType is { } type && offer.CollateralValue is { } value)
+            {
+                var pledge = Domain.Products.Pledge.Create(type, value);
+                if (terms.Pledge is not null && terms.Pledge != pledge)
+                    throw new DomainException("Вид и стоимость залога должны совпадать с предложением банка");
+                terms = terms with { Pledge = pledge };
+            }
+            offer.View(now);
+        }
         var draft = LoanApplication.CreateDraft(company, agent, terms, key, clock.GetUtcNow());
         applications.Add(draft);
         try
@@ -36,7 +64,7 @@ public sealed class AgentDraftService(
         catch (DuplicateRequestException) when (key is not null)
         {
             // Двойной клик: параллельный запрос с тем же ключом сохранил черновик раньше
-            return await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) ?? throw new DomainException("Повторите запрос");
+            return OwnReplay(await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) ?? throw new DomainException("Повторите запрос"));
         }
         return draft;
     }
@@ -44,8 +72,22 @@ public sealed class AgentDraftService(
     public Task<LoanApplication> UpdateAsync(AgentRef agent, string inn, Guid id, DraftTerms terms, CancellationToken ct) =>
         MutateAsync(agent, inn, id, a => a.UpdateDraft(agent, Rounded(terms), clock.GetUtcNow()), ct);
 
-    public Task<LoanApplication> SendAsync(AgentRef agent, string inn, Guid id, CancellationToken ct) =>
-        MutateAsync(agent, inn, id, a => a.SendToClient(agent, clock.GetUtcNow()), ct);
+    public async Task<LoanApplication> SendAsync(AgentRef agent, string inn, Guid id, CancellationToken ct,
+        bool acknowledgeWarnings = false, ViewedDraftChecks? viewed = null)
+    {
+        var draft = await GetAsync(agent, inn, id, ct, MandateRights.PrepareApplications);
+        if (viewed is not null && viewed.Revision != draft.DraftRevision)
+            throw new StaleVersionException("Условия черновика изменились. Проверьте текущую редакцию перед отправкой");
+        var results = await checks.PrepareSendAsync(draft, ct);
+        if (results.Items.Any(c => c.Status is CheckStatus.Queued or CheckStatus.Running))
+            throw new DraftChecksPendingException();
+        if (viewed is not null && !string.Equals(viewed.Token, results.Token, StringComparison.Ordinal))
+            throw new StaleVersionException("Результаты проверок изменились. Ознакомьтесь с ними ещё раз");
+        var acknowledgement = DraftCheckPolicy.Validate(results, acknowledgeWarnings);
+        draft.SendToClient(agent, clock.GetUtcNow(), acknowledgement);
+        await applications.SaveChangesAsync(ct);
+        return draft;
+    }
 
     public Task<LoanApplication> DeleteAsync(AgentRef agent, string inn, Guid id, CancellationToken ct) =>
         MutateAsync(agent, inn, id, a => a.DeleteDraft(agent, clock.GetUtcNow()), ct);
@@ -54,8 +96,7 @@ public sealed class AgentDraftService(
     public async Task<LoanApplication> UploadDocumentAsync(AgentRef agent, string inn, Guid id, UploadedFile file, CancellationToken ct)
     {
         var application = await GetAsync(agent, inn, id, ct, MandateRights.UploadDocuments);
-        // В черновик документы можно добавить заранее: проверки сами пересчитаются (J17)
-        if (application.Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.Draft))
+        if (application.Status is not (ApplicationStatus.Draft or ApplicationStatus.NeedInfo))
             throw new DomainException("Банк сейчас не запрашивает документы по этой заявке");
         return await loans.UploadDocumentAsync(id, file, Author.Of(agent), ct);
     }

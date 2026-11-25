@@ -157,6 +157,9 @@ public sealed class FakeDocumentStore : IDocumentStore
 /// <summary>Доступы агентов в памяти; вознаграждения пишет БД (AppDbContext), здесь их нет.</summary>
 public sealed class InMemoryAgentRepository : IAgentRepository
 {
+    public Task<T> WithCreationLockAsync<T>(string agentId, string inn, Func<Task<T>> create, CancellationToken ct) => create();
+    public Task<T> WithRevocationLockAsync<T>(Guid id, string inn, Func<Task<T>> revoke, CancellationToken ct) => revoke();
+
     private readonly List<AgentMandate> _mandates = [];
 
     public Task<AgentMandate?> FindMandateAsync(Guid id, CancellationToken ct) => Task.FromResult(_mandates.FirstOrDefault(m => m.Id == id));

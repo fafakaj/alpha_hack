@@ -29,6 +29,57 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
             modelBuilder.HasSequence("loan_number_seq")
                 .StartsAt(1001L);
 
+            modelBuilder.Entity("AlfaVovremya.Application.Agents.DraftCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Gate")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "Revision", "Gate")
+                        .IsUnique();
+
+                    b.ToTable("draft_checks", (string)null);
+                });
+
             modelBuilder.Entity("AlfaVovremya.Application.Feed.FeedCard", b =>
                 {
                     b.Property<string>("Id")
@@ -307,6 +358,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("BankOfferId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -467,6 +521,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)");
 
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("DecidedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -508,58 +565,14 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ActorId", "At");
 
                     b.ToTable("ai_actions", (string)null);
-                });
-
-            modelBuilder.Entity("AlfaVovremya.Domain.DraftChecks.DraftCheck", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Action")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<Guid>("ApplicationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Attempt")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset?>("FinishedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Gate")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<int>("Revision")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ApplicationId", "Revision", "Gate")
-                        .IsUnique();
-
-                    b.ToTable("draft_checks", (string)null);
                 });
 
             modelBuilder.Entity("AlfaVovremya.Domain.Lending.Loan", b =>
@@ -1053,6 +1066,15 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.ToTable("document_contents", (string)null);
                 });
 
+            modelBuilder.Entity("AlfaVovremya.Application.Agents.DraftCheck", b =>
+                {
+                    b.HasOne("AlfaVovremya.Domain.Applications.LoanApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AlfaVovremya.Domain.Agents.AgentCommission", b =>
                 {
                     b.HasOne("AlfaVovremya.Domain.Applications.LoanApplication", null)
@@ -1159,15 +1181,6 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Navigation("Documents");
 
                     b.Navigation("History");
-                });
-
-            modelBuilder.Entity("AlfaVovremya.Domain.DraftChecks.DraftCheck", b =>
-                {
-                    b.HasOne("AlfaVovremya.Domain.Applications.LoanApplication", null)
-                        .WithMany()
-                        .HasForeignKey("ApplicationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlfaVovremya.Domain.Lending.Loan", b =>

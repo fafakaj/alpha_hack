@@ -13,7 +13,7 @@ const TITLE: Record<TrancheAdvice['advice'], string> = {
 export const canSplit = (product: ProductId) => product === 'growth' || product === 'secured';
 
 /** Совет сервера «частями или одной суммой»: одни и те же числа в калькуляторе, заявке и у аналитика */
-export function useTrancheAdvice(inn: string, product: ProductId, amount: number, termMonths: number, purpose: string, rate: number | undefined, plan: PlannedTranche[] | null, needAllNow = false) {
+export function useTrancheAdvice(inn: string, product: ProductId, amount: number, termMonths: number, purpose: string, rate: number | undefined, plan: PlannedTranche[] | null, needAllNow = false, fetchAdvice = loansApi.trancheAdvice) {
   const [state, setState] = useState<{ key: string; advice?: TrancheAdvice; error?: string } | null>(null);
   const key = JSON.stringify([inn, product, amount, termMonths, purpose, rate, plan, needAllNow]);
   const enabled = canSplit(product);
@@ -21,8 +21,7 @@ export function useTrancheAdvice(inn: string, product: ProductId, amount: number
     if (!enabled) return;
     let alive = true;
     const timer = window.setTimeout(() => {
-      loansApi
-        .trancheAdvice(inn, { product: product.toUpperCase(), amount, termMonths, purpose, rate, plan: plan ?? undefined, needAllNow })
+      fetchAdvice(inn, { product: product.toUpperCase(), amount, termMonths, purpose, rate, plan: plan ?? undefined, needAllNow })
         .then((advice) => alive && setState({ key, advice }))
         .catch((e: Error) => alive && setState({ key, error: e.message }));
     }, 300);
@@ -30,8 +29,9 @@ export function useTrancheAdvice(inn: string, product: ProductId, amount: number
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [key, enabled]);
-  return { advice: enabled ? state?.advice : undefined, error: enabled && state?.key === key ? state.error : undefined, fresh: state?.key === key };
+  }, [key, enabled, fetchAdvice]);
+  const fresh = enabled && state?.key === key;
+  return { advice: fresh ? state?.advice : undefined, error: fresh ? state?.error : undefined, fresh };
 }
 
 export function TrancheAdviceCard({ advice }: { advice: TrancheAdvice }) {

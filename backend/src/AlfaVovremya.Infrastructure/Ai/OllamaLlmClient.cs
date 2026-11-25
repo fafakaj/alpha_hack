@@ -17,6 +17,7 @@ public sealed class AiOptions
     public string Model { get; set; } = "qwen3:4b-instruct";
     /// <summary>Дольше ответа клиент не ждёт: после таймаута — ответ по правилам.</summary>
     public int TimeoutSeconds { get; set; } = 30;
+    public int MaxConcurrent { get; set; } = 2;
     public int ContextTokens { get; set; } = 4096;
     public double Temperature { get; set; } = 0.05;
 
@@ -42,28 +43,46 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
     private DateTimeOffset _unavailableUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _lastProbe = DateTimeOffset.MinValue;
     private bool _lastProbeOk;
+    // ILlmClient зарегистрирован как singleton, поэтому лимит общий для всех запросов API.
+    private readonly SemaphoreSlim _slots = new(Math.Max(0, options.Value.MaxConcurrent));
+    private readonly object _health = new();
 
     public string? Model => options.Value.Model;
 
     public async Task<bool> IsAvailableAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        if (now < _unavailableUntil) return false;
-        if (now - _lastProbe < TimeSpan.FromSeconds(30)) return _lastProbeOk;
+        ct.ThrowIfCancellationRequested();
+        if (_slots.CurrentCount == 0) return false;
+        lock (_health)
+        {
+            if (now < _unavailableUntil) return false;
+            if (now - _lastProbe < TimeSpan.FromSeconds(30)) return _lastProbeOk;
+        }
+        if (!_slots.Wait(0, ct)) return false;
+        var available = false;
         try
         {
             using var probe = CancellationTokenSource.CreateLinkedTokenSource(ct);
             probe.CancelAfter(TimeSpan.FromSeconds(2));
             var tags = await http.GetFromJsonAsync<TagsResponse>("api/tags", Json, probe.Token);
-            _lastProbeOk = tags?.Models?.Any(m => m.Name.StartsWith(options.Value.Model, StringComparison.OrdinalIgnoreCase)) == true;
-            if (!_lastProbeOk) logger.LogInformation("Ollama доступна, но модель {Model} ещё не скачана", options.Value.Model);
+            available = tags?.Models?.Any(m => m.Name.StartsWith(options.Value.Model, StringComparison.OrdinalIgnoreCase)) == true;
+            if (!available) logger.LogInformation("Ollama доступна, но модель {Model} ещё не скачана", options.Value.Model);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
         {
-            _lastProbeOk = false;
+            available = false;
         }
-        _lastProbe = now;
-        return _lastProbeOk;
+        finally
+        {
+            _slots.Release();
+        }
+        lock (_health)
+        {
+            _lastProbeOk = available;
+            _lastProbe = now;
+        }
+        return available;
     }
 
     public async Task<LlmResponse> ChatAsync(IReadOnlyList<LlmMessage> messages, IReadOnlyList<LlmToolDefinition> tools, CancellationToken ct) =>
@@ -91,6 +110,7 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(o.TimeoutSeconds));
+        if (!_slots.Wait(0, ct)) throw new LlmUnavailableException("Модель занята. Используем ответ по правилам");
         try
         {
             using var response = await http.PostAsJsonAsync("api/chat", request, Json, timeout.Token);
@@ -102,9 +122,13 @@ public sealed class OllamaLlmClient(HttpClient http, IOptions<AiOptions> options
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !ct.IsCancellationRequested)
         {
-            _unavailableUntil = clock.GetUtcNow().AddSeconds(o.CooldownSeconds);
+            lock (_health) _unavailableUntil = clock.GetUtcNow().AddSeconds(o.CooldownSeconds);
             logger.LogWarning("Ollama не ответила ({Error}); {Seconds} с работаем в режиме правил", ex.Message, o.CooldownSeconds);
             throw new LlmUnavailableException("LLM недоступна", ex);
+        }
+        finally
+        {
+            _slots.Release();
         }
     }
 

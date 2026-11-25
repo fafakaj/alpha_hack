@@ -37,16 +37,9 @@ public static class DependencyInjection
         services.AddScoped<AgentMandateService>();
         services.AddScoped<AgentDraftService>();
         // Проверки черновика: новый гейт — класс и строка здесь
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.ClientActiveGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.MandateValidGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.TermsAllowedGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.NoDuplicateGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.DocsReadyGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.TurnoverKnownGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.DataFreshGate>();
-        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.OfferMatchGate>();
+        foreach (var implementation in DraftGates.Types.Values)
+            services.AddScoped(typeof(DraftChecks.IDraftGate), implementation);
         services.AddScoped<DraftChecks.DraftCheckService>();
-        services.AddScoped<IOutboxHandler, DraftChecks.DraftCheckHandler>();
         services.AddOptions<Autonomy.AutonomyOptions>();
         services.AddScoped<Autonomy.AgentAutopilot>();
         services.AddScoped<NotificationService>();

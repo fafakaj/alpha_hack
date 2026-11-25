@@ -237,6 +237,7 @@ export function BackofficeCard() {
           <Typography.Title tag="h1" view="medium">
             {app.number} · {c?.name ?? `ИНН ${app.companyInn}`}
           </Typography.Title>
+          {app.agent && <p>Агентский канал · {app.agent.name} · {app.agent.organization}</p>}
           <p>
             {productById(app.productId).name} · {formatRubShort(app.amount)} · {app.termMonths} мес. · {app.purpose}
             {app.collateral && (app.pledge ? ` · залог: ${COLLATERAL_LABEL[app.pledge.type].toLowerCase()}, оценка ${formatRubShort(app.pledge.value)}` : ' · залог')}
@@ -460,7 +461,7 @@ export function BackofficeCard() {
                       <b>{STATUS_LABEL[e.to]}</b>
                       {e.note && <div className="muted">{e.note}</div>}
                     </td>
-                    <td className="muted">{e.actor}</td>
+                    <td className="muted">{({AGENT:'Агент', CLIENT:'Клиент', UNDERWRITER:'Аналитик', SYSTEM:'Система'} as Record<string,string>)[e.role ?? '']} · {e.actor}</td>
                   </tr>
                 ))}
               </tbody>

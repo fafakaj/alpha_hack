@@ -29,7 +29,11 @@ public sealed class ClientActiveGate(IBorrowerDataGateway gateway) : IDraftGate
     {
         var company = await gateway.FindRegistrationAsync(draft.CompanyInn, ct);
         if (company is null) return GateResult.Block("Компании нет в реестре", "Проверьте ИНН");
-        return company.Status == Domain.Borrowers.RegistryStatus.Active ? GateResult.Ok("Компания действует") : GateResult.Block("Компания не действует по данным реестра", "Заявку подать нельзя");
+        if (company.Status != Domain.Borrowers.RegistryStatus.Active)
+            return GateResult.Block("Компания не действует по данным реестра", "Проверьте ИНН");
+        return (await gateway.GetAccountProfileAsync(draft.CompanyInn, ct)).HasStatements
+            ? GateResult.Ok("Действующий клиент банка")
+            : GateResult.Block("Банк не видит действующего расчётного счёта компании", "Проверьте ИНН");
     }
 }
 
@@ -89,7 +93,8 @@ public sealed class DocsReadyGate : IDraftGate
     public DraftGateCode Code => DraftGateCode.DocsReady;
 
     public Task<GateResult> CheckAsync(LoanApplication draft, CancellationToken ct) => Task.FromResult(
-        draft.Product is not (ProductCode.Secured or ProductCode.Growth) ? GateResult.Ok("Документы для продукта не нужны")
+        draft.Product is not (ProductCode.Secured or ProductCode.Growth) ? (draft.Documents.Count > 0
+            ? GateResult.Ok("Документы приложены") : GateResult.Warn("К черновику пока не приложены документы", "Загрузить документ"))
         : draft.Documents.Any(d => d.Kind == DocumentKind.Other) ? GateResult.Ok("Документы приложены")
         : GateResult.Warn(draft.Product == ProductCode.Secured ? "Нет отчёта об оценке залога" : "Нет документа о цели кредита", "Загрузить"));
 }
@@ -122,11 +127,16 @@ public sealed class OfferMatchGate(IOfferRepository offers, TimeProvider clock) 
 
     public async Task<GateResult> CheckAsync(LoanApplication draft, CancellationToken ct)
     {
-        var now = clock.GetUtcNow();
-        var offer = (await offers.ListByCompanyAsync(draft.CompanyInn, ct)).FirstOrDefault(o => o.Product == draft.Product && o.ValidUntil > now && o.AgentId == draft.AgentId && o.Status is OfferStatus.Sent or OfferStatus.Viewed);
-        if (offer is null) return GateResult.Ok("Предложения банка на этот продукт у вас нет");
-        return offer.Amount == draft.Amount && offer.TermMonths == draft.TermMonths
+        if (draft.BankOfferId is not { } id) return GateResult.Ok("Черновик создан без предложения банка");
+        var offer = await offers.FindAsync(id, ct);
+        if (offer is null || offer.CompanyInn != draft.CompanyInn || offer.AgentId != draft.AgentId ||
+            offer.Channel != OfferChannel.Agent || offer.Control)
+            return GateResult.Warn("Предложение недоступно", "Сверьте условия с клиентом");
+        if (offer.ValidUntil <= clock.GetUtcNow() || offer.Status is not (OfferStatus.Sent or OfferStatus.Viewed))
+            return GateResult.Warn("Предложение банка уже не действует", "Сверьте условия с клиентом");
+        return offer.Product == draft.Product && offer.Amount == draft.Amount && offer.TermMonths == draft.TermMonths
+            && offer.Collateral == draft.Collateral && offer.CollateralType == draft.CollateralType && offer.CollateralValue == draft.CollateralValue
             ? GateResult.Ok("Условия совпадают с предложением банка")
-            : GateResult.Warn($"Банк предлагал {offer.Amount:N0} ₽ на {offer.TermMonths} мес. — условия другие", "Сверьте с клиентом");
+            : GateResult.Warn($"Условия черновика отличаются от предложения банка на {offer.Amount:N0} ₽ на {offer.TermMonths} мес.", "Сверьте условия с клиентом");
     }
 }

@@ -156,6 +156,10 @@ public sealed class BankOffer
 
     public bool IsOpen => Status is OfferStatus.New or OfferStatus.Sent or OfferStatus.Viewed;
 
+    public bool AssignedTo(string agentId, string inn, DateTimeOffset now) =>
+        !Control && Channel == OfferChannel.Agent && AgentId == agentId && CompanyInn == inn &&
+        Status is (OfferStatus.Sent or OfferStatus.Viewed) && ValidUntil > now;
+
     /// <summary>Клиент видит отправленное ему, пока действует. Переданное агенту клиенту покажет агент.</summary>
     public bool VisibleToClient(DateTimeOffset now) => !Control && Channel is OfferChannel.Client or OfferChannel.Campaign && Status is OfferStatus.Sent or OfferStatus.Viewed && ValidUntil > now;
 

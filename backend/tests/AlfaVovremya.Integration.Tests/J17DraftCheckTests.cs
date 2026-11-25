@@ -68,14 +68,14 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
         Assert.All((await StatesAsync(services, id)).Values, s => Assert.Equal(DraftCheckStatus.Queued, s)); // форма не ждёт проверок
         await Assert.ThrowsAsync<ChecksRunningException>(() => InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, false, Ct)));
 
-        Assert.Equal(1, await WorkAsync(services));
+        Assert.Equal(DraftGates.Types.Count, await WorkAsync(services));
         var states = await StatesAsync(services, id);
         Assert.Equal(DraftCheckStatus.Warning, states[DraftGateCode.DocsReady]);
         Assert.Equal(7, states.Values.Count(s => s == DraftCheckStatus.Passed));
         await Assert.ThrowsAsync<DomainException>(() => InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, false, Ct))); // предупреждение не подтверждено
 
         await InAsync<AgentDraftService>(services, d => d.UploadDocumentAsync(Agent, Coffee, id, new UploadedFile("договор.pdf", "application/pdf", "%PDF-1.4"u8.ToArray()), Ct));
-        Assert.Equal(1, await WorkAsync(services)); // документ сам поставил проверку
+        Assert.Equal(DraftGates.Types.Count, await WorkAsync(services)); // документ сам поставил проверку
         Assert.All((await StatesAsync(services, id)).Values, s => Assert.Equal(DraftCheckStatus.Passed, s));
         await InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, false, Ct));
         var summary = await GetAsync<DraftCheckService, DraftCheckSummary>(services, async c => await c.SummaryForClientAsync((await services.CreateScope().ServiceProvider.GetRequiredService<ILoanApplicationRepository>().FindAsync(id, Ct))!, Ct));
@@ -106,7 +106,7 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
         Assert.Equal(DraftCheckStatus.Passed, states[DraftGateCode.NoDuplicate]); // остальные гейты от источника не зависят
         await InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, true, Ct));
         var sent = await GetAsync<AgentDraftService, LoanApplication>(services, d => d.GetAsync(Agent, Coffee, id, Ct));
-        Assert.Contains(sent.History, h => h.Note?.StartsWith("Отправлено с предупреждениями", StringComparison.Ordinal) == true);
+        Assert.Contains(sent.History, h => h.Note?.Contains("TURNOVER_KNOWN", StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class J17DraftCheckTests(PostgresFixture postgres)
         var id = await DraftAsync(services);
         await InAsync<LoanApplicationService>(services, s => s.SubmitAsync(Coffee, new SubmitApplicationCommand(ProductCode.Growth, 2_000_000, 24, "Своя", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual), "Клиент", null, Ct));
         await WorkAsync(services);
-        var error = await Assert.ThrowsAsync<DomainException>(() => InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, true, Ct)));
+        var error = await Assert.ThrowsAsync<DraftChecksBlockedException>(() => InAsync<DraftCheckService>(services, c => c.SendAsync(Agent, Coffee, id, true, Ct)));
         Assert.Contains("открытая заявка", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("A-", error.Message, StringComparison.Ordinal); // номер чужой заявки агенту не раскрываем
     }
