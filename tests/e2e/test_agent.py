@@ -162,7 +162,7 @@ def test_agent_and_client_see_and_confirm_a_renewal_in_their_cabinets(page, agen
 
 @pytest.mark.browser
 def test_agent_can_open_superseded_checks_for_the_previous_revision(page, agent, active_draft):
-    # verifies: J17-R7
+    # verifies: J5-R3 J17-R7
     draft, path = active_draft
     revision = draft["agent"]["revision"]
     agent.call("PUT", path + f"?expectedRevision={revision}", {
@@ -173,6 +173,7 @@ def test_agent_can_open_superseded_checks_for_the_previous_revision(page, agent,
     page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
     page.goto(WEB + path)
     summary = page.get_by_text(f"Устаревшие проверки редакции {revision}", exact=True)
+    expect(page.get_by_text("Кредитная оценка · Видно только банку")).to_be_visible()
     summary.click()
     expect(page.locator("details[open] li")).to_have_count(8)
 

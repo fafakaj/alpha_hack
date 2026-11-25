@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import BANK_WEB, PASSWORD, WEB, new_inn
+from conftest import BANK_WEB, PASSWORD, WEB, as_staff, new_inn
 
 pytestmark = pytest.mark.browser
 
@@ -11,13 +11,6 @@ pytestmark = pytest.mark.browser
 def as_persona(page, persona="coffee", name="Анна Смирнова"):
     page.goto(f"{WEB}/start")
     page.evaluate("s => localStorage.setItem('alfa-vovremya-session', JSON.stringify(s))", {"personaId": persona, "userName": name, "role": "Владелец"})
-
-
-def as_staff(page, login):
-    page.goto(f"{BANK_WEB}/backoffice")
-    page.locator("form input:not([type=checkbox]):not([type=password])").first.fill(login)
-    page.locator("input[type=password]").fill("alfa-demo")
-    page.locator("form button[type=submit]").click()
 
 
 def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):

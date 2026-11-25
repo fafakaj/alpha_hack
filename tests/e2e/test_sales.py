@@ -1,5 +1,5 @@
 import pytest
-from conftest import wait_until
+from conftest import as_staff, wait_until
 
 pytestmark = pytest.mark.api
 
@@ -20,6 +20,22 @@ def test_manager_scans_client_with_gap_offer_is_created(offered):
 def test_client_before_sending_sees_no_offer(offered):
     coffee, _ = offered
     assert coffee.get(f"{coffee.base}/offers") == []
+
+
+@pytest.mark.browser
+def test_manager_offer_explains_who_can_see_the_risk_estimate(page, offered):
+    # verifies: J1-R13 J5-R3
+    _, offer = offered
+    as_staff(page, "manager")
+    name = offer.get("companyName") or f"ИНН {offer['companyInn']}"
+    row = page.get_by_role("row").filter(has_text=name).filter(has_text=offer["productName"])
+    path = "/api/v1/backoffice/offers/" + offer["id"]
+    with page.expect_response(lambda response: response.url.endswith(path)) as loaded:
+        row.get_by_role("button").click()
+    assert loaded.value.ok
+    card = page.get_by_role("region", name="Карточка предложения")
+    card.get_by_text("Вероятность дефолта · Видно только кредитному аналитику банка").wait_for()
+    card.get_by_role("heading", name="Аргументы").wait_for()
 
 
 @pytest.mark.journey

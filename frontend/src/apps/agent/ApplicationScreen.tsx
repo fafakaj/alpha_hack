@@ -5,6 +5,7 @@ import { formatDate, formatPercent, formatRub } from '../../shared/domain/money'
 import { STATUS_LABEL } from '../../shared/domain/status';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
+import { Hidden } from '../../shared/access/Hidden';
 import type { PlannedTranche, TrancheAdvice, loansApi } from '../../shared/api/loans';
 import type { ProductId } from '../../shared/domain/types';
 import type { AssignedOffer } from './api';
@@ -479,6 +480,7 @@ function Details({
         </p>
         <h3>{app.nextStep.title}</h3>
         <p>{app.nextStep.hint}</p>
+        <Hidden label="Кредитная оценка" />
         {app.infoRequest && <p>Запрос банка: {app.infoRequest.what}</p>}
         {loan && <p>Кредит: {loan}</p>}
         {app.decision?.offer && (

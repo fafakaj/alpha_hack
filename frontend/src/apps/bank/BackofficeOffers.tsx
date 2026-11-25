@@ -6,6 +6,7 @@ import { useOutletContext } from 'react-router-dom';
 import { offersApi, type Campaign, type FunnelRow, type ManagerOffer, type OfferCard, type OfferTrigger } from '../../shared/api/offers';
 import { INDUSTRY_LABEL } from '../../shared/domain/types';
 import { GatedButton } from '../../shared/access/Gated';
+import { Hidden } from '../../shared/access/Hidden';
 import { usePolled } from '../../shared/ui/LoanBits';
 import { companyName } from '../../shared/domain/loans';
 import { OFFER_STATUS, TRIGGER_LABEL, formatUntil, share } from '../../shared/domain/offers';
@@ -190,6 +191,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
       <p>
         {TRIGGER_LABEL[offer.trigger]}. Платёж {formatRub(offer.monthlyPayment)} в месяц, действует до {formatUntil(offer.validUntil)}. <OfferBadge offer={offer} />
       </p>
+      {manager && <Hidden label="Вероятность дефолта" who="кредитному аналитику банка" />}
       <div className="grid-2">
         <div>
           <h4>Аргументы</h4>
