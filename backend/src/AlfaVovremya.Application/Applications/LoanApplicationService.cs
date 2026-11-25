@@ -294,6 +294,17 @@ public sealed class LoanApplicationService(
     public Task<IReadOnlyList<LoanApplication>> ListForBackofficeAsync(ApplicationStatus? status, CancellationToken ct) =>
         repository.ListAsync(status, 200, ct);
 
+    public async Task<LoanApplication> RecordCollateralReviewAsync(Guid id, CollateralFinding? kind, string? evidence, string analyst, string login, CancellationToken ct)
+    {
+        var application = await GetAsync(id, ct);
+        application.RecordCollateralReview(kind ?? BankMessage.Interpret(evidence), evidence, analyst, login, clock.GetUtcNow());
+        await repository.SaveChangesAsync(ct);
+        return application;
+    }
+
+    public Task<LoanApplication> ConfirmStatementReceiptAsync(Guid id, Guid documentId, string analyst, string login, CancellationToken ct) =>
+        MutateAsync(id, a => a.ConfirmStatementReceipt(documentId, analyst, login, clock.GetUtcNow()), ct);
+
     private async Task<LoanApplication> MutateAsync(Guid id, Action<LoanApplication> action, CancellationToken ct)
     {
         var application = await LoadAsync(id, ct);

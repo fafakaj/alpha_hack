@@ -1,7 +1,7 @@
 // Состояние кабинета. Источник правды — API бэкенда: заявки, решения, статусы конвейера.
 // Локально храним «сессию» (какая компания зашла); токен кабинета компании — в api/client.ts.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError, clearClientSession, BANK_AUTH_EVENT, CLIENT_AUTH_EVENT, hasBankToken, setActor, setBankToken, startClientSession, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
+import { api, ApiError, clearClientSession, BANK_AUTH_EVENT, CLIENT_AUTH_EVENT, hasBankToken, setActor, setBankToken, startClientSession, type CollateralFinding, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
 import { PERSONAS, personaById } from '../domain/personas';
 import type { LoanApplication } from '../domain/types';
 
@@ -40,6 +40,8 @@ interface Store {
   sign(id: string): Promise<void>;
   cancel(id: string): Promise<void>;
   underwriterDecide(id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms): Promise<void>;
+  confirmStatementReceipt(id: string, documentId: string): Promise<void>;
+  recordCollateral(id: string, kind: CollateralFinding | null, evidence: string): Promise<void>;
   returnForRework(id: string, comment: string): Promise<void>;
   retryPipeline(id: string): Promise<void>;
   reset(): Promise<void>;
@@ -213,6 +215,8 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
       sign: (id) => run(() => api.sign(inn, id)),
       cancel: (id) => run(() => api.cancel(inn, id)),
       underwriterDecide: (id, outcome, comment, terms) => run(() => api.decide(id, outcome, comment, terms)),
+      confirmStatementReceipt: (id, documentId) => run(() => api.confirmStatementReceipt(id, documentId)),
+      recordCollateral: (id, kind, evidence) => run(() => api.recordCollateral(id, kind, evidence)),
       returnForRework: (id, comment) => run(() => api.returnForRework(id, comment)),
       retryPipeline: (id) => run(() => api.retryPipeline(id)),
       reset: () => run(() => api.reset()),

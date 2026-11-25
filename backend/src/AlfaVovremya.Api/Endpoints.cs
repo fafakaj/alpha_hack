@@ -199,6 +199,14 @@ public static class Endpoints
             .Produces(StatusCodes.Status200OK, typeof(byte[]), "application/octet-stream")
             .Problems(NotFound)
             .WithSummary("Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора");
+        backoffice.MapPost("/applications/{id:guid}/documents/{documentId:guid}/receipt", async (Guid id, Guid documentId, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.ConfirmStatementReceiptAsync(id, documentId, BackofficeAuth.Actor(user), BackofficeAuth.Login(user), ct)))
+            .Problems(NotFound, Conflict, Unprocessable)
+            .WithSummary("Аналитик подтверждает получение конкретной версии выписки по заявке");
+        backoffice.MapPost("/applications/{id:guid}/collateral-review", async (Guid id, CollateralReviewRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
+                ApplicationDto.From(await s.RecordCollateralReviewAsync(id, r.Kind, r.Evidence, BackofficeAuth.Actor(user), BackofficeAuth.Login(user), ct)))
+            .Problems(BadRequest, NotFound, Unprocessable)
+            .WithSummary("Сообщить участникам заявки результат проверки обеспечения");
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
                 ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms, BackofficeAuth.Login(user))))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable)

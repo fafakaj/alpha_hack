@@ -198,6 +198,7 @@ export interface LoanApplication {
   updatedAt: number;
   events: AppEvent[];
   documents: string[];
+  statementFiles?: Array<{ id: string; fileName: string; uploadedAt: string; statement?: { from: string; to: string }; bankReceivedAt?: string; bankReceivedBy?: string }>;
   decision?: Decision;
   enrichmentRetries: number;
   source: 'manual' | 'radar' | 'simulator' | 'bank_offer';

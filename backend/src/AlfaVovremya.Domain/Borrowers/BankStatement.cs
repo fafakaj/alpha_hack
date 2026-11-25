@@ -55,7 +55,8 @@ public sealed record StatementSummary(
     IReadOnlyList<decimal> MonthlyInflow,
     IReadOnlyList<StatementOutflow> Recurring,
     string Sha256,
-    decimal NonRevenueInflow = 0)
+    decimal NonRevenueInflow = 0,
+    bool HasDeclaredPeriod = false)
 {
     public const int MinDays = 90;
 

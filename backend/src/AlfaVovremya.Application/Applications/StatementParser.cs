@@ -81,7 +81,8 @@ public sealed class StatementParser
             MonthlyInflow(revenue, from, to),
             RecurringOutflows(operations, from, to),
             Convert.ToHexStringLower(SHA256.HashData(content)),
-            inflow - revenueInflow);
+            inflow - revenueInflow,
+            totals.From.HasValue && totals.To.HasValue);
     }
 
     private sealed record Totals(DateOnly? From, DateOnly? To, decimal? Opening, decimal? Closing, decimal? Inflow, decimal? Outflow);

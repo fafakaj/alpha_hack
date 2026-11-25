@@ -89,6 +89,9 @@ public sealed class AgentDraftService(
         return draft;
     }
 
+    public Task<LoanApplication> SetContactAsync(AgentRef agent, string inn, Guid id, ContactAgreement? agreement, DateTimeOffset expectedUpdate, CancellationToken ct) =>
+        MutateAsync(agent, inn, id, a => a.SetContact(agent, agreement, expectedUpdate, clock.GetUtcNow()), ct);
+
     public Task<LoanApplication> DeleteAsync(AgentRef agent, string inn, Guid id, CancellationToken ct) =>
         MutateAsync(agent, inn, id, a => a.DeleteDraft(agent, clock.GetUtcNow()), ct);
 
@@ -127,7 +130,14 @@ public sealed class AgentDraftService(
     {
         var now = clock.GetUtcNow();
         return (await ListAsync(agent, ct))
-            .Select(a => (Application: a, Step: NextSteps.For(a, ActorRole.Agent, now)))
+            .Select(a =>
+            {
+                var step = NextSteps.For(a, ActorRole.Agent, now);
+                if (!step.Yours && !a.IsStalled && !a.OfferExpired(now) && a.PendingDecision is null
+                    && a.CurrentContact()?.Contact?.ForAgent(now) is { Yours: true } check)
+                    step = check;
+                return (Application: a, Step: step);
+            })
             .Where(t => t.Step.Yours)
             .OrderBy(t => t.Application.UpdatedAt)
             .ToList();

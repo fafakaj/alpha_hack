@@ -2,7 +2,7 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { api, type AiPoints, type ClientDebtDto, type CounterOfferPreview, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../../shared/api/client';
+import { api, type AiPoints, type ClientDebtDto, type CollateralFinding, type CounterOfferPreview, type EnrichmentSnapshotDto, type UnderwriterTerms } from '../../shared/api/client';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { GatedButton } from '../../shared/access/Gated';
 import { DecisionPassport } from '../../shared/ui/DecisionPassport';
@@ -177,6 +177,78 @@ function LimitSummary({ decision, pledge, debt }: { decision: Decision; pledge?:
   );
 }
 
+function StatementReceipts({ app }: { app: LoanApplication }) {
+  const store = useStore();
+  const [pending, setPending] = useState('');
+  const [error, setError] = useState('');
+  if (!app.statementFiles?.length) return null;
+  async function confirm(id: string) {
+    setPending(id);
+    setError('');
+    try {
+      await store.confirmStatementReceipt(app.id, id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending('');
+    }
+  }
+  return (
+    <details>
+      <summary>Получение выписок</summary>
+      {app.statementFiles.map((file) => (
+        <div key={file.id} className="stack">
+          <strong>{file.fileName}</strong>
+          <small>{file.statement ? `${file.statement.from} — ${file.statement.to}` : 'Период неизвестен'} · ID {file.id}</small>
+          {file.bankReceivedAt
+            ? <span>Получение подтвердил {file.bankReceivedBy}, {formatTime(Date.parse(file.bankReceivedAt))}</span>
+            : <button disabled={!!pending} onClick={() => void confirm(file.id)}>Подтвердить получение</button>}
+        </div>
+      ))}
+      {error && <p role="alert">{error}</p>}
+    </details>
+  );
+}
+
+function CollateralReviewForm({ id }: { id: string }) {
+  const store = useStore();
+  const [kind, setKind] = useState<CollateralFinding | ''>('');
+  const [evidence, setEvidence] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  async function save() {
+    if (!evidence.trim() || saving) return;
+    setSaving(true);
+    try {
+      await store.recordCollateral(id, kind || null, evidence.trim());
+      setEvidence('');
+      setKind('');
+      setMessage('Запись сохранена в истории заявки.');
+    } catch (e) {
+      setMessage((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <details>
+      <summary>Проверка обеспечения</summary>
+      <label className="uw-label" htmlFor="collateral-finding">Результат проверки банка</label>
+      <select id="collateral-finding" value={kind} disabled={saving} onChange={(e) => { setKind(e.target.value as CollateralFinding | ''); setMessage(''); }}>
+        <option value="">Определить по тексту сообщения</option>
+        <option value="LOWER_VALUATION">Оценка банка ниже оценки клиента</option>
+        <option value="COVERAGE_SHORTFALL">Банк подтвердил нехватку обеспечения</option>
+        <option value="LARGER_AMOUNT">Банк предложил рассмотреть большую сумму</option>
+        <option value="RESOLVED">Вопрос об обеспечении закрыт</option>
+      </select>
+      <label className="uw-label" htmlFor="collateral-evidence">Что установил банк? Запись увидят клиент и его агент.</label>
+      <textarea id="collateral-evidence" className="uw-comment" maxLength={400} disabled={saving} value={evidence} onChange={(e) => { setEvidence(e.target.value); setMessage(''); }} />
+      <Button view="secondary" size={40} disabled={!evidence.trim() || saving} onClick={() => void save()}>Сохранить результат</Button>
+      <p role="status">{message}</p>
+    </details>
+  );
+}
+
 /** Что аналитик чаще всего просит у клиента — кнопкой в комментарий */
 const DOCUMENT_PRESETS = [
   'Выписка по счёту в другом банке за 6 месяцев (1С или CSV)',
@@ -332,6 +404,7 @@ export function BackofficeCard() {
         <div className="stack">
           <div className="card">
             <h3>Решение аналитика</h3>
+            {(canDecide || app.status === 'NEED_INFO') && <StatementReceipts key={app.id} app={app} />}
             {canDecide && pending && (
               <div className="uw-pending" role="status">
                 <b>Ждёт второй подписи</b>
@@ -391,6 +464,7 @@ export function BackofficeCard() {
                   </p>
                 )}
                 <p className="small muted">Автоматическое предложение: {d?.offer ? `${formatRubShort(d.offer.amount)} под ${formatPercent(d.offer.rate)}` : 'нет'}.</p>
+                {!app.delay && <CollateralReviewForm key={app.id} id={app.id} />}
                 <label className="uw-label" htmlFor="uw-comment">
                   Комментарий — виден в истории заявки
                 </label>

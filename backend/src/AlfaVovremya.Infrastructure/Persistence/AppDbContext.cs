@@ -190,6 +190,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 h.Property(e => e.Note).HasMaxLength(500);
                 h.Property(e => e.Role).HasConversion<string>().HasMaxLength(20);
                 h.Property(e => e.ActorId).HasMaxLength(100);
+                JsonColumn(h.Property(e => e.Contact));
+                h.Property(e => e.CollateralFinding).HasConversion<string>().HasMaxLength(30);
             });
             b.Navigation(a => a.History).UsePropertyAccessMode(PropertyAccessMode.Field);
 

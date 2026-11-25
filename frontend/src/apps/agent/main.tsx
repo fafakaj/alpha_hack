@@ -169,7 +169,7 @@ function Cabinet() {
             <Route path="/agent/clients/:inn/new" element={<DraftEditor data={data} refresh={refresh} />} />
             <Route
               path="/agent/clients/:inn/applications/:id"
-              element={<ApplicationScreen clients={data.clients} refresh={refresh} />}
+              element={<ApplicationScreen applications={data.applications} clients={data.clients} refresh={refresh} />}
             />
             <Route path="/agent/commissions" element={<Commissions data={data} />} />
             <Route path="/agent/notifications" element={<Notifications data={data} refresh={refresh} />} />

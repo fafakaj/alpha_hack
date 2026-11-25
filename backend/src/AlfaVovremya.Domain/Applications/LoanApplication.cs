@@ -47,14 +47,27 @@ public readonly record struct Author(string Name, ActorRole Role, string? Id = n
 }
 
 /// <summary>Role и ActorId надёжно различают агента, клиента и банк; у записей до агентского канала роль проставила миграция.</summary>
-public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note, ActorRole? Role = null, string? ActorId = null);
+public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note, ActorRole? Role = null, string? ActorId = null,
+    CollateralFinding? CollateralFinding = null, ContactAgreement? Contact = null, bool? ContactClosed = null);
+
+public enum CollateralFinding { LowerValuation, CoverageShortfall, Resolved, LargerAmount, AwaitBank, ClarifyMessage, OptionalStatement, RequiredStatement, RequiredDocument }
 
 /// <summary>Условия заявки, которые готовит агент и проверяет клиент.</summary>
 public sealed record DraftTerms(ProductCode Product, decimal Amount, int TermMonths, string Purpose, bool Collateral, bool Umbrella,
     Pledge? Pledge = null, IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null);
 
 /// <summary>Statement — итоги разобранной выписки (только у выписки 1С/CSV); сам файл лежит в хранилище документов.</summary>
-public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null);
+public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null)
+{
+    public DateTimeOffset? BankReceivedAt { get; private set; }
+    public string? BankReceivedBy { get; private set; }
+
+    internal void MarkReceived(string analyst, DateTimeOffset now)
+    {
+        BankReceivedBy = analyst;
+        BankReceivedAt = now;
+    }
+}
 
 /// <summary>Что банк просит у клиента, пока заявка ждёт документы: текст аналитика (ByAnalyst) или проверки полноты.</summary>
 public sealed record InfoRequest(string What, bool ByAnalyst, DateTimeOffset At);
@@ -734,6 +747,61 @@ public sealed class LoanApplication : AggregateRoot
         UnderwriterVerdict.RequestInfo => "запросить документы",
         _ => "отказать",
     };
+
+    public void RecordCollateralReview(CollateralFinding kind, string? evidence, string analyst, string login, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.ManualReview);
+        if (PendingDecision is not null || IsStalled)
+            throw new DomainException("Вернитесь к рассмотрению заявки, чтобы обновить сведения об обеспечении");
+        if (!Enum.IsDefined(kind) || string.IsNullOrWhiteSpace(evidence) || evidence.Trim().Length > 400)
+            throw new DomainException("Укажите результат проверки обеспечения и комментарий до 400 символов");
+        var note = evidence.Trim();
+        ApplicationReference.Check(this, note);
+        if (CurrentCollateralReview() is { } previous && previous.CollateralFinding == kind && previous.Note == note)
+            return;
+        Log(new ApplicationEvent(now, Status, Status, analyst, note, ActorRole.Underwriter, login, kind));
+        UpdatedAt = _history[^1].At;
+    }
+
+    public void ConfirmStatementReceipt(Guid documentId, string analyst, string login, DateTimeOffset now)
+    {
+        var file = _documents.SingleOrDefault(d => d.Id == documentId)
+            ?? throw new DomainException("Файл не найден в этой заявке");
+        if (file.Kind != DocumentKind.BankStatement) throw new DomainException("Выберите выписку по счёту");
+        if (file.BankReceivedAt.HasValue) return;
+        if (Status is not (ApplicationStatus.ManualReview or ApplicationStatus.NeedInfo))
+            throw new DomainException("Получение выписки можно подтвердить на рассмотрении или при запросе документов");
+        file.MarkReceived(analyst, now);
+        Log(new ApplicationEvent(now, Status, Status, analyst, $"Подтверждено получение файла «{file.FileName}» ({file.Id})", ActorRole.Underwriter, login));
+        UpdatedAt = _history[^1].At;
+    }
+
+    internal ApplicationEvent? LatestContactEvent() =>
+        _history.Where(e => e.Contact is not null || e.ContactClosed == true || e.CollateralFinding.HasValue
+            || (e.From != e.To && e.To is not (ApplicationStatus.Validation or ApplicationStatus.Enrichment or ApplicationStatus.Scoring))).MaxBy(e => e.At);
+
+    public ApplicationEvent? CurrentContact() => LatestContactEvent() is { Contact: not null } last ? last : null;
+
+    public void SetContact(AgentRef agent, ContactAgreement? agreement, DateTimeOffset expectedUpdate, DateTimeOffset now)
+    {
+        if (AgentId != agent.Id || Status is ApplicationStatus.Rejected or ApplicationStatus.Cancelled or ApplicationStatus.Disbursed)
+            throw new DomainException("Договорённость доступна для своей незавершённой заявки");
+        var contact = agreement?.Validated();
+        if (contact is not null) ApplicationReference.Check(this, contact.Evidence);
+        var previous = CurrentContact();
+        if (contact == previous?.Contact) return;
+        if (UpdatedAt.UtcTicks / 10 != expectedUpdate.UtcTicks / 10) throw new StaleVersionException("Карточка изменилась. Обновите её перед записью договорённости");
+        var note = contact is null ? "Агент завершил ожидание ответа." : contact.Description();
+        Log(new ApplicationEvent(now, Status, Status, agent.Name, note, ActorRole.Agent, agent.Id, Contact: contact, ContactClosed: contact is null));
+        UpdatedAt = _history[^1].At;
+    }
+
+    public ApplicationEvent? CurrentCollateralReview()
+    {
+        if (Status != ApplicationStatus.ManualReview) return null;
+        var latest = _history.Where(e => e.From != e.To || e.CollateralFinding.HasValue).MaxBy(e => e.At);
+        return latest is { Role: ActorRole.Underwriter, CollateralFinding: not null } ? latest : null;
+    }
 
     private void MoveTo(ApplicationStatus next, Author author, string? note, DateTimeOffset now)
     {

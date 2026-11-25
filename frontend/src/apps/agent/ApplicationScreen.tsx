@@ -15,6 +15,7 @@ function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheA
 }
 import { CollateralFields, completePledge, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
+import { ContactForm } from './ContactForm';
 import { HintPanel } from './HintPanel';
 import type { Portfolio } from './main';
 import { ProposalForm } from './Proposal';
@@ -321,7 +322,7 @@ const gates: Record<string, string> = {
   OFFER_MATCH: 'Предложение банка',
 };
 
-export function ApplicationScreen({ clients, refresh }: { clients: Mandate[]; refresh(): void }) {
+export function ApplicationScreen({ clients, applications, refresh }: { clients: Mandate[]; applications: Application[]; refresh(): void }) {
   const { inn = '', id = '' } = useParams();
   const grant = clients.find((c) => c.companyInn === inn && c.status === 'ACTIVE');
   if (!grant?.rights.includes('VIEW_APPLICATIONS'))
@@ -336,6 +337,7 @@ export function ApplicationScreen({ clients, refresh }: { clients: Mandate[]; re
       inn={inn}
       id={id}
       refresh={refresh}
+      siblings={applications.filter((a) => a.companyInn === inn && a.id !== id)}
       canPrepare={grant.rights.includes('PREPARE_APPLICATIONS')}
       canUpload={grant.rights.includes('UPLOAD_DOCUMENTS')}
     />
@@ -343,6 +345,7 @@ export function ApplicationScreen({ clients, refresh }: { clients: Mandate[]; re
 }
 
 function Details({
+  siblings,
   inn,
   id,
   refresh,
@@ -354,6 +357,7 @@ function Details({
   refresh(): void;
   canPrepare: boolean;
   canUpload: boolean;
+  siblings: Application[];
 }) {
   const path = appPath(inn, id);
   const [app, setApp] = useState<Application>();
@@ -484,7 +488,15 @@ function Details({
             {edit ? 'Скрыть редактор' : 'Изменить условия'}
           </button>
         )}
-        <HintPanel key={`${path}:${app.agent.revision}:${app.status}`} path={path} />
+        {!!siblings.length && (
+          <details><summary>Другие заявки этого заявителя</summary>
+            <ul>{siblings.map((other) => <li key={other.id}><Link to={appUrl(other)}>{other.number}</Link> · {other.productName} · {STATUS_LABEL[other.status]}{other.submittedAt && ` · подана ${formatDate(Date.parse(other.submittedAt))}`}</li>)}</ul>
+          </details>
+        )}
+        {canPrepare && !['REJECTED', 'CANCELLED', 'DISBURSED'].includes(app.status) && (
+          <ContactForm key={app.updatedAt} app={app} path={path} saved={(next) => { setApp(next); refresh(); }} />
+        )}
+        <HintPanel key={`${path}:${app.agent.revision}:${app.status}:${app.nextStep.hint}`} path={path} />
       </section>
       {canPrepare && edit && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
         <Editor

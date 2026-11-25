@@ -26,6 +26,251 @@ namespace AlfaVovremya.Integration.Tests;
 [Collection(PostgresCollection.Name)]
 public sealed class AgentChannelApiTests(PostgresFixture postgres)
 {
+    [Theory]
+    [InlineData("Аликевич", "LOWER_VALUATION", "Владелец оценил оборудование в 100 млн ₽. Оценка банка в десять раз ниже.")]
+    [InlineData("Кучеренко", "COVERAGE_SHORTFALL", "По кредиту на приобретение земли, здания и ремонт недостаёт почти 60% обеспечения.")]
+    [InlineData("Голубин (контроль)", "COVERAGE_SHORTFALL", "Для закупки оборудования нужно 15 млн ₽. Под предложенное оборудование банк мог дать не более 7,5 млн ₽.")]
+    [InlineData("Саутин (контроль)", "COVERAGE_SHORTFALL", "У предприятия не хватало залоговых активов для получения кредита.")]
+    public async Task Published_collateral_case_reaches_agent_card_and_hint(string company, string kind, string evidence)
+    {
+        await using var api = await ApiAsync();
+        var id = await AtBankReviewAsync(api);
+        using var agent = await AgentClientAsync(api, "sokolova");
+        using var analyst = await StaffClientAsync(api, "analyst");
+        var path = $"/api/v1/agent/clients/{Coffee}/applications/{id}";
+        var writePath = $"/api/v1/backoffice/applications/{id}/collateral-review";
+        var input = new { kind, evidence };
+        var before = await JsonAsync(await agent.GetAsync(path + "/hint", Ct));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{company}. До записи: {before.GetProperty("points")[0].GetString()}");
+        await JsonAsync(await analyst.PostAsJsonAsync(writePath, input, Ct));
+        var card = await JsonAsync(await agent.GetAsync(path, Ct));
+        var step = card.GetProperty("nextStep");
+        var reply = await JsonAsync(await agent.GetAsync(path + "/hint", Ct));
+        var points = reply.GetProperty("points");
+        var hint = step.GetProperty("hint").GetString()!;
+        TestContext.Current.TestOutputHelper?.WriteLine($"{company}. {step.GetProperty("turn")}. {points[0].GetString()}");
+        Assert.Equal("BANK", step.GetProperty("turn").GetString());
+        Assert.Contains(hint, points[0].GetString());
+        Assert.Contains(evidence, hint);
+        Assert.Single(hint, c => c == '?');
+        if (kind == "LOWER_VALUATION")
+        {
+            Assert.Contains("дополнительное обеспечение", hint);
+            Assert.DoesNotContain("90 млн", hint);
+        }
+        else
+        {
+            Assert.Contains("регионального гарантийного фонда", hint);
+            Assert.Contains("провер", hint, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await agent.PostAsJsonAsync(writePath, input, Ct)).StatusCode);
+        // Технические инварианты, не продолжение исторической сделки.
+        await JsonAsync(await analyst.PostAsJsonAsync(writePath, input, Ct));
+        var history = (await JsonAsync(await agent.GetAsync(path, Ct))).GetProperty("history");
+        Assert.Single(history.EnumerateArray(), row => row.TryGetProperty("collateralFinding", out _));
+        using var other = await AgentClientAsync(api, "demin");
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(path + "/hint", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await analyst.PostAsJsonAsync(writePath, new { evidence }, Ct)).StatusCode);
+        await JsonAsync(await analyst.PostAsJsonAsync(writePath, new { kind = "RESOLVED", evidence = "Вопрос закрыт." }, Ct));
+        var resolved = await JsonAsync(await agent.GetAsync(path + "/hint", Ct));
+        Assert.Equal(before.GetProperty("points")[0].GetString(), resolved.GetProperty("points")[0].GetString());
+        await JsonAsync(await analyst.PostAsJsonAsync(writePath, input, Ct));
+        await InScopeAsync(api, s => s.GetRequiredService<LoanApplicationService>().CancelAsync(id, "Клиент", Ct));
+        var closed = await JsonAsync(await agent.GetAsync(path, Ct));
+        Assert.Equal("NOBODY", closed.GetProperty("nextStep").GetProperty("turn").GetString());
+        Assert.DoesNotContain(evidence, closed.GetProperty("nextStep").GetProperty("hint").GetString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await analyst.PostAsJsonAsync(writePath, input, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Published_SibRemStroy_before_the_banks_suggestion_has_no_confirmed_shortfall()
+    {
+        // В. Друзенко сообщил, что под поручительство банк мог увеличить сумму.
+        // В источнике нет предшествующего подтверждения банком нехватки обеспечения.
+        await using var api = await ApiAsync();
+        var id = await AtBankReviewAsync(api);
+        using var agent = await AgentClientAsync(api, "sokolova");
+        var path = $"/api/v1/agent/clients/{Coffee}/applications/{id}";
+        var card = await JsonAsync(await agent.GetAsync(path, Ct));
+        var hint = (await JsonAsync(await agent.GetAsync(path + "/hint", Ct))).GetProperty("points")[0].GetString();
+        TestContext.Current.TestOutputHelper?.WriteLine($"СибРемСтрой (контроль). Без подтверждения нехватки. {hint}");
+        Assert.Equal("BANK", card.GetProperty("nextStep").GetProperty("turn").GetString());
+        Assert.DoesNotContain("подтвердил нехватку", hint);
+        Assert.DoesNotContain("гарантийного фонда", hint);
+    }
+
+    [Theory]
+    [InlineData("СибРемСтрой", "С поручительством фонда они смогут мне выдать сумму побольше", "CLIENT", "Вам хватает", "LARGER_AMOUNT")]
+    [InlineData("Контракт, Финополия", "При получении положительного решения по сумме, которая превышала первоначальный запрос", "CLIENT", "Вам хватает", "LARGER_AMOUNT")]
+    [InlineData("Лига роботов, 16 июня", "Проверяла служба безопасности банка. От нас в этот период ничего не требовалось.", "BANK", "Дождитесь результата", "AWAIT_BANK")]
+    [InlineData("Кучеренко", "Однако почти 60% обеспечения по кредиту предпринимателю не хватило.", "BANK", "примет ли банк", "COVERAGE_SHORTFALL")]
+    [InlineData("Аликевич", "Но банк оценил залог в 10 раз дешевле", "BANK", "требуется ли дополнительное обеспечение", "LOWER_VALUATION")]
+    [InlineData("Ответ Альфа-Банка по обращению 13299186", "Мы всё проверили — заявку на кредит от 22 июня отклонили.", "AGENT", "Сверьте", "CLARIFY_MESSAGE")]
+    [InlineData("Ответ Т-Банка по обращению 740531", "Рекомендую подгрузить по возможности выписки, так как без подтверждения оборотов заявка с большей вероятностью пойдет в отказ.", "AGENT", "Какой период должна покрывать выписка", "OPTIONAL_STATEMENT")]
+    [InlineData("Ответ по обращению ИП к Яндекс Банку 1075949", "Пожалуйста, ожидайте ответа в чате поддержки", "BANK", "Дождитесь результата", "AWAIT_BANK")]
+    [InlineData("Оборотный кредит, отзыв 14937374", "У меня три расчетных счета, я загрузил на сайт тинькофф выписки со всех трех.", "AGENT", "Есть ли подтверждение банка о получении по этой заявке?", "CLARIFY_MESSAGE")]
+    [InlineData("Ozon Банк, свидетельство на Клерке", "Я подала на их сайте заявку, приложила свой паспорт и выписку по счету из другого банка, в котором обслуживаюсь постоянно.", "AGENT", "Есть ли подтверждение банка о получении по этой заявке?", "CLARIFY_MESSAGE")]
+    [InlineData("Обещание по звонку ИП 1075949", "в течение 2х часов в личном кабинете появится информация,если возникнут проблемы пишите в поддержку!", "AGENT", "Когда именно был разговор?", "CLARIFY_MESSAGE")]
+    [InlineData("Бинхартс, несколько заявителей", "было подано несколько заявок на кредит: две на ИП и одна на ООО.", "AGENT", "Какой номер заявки и какого заявителя указал банк?", "CLARIFY_MESSAGE")]
+    [InlineData("Совкомбанк 11241246", "Из колл центра позвонили почти сразу, запросили выписку", "AGENT", "Проверить запрошенную выписку", "REQUIRED_STATEMENT")]
+    [InlineData("Альфа-Банк 559971", "все документы подписали, заявка ушла на рассмотрение.", "BANK", "Дождитесь результата", "AWAIT_BANK")]
+    [InlineData("Звонок по бизнес-кредиту 773770", "до конца рабочего дня мне обязательно позвонят", "AGENT", "В какой день банк последний раз обещал позвонить?", "CLARIFY_MESSAGE")]
+    public async Task Published_bank_message_without_a_manual_label(string source, string evidence, string turn, string action, string finding)
+    {
+        await using var api = await ApiAsync();
+        var id = await AtBankReviewAsync(api);
+        using var analyst = await StaffClientAsync(api, "analyst");
+        using var agent = await AgentClientAsync(api, "sokolova");
+        var path = $"/api/v1/agent/clients/{Coffee}/applications/{id}";
+        await JsonAsync(await analyst.PostAsJsonAsync($"/api/v1/backoffice/applications/{id}/collateral-review",
+            new { kind = (string?)null, evidence }, Ct));
+        var card = await JsonAsync(await agent.GetAsync(path, Ct));
+        var recorded = card.GetProperty("history").EnumerateArray().Single(e => e.TryGetProperty("collateralFinding", out _));
+        var reply = (await JsonAsync(await agent.GetAsync(path + "/hint", Ct))).GetProperty("points")[0].GetString()!;
+        var step = card.GetProperty("nextStep");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{source} | {evidence} | {step.GetProperty("turn")} | {reply}");
+        if (finding is "REQUIRED_STATEMENT" or "AWAIT_BANK")
+        {
+            var tasks = await JsonAsync(await agent.GetAsync("/api/v1/agent/tasks", Ct));
+            var listed = tasks.EnumerateArray().Any(t => t.GetProperty("application").GetProperty("id").GetGuid() == id);
+            Assert.Equal(finding == "REQUIRED_STATEMENT", listed);
+        }
+        Assert.Equal(finding, recorded.GetProperty("collateralFinding").GetString());
+        Assert.Equal(evidence, recorded.GetProperty("note").GetString());
+        Assert.Equal(turn, step.GetProperty("turn").GetString());
+        Assert.Contains(action, reply);
+        if (turn == "CLIENT") Assert.Contains("Если хватает, завершите", reply);
+        else if (finding == "AWAIT_BANK") Assert.DoesNotContain("Спросите клиента", reply);
+    }
+
+    [Fact]
+    public async Task Statement_receipt_applies_only_to_the_selected_file_in_this_application()
+    {
+        await using var api = await ApiAsync();
+        var id = await AtBankReviewAsync(api);
+        using var agent = await AgentClientAsync(api, "sokolova");
+        using var analyst = await StaffClientAsync(api, "analyst");
+        var bankPath = $"/api/v1/backoffice/applications/{id}";
+        var agentPath = $"/api/v1/agent/clients/{Coffee}/applications/{id}";
+        var persona = SeedPersonas.Get("coffee");
+        var bytes = DemoStatement.Build(persona.Registration, persona.Account, DateOnly.FromDateTime(api.Clock.Now.Date));
+        async Task<Guid> UploadAsync()
+        {
+            var application = await InScopeAsync(api, s => s.GetRequiredService<LoanApplicationService>().UploadDocumentAsync(
+                id, new UploadedFile("statement.txt", "text/plain", bytes, DocumentKind.BankStatement), "Клиент", Ct));
+            return application.Documents.Last().Id;
+        }
+        async Task<string> HintAsync() => (await JsonAsync(await agent.GetAsync(agentPath + "/hint", Ct))).GetProperty("points")[0].GetString()!;
+        async Task AskAsync(string evidence) => await JsonAsync(await analyst.PostAsJsonAsync(bankPath + "/collateral-review",
+            new { kind = "OPTIONAL_STATEMENT", evidence }, Ct));
+
+        var first = await UploadAsync();
+        api.Clock.Now = api.Clock.Now.AddMinutes(1);
+        var second = await UploadAsync();
+        await AskAsync("Выписка по счёту за период с 01.04.2026 по 30.09.2026");
+        var uploaded = await HintAsync();
+        Assert.Contains(first.ToString(), uploaded);
+        Assert.Contains(second.ToString(), uploaded);
+        Assert.Contains("01.04.2026–30.09.2026", uploaded);
+        Assert.Contains("Подтвердил ли банк получение", uploaded);
+        var path = bankPath + $"/documents/{first}/receipt";
+        Assert.Equal(HttpStatusCode.Forbidden, (await agent.PostAsync(path, null, Ct)).StatusCode);
+        await JsonAsync(await analyst.PostAsync(path, null, Ct));
+        await JsonAsync(await analyst.PostAsync(path, null, Ct));
+        var card = await JsonAsync(await agent.GetAsync(agentPath, Ct));
+        var files = card.GetProperty("documents").EnumerateArray().ToList();
+        Assert.True(files.Single(d => d.GetProperty("id").GetGuid() == first).TryGetProperty("bankReceivedAt", out _));
+        Assert.False(files.Single(d => d.GetProperty("id").GetGuid() == second).TryGetProperty("bankReceivedAt", out _));
+        Assert.Single(card.GetProperty("history").EnumerateArray(), e => e.TryGetProperty("note", out var note) && note.GetString()!.Contains("Подтверждено получение файла"));
+        Assert.Contains("Период запроса покрыт файлом с подтверждением", await HintAsync());
+        await AskAsync("Выписка по счёту за период с 01.01.2026 по 30.09.2026");
+        Assert.Contains("Покрытие всего периода одним файлом с подтверждением не установлено", await HintAsync());
+
+        // Новая просьба требует своей сверки. Подтверждение первого файла было до нового запроса.
+        api.Clock.Now = api.Clock.Now.AddMinutes(1);
+        var account = "40802810" + Coffee.PadLeft(12, '0');
+        await JsonAsync(await analyst.PostAsJsonAsync(bankPath + "/collateral-review", new { kind = (string?)null,
+            evidence = $"Пришлите выписку по счёту {account} за период с 01.04.2026 по 30.09.2026" }, Ct));
+        Assert.Contains("Проверить запрошенную выписку", await HintAsync());
+        api.Clock.Now = api.Clock.Now.AddMinutes(1);
+        await JsonAsync(await analyst.PostAsync(bankPath + $"/documents/{second}/receipt", null, Ct));
+        Assert.Contains("Дождитесь результата рассмотрения", await HintAsync());
+        var tasks = await JsonAsync(await agent.GetAsync("/api/v1/agent/tasks", Ct));
+        Assert.DoesNotContain(tasks.EnumerateArray(), t => t.GetProperty("application").GetProperty("id").GetGuid() == id);
+
+        var another = await DraftAsync(api, Coffee, false);
+        var wrong = await analyst.PostAsync($"/api/v1/backoffice/applications/{another}/documents/{first}/receipt", null, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, wrong.StatusCode);
+    }
+
+    [Fact]
+    public async Task Published_two_hour_promise_changes_task_at_noon_and_stays_with_its_application()
+    {
+        await using var api = await ApiAsync();
+        var callTime = new DateTimeOffset(2026, 6, 26, 10, 0, 0, TimeSpan.FromHours(3));
+        api.Clock.Now = callTime;
+        var id = await AtBankReviewAsync(api);
+        var sibling = await DraftAsync(api, Coffee, false);
+        using var agent = await AgentClientAsync(api, "sokolova");
+        using var rival = await AgentClientAsync(api, "demin");
+        using var client = await api.CreateClientForAsync(Coffee);
+        using var staff = await StaffClientAsync(api, "analyst");
+        var path = $"/api/v1/agent/clients/{Coffee}/applications/{id}";
+        var bank = $"/api/v1/backoffice/applications/{id}/collateral-review";
+        var agreed = new ContactAgreement(Turn.Bank, "личный кабинет", "В течение двух часов появится информация по заявке",
+            callTime.AddHours(2), null);
+        async Task<JsonElement> Card() => await JsonAsync(await agent.GetAsync(path, Ct));
+        async Task<HttpResponseMessage> Save(ContactAgreement? agreement, JsonElement card) =>
+            await agent.PutAsJsonAsync(path + "/contact", new { agreement, expectedUpdate = card.GetProperty("updatedAt").GetString() }, Ct);
+        async Task<string> Step() => (await Card()).GetProperty("nextStep").GetProperty("hint").GetString()!;
+
+        var initial = await Card();
+        var written = await JsonAsync(await Save(agreed, initial));
+        Assert.Equal("BANK", written.GetProperty("nextStep").GetProperty("turn").GetString());
+        Assert.Contains("12:00 МСК", await Step());
+        var foreign = await rival.PutAsJsonAsync(path + "/contact", new { agreement = agreed, expectedUpdate = callTime }, Ct);
+        Assert.True(foreign.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
+        var company = await JsonAsync(await client.GetAsync($"/api/v1/companies/{Coffee}/applications/{id}", Ct));
+        Assert.False(company.TryGetProperty("activeContact", out _));
+        Assert.DoesNotContain(agreed.Evidence, company.ToString());
+        var other = await JsonAsync(await agent.GetAsync($"/api/v1/agent/clients/{Coffee}/applications/{sibling}", Ct));
+        Assert.False(other.TryGetProperty("activeContact", out _));
+        var wrongNote = new { kind = (string?)null, evidence = $"Заявку {other.GetProperty("number").GetString()} отклонили." };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await staff.PostAsJsonAsync(bank, wrongNote, Ct)).StatusCode);
+        Assert.Equal("MANUAL_REVIEW", (await Card()).GetProperty("status").GetString());
+
+        api.Clock.Now = callTime.AddHours(2).AddSeconds(-1);
+        Assert.Contains("Дождитесь", await Step());
+        api.Clock.Now = callTime.AddHours(2);
+        Assert.Contains("Проверьте, поступил ли ответ", await Step());
+        var tasks = await JsonAsync(await agent.GetAsync("/api/v1/agent/tasks", Ct));
+        Assert.Contains(tasks.EnumerateArray(), t => t.GetProperty("application").GetProperty("id").GetGuid() == id
+            && t.GetProperty("step").GetProperty("action").GetString() == "CHECK_CONTACT");
+
+        var replacement = agreed with { PromisedAt = null, CheckAt = api.Clock.Now.AddMinutes(30), Channel = "чат поддержки" };
+        // Перенос на 30 минут здесь только проверяет код. Источник не называет нового срока.
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(replacement, initial)).StatusCode);
+        var updated = await JsonAsync(await Save(replacement, await Card()));
+        Assert.Contains("Срок ответа не согласован", await Step());
+        api.Clock.Now = api.Clock.Now.AddMinutes(31);
+        Assert.Contains("Оснований считать обещание просроченным сейчас нет", await Step());
+        await JsonAsync(await Save(null, updated));
+        Assert.Contains("Агент завершил договорённость", await Step());
+        Assert.DoesNotContain("Внутренняя проверка", await Step());
+        Assert.False((await Card()).TryGetProperty("activeContact", out _));
+    }
+
+    private static async Task<Guid> AtBankReviewAsync(ApiFactory api)
+    {
+        await GrantAsync(api, Coffee);
+        var id = await DraftAsync(api, Coffee);
+        await InScopeAsync(api, s => s.GetRequiredService<LoanApplicationService>()
+            .ConfirmDraftAsync(Coffee, id, new ConsentSet(true, true, true), 1, "Клиент", Ct));
+        // Техническая заявка для проверки прав. ИНН, сроки и продукт стенда не входят в правило.
+        await InScopeAsync(api, s => s.GetRequiredService<AppDbContext>().Applications.Where(a => a.Id == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(a => a.Status, ApplicationStatus.ManualReview), Ct));
+        return id;
+    }
     private static readonly AgentRef Agent = StubAgentDirectory.Sokolova;
     private static readonly string Coffee = SeedPersonas.Get("coffee").Inn;
     private static readonly string Logistics = SeedPersonas.Get("logistics").Inn;

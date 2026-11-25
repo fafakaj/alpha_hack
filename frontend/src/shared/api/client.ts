@@ -284,7 +284,7 @@ export interface ApplicationDto {
   enrichmentAttempts: number;
   decision?: DecisionDto;
   history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; role?: string; note?: string }>;
-  documents: Array<{ id: string; fileName: string; kind: string }>;
+  documents: Array<{ id: string; fileName: string; kind: string; uploadedAt: string; statement?: { from: string; to: string }; bankReceivedAt?: string; bankReceivedBy?: string }>;
   checks?: SourceCheck[];
   pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
   infoRequest?: { what: string; byAnalyst: boolean; at: string } | null;
@@ -320,6 +320,7 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     agent: a.agent,
     events: a.history.map((h) => ({ at: Date.parse(h.at), from: h.from ?? null, to: h.to, actor: h.actor, role: h.role, note: h.note })),
     documents: a.documents.map((d) => d.fileName),
+    statementFiles: a.documents.filter((d) => d.kind === 'BANK_STATEMENT'),
     decision: a.decision ? toDecision(a.decision) : undefined,
     enrichmentRetries: a.enrichmentAttempts,
     tranches: a.tranches,
@@ -573,6 +574,7 @@ export interface PilotMetricsDto {
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;
 
 export type Verdict = keyof typeof VERDICT;
+export type CollateralFinding = 'LOWER_VALUATION' | 'COVERAGE_SHORTFALL' | 'LARGER_AMOUNT' | 'RESOLVED';
 
 export const api = {
   companyProfile: (inn: string) => request<CompanyProfileDto>('GET', `/companies/${inn}`),
@@ -660,6 +662,10 @@ export const api = {
 
   decide: async (id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment, ...terms })),
+  confirmStatementReceipt: async (id: string, documentId: string) =>
+    toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/documents/${documentId}/receipt`)),
+  recordCollateral: async (id: string, kind: CollateralFinding | null, evidence: string) =>
+    toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/collateral-review`, { kind, evidence })),
   previewCounterOffer: (id: string, terms: UnderwriterTerms) => request<CounterOfferPreview>('POST', `/backoffice/applications/${id}/decision/preview`, terms),
   /** Второй аналитик не подтверждает крупное решение: снимает его с причиной, заявка остаётся у аналитика */
   returnForRework: async (id: string, comment: string) =>

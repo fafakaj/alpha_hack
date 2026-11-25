@@ -2,6 +2,7 @@ using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Scoring;
 
 namespace AlfaVovremya.Domain.Tests;
 
@@ -15,6 +16,29 @@ public class NextStepTests
 
     private static LoanApplication Draft() => LoanApplication.CreateDraft(new Inn("165552601875"), Agent, Terms, null, Now);
 
+    [Theory]
+    [InlineData("Из колл центра позвонили почти сразу, запросили выписку", Turn.Agent, true)]
+    [InlineData("все документы подписали, заявка ушла на рассмотрение.", Turn.Bank, false)]
+    public void Previously_unclassified_bank_notes_keep_their_history_and_get_the_current_step(string note, Turn owner, bool task)
+    {
+        var a = In(ApplicationStatus.ManualReview);
+        a.RecordCollateralReview(CollateralFinding.ClarifyMessage, note, "Банк", "bank", Now);
+        var step = NextSteps.For(a, ActorRole.Agent, Now);
+        Assert.Equal(owner, step.Turn);
+        Assert.Equal(task, step.Yours);
+        Assert.Equal(CollateralFinding.ClarifyMessage, a.CurrentCollateralReview()!.CollateralFinding);
+    }
+
+    [Theory]
+    [InlineData("Не запрашивали выписку", CollateralFinding.ClarifyMessage)]
+    [InlineData("Если банк запросит выписку, пришлите выписку", CollateralFinding.ClarifyMessage)]
+    [InlineData("Клиент попросил выписку", CollateralFinding.ClarifyMessage)]
+    [InlineData("Запросили выписку из ЕГРН", CollateralFinding.RequiredDocument)]
+    [InlineData("Пришлите налоговую декларацию", CollateralFinding.RequiredDocument)]
+    [InlineData("Банк запросил выписку?", CollateralFinding.ClarifyMessage)]
+    public void Document_requests_preserve_the_document_type_and_uncertainty(string note, CollateralFinding expected) =>
+        Assert.Equal(expected, BankMessage.Interpret(note));
+
     private static LoanApplication In(ApplicationStatus status, bool agentChannel = true)
     {
         var a = agentChannel
@@ -22,6 +46,34 @@ public class NextStepTests
             : LoanApplication.Submit(new Inn("165552601875"), ProductCode.Express, 1_000_000, 24, "Товар", false, false, new ConsentSet(true, true, true), ApplicationSource.Manual, "Клиент", null, Now);
         typeof(LoanApplication).GetProperty(nameof(LoanApplication.Status))!.SetValue(a, status);
         return a;
+    }
+
+    [Fact]
+    public void Rescheduling_keeps_the_previous_promise_in_history_and_a_new_bank_reply_ends_waiting()
+    {
+        var a = In(ApplicationStatus.ManualReview);
+        var first = new ContactAgreement(Turn.Bank, "кабинет", "Срок указан при звонке", Now.AddHours(2), null);
+        var later = first with { Evidence = "Банк сообщил новый срок", PromisedAt = Now.AddHours(4), CheckAt = Now.AddHours(1) };
+        a.SetContact(Agent, first, a.UpdatedAt, Now);
+        a.SetContact(Agent, later, a.UpdatedAt, Now.AddMinutes(1));
+        Assert.Equal(new[] { first, later }, a.History.Where(e => e.Contact is not null).OrderBy(e => e.At).Select(e => e.Contact));
+        var check = NextSteps.For(a, ActorRole.Agent, Now.AddHours(2));
+        Assert.Equal("Время внутренней проверки", check.Title);
+        a.RecordCollateralReview(CollateralFinding.AwaitBank, "Пожалуйста, ожидайте ответа в чате поддержки", "Банк", "bank", Now.AddHours(3));
+        Assert.Null(a.CurrentContact());
+        Assert.Contains("Срок ответа в карточке не указан", NextSteps.For(a, ActorRole.Agent, Now.AddHours(5)).Hint);
+    }
+
+    [Fact]
+    public void Bank_reference_checks_applicant_and_card_independently()
+    {
+        var a = In(ApplicationStatus.ManualReview);
+        Assert.Throws<DomainException>(() => a.RecordCollateralReview(CollateralFinding.ClarifyMessage,
+            $"Отказали по A-{a.Number}, ИНН заявителя 7707083893", "Банк", "bank", Now));
+        Assert.Null(a.CurrentCollateralReview());
+        a.RecordCollateralReview(CollateralFinding.ClarifyMessage, $"Отказали по A-{a.Number}, ИНН заявителя {a.CompanyInn}", "Банк", "bank", Now);
+        Assert.Contains("Номер совпадает", NextSteps.For(a, ActorRole.Agent, Now).Hint);
+        Assert.Equal(ApplicationStatus.ManualReview, a.Status);
     }
 
     private static readonly Dictionary<ApplicationStatus, (Turn Turn, StepAction Client, StepAction Agent, StepAction Bank)> Expected = new()
@@ -93,6 +145,24 @@ public class NextStepTests
         a.SendToClient(Agent, Now);
         a.UpdateDraft(Agent, Terms, Now.AddMinutes(1));
         Assert.Equal(StepAction.SendDraft, NextSteps.For(a, ActorRole.Agent, Now).Action);
+    }
+
+    [Fact]
+    public void Analyst_request_survives_upload_until_the_next_review()
+    {
+        var a = In(ApplicationStatus.Scoring);
+        a.ApplyAutomaticDecision(new Decision(Outcome.ManualReview, 0, RiskClass.B, [], [], 0, null, [], "test", DecisionMaker.Auto), Now);
+        a.DecideManually(UnderwriterVerdict.RequestInfo, "Аналитик", "Выписка по счёту с 01.04.2026 по 30.09.2026", Now.AddMinutes(1));
+        Assert.Equal(StepAction.UploadDocuments, NextSteps.For(a, ActorRole.Agent, Now).Action);
+        var file = new ApplicationDocument(Guid.NewGuid(), "statement.txt", "text/plain", 20, DocumentKind.BankStatement, Now.AddMinutes(2));
+        a.AttachDocument(file, Author.Of(Agent), Now.AddMinutes(2));
+        var after = NextSteps.For(a, ActorRole.Agent, Now.AddMinutes(2));
+        Assert.Equal(Turn.Bank, after.Turn);
+        Assert.Contains(file.Id.ToString(), after.Hint);
+        Assert.Contains("период файла не установлен", after.Hint);
+        Assert.Contains("01.04.2026 по 30.09.2026", after.Hint);
+        a.RecordCollateralReview(CollateralFinding.Resolved, "Вопрос закрыт", "Аналитик", "analyst", Now.AddMinutes(3));
+        Assert.DoesNotContain(file.Id.ToString(), NextSteps.For(a, ActorRole.Agent, Now.AddMinutes(3)).Hint);
     }
 
     [Fact]

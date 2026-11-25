@@ -33,8 +33,8 @@ public static class AgentEndpoints
             return new AgentIdentityDto(actor.Id, actor.Name, actor.Organization);
         }).WithSummary("Профиль агента");
 
-        agent.MapGet("/applications", async (HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            (await drafts.ListAsync(AgentAuth.Current(http), ct)).Select(ApplicationDto.ForAgent))
+        agent.MapGet("/applications", async (HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
+            (await drafts.ListAsync(AgentAuth.Current(http), ct)).Select(a => ApplicationDto.ForAgentAt(a, clock.GetUtcNow())))
             .WithSummary("Свои заявки по действующим доступам");
 
         agent.MapGet("/tasks", async (HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
@@ -42,7 +42,7 @@ public static class AgentEndpoints
             var now = clock.GetUtcNow();
             var tasks = await drafts.TasksAsync(AgentAuth.Current(http), ct);
             return tasks.OrderBy(t => Priority(t.Step.Action)).ThenBy(t => t.Application.UpdatedAt)
-                .Select(t => new AgentTaskDto(ApplicationDto.ForAgent(t.Application), t.Step,
+                .Select(t => new AgentTaskDto(ApplicationDto.ForAgentAt(t.Application, now), t.Step,
                     (long)Math.Max(0, (now - t.Application.UpdatedAt).TotalMinutes)));
         }).WithSummary("Задачи агента по срочности");
 
@@ -115,8 +115,11 @@ public static class AgentEndpoints
             .WithSummary("Создать черновик заявки");
 
         var app = client.MapGroup("/applications/{id:guid}");
-        app.MapGet("", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            ApplicationDto.ForAgent(await drafts.GetAsync(AgentAuth.Current(http), inn, id, ct))).WithSummary("Карточка заявки агента");
+        app.MapPut("/contact", async (string inn, Guid id, ContactRequest r, HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
+            ApplicationDto.ForAgentAt(await drafts.SetContactAsync(AgentAuth.Current(http), inn, id, r.Agreement, r.ExpectedUpdate, ct), clock.GetUtcNow()))
+            .WithSummary("Записать, перенести или завершить ожидание ответа по конкретной заявке");
+        app.MapGet("", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
+            ApplicationDto.ForAgentAt(await drafts.GetAsync(AgentAuth.Current(http), inn, id, ct), clock.GetUtcNow())).WithSummary("Карточка заявки агента");
         app.MapPut("", async (string inn, Guid id, AgentDraftRequest r, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), ct))).WithSummary("Изменить условия черновика");
         app.MapPost("/send", async (string inn, Guid id, int? expectedRevision, string? checkToken, bool? acknowledgeWarnings,
