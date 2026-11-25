@@ -5,6 +5,7 @@ using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Application.Notifications;
+using AlfaVovremya.Application.Offers;
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
@@ -58,7 +59,7 @@ public static class AgentEndpoints
 
         agent.MapGet("/commissions", async (HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             (await drafts.CommissionsAsync(AgentAuth.Current(http), ct))
-                .Select(c => new AgentCommissionDto(c.Id, c.ApplicationId, c.Amount, c.BaseAmount, c.Rate, c.AccruedAt)))
+                .Select(c => new AgentCommissionDto(c.Id, c.ApplicationId, c.Amount, c.BaseAmount, c.Rate, c.AccruedAt, c.TrancheNo)))
             .WithSummary("Начисленные вознаграждения агента");
 
         agent.MapGet("/notifications", async (HttpContext http, bool? unread, NotificationService notes, CancellationToken ct) =>
@@ -75,7 +76,17 @@ public static class AgentEndpoints
             return Results.NoContent();
         }).Produces(204).WithSummary("Прочитать все уведомления");
 
+        agent.MapGet("/offers", async (HttpContext http, OfferService offers, CancellationToken ct) =>
+            (await offers.ListForAgentAsync(AgentAuth.Current(http), ct)).Select(o => new AgentBankOfferDto(o)))
+            .WithSummary("Действующие предложения банка, порученные этому агенту");
+
         var client = agent.MapGroup("/clients/{inn}");
+        client.MapPost("/tranche-advice", async (string inn, TrancheAdviceRequest r, HttpContext http,
+            AgentMandateService mandates, TimeProvider clock, CancellationToken ct) =>
+        {
+            await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
+            return r.Calculate(clock);
+        }).Produces<TrancheAdviceResult>().Produces(204).WithSummary("Рассчитать и объяснить клиенту план траншей");
         client.MapGet("", async (string inn, HttpContext http, AgentMandateService mandates, IBorrowerDataGateway gateway, CancellationToken ct) =>
         {
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.ViewApplications, ct);

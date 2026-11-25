@@ -9,13 +9,30 @@ using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using AiAction = AlfaVovremya.Domain.Autonomy.AiAction;
+using AiActionStatus = AlfaVovremya.Domain.Autonomy.AiActionStatus;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AlfaVovremya.Api;
+
+internal sealed record ProposalInput(ProductCode Product, decimal Amount, int TermMonths, string Purpose,
+    string? Explanation = null, Guid? ApplicationId = null, int? Revision = null)
+{
+    internal static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    internal static ProposalInput Read(AiAction action) => JsonSerializer.Deserialize<ProposalInput>(action.Input, Json)
+        ?? throw new DomainException("Не удалось прочитать сохранённые условия");
+}
 
 public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService mandates, AgentDraftService drafts,
     ProductRecommender recommender, IDraftCheckStore checks, ILlmClient llm, IConfiguration configuration, TimeProvider clock)
 {
-    public async Task<AgentAiAction> ProposeDraftAsync(AgentRef actor, string inn, string? text, CancellationToken ct)
+    public async Task<AiAction> ProposeDraftAsync(AgentRef actor, string inn, string? text, CancellationToken ct)
     {
         Require(AutonomyPolicy.CreateDraft, 2);
         if (string.IsNullOrWhiteSpace(text) || text.Trim().Length > NeedParser.MaxTextLength)
@@ -37,17 +54,12 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
             $"«{product.Name}» выбран подбором банка по цели и доступным условиям. Решение принимает банк.";
         Require(AutonomyPolicy.CreateDraft, 2);
         await mandates.EnsureAsync(actor, inn, MandateRights.PrepareApplications, ct);
-        return await SaveProposalAsync(new AgentAiAction
-        {
-            Id = Guid.CreateVersion7(clock.GetUtcNow()), AgentId = actor.Id, CompanyInn = inn,
-            Tool = AutonomyPolicy.CreateDraft, Request = text,
-            ModelVersion = result.Need.Source == "llm" ? llm.Model ?? "llm" : "rules",
-            Explanation = explanation, Product = product.Code, Amount = amount, TermMonths = term, Purpose = purpose,
-            ProposedAt = clock.GetUtcNow(),
-        }, ct);
+        return await SaveProposalAsync(actor, inn, AutonomyPolicy.CreateDraft, text,
+            result.Need.Source == "llm" ? llm.Model ?? "llm" : "rules",
+            new(product.Code, amount, term, purpose, explanation), ct);
     }
 
-    public async Task<AgentAiAction> ProposeAssistanceAsync(AgentRef actor, string inn, Guid applicationId,
+    public async Task<AiAction> ProposeAssistanceAsync(AgentRef actor, string inn, Guid applicationId,
         string? tool, CancellationToken ct)
     {
         if (tool is not (AutonomyPolicy.RetryChecks or AutonomyPolicy.RequestDocument))
@@ -55,71 +67,62 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
         Require(tool, 2);
         var app = await drafts.GetAsync(actor, inn, applicationId, ct, MandateRights.PrepareApplications);
         var explanation = await AssistanceTextAsync(tool, app, ct);
-        return await SaveProposalAsync(new AgentAiAction
-        {
-            Id = Guid.CreateVersion7(clock.GetUtcNow()), AgentId = actor.Id, CompanyInn = inn, Tool = tool,
-            Request = tool == AutonomyPolicy.RetryChecks ? "Повторить проверки" : "Запросить документ по запросу банка",
-            ModelVersion = "rules", Explanation = explanation, ApplicationId = app.Id, Revision = app.DraftRevision,
-            Product = app.Product, Amount = app.Amount, TermMonths = app.TermMonths, Purpose = app.Purpose,
-            ProposedAt = clock.GetUtcNow(),
-        }, ct);
+        return await SaveProposalAsync(actor, inn, tool,
+            tool == AutonomyPolicy.RetryChecks ? "Повторить проверки" : "Запросить документ по запросу банка",
+            "rules", new(app.Product, app.Amount, app.TermMonths, app.Purpose, explanation, app.Id, app.DraftRevision), ct);
     }
 
-    public async Task<List<AgentAiAction>> ListAsync(AgentRef actor, string inn, CancellationToken ct)
+    public async Task<List<AiAction>> ListAsync(AgentRef actor, string inn, CancellationToken ct)
     {
         await mandates.EnsureAsync(actor, inn, MandateRights.PrepareApplications, ct);
-        return await db.AiActions.AsNoTracking().Where(a => a.AgentId == actor.Id && a.CompanyInn == inn)
-            .OrderByDescending(a => a.ProposedAt).ThenByDescending(a => a.Id).Take(50).ToListAsync(ct);
+        return await db.AiActions.AsNoTracking().Where(a => a.Role == ActorRole.Agent && a.ActorId == actor.Id && a.CompanyInn == inn)
+            .OrderByDescending(a => a.At).ThenByDescending(a => a.Id).Take(50).ToListAsync(ct);
     }
 
     public async Task<LoanApplication> ConfirmAsync(AgentRef actor, string inn, Guid id, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var action = await LockedActionAsync(actor, inn, id, ct);
-        Require(action.Tool, 3);
-        if (action.UndoneAt.HasValue) throw new DomainException("Агент уже отменил это действие");
-        if (action.ConfirmedAt.HasValue)
-            return await drafts.GetAsync(actor, inn, action.ApplicationId!.Value, ct, MandateRights.PrepareApplications);
+        var tool = PublicTool(action.Tool);
+        Require(tool, 3);
+        if (action.Status == AiActionStatus.Confirmed && action.ResultId is { } previousId)
+            return await drafts.GetAsync(actor, inn, previousId, ct, MandateRights.PrepareApplications);
+        if (action.Status != AiActionStatus.Proposed) throw new DomainException("Предложение уже закрыто");
+        var input = ProposalInput.Read(action);
 
         var now = clock.GetUtcNow();
         var since = now.AddHours(-1);
-        var limit = configuration.GetValue("Ai:ActionsPerAgentPerHour", 20);
-        if (await db.AiActions.CountAsync(a => a.AgentId == actor.Id && a.ConfirmedAt > since, ct) >= limit)
+        var limit = configuration.GetValue<int?>("Ai:ActionsPerAgentPerHour") ?? configuration.GetValue("Ai:MaxActionsPerHour", 20);
+        if (await db.AiActions.CountAsync(a => a.Role == ActorRole.Agent && a.ActorId == actor.Id && a.ConfirmedAt > since, ct) >= limit)
             throw new AiActionLimitException();
 
         LoanApplication app;
-        if (action.Tool == AutonomyPolicy.CreateDraft)
+        if (tool == AutonomyPolicy.CreateDraft)
         {
-            var terms = new DraftTerms(action.Product, action.Amount, action.TermMonths, action.Purpose, false, false);
+            var terms = new DraftTerms(input.Product, input.Amount, input.TermMonths, input.Purpose, false, false);
             app = await drafts.CreateAsync(actor, inn, terms, $"ai-{id:N}", ct);
-            action.ApplicationId = app.Id;
-            action.Result = "Создан черновик";
         }
         else
         {
-            app = await LockedApplicationAsync(actor, inn, action.ApplicationId!.Value, ct);
-            if (app.DraftRevision != action.Revision)
+            app = await LockedApplicationAsync(actor, inn, input.ApplicationId ?? throw new DomainException("В предложении отсутствует заявка"), ct);
+            if (app.DraftRevision != input.Revision)
                 throw new StaleVersionException("Редакция заявки изменилась. Подготовьте новое предложение");
-            var explanation = await AssistanceTextAsync(action.Tool, app, ct);
-            if (explanation != action.Explanation)
+            var explanation = await AssistanceTextAsync(tool, app, ct);
+            if (explanation != input.Explanation)
                 throw new StaleVersionException("Запрос банка изменился. Подготовьте новое предложение");
-            if (action.Tool == AutonomyPolicy.RetryChecks)
+            if (tool == AutonomyPolicy.RetryChecks)
             {
                 await checks.RetryAsync(app, ct);
-                action.Result = "Повторные проверки поставлены в очередь";
             }
-            else if (action.Tool == AutonomyPolicy.RequestDocument)
+            else if (tool == AutonomyPolicy.RequestDocument)
             {
                 db.Notifications.Add(new Notification(RecipientRole.Client, inn, "Агент напоминает о документе",
                     $"{actor.Name}. {explanation}", now, app.Id));
-                action.Result = "Клиенту отправлено уведомление о запрошенном документе";
             }
             else throw new DomainException("Действие недоступно");
         }
 
-        action.Level = 3;
-        action.ConfirmedBy = actor.Id;
-        action.ConfirmedAt = now;
+        action.Confirm(actor.Id, app.Id, now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return app;
@@ -129,15 +132,14 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var action = await LockedActionAsync(actor, inn, id, ct);
-        if (action.Tool != AutonomyPolicy.CreateDraft || action.ApplicationId is not { } appId || action.ConfirmedAt is null)
+        if (PublicTool(action.Tool) != AutonomyPolicy.CreateDraft || action.ResultId is not { } appId || action.ConfirmedAt is null)
             throw new DomainException("Отменить можно только создание подтверждённого черновика");
         var app = await LockedApplicationAsync(actor, inn, appId, ct);
         if (action.UndoneAt.HasValue) return app;
         if (app.Status != ApplicationStatus.Draft || app.History.Any(h => h.To == ApplicationStatus.AwaitingClient))
             throw new DomainException("Отмена доступна до первой отправки клиенту");
         app = await drafts.DeleteAsync(actor, inn, app.Id, ct);
-        action.UndoneAt = clock.GetUtcNow();
-        action.Result = "Созданный черновик отменён агентом";
+        action.RollBack(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return app;
@@ -146,14 +148,37 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
     private void Require(string tool, int level) =>
         AutonomyPolicy.Require(AgentAuth.Role, tool, level, configuration.GetValue("Ai:MaxAutonomy", 3));
 
-    private async Task<AgentAiAction> SaveProposalAsync(AgentAiAction action, CancellationToken ct)
+    internal static string PublicTool(string tool) => tool switch
     {
+        nameof(Domain.Autonomy.AiTool.CreateDraft) => AutonomyPolicy.CreateDraft,
+        nameof(Domain.Autonomy.AiTool.RetryChecks) => AutonomyPolicy.RetryChecks,
+        _ => tool,
+    };
+
+    public async Task<AiAction> RejectAsync(AgentRef actor, string inn, Guid id, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var action = await LockedActionAsync(actor, inn, id, ct);
+        if (action.Status != AiActionStatus.Rejected)
+        {
+            action.Reject(actor.Id, clock.GetUtcNow());
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return action;
+    }
+
+    private async Task<AiAction> SaveProposalAsync(AgentRef actor, string inn, string tool, string request,
+        string model, ProposalInput input, CancellationToken ct)
+    {
+        var action = new AiAction(ActorRole.Agent, actor.Id, inn, request, tool, 2,
+            JsonSerializer.Serialize(input, ProposalInput.Json), model, clock.GetUtcNow());
         db.AiActions.Add(action);
         await db.SaveChangesAsync(ct);
         return action;
     }
 
-    private async Task<AgentAiAction> LockedActionAsync(AgentRef actor, string inn, Guid id, CancellationToken ct)
+    private async Task<AiAction> LockedActionAsync(AgentRef actor, string inn, Guid id, CancellationToken ct)
     {
         // Между экземплярами API все подтверждения одного агента делят один часовой лимит.
         var key = $"ai-actions:{actor.Id}";
@@ -164,7 +189,7 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
             AND "Status" = 'Active' FOR SHARE
             """, ct);
         await mandates.EnsureAsync(actor, inn, MandateRights.PrepareApplications, ct);
-        return await db.AiActions.FirstOrDefaultAsync(a => a.Id == id && a.AgentId == actor.Id && a.CompanyInn == inn, ct)
+        return await db.AiActions.FirstOrDefaultAsync(a => a.Id == id && a.Role == ActorRole.Agent && a.ActorId == actor.Id && a.CompanyInn == inn, ct)
             ?? throw new NotFoundException("Предложение не найдено");
     }
 

@@ -5,8 +5,6 @@ namespace AlfaVovremya.Application.Agents;
 
 public enum CheckStatus { Queued, Running, Passed, Warning, Blocked, Failed, Superseded }
 
-public sealed record GateResult(CheckStatus Status, string Message, string? Action = null);
-
 public sealed class DraftCheck
 {
     public Guid Id { get; init; } = Guid.NewGuid();

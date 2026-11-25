@@ -4,7 +4,7 @@ namespace AlfaVovremya.Domain.Common;
 public class DomainException(string message) : Exception(message);
 
 /// <summary>Действие над устаревшей версией: данные изменились после того, как человек их открыл. API отвечает 409.</summary>
-public sealed class StaleVersionException(string message) : DomainException(message);
+public class StaleVersionException(string message) : DomainException(message);
 
 public interface IDomainEvent
 {

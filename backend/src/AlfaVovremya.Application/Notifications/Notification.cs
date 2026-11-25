@@ -17,7 +17,7 @@ public sealed class Notification
 {
     private Notification() => Title = Text = string.Empty; // для EF Core
 
-    public Notification(RecipientRole role, string? recipientId, string title, string text, DateTimeOffset at, Guid? applicationId = null, Guid? mandateId = null)
+    public Notification(RecipientRole role, string? recipientId, string title, string text, DateTimeOffset at, Guid? applicationId = null, Guid? mandateId = null, Guid? loanId = null)
     {
         Id = Guid.CreateVersion7(at);
         Role = role;
@@ -27,6 +27,7 @@ public sealed class Notification
         CreatedAt = at;
         ApplicationId = applicationId;
         MandateId = mandateId;
+        LoanId = loanId;
     }
 
     public Guid Id { get; private set; }
@@ -36,6 +37,7 @@ public sealed class Notification
     public string Text { get; private set; }
     public Guid? ApplicationId { get; private set; }
     public Guid? MandateId { get; private set; }
+    public Guid? LoanId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
 

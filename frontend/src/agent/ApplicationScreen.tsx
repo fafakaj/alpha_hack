@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { allProducts, useProducts } from '../domain/products';
 import { formatDate, formatPercent, formatRub } from '../domain/money';
 import { STATUS_LABEL } from '../domain/status';
 import { StatusBadge } from '../components/StatusBadge';
+import { AgentPlanSummary } from '../components/AgentPlanSummary';
+import type { PlannedTranche, TrancheAdvice, loansApi } from '../api/loans';
+import type { ProductId } from '../domain/types';
+import type { AssignedOffer } from './api';
+import { adviceRecord, canSplit, TrancheAdviceCard, TranchePlanEditor, useTrancheAdvice } from '../components/TrancheAdvisor';
+
+function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheAdvice>[1]) {
+  return call<TrancheAdvice | undefined>(`/clients/${encodeURIComponent(inn)}/tranche-advice`, 'POST', body);
+}
 import { CollateralFields, completePledge, type PledgeDraft } from '../components/CollateralFields';
 import { appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
 import { HintPanel } from './HintPanel';
@@ -14,6 +23,9 @@ import type { Mandate } from './api';
 
 export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): void }) {
   const { inn = '' } = useParams();
+  const [search]=useSearchParams();
+  const offerId=search.get('offer');
+  const offer=offerId ? data.offers.find(o=>o.id===offerId && o.companyInn===inn) : undefined;
   const mandate = data.clients.find(
     (c) => c.companyInn === inn && c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS'),
   );
@@ -23,10 +35,11 @@ export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): voi
         Для подготовки заявки нужен подтверждённый доступ клиента. <Link to="/agent/clients">К доступам</Link>
       </p>
     );
+  if (offerId && !offer) return <p>Предложение уже недоступно. <Link to={`/agent/clients/${inn}`}>Вернуться к клиенту</Link></p>;
   return (
     <>
-      <ProposalForm key={'ai-' + inn} inn={inn} refresh={refresh} />
-      <Editor key={inn} inn={inn} refresh={refresh} />
+      {!offer && <ProposalForm key={'ai-' + inn} inn={inn} refresh={refresh} />}
+      <Editor key={`${inn}-${offerId ?? ''}`} inn={inn} offer={offer} refresh={refresh} />
     </>
   );
 }
@@ -34,27 +47,44 @@ export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): voi
 function Editor({
   inn,
   existing,
+  offer,
   refresh,
   updated,
 }: {
   inn: string;
   existing?: Application;
+  offer?: AssignedOffer;
   refresh(): void;
   updated?(a: Application): void;
 }) {
   const catalog = useProducts();
   const products = allProducts();
   const navigate = useNavigate();
-  const [product, setProduct] = useState(existing?.product ?? 'EXPRESS');
+  const [product, setProduct] = useState(existing?.product ?? offer?.product ?? 'EXPRESS');
   const current = products.find((p) => p.id.toUpperCase() === product);
-  const [amount, setAmount] = useState(String(existing?.amount ?? 500000));
-  const [months, setMonths] = useState(String(existing?.termMonths ?? 12));
-  const [purpose, setPurpose] = useState(existing?.purpose ?? '');
-  const [collateral, setCollateral] = useState(existing?.collateral ?? false);
-  const [pledge, setPledge] = useState<PledgeDraft>({ type: existing?.collateralType, value: existing?.collateralValue });
+  const [amount, setAmount] = useState(String(existing?.amount ?? offer?.amount ?? 500000));
+  const [months, setMonths] = useState(String(existing?.termMonths ?? offer?.termMonths ?? 12));
+  const [purpose, setPurpose] = useState(existing?.purpose ?? offer?.why ?? '');
+  const [collateral, setCollateral] = useState(existing?.collateral ?? offer?.collateral ?? false);
+  const [pledge, setPledge] = useState<PledgeDraft>({
+    type: existing?.collateralType ?? offer?.collateralType,
+    value: existing?.collateralValue ?? offer?.collateralValue,
+  });
   const [umbrella, setUmbrella] = useState(existing?.umbrella ?? false);
   const [picks, setPicks] = useState<Picks>();
   const [quote, setQuote] = useState<Quote>();
+  const [plan,setPlan]=useState<PlannedTranche[] | null>(existing?.tranches?.length ? existing.tranches : null);
+  const [needAllNow,setNeedAllNow]=useState(false);
+  const [changedPlan,setChangedPlan]=useState(existing?.trancheAdvice?.choice === 'CHANGED');
+  const [reason,setReason]=useState(existing?.trancheAdvice?.reason ?? '');
+  const productId=product.toLowerCase() as ProductId;
+  const split=canSplit(productId);
+  const tranche=useTrancheAdvice(inn,productId,Number(amount),Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,needAllNow,fetchAgentAdvice);
+  const record=tranche.fresh ? adviceRecord(tranche.advice, plan) : undefined;
+  const chosenAdvice=record && { ...record,
+    choice: changedPlan && record.choice==='APPLIED' ? 'CHANGED' as const : record.choice,
+    reason: record.choice==='DECLINED' ? reason.trim() : undefined,
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const createKey = useRef({ terms: '', key: '' });
@@ -84,10 +114,17 @@ function Editor({
   function selectProduct(code: string) {
     setProduct(code);
     setQuote(undefined);
+    if (!canSplit(code.toLowerCase() as ProductId)) {setPlan(null);setReason('');setChangedPlan(false);}
   }
   async function save() {
     if (useCollateral && !completePledge(pledge)) throw new Error('Укажите вид и оценочную стоимость залога.');
-    const key = JSON.stringify(terms);
+    if (offer && (product!==offer.product || Number(amount)!==offer.amount || Number(months)!==offer.termMonths))
+      throw new Error('Чтобы изменить сумму, срок или продукт предложения банка, создайте обычную заявку.');
+    if (split && !tranche.fresh) throw new Error('Дождитесь расчёта плана выдачи.');
+    if (split && tranche.error) throw new Error(tranche.error);
+    if (chosenAdvice?.choice==='DECLINED' && !reason.trim()) throw new Error('Укажите причину выбора другого варианта выдачи.');
+    const draftTerms={...terms,offerId:offer?.id,tranches:split ? plan ?? undefined : undefined,trancheAdvice:split ? chosenAdvice : undefined};
+    const key = JSON.stringify(draftTerms);
     if (key !== createKey.current.terms) {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       createKey.current = { terms: key, key: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('') };
@@ -96,7 +133,7 @@ function Editor({
     const result = await call<Application>(
       path,
       existing ? 'PUT' : 'POST',
-      terms,
+      draftTerms,
       existing ? undefined : { 'Idempotency-Key': createKey.current.key },
     );
     refresh();
@@ -129,6 +166,7 @@ function Editor({
         <button
           type="button"
           className="subtle"
+          hidden={!!offer}
           onClick={() =>
             void execute(async () =>
               setPicks(
@@ -160,7 +198,7 @@ function Editor({
           </div>
         )}
         <label htmlFor="agent-product">Продукт</label>
-        <select id="agent-product" value={product} onChange={(e) => selectProduct(e.target.value)}>
+        <select id="agent-product" disabled={!!offer} value={product} onChange={(e) => selectProduct(e.target.value)}>
           {products.map((p) => (
             <option key={p.id} value={p.id.toUpperCase()}>
               {p.name}
@@ -177,6 +215,7 @@ function Editor({
               step="0.01"
               required
               value={amount}
+              readOnly={!!offer}
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
@@ -188,17 +227,23 @@ function Editor({
               max={current?.maxTerm}
               required
               value={months}
+              readOnly={!!offer}
               onChange={(e) => setMonths(e.target.value)}
             />
           </label>
         </div>
         {current?.collateral === 'optional' && (
           <label className="agent-check">
-            <input type="checkbox" checked={collateral} onChange={(e) => setCollateral(e.target.checked)} />
+            <input type="checkbox" checked={collateral} disabled={!!offer} onChange={(e) => setCollateral(e.target.checked)} />
             Есть залог
           </label>
         )}
-        {useCollateral && <CollateralFields value={pledge} onChange={setPledge} />}
+        {useCollateral && (
+          <fieldset disabled={!!offer?.collateralType && offer.collateralValue != null}>
+            <legend>Залог</legend>
+            <CollateralFields value={pledge} onChange={setPledge} />
+          </fieldset>
+        )}
         <label className="agent-check">
           <input type="checkbox" checked={umbrella} onChange={(e) => setUmbrella(e.target.checked)} />
           Зонтичное поручительство
@@ -222,6 +267,33 @@ function Editor({
             {quote.needsStatement && 'Понадобится выписка.'}
           </p>
         )}
+        {offer && <p>Предложение банка: {offer.productName} · {formatRub(offer.amount)} · {offer.termMonths} мес. · {formatPercent(offer.rate)} годовых.{' '}
+          <Link to={`/agent/clients/${inn}/new`}>Создать заявку с другими условиями</Link>
+        </p>}
+        {split && <fieldset>
+          <legend>План выдачи</legend>
+          <label className="agent-check"><input type="checkbox" checked={needAllNow} onChange={e=>setNeedAllNow(e.target.checked)}/>Вся сумма нужна сразу</label>
+          {tranche.advice && (
+            <div>
+              <h3>Как объяснить клиенту</h3>
+              <TrancheAdviceCard advice={tranche.advice} />
+            </div>
+          )}
+          {!tranche.fresh && <p role="status">Рассчитываем условия выдачи…</p>}
+          {tranche.error && <p role="alert">{tranche.error}</p>}
+          <label className="agent-check"><input type="radio" name="agent-tranches" checked={!plan} onChange={()=>{setPlan(null);setChangedPlan(false);}}/>Одной суммой</label>
+          <label className="agent-check"><input type="radio" name="agent-tranches" checked={!!plan} onChange={()=>{
+            const parts=tranche.advice?.plan;
+            const first=Math.floor(Number(amount)/2);
+            setPlan(parts?.length ? parts.map(t=>({...t,month:0})) : [
+              {no:1,amount:first,month:0,purpose,document:''},
+              {no:2,amount:Number(amount)-first,month:0,purpose,document:''},
+            ]);
+            setChangedPlan(false);
+          }}/>Частями</label>
+          {plan && <TranchePlanEditor plan={plan} onChange={next=>{setPlan(next);setChangedPlan(true);}} amount={Number(amount)} purpose={purpose}/>}
+          {record?.choice==='DECLINED' && <label>Почему клиенту подходит другой вариант<textarea required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+        </fieldset>}
         <button type="submit">{busy ? 'Подождите…' : 'Сохранить черновик'}</button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
@@ -392,6 +464,7 @@ function Details({
       <h1>Заявка {app.number}</h1>
       <section className="card">
         <StatusBadge status={app.status} />
+        <AgentPlanSummary plan={app.tranches} advice={app.trancheAdvice}/>
         <h2>{app.productName}</h2>
         <p>
           {formatRub(app.amount)} · {app.termMonths} мес. · {app.purpose}

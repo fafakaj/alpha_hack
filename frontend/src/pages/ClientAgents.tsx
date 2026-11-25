@@ -5,6 +5,7 @@ import { formatDate, formatRub } from '../domain/money';
 import type { LoanApplication } from '../domain/types';
 import { usePersona } from '../state/usePersona';
 import { useStore } from '../state/store';
+import { AgentPlanSummary } from '../components/AgentPlanSummary';
 
 interface Mandate {
   id: string;
@@ -215,6 +216,7 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
         Редакция {a.agent?.revision}. Сумма {formatRub(a.amount)}, срок {a.termMonths} мес. Цель: {a.purpose}.
       </p>
       {checks.data && <p>{checks.data.summary}</p>}
+      <AgentPlanSummary plan={a.tranches} advice={a.trancheAdvice}/>
       {a.events
         .filter((e) => e.role === 'AGENT' && e.note?.startsWith('Изменения:'))
         .map((e, i) => (
@@ -230,7 +232,7 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
         ))}
       </fieldset>
       <button disabled={busy || !consents.every(([key]) => signed[key])} onClick={() => void act('confirm')}>
-        Подтвердить и отправить в банк
+        {a.tranches?.length ? 'Подтвердить план и отправить в банк' : 'Подтвердить и отправить в банк'}
       </button>
       <label>
         Что исправить агенту

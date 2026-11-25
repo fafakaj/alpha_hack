@@ -1,6 +1,7 @@
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -9,10 +10,11 @@ namespace AlfaVovremya.Api;
 public sealed record AgentMandateRequest(string Inn, MandateRights[]? Rights, int TermDays = AgentMandate.DefaultTermDays);
 
 public sealed record AgentDraftRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose,
-    bool Collateral, bool Umbrella, CollateralType? CollateralType = null, decimal? CollateralValue = null)
+    bool Collateral, bool Umbrella, CollateralType? CollateralType = null, decimal? CollateralValue = null,
+    IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null)
 {
     public DraftTerms Terms() => new(Product, Amount, TermMonths, Purpose ?? "", Collateral, Umbrella,
-        PledgeInput.From(CollateralType, CollateralValue));
+        PledgeInput.From(CollateralType, CollateralValue), Tranches, TrancheAdvice, OfferId);
 }
 
 public sealed record AgentIdentityDto(string Id, string Name, string Organization);
@@ -22,7 +24,8 @@ public sealed record AgentLoanStatusDto(string Status);
 public sealed record AgentSimulationDto(Outcome Outcome, Offer? Offer, bool NeedsStatement);
 public sealed record AgentProductDto(ProductCode Product, string Name, bool Eligible, Offer? Offer);
 public sealed record AgentRecommendationDto(ParsedNeed Need, IReadOnlyList<AgentProductDto> Products);
-public sealed record AgentCommissionDto(Guid Id, Guid ApplicationId, decimal Amount, decimal BaseAmount, decimal Rate, DateTimeOffset AccruedAt);
+public sealed record AgentCommissionDto(Guid Id, Guid ApplicationId, decimal Amount, decimal BaseAmount, decimal Rate,
+    DateTimeOffset AccruedAt, int TrancheNo = 1);
 
 public sealed record AgentMandateRow(Guid Id, string CompanyInn, string AgentName, string AgentOrganization,
     MandateStatus Status, IReadOnlyList<MandateRights> Rights, int TermDays, DateTimeOffset RequestedAt,

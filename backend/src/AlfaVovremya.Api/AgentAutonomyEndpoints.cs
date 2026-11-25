@@ -1,7 +1,8 @@
 using System.Text.Json.Serialization;
 using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Domain.Products;
-using AlfaVovremya.Infrastructure.Persistence;
+using AiAction = AlfaVovremya.Domain.Autonomy.AiAction;
+using AiActionStatus = AlfaVovremya.Domain.Autonomy.AiActionStatus;
 
 namespace AlfaVovremya.Api;
 
@@ -14,11 +15,25 @@ public sealed record ProposeAssistanceRequest(string Tool);
 public sealed record AgentProposalDto(Guid Id, string Tool, int Level, ProductCode Product, decimal Amount,
     int TermMonths, string Purpose, string Explanation, string ModelVersion, string Request,
     Guid? ApplicationId, DateTimeOffset ProposedAt, DateTimeOffset? ConfirmedAt, string? ConfirmedBy,
-    DateTimeOffset? UndoneAt, string? Result)
+    DateTimeOffset? UndoneAt, string? Result, AiActionStatus Status)
 {
-    internal static AgentProposalDto From(AgentAiAction a) =>
-        new(a.Id, a.Tool, a.Level, a.Product, a.Amount, a.TermMonths, a.Purpose, a.Explanation, a.ModelVersion,
-            a.Request, a.ApplicationId, a.ProposedAt, a.ConfirmedAt, a.ConfirmedBy, a.UndoneAt, a.Result);
+    internal static AgentProposalDto From(AiAction a)
+    {
+        var input = ProposalInput.Read(a);
+        var tool = AgentAutonomyService.PublicTool(a.Tool);
+        var result = a.Status switch
+        {
+            AiActionStatus.RolledBack => "Созданный черновик отменён агентом",
+            AiActionStatus.Rejected => "Агент отклонил предложение",
+            AiActionStatus.Confirmed when tool == AutonomyPolicy.CreateDraft => "Создан черновик",
+            AiActionStatus.Confirmed when tool == AutonomyPolicy.RetryChecks => "Повторные проверки поставлены в очередь",
+            AiActionStatus.Confirmed when tool == AutonomyPolicy.RequestDocument => "Клиенту отправлено уведомление о запрошенном документе",
+            _ => null,
+        };
+        return new(a.Id, tool, a.Level, input.Product, input.Amount, input.TermMonths, input.Purpose ?? "",
+            input.Explanation ?? a.Request, a.Model ?? "rules", a.Request, a.ResultId ?? input.ApplicationId, a.At,
+            a.ConfirmedAt, a.ConfirmedAt.HasValue ? a.DecidedBy : null, a.UndoneAt, result, a.Status);
+    }
 }
 
 public static class AgentAutonomyEndpoints
@@ -41,5 +56,8 @@ public static class AgentAutonomyEndpoints
         client.MapPost("/proposals/{id:guid}/undo", async (HttpContext http, string inn, Guid id, AgentAutonomyService service, CancellationToken ct) =>
             ApplicationDto.ForAgent(await service.UndoAsync(AgentAuth.Current(http), inn, id, ct)))
             .WithSummary("Отменить созданный ИИ черновик до первой отправки клиенту");
+        client.MapPost("/proposals/{id:guid}/reject", async (HttpContext http, string inn, Guid id, AgentAutonomyService service, CancellationToken ct) =>
+            AgentProposalDto.From(await service.RejectAsync(AgentAuth.Current(http), inn, id, ct)))
+            .WithSummary("Отклонить предложение агента");
     }
 }

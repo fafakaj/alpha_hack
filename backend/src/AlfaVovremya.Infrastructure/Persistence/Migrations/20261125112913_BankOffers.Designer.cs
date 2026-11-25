@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261125122045_AgentDraftChecksAndActions")]
-    partial class AgentDraftChecksAndActions
+    [Migration("20261125112913_BankOffers")]
+    partial class BankOffers
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -31,57 +31,6 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("loan_number_seq")
                 .StartsAt(1001L);
-
-            modelBuilder.Entity("AlfaVovremya.Application.Agents.DraftCheck", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Action")
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("ApplicationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Attempt")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset?>("FinishedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Gate")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("Revision")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTimeOffset?>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ApplicationId", "Revision", "Gate")
-                        .IsUnique();
-
-                    b.ToTable("draft_checks", (string)null);
-                });
 
             modelBuilder.Entity("AlfaVovremya.Application.Feed.FeedCard", b =>
                 {
@@ -192,6 +141,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("LoanId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("MandateId")
                         .HasColumnType("uuid");
 
@@ -252,11 +204,16 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)");
 
+                    b.Property<int>("TrancheNo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasIndex("AgentId");
 
-                    b.HasIndex("ApplicationId")
+                    b.HasIndex("ApplicationId", "TrancheNo")
                         .IsUnique();
 
                     b.ToTable("agent_commissions", (string)null);
@@ -437,6 +394,12 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<int>("TermMonths")
                         .HasColumnType("integer");
 
+                    b.Property<string>("TrancheAdvice")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Tranches")
+                        .HasColumnType("jsonb");
+
                     b.Property<bool>("Umbrella")
                         .HasColumnType("boolean");
 
@@ -494,6 +457,13 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("AccrualFrom")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("AccruedCarry")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<decimal>("AdvanceBalance")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -522,6 +492,13 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("DaysPastDue")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Discrepancy")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("DrawnSince")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("FeeDue")
                         .HasPrecision(18, 2)
@@ -580,6 +557,9 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyInn");
 
+                    b.HasIndex("Discrepancy")
+                        .HasFilter("\"Discrepancy\" IS NOT NULL");
+
                     b.HasIndex("Number")
                         .IsUnique();
 
@@ -588,13 +568,12 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.ToTable("loans", (string)null);
                 });
 
-            modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.AgentAiAction", b =>
+            modelBuilder.Entity("AlfaVovremya.Domain.Offers.BankOffer", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
                     b.Property<string>("AgentId")
-                        .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
@@ -605,70 +584,205 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ApplicationId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Collateral")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CollateralType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal?>("CollateralValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("CompanyInn")
                         .IsRequired()
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)");
 
-                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                    b.Property<bool>("Control")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("ConfirmedBy")
-                        .HasColumnType("text");
+                    b.Property<string>("DismissReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
-                    b.Property<string>("Explanation")
+                    b.Property<DateOnly?>("EventOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Internal")
                         .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<int>("Level")
-                        .HasColumnType("integer");
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("ModelVersion")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal>("MonthlyPayment")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("NeedsAnalyst")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset?>("PostponedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Priority")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
 
                     b.Property<string>("Product")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<DateTimeOffset>("ProposedAt")
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<string>("Reasons")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Purpose")
+                    b.Property<string>("SentBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("Request")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("Result")
-                        .HasColumnType("text");
-
-                    b.Property<int?>("Revision")
-                        .HasColumnType("integer");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int>("TermMonths")
                         .HasColumnType("integer");
 
-                    b.Property<string>("Tool")
+                    b.Property<string>("Trigger")
                         .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
-                    b.Property<DateTimeOffset?>("UndoneAt")
+                    b.Property<DateTimeOffset>("ValidUntil")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("ViewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("WithBureau")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AgentId", "ConfirmedAt");
+                    b.HasIndex("AgentId")
+                        .HasFilter("\"AgentId\" IS NOT NULL");
 
-                    b.HasIndex("AgentId", "CompanyInn", "ProposedAt");
+                    b.HasIndex("ApplicationId")
+                        .HasFilter("\"ApplicationId\" IS NOT NULL");
 
-                    b.ToTable("ai_actions", (string)null);
+                    b.HasIndex("Status", "Priority");
+
+                    b.HasIndex(new[] { "CompanyInn", "Product" }, "ux_bank_offers_open")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('New', 'Sent', 'Viewed')");
+
+                    b.ToTable("bank_offers", (string)null);
+                });
+
+            modelBuilder.Entity("AlfaVovremya.Domain.Offers.OfferCampaign", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("LaunchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("MinPriority")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Product")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Sent")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset?>("StoppedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Trigger")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("offer_campaigns", (string)null);
+                });
+
+            modelBuilder.Entity("AlfaVovremya.Domain.Offers.OfferPreference", b =>
+                {
+                    b.Property<string>("CompanyInn")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SoftBureau")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CompanyInn");
+
+                    b.ToTable("offer_preferences", (string)null);
                 });
 
             modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.ClientCredential", b =>
@@ -784,15 +898,6 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.HasIndex("ApplicationId");
 
                     b.ToTable("document_contents", (string)null);
-                });
-
-            modelBuilder.Entity("AlfaVovremya.Application.Agents.DraftCheck", b =>
-                {
-                    b.HasOne("AlfaVovremya.Domain.Applications.LoanApplication", null)
-                        .WithMany()
-                        .HasForeignKey("ApplicationId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlfaVovremya.Domain.Agents.AgentCommission", b =>
@@ -911,6 +1016,37 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.OwnsMany("AlfaVovremya.Domain.Lending.LoanBucketMove", "BucketMoves", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("From")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<Guid>("LoanId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateOnly>("On")
+                                .HasColumnType("date");
+
+                            b1.Property<string>("To")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoanId");
+
+                            b1.ToTable("loan_bucket_moves", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoanId");
+                        });
+
                     b.OwnsMany("AlfaVovremya.Domain.Lending.LoanOperation", "Operations", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -958,6 +1094,10 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                             b1.Property<int>("No")
                                 .HasColumnType("integer");
 
+                            b1.Property<string>("Note")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)");
+
                             b1.Property<decimal>("Penalty")
                                 .HasPrecision(18, 2)
                                 .HasColumnType("numeric(18,2)");
@@ -966,12 +1106,19 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                                 .HasPrecision(18, 2)
                                 .HasColumnType("numeric(18,2)");
 
+                            b1.Property<Guid?>("ReversalOf")
+                                .HasColumnType("uuid");
+
                             b1.Property<string>("Role")
                                 .IsRequired()
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)");
 
                             b1.HasKey("Id");
+
+                            b1.HasIndex("ReversalOf")
+                                .IsUnique()
+                                .HasFilter("\"ReversalOf\" IS NOT NULL");
 
                             b1.HasIndex("LoanId", "IdempotencyKey")
                                 .IsUnique()
@@ -990,6 +1137,14 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                         {
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid");
+
+                            b1.Property<decimal>("AccruedFee")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)");
+
+                            b1.Property<decimal>("AccruedInterest")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)");
 
                             b1.Property<DateOnly>("DueOn")
                                 .HasColumnType("date");
@@ -1038,9 +1193,251 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("LoanId");
                         });
 
+                    b.OwnsMany("AlfaVovremya.Domain.Lending.LoanSignal", "Signals", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Advice")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)");
+
+                            b1.Property<string>("Code")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<string>("Level")
+                                .IsRequired()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)");
+
+                            b1.Property<Guid>("LoanId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Message")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)");
+
+                            b1.Property<DateTimeOffset>("RaisedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<DateOnly>("RaisedOn")
+                                .HasColumnType("date");
+
+                            b1.Property<DateTimeOffset?>("ResolvedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoanId", "Code")
+                                .IsUnique()
+                                .HasFilter("\"ResolvedAt\" IS NULL");
+
+                            b1.ToTable("loan_signals", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoanId");
+                        });
+
+                    b.OwnsMany("AlfaVovremya.Domain.Lending.Restructuring", "Restructurings", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateOnly?>("AppliedOn")
+                                .HasColumnType("date");
+
+                            b1.Property<string>("Comment")
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)");
+
+                            b1.Property<DateTimeOffset?>("DecidedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("DecidedBy")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<double?>("Dscr")
+                                .HasColumnType("double precision");
+
+                            b1.Property<int>("ExtendMonths")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("FirstSignedBy")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<string>("FirstSignedLogin")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<int>("GraceMonths")
+                                .HasColumnType("integer");
+
+                            b1.Property<Guid>("LoanId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Reason")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)");
+
+                            b1.Property<DateTimeOffset>("RequestedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("RequestedBy")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoanId")
+                                .IsUnique()
+                                .HasDatabaseName("ux_restructurings_open")
+                                .HasFilter("\"Status\" IN ('Requested', 'AwaitingSecond')");
+
+                            b1.ToTable("restructurings", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoanId");
+                        });
+
+                    b.OwnsMany("AlfaVovremya.Domain.Lending.Tranche", "Tranches", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)");
+
+                            b1.Property<string>("Comment")
+                                .HasMaxLength(500)
+                                .HasColumnType("character varying(500)");
+
+                            b1.Property<string>("DecidedBy")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<DateOnly?>("DisbursedOn")
+                                .HasColumnType("date");
+
+                            b1.Property<string>("Document")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)");
+
+                            b1.Property<string>("FirstSignedBy")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<string>("FirstSignedLogin")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<Guid>("LoanId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<int>("No")
+                                .HasColumnType("integer");
+
+                            b1.Property<DateOnly>("PlannedOn")
+                                .HasColumnType("date");
+
+                            b1.Property<string>("Purpose")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)");
+
+                            b1.Property<DateTimeOffset?>("RequestedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoanId")
+                                .IsUnique()
+                                .HasDatabaseName("ux_tranches_requested")
+                                .HasFilter("\"Status\" = 'Requested'");
+
+                            b1.HasIndex("LoanId", "No")
+                                .IsUnique();
+
+                            b1.ToTable("tranches", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoanId");
+                        });
+
+                    b.OwnsMany("AlfaVovremya.Domain.Lending.TrancheDocument", "TrancheDocuments", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("ContentType")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)");
+
+                            b1.Property<string>("FileName")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)");
+
+                            b1.Property<Guid>("LoanId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<long>("SizeBytes")
+                                .HasColumnType("bigint");
+
+                            b1.Property<int>("TrancheNo")
+                                .HasColumnType("integer");
+
+                            b1.Property<DateTimeOffset>("UploadedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("LoanId");
+
+                            b1.ToTable("tranche_documents", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("LoanId");
+                        });
+
+                    b.Navigation("BucketMoves");
+
                     b.Navigation("Operations");
 
+                    b.Navigation("Restructurings");
+
                     b.Navigation("Schedule");
+
+                    b.Navigation("Signals");
+
+                    b.Navigation("TrancheDocuments");
+
+                    b.Navigation("Tranches");
                 });
 #pragma warning restore 612, 618
         }

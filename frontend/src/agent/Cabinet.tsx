@@ -1,10 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { formatDate, formatRub } from '../domain/money';
+import { formatDate, formatPercent, formatRub } from '../domain/money';
 import { StatusBadge } from '../components/StatusBadge';
 import { appUrl, call, rights, type Application, type ClientProfile, type MandateStatus, type Right } from './api';
 import type { Portfolio } from './main';
 import { ActionLog } from './ActionLog';
+import type { AssignedOffer } from './api';
+
+function BankOffers({offers}: {offers: AssignedOffer[]}) {
+  if (!offers.length) return null;
+  return <section className="card">
+    <h2>Предложите клиенту</h2>
+    <ul className="agent-list">{offers.map(o=><li key={o.id}>
+      <div><strong>{o.productName} · {formatRub(o.amount)}</strong>
+        <small>ИНН {o.companyInn} · {o.termMonths} мес. · {formatPercent(o.rate)} годовых · до {formatDate(o.validUntil)}</small>
+        <p>{o.why}</p>
+      </div>
+      <Link to={`/agent/clients/${o.companyInn}/new?offer=${encodeURIComponent(o.id)}`}>Подготовить заявку по предложению</Link>
+    </li>)}</ul>
+  </section>;
+}
 
 const turn = { AGENT: 'Ваш ход', CLIENT: 'Ход клиента', BANK: 'Ход банка', NOBODY: 'Завершено' };
 const access: Record<MandateStatus, string> = {
@@ -85,6 +100,7 @@ export function Home({ data }: { data: Portfolio }) {
           <p>Сейчас задач нет.</p>
         )}
       </section>
+      <BankOffers offers={data.offers} />
       <section className="card">
         <h2>Все заявки</h2>
         <div className="agent-row">
@@ -155,6 +171,7 @@ export function Clients({ data, refresh }: Props) {
   return (
     <>
       <h1>{inn ? `Клиент ${inn}` : 'Клиенты'}</h1>
+      {inn && <BankOffers offers={data.offers.filter(o=>o.companyInn===inn)}/>}
       {inn && <Link to="/agent/clients">Все клиенты</Link>}
       {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS')) && (
         <Profile key={inn} inn={inn} />
@@ -253,7 +270,18 @@ export function Clients({ data, refresh }: Props) {
   );
 }
 export function Commissions({ data }: { data: Portfolio }) {
-  const pending = data.applications.filter((a) => !!a.decision?.offer && !closed.includes(a.status));
+  const accrued = new Map<string, number>();
+  for (const commission of data.commissions) {
+    accrued.set(commission.applicationId, (accrued.get(commission.applicationId) ?? 0) + commission.amount);
+  }
+  const pending = data.applications.flatMap((application) => {
+    const offer = application.decision?.offer;
+    if (!offer) return [];
+    const partial = application.status === 'DISBURSED' && (offer.tranches?.length ?? 0) > 1;
+    if (!partial && closed.includes(application.status)) return [];
+    const rest = Math.min(150000, Math.round(offer.amount * 0.005 * 100) / 100) - (accrued.get(application.id) ?? 0);
+    return rest > 0 ? [{ application, rest, partial }] : [];
+  });
   return (
     <>
       <h1>Вознаграждение</h1>
@@ -269,7 +297,7 @@ export function Commissions({ data }: { data: Portfolio }) {
                   <div>
                     {a ? <Link to={appUrl(a)}>{a.number}</Link> : 'Выдача кредита'}
                     <small>
-                      {formatDate(c.accruedAt)} · выдано {formatRub(c.baseAmount)}
+                      {formatDate(c.accruedAt)} · {a?.tranches?.length || c.trancheNo > 1 ? `транш ${c.trancheNo} · ` : ''}выдано {formatRub(c.baseAmount)}
                     </small>
                   </div>
                   <b>{formatRub(c.amount)}</b>
@@ -282,18 +310,21 @@ export function Commissions({ data }: { data: Portfolio }) {
         )}
       </section>
       <section className="card">
-        <h2>Ожидается выдача</h2>
+        <h2>Ожидаемое вознаграждение</h2>
         {pending.length ? (
           <ul className="agent-list">
-            {pending.map((a) => (
-              <li key={a.id}>
-                <Link to={appUrl(a)}>{a.number}</Link>
-                <span>Оценка по модели: {formatRub(Math.min(150000, a.decision!.offer!.amount * 0.005))}</span>
+            {pending.map(({ application, rest, partial }) => (
+              <li key={application.id}>
+                <div>
+                  <Link to={appUrl(application)}>{application.number}</Link>
+                  <small>{partial ? 'Если банк выдаст все оставшиеся транши' : 'При выдаче кредита'}</small>
+                </div>
+                <b>{formatRub(rest)}</b>
               </li>
             ))}
           </ul>
         ) : (
-          <p>Оферт в ожидании выдачи нет.</p>
+          <p>Ожидаемых начислений нет.</p>
         )}
       </section>
     </>

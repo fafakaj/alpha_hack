@@ -83,6 +83,7 @@ public sealed partial class CreditAssistant(
     private static List<PlannedCall> Plan(string question)
     {
         var q = question.ToLowerInvariant();
+        if (Has(q, "предложен", "предложить", "можете предложи", "для меня одобр")) return [new(OffersTool.ToolName, new { })];
         if (Has(q, "заявк", "заявок", "статус", "рассмотрен", "рассматрива", "одобрил", "где мо")) return [new("get_my_applications", new { })];
         if (Has(q, "почему", "отказ", "причин")) return [new("get_my_applications", new { })];
         if (Has(q, "проверь остаток", "прогноз остат", "прогноз денег")) return [new("get_cashflow_forecast", new { })];
@@ -282,6 +283,12 @@ public sealed partial class CreditAssistant(
                     : "Вот ваши заявки:\n" + string.Join("\n", run.Result.EnumerateArray().Take(3).Select(a =>
                         $"• {a.GetProperty("number").GetString()} — {a.GetProperty("product").GetString()} на {Rub(a.GetProperty("amount").GetDecimal())}: {a.GetProperty("status").GetString()}" +
                         (a.TryGetProperty("nextStep", out var n) && n.ValueKind == JsonValueKind.String ? $". Что сделать: {n.GetString()}." : ".")));
+            case OffersTool.ToolName:
+                return run.Result.GetArrayLength() == 0
+                    ? "Сейчас отправленных вам предложений нет. Назовите цель и сумму — посчитаю условия."
+                    : "Банк предварительно предлагает:\n" + string.Join("\n", run.Result.EnumerateArray().Select(o =>
+                        $"• {o.GetProperty("product").GetString()} — {Rub(o.GetProperty("amount").GetDecimal())} под {o.GetProperty("rate").GetDecimal() * 100:0.##}%, платёж {Rub(o.GetProperty("monthlyPayment").GetDecimal())}. Действует до {o.GetProperty("validUntil").GetString()}."))
+                      + "\nЭто предварительные условия: решение — после заявки.";
             case "simulate_loan":
                 // В агентном цикле суммы в вопросе может не быть — берём ту, что посчитал симулятор
                 return DescribeDecision(run.Result, ExtractAmount(q) ?? run.Result.GetProperty("requestedAmount").GetDecimal());

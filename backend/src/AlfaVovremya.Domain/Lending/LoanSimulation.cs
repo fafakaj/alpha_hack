@@ -34,7 +34,8 @@ public static class LoanSimulation
         {
             var amount = behaviour switch
             {
-                PaymentBehaviour.Pay => loan.DueNow,
+                // Овердрафт гасится с поступлений: в имитации — доля лимита в день
+                PaymentBehaviour.Pay => loan.DueNow + Math.Min(loan.OverdraftDebt - (loan.OverdraftOverdueSince is null ? 0 : loan.OverdraftDebt), LendingPolicy.Round(loan.ApprovedAmount * LendingPolicy.OverdraftDailyRepayment)),
                 PaymentBehaviour.Partial => LendingPolicy.Round(loan.CurrentSchedule.Where(i => i.DueOn == day).Sum(i => i.Left) / 2),
                 _ => 0,
             };

@@ -37,6 +37,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationLayer();
 var surfaces = HostSurfaces.From(builder.Configuration);
+builder.AddTelemetry(surfaces);
 builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker);
 builder.Services.AddScoped<DemoData>();
 // Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
@@ -75,7 +76,7 @@ static void DescribeContract(Microsoft.AspNetCore.OpenApi.OpenApiOptions o, Open
         {
             Type = SecuritySchemeType.Http,
             Scheme = "bearer",
-            Description = "Токен на 8 часов (accessToken): сотрудника банка — из POST /api/v1/backoffice/login, компании — из POST /api/v1/companies/{inn}/session",
+            Description = "Токен на 8 часов (accessToken): сотрудника банка — из POST /api/v1/backoffice/login, компании — из POST /api/v1/companies/{inn}/session, агента — из POST /api/v1/agent/login",
         };
         return Task.CompletedTask;
     });
@@ -121,7 +122,7 @@ builder.Services.AddRateLimiter(o =>
     };
     o.AddPolicy("submissions", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SubmissionsPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
@@ -210,6 +211,7 @@ app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct)
     .ExcludeFromDescription();
 
 if (args is [Migration.Argument]) return await Migration.RunAsync(app.Services);
+if (args is [Migration.DocumentsArgument, ..]) return await Migration.MoveDocumentsAsync(app.Services, args.Contains("--delete"));
 
 app.Run();
 return 0;

@@ -2,14 +2,17 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { loansApi, type Behaviour, type LoanDto } from '../api/loans';
-import { LoanBadge, LoanProgress, LoanTables, usePolled } from '../components/LoanBits';
-import { BEHAVIOUR_LABEL, companyName, formatDay, formatMoney } from '../domain/loans';
+import { loansApi, type BankLoanDto, type Behaviour, type LoanDto, type LoanOperationDto } from '../api/loans';
+import { GatedButton } from '../components/Gated';
+import { LoanBadge, LoanProgress, LoanTables, SignalList, usePolled } from '../components/LoanBits';
+import { CheckList, TrancheBadge } from '../components/LoanServicing';
+import { BEHAVIOUR_LABEL, OPERATION_LABEL, SIGNAL_LABEL, actionOf, companyName, saveBlob, formatDay, formatMoney } from '../domain/loans';
 import { formatPercent, formatRub, monthsWord } from '../domain/money';
 
 export function BackofficeLoan() {
   const { id = '' } = useParams();
-  const { data, error, reload } = usePolled(id, () => loansApi.bankLoan(id));
+  const { data, error, reload, set } = usePolled(id, () => loansApi.bankLoan(id));
+  const [reversing, setReversing] = useState<LoanOperationDto | null>(null);
   if (!data)
     return (
       <main className="page">
@@ -66,11 +69,27 @@ export function BackofficeLoan() {
               <dd className={data.discrepancies.length ? 'loan-bad' : 'loan-ok'}>{data.discrepancies.length ? data.discrepancies.join('; ') : 'сходится'}</dd>
             </div>
           </dl>
+          <SignalList signals={loan.signals} />
           <LoanProgress loan={loan} />
         </section>
-        {availableActions.includes('ADVANCE') && <TimeTravel key={loan.id} loan={loan} reload={reload} />}
+        {actionOf(availableActions, 'ADVANCE')?.allowed && <TimeTravel key={loan.id} loan={loan} inn={data.companyInn} reload={reload} />}
       </div>
-      <LoanTables details={data.details} />
+      <RestructuringDecision data={data} onDone={set} />
+      <TrancheDecision data={data} onDone={set} />
+      {reversing && <Reversal loanId={loan.id} operation={reversing} onDone={set} close={() => setReversing(null)} />}
+      <LoanTables details={data.details} download={(kind) => loansApi.exportBank(loan.id, kind)} onReverse={actionOf(availableActions, 'REVERSE')?.allowed ? setReversing : undefined} />
+      {data.signalHistory.length > 0 && (
+        <section className="card">
+          <h3>История сигналов</h3>
+          <ul className="loan-requests">
+            {data.signalHistory.map((x) => (
+              <li key={x.code + x.raisedAt}>
+                {formatDay(x.raisedOn)} · <b>{SIGNAL_LABEL[x.code] ?? x.code}</b> — {x.message} {x.resolvedAt ? <span className="muted">Закрыт.</span> : <b>Открыт.</b>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }
@@ -82,7 +101,7 @@ const STEPS: Array<{ label: string; step: { days?: number; months?: number } }> 
 ];
 
 /** Демо: двигаем дату этого кредита. Считает фоновый обработчик — ждём, пока кредит дойдёт до даты */
-function TimeTravel({ loan, reload }: { loan: LoanDto; reload: () => Promise<void> }) {
+function TimeTravel({ loan, inn, reload }: { loan: LoanDto; inn: string; reload: () => Promise<void> }) {
   const [behaviour, setBehaviour] = useState<Behaviour>('PAY');
   const [until, setUntil] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -133,6 +152,29 @@ function TimeTravel({ loan, reload }: { loan: LoanDto; reload: () => Promise<voi
           </Button>
         ))}
       </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <span className="label">Поступления клиента</span>
+        {[
+          { label: 'Упали на 60%', factor: 0.4 },
+          { label: 'Нет поступлений', factor: 0 },
+          { label: 'Как обычно', factor: 1 },
+        ].map((x) => (
+          <Button
+            key={x.factor}
+            view="secondary"
+            size={40}
+            onClick={() => {
+              setError(null);
+              loansApi
+                .setIncome(inn, x.factor)
+                .then(reload)
+                .catch((e: Error) => setError(e.message));
+            }}
+          >
+            {x.label}
+          </Button>
+        ))}
+      </div>
       <p className="small" role="status">
         {waiting ? (slow ? 'Обработчик ещё не дошёл до даты. Проверьте, что worker запущен.' : `Обрабатываем дни до ${formatDay(until)}…`) : until ? `Кредит обработан по ${formatDay(loan.businessDate)}.` : ''}
       </p>
@@ -141,6 +183,177 @@ function TimeTravel({ loan, reload }: { loan: LoanDto; reload: () => Promise<voi
           {error}
         </p>
       )}
+    </section>
+  );
+}
+
+/** Действие аналитика с комментарием: занятость и ответ сервера рядом */
+function useDecision(onDone: (d: BankLoanDto) => void) {
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (call: () => Promise<BankLoanDto>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone(await call());
+      setComment('');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = (
+    <>
+      <label className="loan-field">
+        <span className="label">Комментарий клиенту (для отказа и запроса — обязательно)</span>
+        <textarea rows={2} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} />
+      </label>
+      {error && (
+        <p className="loan-bad" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+  return { comment, busy, run, field, needComment: comment.trim() ? null : 'Напишите клиенту, в чём дело' };
+}
+
+function RestructuringDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: BankLoanDto) => void }) {
+  const { comment, busy, run, field, needComment } = useDecision(onDone);
+  const { loan, restructurings } = data.details;
+  const open = restructurings.find((r) => r.status === 'REQUESTED' || r.status === 'AWAITING_SECOND');
+  if (!open) return null;
+  const p = open.preview;
+  return (
+    <section className="card loan-pay">
+      <h3>{loan.revolving ? 'Запрос: продлить лимит' : 'Запрос: новый график'}</h3>
+      <p>«{open.reason}»</p>
+      <dl className="loan-list">
+        <div>
+          <dt>Что просит</dt>
+          <dd>{loan.revolving ? `ещё ${open.extendMonths} мес.` : `отсрочка ${open.graceMonths} мес., продление ${open.extendMonths} мес.`}</dd>
+        </div>
+        {p && (
+          <div>
+            <dt>Платёж</dt>
+            <dd>
+              {formatMoney(p.oldPayment)} → {formatMoney(p.newPayment)}
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>DSCR при новом графике</dt>
+          <dd>{data.restructuringDscr === undefined ? 'источники не ответили' : `×${data.restructuringDscr.toLocaleString('ru-RU')}`}</dd>
+        </div>
+        {open.firstSignedBy && (
+          <div>
+            <dt>Первая подпись</dt>
+            <dd>{open.firstSignedBy}</dd>
+          </div>
+        )}
+      </dl>
+      {field}
+      <div className="row">
+        <GatedButton view="accent" size={48} reason={null} loading={busy} onClick={() => void run(() => loansApi.decideRestructuring(loan.id, open.id, true, comment))}>
+          {open.status === 'AWAITING_SECOND' ? 'Подтвердить второй подписью' : 'Одобрить'}
+        </GatedButton>
+        <GatedButton view="secondary" size={48} reason={needComment} onClick={() => void run(() => loansApi.decideRestructuring(loan.id, open.id, false, comment))}>
+          Отказать
+        </GatedButton>
+      </div>
+    </section>
+  );
+}
+
+function TrancheDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: BankLoanDto) => void }) {
+  const { comment, busy, run, field, needComment } = useDecision(onDone);
+  const { loan, tranches } = data.details;
+  const [fileError, setFileError] = useState<string | null>(null);
+  const asked = tranches.find((t) => t.status === 'REQUESTED');
+  if (tranches.length === 0) return null;
+  return (
+    <section className="card loan-pay">
+      <h3>Транши</h3>
+      <ul className="loan-requests">
+        {tranches.map((t) => (
+          <li key={t.no}>
+            {t.no}. {formatMoney(t.amount)} — {t.purpose} <TrancheBadge status={t.status} />
+            {t.documents.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className="link-btn small"
+                onClick={() =>
+                  void loansApi
+                    .trancheDocument(loan.id, d.id)
+                    .then((b) => saveBlob(b, d.fileName))
+                    .catch((e: Error) => setFileError(e.message))
+                }
+              >
+                {d.kind === 'BASIS' ? 'Основание' : 'Траты'}: {d.fileName}
+              </button>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {fileError && (
+        <p className="loan-bad" role="alert">
+          {fileError}
+        </p>
+      )}
+      {asked && (
+        <>
+          <h4>
+            Решение по траншу {asked.no}: {formatMoney(asked.amount)}
+          </h4>
+          {data.trancheChecks ? <CheckList checks={data.trancheChecks} /> : <p className="muted">Условия сейчас не проверить: источники не ответили.</p>}
+          {asked.firstSignedBy && <p className="small muted">Первая подпись: {asked.firstSignedBy}</p>}
+          {field}
+          <div className="row">
+            <GatedButton
+              view="accent"
+              size={48}
+              loading={busy}
+              reason={data.trancheChecks?.find((c) => !c.passed)?.text ?? null}
+              onClick={() => void run(() => loansApi.decideTranche(loan.id, asked.no, 'APPROVE', comment))}
+            >
+              Выдать
+            </GatedButton>
+            <GatedButton view="secondary" size={48} reason={needComment} onClick={() => void run(() => loansApi.decideTranche(loan.id, asked.no, 'REQUEST_INFO', comment))}>
+              Запросить документ
+            </GatedButton>
+            <GatedButton view="secondary" size={48} reason={needComment} onClick={() => void run(() => loansApi.decideTranche(loan.id, asked.no, 'DECLINE', comment))}>
+              Отклонить
+            </GatedButton>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Reversal({ loanId, operation, onDone, close }: { loanId: string; operation: LoanOperationDto; onDone: (d: BankLoanDto) => void; close: () => void }) {
+  const { comment, busy, run, field, needComment } = useDecision((d) => {
+    onDone(d);
+    close();
+  });
+  return (
+    <section className="card loan-pay" aria-label="Сторно">
+      <h3>
+        Сторно: {OPERATION_LABEL[operation.kind]} {formatMoney(operation.amount)} от {formatDay(operation.businessDate)}
+      </h3>
+      <p className="small muted">Остатки вернутся, прежняя операция останется в журнале со ссылкой.</p>
+      {field}
+      <div className="row">
+        <GatedButton view="accent" size={48} loading={busy} reason={needComment ? 'Напишите причину сторно' : null} onClick={() => void run(() => loansApi.reverse(loanId, operation.id, comment))}>
+          Сторнировать
+        </GatedButton>
+        <Button view="secondary" size={48} onClick={close}>
+          Отмена
+        </Button>
+      </div>
     </section>
   );
 }

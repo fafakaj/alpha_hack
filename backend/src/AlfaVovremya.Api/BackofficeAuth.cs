@@ -22,6 +22,12 @@ public static class BackofficeAuth
     public const string UnderwriterRole = "underwriter";
     public const string MarketingRole = "marketing";
 
+    /// <summary>Продажи: видит предложения и каналы, но не PD, балл и снимок; решений по заявкам не принимает (J1-R12).</summary>
+    public const string ManagerRole = "manager";
+    public const string AnyStaffPolicy = "AnyStaff";
+    public const string OffersPolicy = "Offers";
+    public const string OfferActionsPolicy = "OfferActions";
+
     public sealed record LoginRequest(string? Login, string? Password);
 
     /// <summary>Role — основная роль (для совместимости), Roles — все роли сотрудника.</summary>
@@ -42,7 +48,10 @@ public static class BackofficeAuth
         services.AddAuthorizationBuilder()
             .AddPolicy(Policy, p => p.RequireRole(UnderwriterRole))
             .AddPolicy(FeedEditorPolicy, p => p.RequireRole(MarketingRole))
-            .AddPolicy(StaffPolicy, p => p.RequireRole(UnderwriterRole, MarketingRole));
+            .AddPolicy(StaffPolicy, p => p.RequireRole(UnderwriterRole, MarketingRole))
+            .AddPolicy(AnyStaffPolicy, p => p.RequireRole(UnderwriterRole, MarketingRole, ManagerRole))
+            .AddPolicy(OffersPolicy, p => p.RequireRole(ManagerRole, MarketingRole))
+            .AddPolicy(OfferActionsPolicy, p => p.RequireRole(ManagerRole));
     }
 
     public static void MapBackofficeAuth(this RouteGroupBuilder api)
@@ -70,7 +79,7 @@ public static class BackofficeAuth
                 return new MeDto(user.Identity?.Name ?? "", roles.FirstOrDefault() ?? "", roles);
             })
             .Produces<MeDto>()
-            .RequiresStaff(StaffPolicy)
+            .RequiresStaff(AnyStaffPolicy)
             .WithSummary("Кто вошёл в бэк-офис");
     }
 

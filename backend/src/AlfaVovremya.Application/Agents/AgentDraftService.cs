@@ -15,7 +15,8 @@ public sealed class AgentDraftService(
     LoanApplicationService loans,
     IAgentRepository agents,
     TimeProvider clock,
-    IDraftCheckStore checks)
+    IDraftCheckStore checks,
+    Offers.OfferService? offers = null)
 {
     private const int MaxKeyLength = 50;
 
@@ -37,6 +38,23 @@ public sealed class AgentDraftService(
                 : throw new DuplicateRequestException();
         if (key is not null && await applications.FindByIdempotencyKeyAsync(company.Value, key, ct) is { } existing)
             return OwnReplay(existing);
+        if (terms.OfferId is { } id)
+        {
+            var offer = offers is null ? null : await offers.FindAssignedAsync(agent, company.Value, id, ct);
+            var now = clock.GetUtcNow();
+            if (offer is null)
+                throw new NotFoundException("Предложение не найдено");
+            if (offer.Product != terms.Product || offer.Amount != terms.Amount || offer.TermMonths != terms.TermMonths || offer.Collateral != terms.Collateral)
+                throw new DomainException("Для черновика по предложению выберите предложенные условия");
+            if (offer.CollateralType is { } type && offer.CollateralValue is { } value)
+            {
+                var pledge = Domain.Products.Pledge.Create(type, value);
+                if (terms.Pledge is not null && terms.Pledge != pledge)
+                    throw new DomainException("Вид и стоимость залога должны совпадать с предложением банка");
+                terms = terms with { Pledge = pledge };
+            }
+            offer.View(now);
+        }
         var draft = LoanApplication.CreateDraft(company, agent, terms, key, clock.GetUtcNow());
         applications.Add(draft);
         try

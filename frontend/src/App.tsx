@@ -33,6 +33,8 @@ import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
 import { LoanPage } from './pages/LoanPage';
 import { Loans } from './pages/Loans';
+import { BackofficeOffers } from './pages/BackofficeOffers';
+import { Offers } from './pages/Offers';
 import { Onboarding } from './pages/Onboarding';
 import { Products } from './pages/Products';
 import { Simulator } from './pages/Simulator';
@@ -92,6 +94,15 @@ function DemoBar() {
         <p>Все заявки, решения и действия в ленте удалятся, стенд вернётся к начальным данным. Отменить сброс нельзя.</p>
       </ConfirmDialog>
     </div>
+  );
+}
+
+/** Значка «предложение» в наборе Alfa нет — простой свой */
+function GiftIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 6a3 3 0 1 0-5.6 1.5H4a1 1 0 0 0-1 1V11h8V7.5h2V11h8V8.5a1 1 0 0 0-1-1h-2.4A3 3 0 1 0 12 6ZM4 13v7a1 1 0 0 0 1 1h6v-8H4Zm9 8h6a1 1 0 0 0 1-1v-7h-7v8Z" />
+    </svg>
   );
 }
 
@@ -156,6 +167,7 @@ function CabinetLayout() {
     { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
     { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
     { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
+    { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
     { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
     { to: '/app/loans', label: 'Мои кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
     { to: '/app/agents', label: 'Агенты и уведомления', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} /> },
@@ -216,7 +228,16 @@ function BankLayout() {
   const signedIn = bank.name !== null;
   const path = useLocation().pathname.replace(/\/$/, '');
   // Очередь и карточки заявок — аналитику; метрики и лента — всем сотрудникам
-  const analystOnly = path !== '/backoffice/metrics' && path !== '/backoffice/feed';
+  const offersScreen = path === '/backoffice/offers';
+  const staffScreen = path === '/backoffice/metrics' || path === '/backoffice/feed';
+  // Кому доступен экран: предложения — менеджер и маркетинг, метрики и лента — аналитик и маркетинг, остальное — аналитик
+  const allowed = offersScreen ? bank.isManager || bank.isMarketing : staffScreen ? bank.isUnderwriter || bank.isMarketing : bank.isUnderwriter;
+  const screen = offersScreen
+    ? { what: 'Предложения клиентам', who: 'Менеджер или маркетинг' }
+    : staffScreen
+      ? { what: path.endsWith('feed') ? 'Лента клиентов' : 'Метрики пилота', who: 'Аналитик или маркетинг' }
+      : { what: path === '/backoffice' ? 'Очередь заявок' : path.startsWith('/backoffice/loans') ? 'Кредитный портфель' : 'Карточка заявки', who: 'Кредитный аналитик' };
+  const position = bank.isUnderwriter ? 'Кредитный аналитик МСБ' : bank.isManager ? 'Менеджер продаж МСБ' : 'Маркетинг МСБ';
   const context: BankOutletContext = { bank };
   return (
     <>
@@ -240,7 +261,13 @@ function BankLayout() {
                 <NavLabel full="Портфель" short="Портфель" />
               </NavLink>
             )}
-            {signedIn && (
+            {signedIn && (bank.isManager || bank.isMarketing) && (
+              <NavLink to="/backoffice/offers">
+                <GiftIcon />
+                <NavLabel full="Возможности" short="Продажи" />
+              </NavLink>
+            )}
+            {signedIn && (bank.isUnderwriter || bank.isMarketing) && (
               <>
                 <NavLink to="/backoffice/metrics">
                   <ChartLineAscMIcon aria-hidden={true} />
@@ -259,7 +286,7 @@ function BankLayout() {
                 <span className="avatar dark">{bank.name!.replace(/^[^А-ЯA-Z]*/, '').slice(0, 1) || 'А'}</span>
                 <span>
                   <b>{bank.name}</b>
-                  <small>{bank.isUnderwriter ? 'Кредитный аналитик МСБ' : 'Маркетинг МСБ'}</small>
+                  <small>{position}</small>
                 </span>
               </div>
               <button className="link-btn" style={{ color: 'rgba(255,255,255,.6)' }} onClick={bank.logout}>
@@ -270,10 +297,12 @@ function BankLayout() {
         </aside>
         <div className="content">
           {!bank.checked ? null : signedIn ? (
-            analystOnly && !bank.isUnderwriter ? (
-              <NoAccess what={path === '/backoffice' ? 'Очередь заявок' : path.startsWith('/backoffice/loans') ? 'Кредитный портфель' : 'Карточка заявки'} who="Кредитный аналитик" you={bank.isMarketing ? 'Маркетинг' : bank.name!}>
-                <Link to="/backoffice/metrics" className="link">Метрики пилота</Link>
-                <Link to="/backoffice/feed" className="link">Лента клиентов</Link>
+            !allowed ? (
+              <NoAccess what={screen.what} who={screen.who} you={position}>
+                {bank.isUnderwriter && <Link to="/backoffice" className="link">Очередь заявок</Link>}
+                {(bank.isManager || bank.isMarketing) && <Link to="/backoffice/offers" className="link">Возможности</Link>}
+                {!bank.isManager && <Link to="/backoffice/metrics" className="link">Метрики пилота</Link>}
+                {!bank.isManager && <Link to="/backoffice/feed" className="link">Лента клиентов</Link>}
               </NoAccess>
             ) : (
               <ProductsGate>
@@ -286,7 +315,8 @@ function BankLayout() {
                 await bank.login(login, password);
                 // Вход ведёт на рабочий экран роли; чужой экран по ссылке — «Нет доступа», а не тихая переадресация
                 const { roles, role } = await api.bankMe();
-                if (path === '/backoffice' && !(roles ?? [role]).includes('underwriter')) navigate('/backoffice/metrics', { replace: true });
+                const mine = roles ?? [role];
+                if (path === '/backoffice' && !mine.includes('underwriter')) navigate(mine.includes('manager') ? '/backoffice/offers' : '/backoffice/metrics', { replace: true });
                 await refresh();
               }}
             />
@@ -311,6 +341,7 @@ export function App() {
         <Route path="applications" element={<Applications />} />
         <Route path="agents" element={<ClientAgents />} />
         <Route path="applications/:id" element={<ApplicationPage />} />
+        <Route path="offers" element={<Offers />} />
         <Route path="loans" element={<Loans />} />
         <Route path="loans/:id" element={<LoanPage />} />
       </Route>
@@ -319,6 +350,7 @@ export function App() {
         <Route path="metrics" element={<BackofficeMetrics />} />
         <Route path="notifications" element={<main className="page"><Notifications base="/backoffice" /></main>} />
         <Route path="feed" element={<BackofficeFeed />} />
+        <Route path="offers" element={<BackofficeOffers />} />
         <Route path="loans" element={<BackofficeLoans />} />
         <Route path="loans/:id" element={<BackofficeLoan />} />
         <Route path=":id" element={<BackofficeCard />} />

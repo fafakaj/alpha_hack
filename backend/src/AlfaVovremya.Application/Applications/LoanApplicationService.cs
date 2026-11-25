@@ -16,7 +16,10 @@ public sealed record SubmitApplicationCommand(
     bool Umbrella,
     ConsentSet Consents,
     ApplicationSource Source,
-    Pledge? Pledge = null);
+    Pledge? Pledge = null,
+    IReadOnlyList<PlannedTranche>? Tranches = null,
+    TrancheAdviceRecord? TrancheAdvice = null,
+    Guid? OfferId = null);
 
 /// <summary>Долг клиента: в других банках (БКИ), в нашем банке (выдачи и заявки в работе) и по этой заявке.</summary>
 public sealed record ClientDebt(decimal Bureau, decimal Bank, decimal Requested)
@@ -34,7 +37,8 @@ public sealed class LoanApplicationService(
     TimeProvider clock,
     IDocumentStore? documentStore = null,
     DecisionEngine? engine = null,
-    ILoanRepository? loans = null)
+    ILoanRepository? loans = null,
+    Offers.OfferService? offers = null)
 {
     private readonly StatementParser _statementParser = new();
     private readonly DecisionEngine _engine = engine ?? new DecisionEngine();
@@ -67,6 +71,7 @@ public sealed class LoanApplicationService(
             throw DuplicateError(duplicate);
         }
 
+        var offer = command.OfferId is { } offerId && offers is not null ? await offers.ForApplicationAsync(companyInn.Value, offerId, command.Product, ct) : null;
         var application = LoanApplication.Submit(
             companyInn,
             command.Product,
@@ -76,11 +81,14 @@ public sealed class LoanApplicationService(
             command.Collateral,
             command.Umbrella,
             command.Consents,
-            command.Source,
+            offer is null ? command.Source == ApplicationSource.BankOffer ? ApplicationSource.Manual : command.Source : ApplicationSource.BankOffer,
             actor,
             idempotencyKey,
             clock.GetUtcNow(),
-            command.Pledge);
+            command.Pledge,
+            command.Tranches);
+        if (command.TrancheAdvice is { } advice) application.RecordTrancheAdvice(advice, new Author(actor, ActorRole.Client, "client:" + companyInn.Value), clock.GetUtcNow());
+        offer?.Apply(application.Id, clock.GetUtcNow());
         repository.Add(application);
         try
         {
@@ -121,6 +129,12 @@ public sealed class LoanApplicationService(
         var company = await CloseExpiredOffersAsync(application.CompanyInn, ct);
         if (OwnExposures.Duplicate(company.Where(a => a.Id != id), application.Product, await LoansAsync(application.CompanyInn, ct)) is { } duplicate) throw DuplicateError(duplicate);
         application.ConfirmByClient(consents, revision, actor, clock.GetUtcNow());
+        if (application.BankOfferId is { } idFromOffer && offers is not null)
+        {
+            var offer = await offers.GetAsync(idFromOffer, ct);
+            if (application.AgentId is { } agentId && offer.AssignedTo(agentId, application.CompanyInn, clock.GetUtcNow()) && offer.Product == application.Product)
+                offer.Apply(application.Id, clock.GetUtcNow());
+        }
         try
         {
             await repository.SaveChangesAsync(ct);
@@ -161,6 +175,7 @@ public sealed class LoanApplicationService(
                    && existing.Collateral == collateral
                    && existing.Pledge == (collateral ? command.Pledge : null)
                    && existing.Umbrella == command.Umbrella
+                   && (existing.Tranches ?? []).SequenceEqual(command.Tranches is { Count: > 1 } plan ? plan.OrderBy(t => t.No) : [])
                    && existing.Consents == command.Consents;
         if (!same)
             throw new DomainException("Этот Idempotency-Key уже использован для заявки с другими параметрами — для новой заявки нужен новый ключ");
@@ -197,7 +212,11 @@ public sealed class LoanApplicationService(
         var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);
         if (author is { } by) application.AttachDocument(document, by, clock.GetUtcNow());
         else application.AttachDocument(document, actor, clock.GetUtcNow());
-        documentStore?.Add(application.Id, document.Id, file.Content);
+        if (documentStore is not null)
+        {
+            using var content = new MemoryStream(file.Content, writable: false);
+            await documentStore.AddAsync(application.Id, document.Id, content, file.ContentType, ct);
+        }
         await repository.SaveChangesAsync(ct);
         return application;
     }

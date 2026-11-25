@@ -3,14 +3,15 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loansApi } from '../api/loans';
 import { LoanBadge, usePolled } from '../components/LoanBits';
-import { companyName, formatDay, formatMoney } from '../domain/loans';
+import { SIGNAL_LABEL, companyName, formatDay, formatMoney } from '../domain/loans';
 import { formatPercent, formatRubShort } from '../domain/money';
 
 /** Портфель банка: объём, корзины просрочки, кредиты по выбранной корзине */
 export function BackofficeLoans() {
   const [delay, setDelay] = useState<string | null>(null);
+  const [signal, setSignal] = useState<string | null>(null);
   const navigate = useNavigate();
-  const { data, error, reload } = usePolled(delay ?? 'all', () => loansApi.portfolio(delay));
+  const { data, error, reload } = usePolled(`${delay}|${signal}`, () => loansApi.portfolio(delay, signal));
   return (
     <main className="page">
       <div className="page-head">
@@ -62,6 +63,48 @@ export function BackofficeLoans() {
               ))}
             </div>
           </section>
+          {data.requests.length > 0 && (
+            <section className="card loan-pay">
+              <h3>Ждут решения</h3>
+              <ul className="loan-requests">
+                {data.requests.map((r) => (
+                  <li key={r.loanId + r.what}>
+                    <Link to={`/backoffice/loans/${r.loanId}`}>
+                      {r.number} · {companyName(r.companyInn)}
+                    </Link>{' '}
+                    — <b>{r.what}</b>: {r.text}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section className="card loan-pay">
+            <div className="row between">
+              <h3>Миграция за 30 дней</h3>
+              <label className="row small">
+                Сигнал
+                <select value={signal ?? ''} onChange={(e) => setSignal(e.target.value || null)}>
+                  <option value="">все</option>
+                  {Object.entries(SIGNAL_LABEL).map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {data.migrations.length === 0 ? (
+              <p className="muted">Переходов между корзинами не было.</p>
+            ) : (
+              <ul className="loan-requests">
+                {data.migrations.map((m) => (
+                  <li key={m.from + m.to} className={m.worse ? 'loan-bad' : 'loan-ok'}>
+                    {m.from} → {m.to} дн.: {m.count} {m.worse ? '(хуже)' : '(лучше)'}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
           <section className="card table-scroll" tabIndex={0} role="region" aria-label="Кредиты">
             {data.loans.length === 0 ? (
               <p className="muted">{delay ? 'В этой корзине кредитов нет.' : 'Выданных кредитов пока нет: они появятся после подписания первой оферты.'}</p>
@@ -96,6 +139,12 @@ export function BackofficeLoans() {
                       <td className="num">{l.daysPastDue || '—'}</td>
                       <td>
                         <LoanBadge status={l.status} />
+                        {l.signals.map((s) => (
+                          <div key={s} className="small">
+                            {SIGNAL_LABEL[s] ?? s}
+                          </div>
+                        ))}
+                        {l.discrepancy && <div className="small loan-bad">Сверка: {l.discrepancy}</div>}
                       </td>
                       <td>{formatDay(l.businessDate)}</td>
                     </tr>

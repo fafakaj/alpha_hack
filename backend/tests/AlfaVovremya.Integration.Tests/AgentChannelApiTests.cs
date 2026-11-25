@@ -10,6 +10,8 @@ using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Offers;
+using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.Infrastructure.Pipeline;
@@ -111,6 +113,9 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         ("POST", "clients/{1}/applications/{0}/documents"), ("POST", "clients/{1}/applications/{0}/cancel"),
         ("GET", "clients/{1}"), ("GET", "clients/{1}/applications/{0}/checks"), ("POST", "clients/{1}/applications/{0}/checks/retry"),
         ("GET", "clients/{1}/applications/{0}/loan"), ("POST", "notifications/{0}/read"), ("POST", "notifications/read"),
+        ("GET", "offers"), ("POST", "clients/{1}/tranche-advice"),
+        ("GET", "clients/{1}/proposals"), ("POST", "clients/{1}/proposals"), ("POST", "clients/{1}/applications/{0}/proposals"),
+        ("POST", "clients/{1}/proposals/{0}/confirm"), ("POST", "clients/{1}/proposals/{0}/reject"), ("POST", "clients/{1}/proposals/{0}/undo"),
     ];
 
     private static async Task<HttpStatusCode> CallAsync(HttpClient client, string method, string url)
@@ -126,9 +131,100 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         }
         else if (url.EndsWith("/recommendations", StringComparison.Ordinal))
             request.Content = JsonContent.Create(new { text = "На ремонт", amount = 800000 });
+        else if (method == "POST" && url.EndsWith("/proposals", StringComparison.Ordinal))
+            request.Content = url.Contains("/applications/", StringComparison.Ordinal)
+                ? JsonContent.Create(new { tool = "RETRY_CHECKS" })
+                : JsonContent.Create(new { text = "400 тыс на зарплату" });
         else if (method != "GET") request.Content = JsonContent.Create(new { product = "EXPRESS", amount = 800_000, termMonths = 24, purpose = "Ремонт", collateral = false, umbrella = false });
         using var response = await client.SendAsync(request, Ct);
         return response.StatusCode;
+    }
+
+    [Fact]
+    public async Task Assigned_offer_is_scoped_and_counts_as_applied_only_after_client_confirmation()
+    {
+        await using var api = await ApiAsync();
+        using var agent = await AgentClientAsync(api, "sokolova");
+        using var other = await AgentClientAsync(api, "demin");
+        using var company = await api.CreateClientForAsync(Coffee);
+        await GrantAsync(api, Coffee);
+        var id = await InScopeAsync(api, async s =>
+        {
+            var now = s.GetRequiredService<TimeProvider>().GetUtcNow();
+            var offer = new BankOffer(Coffee, new(ProductCode.Express, 800_000m, 24, 0.2m, 40_000m, false, null),
+                OfferTrigger.Regular, ["По оборотам"], OfferPolicy.Priority(OfferTrigger.Regular, false, null), false, false,
+                false, "test", "test", new(0.01, RiskClass.A, 2), now);
+            offer.Send(OfferChannel.Agent, "Менеджер", now, Agent.Id);
+            var db = s.GetRequiredService<AppDbContext>();
+            db.BankOffers.Add(offer);
+            await db.SaveChangesAsync(Ct);
+            return offer.Id;
+        });
+        const string offers = "/api/v1/agent/offers";
+        var visible = Assert.Single((await JsonAsync(await agent.GetAsync(offers, Ct))).EnumerateArray());
+        Assert.Equal(id, visible.GetProperty("id").GetGuid());
+        Assert.Equal(Coffee, visible.GetProperty("companyInn").GetString());
+        Assert.False(visible.TryGetProperty("internal", out _));
+        Assert.Empty((await JsonAsync(await other.GetAsync(offers, Ct))).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await company.PostAsync($"/api/v1/companies/{Coffee}/offers/{id}/view", null, Ct)).StatusCode);
+
+        var path = $"/api/v1/agent/clients/{Coffee}/applications";
+        var terms = new { product = "EXPRESS", amount = 800_000m, termMonths = 24, purpose = "Ремонт", offerId = id };
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(path, terms, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agent.PostAsJsonAsync(path, terms with { amount = 900_000m }, Ct)).StatusCode);
+        var created = await JsonAsync(await agent.PostAsJsonAsync(path, terms, Ct));
+        var appId = created.GetProperty("id").GetGuid();
+        Assert.Equal("BANK_OFFER", created.GetProperty("source").GetString());
+        await InScopeAsync(api, async s =>
+        {
+            var db = s.GetRequiredService<AppDbContext>();
+            var offer = await db.BankOffers.SingleAsync(o => o.Id == id, Ct);
+            Assert.Null(offer.ApplicationId);
+            Assert.Equal(OfferStatus.Viewed, offer.Status);
+            var draft = await s.GetRequiredService<AgentDraftService>().GetAsync(Agent, Coffee, appId, Ct);
+            Assert.Equal(id, draft.BankOfferId);
+            return await CompleteAndSendAsync(s, draft);
+        });
+        await JsonAsync(await ConfirmAsync(company, Coffee, appId));
+        await InScopeAsync(api, async s =>
+        {
+            var applied = await s.GetRequiredService<AppDbContext>().BankOffers.SingleAsync(o => o.Id == id, Ct);
+            Assert.Equal(appId, applied.ApplicationId);
+            Assert.Equal(OfferStatus.Applied, applied.Status);
+            return true;
+        });
+        Assert.Empty((await JsonAsync(await agent.GetAsync(offers, Ct))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Agent_tranche_advice_matches_client_and_plan_and_choice_survive_a_new_context()
+    {
+        await using var api = await ApiAsync();
+        using var agent = await AgentClientAsync(api, "sokolova");
+        using var company = await api.CreateClientForAsync(Coffee);
+        var mine = $"/api/v1/agent/clients/{Coffee}";
+        var plan = new[]
+        {
+            new { no = 1, amount = 3_000_000, month = 0, purpose = "Аванс", document = "Договор" },
+            new { no = 2, amount = 3_000_000, month = 3, purpose = "Оборудование", document = "Акт" },
+        };
+        var terms = new { product = "GROWTH", amount = 6_000_000m, termMonths = 36, purpose = "Модернизация производства", plan };
+        Assert.Equal(HttpStatusCode.NotFound, (await agent.PostAsJsonAsync(mine + "/tranche-advice", terms, Ct)).StatusCode);
+        await GrantAsync(api, Coffee);
+        var advice = await JsonAsync(await agent.PostAsJsonAsync(mine + "/tranche-advice", terms, Ct));
+        var customerAdvice = await JsonAsync(await company.PostAsJsonAsync($"/api/v1/companies/{Coffee}/tranche-advice", terms, Ct));
+        Assert.Equal(customerAdvice.GetRawText(), advice.GetRawText());
+        var decision = new { advice = advice.GetProperty("advice").GetString(), benefit = 0m, choice = "DECLINED", reason = "" };
+        var draft = new { terms.product, terms.amount, terms.termMonths, terms.purpose, tranches = plan, trancheAdvice = decision };
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agent.PostAsJsonAsync(mine + "/applications", draft, Ct)).StatusCode);
+        var accepted = await JsonAsync(await agent.PostAsJsonAsync(mine + "/applications", draft with
+        {
+            trancheAdvice = decision with { choice = "CHANGED", reason = "Согласованы даты договора" },
+        }, Ct));
+        var id = accepted.GetProperty("id").GetGuid();
+        var saved = await JsonAsync(await agent.GetAsync($"{mine}/applications/{id}", Ct));
+        Assert.Equal(2, saved.GetProperty("tranches").GetArrayLength());
+        Assert.Equal("CHANGED", saved.GetProperty("trancheAdvice").GetProperty("choice").GetString());
     }
 
     [Fact]
@@ -311,7 +407,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         Assert.Equal(Agent.Name, card.GetProperty("agent").GetProperty("name").GetString());
         Assert.Equal(Agent.Id, card.GetProperty("history")[0].GetProperty("actorId").GetString());
         // Подтверждение поставило шаг конвейера в очередь в той же транзакции
-        Assert.Equal(1, await InScopeAsync(api, s => s.GetRequiredService<AppDbContext>().Outbox.CountAsync(m => m.SubjectId == id, Ct)));
+        Assert.Equal(1, await InScopeAsync(api, s => s.GetRequiredService<AppDbContext>().Outbox.CountAsync(m => m.SubjectId == id && m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.Pipeline, Ct)));
     }
 
     [Fact]

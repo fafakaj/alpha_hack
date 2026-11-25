@@ -11,6 +11,26 @@ public static class LendingPolicy
     /// <summary>С какого дня непрерывной просрочки кредит — в дефолте.</summary>
     public const int DefaultAfterDays = 90;
 
+    /// <summary>Овердрафт: сколько дней подряд можно быть в минусе, дальше — просрочка.</summary>
+    public const int OverdraftMaxDays = 60;
+
+    /// <summary>Имитация поступлений на демо: какая доля лимита гасится за день, если клиент «платит всё».</summary>
+    public const decimal OverdraftDailyRepayment = 0.05m;
+
+    /// <summary>Новый график: отсрочка основного долга — до 6 месяцев; продление овердрафта — на год.</summary>
+    public const int MaxGraceMonths = 6, OverdraftExtensionMonths = 12;
+
+    /// <summary>Ниже этого DSCR новый график не одобряем: поток не покрывает даже сам платёж.</summary>
+    public const double MinRestructuringDscr = 1.0;
+
+    /// <summary>Ранние сигналы: падение поступлений, окно задержек, обороты к уровню на выдаче, горизонт до платежа.</summary>
+    public const decimal IncomeDropThreshold = 0.25m, CovenantTurnoverShare = 0.70m;
+    public const int RepeatedDelayMonths = 6, ShortForPaymentHorizonDays = 30;
+
+    /// <summary>Транши: выборка — 12 месяцев, плата за невыбранное — 0,5% годовых, транш — не меньше 10% суммы, не больше четырёх.</summary>
+    public const int DrawdownMonths = 12, MaxTranches = 4;
+    public const decimal UndrawnFeeRate = 0.005m, MinTrancheShare = 0.10m;
+
     public static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     public static decimal Penalty(decimal overdue) => Round(overdue * PenaltyRatePerDay);
@@ -50,7 +70,8 @@ public static class LoanTransitions
 }
 
 /// <summary>Строка графика до записи в кредит.</summary>
-public sealed record PlannedPayment(int No, DateOnly DueOn, decimal Principal, decimal Interest, decimal Fee)
+/// <param name="AccruedInterest">Часть процентов, уже начисленная раньше (новый график после просрочки).</param>
+public sealed record PlannedPayment(int No, DateOnly DueOn, decimal Principal, decimal Interest, decimal Fee, decimal AccruedInterest = 0, decimal AccruedFee = 0)
 {
     public decimal Total => Principal + Interest + Fee;
 }
@@ -74,6 +95,33 @@ public static class AnnuitySchedule
             // Дата — от дня выдачи, а не от прошлого платежа: 31-е после февраля снова становится 31-м
             rows.Add(new PlannedPayment(no, openedOn.AddMonths(no), principal, interest, 0));
             left -= principal;
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// Остаток графика от даты from. Первый период — по дням (факт / 365), если он неполный или в нём уже что-то набежало; остальные — 1/12 года.
+    /// </summary>
+    /// <param name="carry">Проценты этого периода, набежавшие раньше from.</param>
+    /// <param name="grace">Сколько первых платежей — только проценты.</param>
+    /// <param name="keepPayment">Оставить такой платёж и закончить раньше.</param>
+    /// <param name="fee">Плата в платеже на дату (невыбранные транши).</param>
+    public static List<PlannedPayment> Tail(decimal principal, decimal rate, DateOnly openedOn, int firstNo, int lastNo, DateOnly from, decimal carry,
+        int grace = 0, decimal? keepPayment = null, Func<DateOnly, decimal>? fee = null)
+    {
+        var regular = carry == 0 && from == openedOn.AddMonths(firstNo - 1);
+        var count = lastNo - firstNo + 1;
+        if (grace >= count) throw new DomainException("Отсрочка не может быть на весь оставшийся срок");
+        var payment = keepPayment ?? Finance.AnnuityPayment(principal, rate, count - grace);
+        var rows = new List<PlannedPayment>(count);
+        var left = principal;
+        for (var no = firstNo; no <= lastNo && left > 0; no++)
+        {
+            var due = openedOn.AddMonths(no);
+            var interest = no == firstNo && !regular ? carry + LendingPolicy.Round(left * rate * (due.DayNumber - from.DayNumber) / 365) : LendingPolicy.Round(left * rate / 12);
+            var part = no == lastNo ? left : no < firstNo + grace ? 0 : Math.Clamp(payment - interest, 0, left);
+            rows.Add(new PlannedPayment(no, due, part, interest, fee?.Invoke(due) ?? 0));
+            left -= part;
         }
         return rows;
     }

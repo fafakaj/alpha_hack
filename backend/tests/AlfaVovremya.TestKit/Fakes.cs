@@ -33,6 +33,9 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
     /// <summary>Недоступные источники (имена из <see cref="EnrichmentSources"/>).</summary>
     public ConcurrentDictionary<string, bool> Down { get; } = new();
 
+    /// <summary>Поступления последних 30 дней к обычным — как переключатель mock-external.</summary>
+    public decimal IncomeFactor { get; set; } = 1;
+
     public bool BureauDown
     {
         get => Down.ContainsKey(EnrichmentSources.Bureau);
@@ -60,7 +63,7 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
 
     public Task<AccountProfile> GetAccountProfileAsync(string inn, CancellationToken ct) =>
         Ask(EnrichmentSources.Account, ByInn(inn).Account) is { } account
-            ? Task.FromResult(account)
+            ? Task.FromResult(account with { RecentIncomeFactor = IncomeFactor })
             : throw new ExternalSourceUnavailableException(EnrichmentSources.Account);
 
     public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
@@ -137,13 +140,18 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
 
 public sealed class FakeDocumentStore : IDocumentStore
 {
-    private readonly Dictionary<Guid, byte[]> _files = [];
+    public Dictionary<Guid, byte[]> Files { get; } = [];
 
-    public void Add(Guid applicationId, Guid documentId, byte[] content) => _files[documentId] = content;
+    public bool Contains(Guid documentId) => Files.ContainsKey(documentId);
 
-    public Task<byte[]?> GetAsync(Guid documentId, CancellationToken ct) => Task.FromResult(_files.GetValueOrDefault(documentId));
+    public async Task AddAsync(Guid applicationId, Guid documentId, Stream content, string contentType, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, ct);
+        Files[documentId] = buffer.ToArray();
+    }
 
-    public bool Contains(Guid documentId) => _files.ContainsKey(documentId);
+    public Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct) => Task.FromResult<Stream?>(Files.TryGetValue(documentId, out var bytes) ? new MemoryStream(bytes) : null);
 }
 
 /// <summary>Доступы агентов в памяти; вознаграждения пишет БД (AppDbContext), здесь их нет.</summary>
@@ -188,9 +196,15 @@ public sealed class InMemoryLoanRepository : ILoanRepository
     public Task<IReadOnlyList<Loan>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Loan>>(_items.Where(l => l.CompanyInn == companyInn).ToList());
 
-    public Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, int limit, CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+    public Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, SignalCode? signal, int limit, CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
 
     public Task<IReadOnlyList<PortfolioCell>> PortfolioAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<LoanRequestRow>> RequestsAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<BucketMigration>> MigrationsAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<Guid>> OpenIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>(_items.Select(l => l.Id).ToList());
 
     public Task<bool> TrySaveAsync(CancellationToken ct) => Task.FromResult(true);
 

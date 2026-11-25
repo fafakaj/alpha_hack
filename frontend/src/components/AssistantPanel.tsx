@@ -79,6 +79,7 @@ export function AssistantPanel() {
     const p = new URLSearchParams(a.params);
     if (a.kind === 'apply') navigate(`/app/apply/${a.params.product}?${p}`);
     else if (a.kind === 'simulator') navigate(`/app/simulator?${p}`);
+    else if (a.kind === 'offers') navigate('/app/offers');
     else if (a.kind === 'application') navigate(`/app/applications/${a.params.id}`);
     setOpen(false);
   };

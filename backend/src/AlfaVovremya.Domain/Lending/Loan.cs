@@ -17,6 +17,15 @@ public enum LoanOperationKind
 
     /// <summary>Аванс зачтён в наступивший платёж.</summary>
     AdvanceApplied,
+
+    /// <summary>Досрочное погашение: сверх графика, в день заявления.</summary>
+    EarlyRepayment,
+
+    /// <summary>Клиент занял деньги из лимита овердрафта.</summary>
+    Draw,
+
+    /// <summary>Исправление ошибочного платежа: новая операция со ссылкой, прежняя не меняется.</summary>
+    Reversal,
 }
 
 /// <summary>Кто сделал операцию: подпись, роль и внутренний ID — как в журнале заявки.</summary>
@@ -57,6 +66,12 @@ public sealed class LoanOperation
     public ActorRole Role { get; private set; }
     public string? ActorId { get; private set; }
     public string? IdempotencyKey { get; init; }
+
+    /// <summary>Какую операцию исправляет сторно.</summary>
+    public Guid? ReversalOf { get; init; }
+
+    /// <summary>Причина сторно или номер транша.</summary>
+    public string? Note { get; init; }
 }
 
 public sealed class LoanScheduleItem
@@ -72,7 +87,27 @@ public sealed class LoanScheduleItem
         Principal = plan.Principal;
         Interest = plan.Interest;
         Fee = plan.Fee;
+        AccruedInterest = plan.AccruedInterest;
+        AccruedFee = plan.AccruedFee;
     }
+
+    /// <summary>Прошедший платёж в новой версии графика: внесённое сохраняется.</summary>
+    /// <param name="left">false — невнесённая часть ушла в новые платежи, эта строка закрывается внесённой суммой.</param>
+    internal LoanScheduleItem Copy(int version, bool left) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        ScheduleVersion = version,
+        No = No,
+        DueOn = DueOn,
+        Principal = left ? Principal : PaidPrincipal,
+        Interest = left ? Interest : PaidInterest,
+        Fee = left ? Fee : PaidFee,
+        PaidPrincipal = PaidPrincipal,
+        PaidInterest = PaidInterest,
+        PaidFee = PaidFee,
+        AccruedInterest = left ? Interest : PaidInterest,
+        AccruedFee = left ? Fee : PaidFee,
+    };
 
     public Guid Id { get; private set; }
     public int ScheduleVersion { get; private set; }
@@ -84,6 +119,10 @@ public sealed class LoanScheduleItem
     public decimal PaidPrincipal { get; private set; }
     public decimal PaidInterest { get; private set; }
     public decimal PaidFee { get; private set; }
+
+    /// <summary>Часть процентов и платы, начисленная раньше и перенесённая новым графиком: второй раз не начисляется.</summary>
+    public decimal AccruedInterest { get; private set; }
+    public decimal AccruedFee { get; private set; }
 
     public decimal Total => Principal + Interest + Fee;
     public decimal Paid => PaidPrincipal + PaidInterest + PaidFee;
@@ -109,6 +148,16 @@ public sealed class LoanScheduleItem
         PaidPrincipal += principal;
         return principal;
     }
+
+    /// <summary>Вернуть оплату назад (сторно): сколько удалось снять с этой строки.</summary>
+    internal (decimal Principal, decimal Interest, decimal Fee) Unpay(decimal principal, decimal interest, decimal fee)
+    {
+        var (p, i, f) = (Math.Min(principal, PaidPrincipal), Math.Min(interest, PaidInterest), Math.Min(fee, PaidFee));
+        PaidPrincipal -= p;
+        PaidInterest -= i;
+        PaidFee -= f;
+        return (p, i, f);
+    }
 }
 
 /// <summary>
@@ -116,7 +165,7 @@ public sealed class LoanScheduleItem
 /// <see cref="BusinessDate"/>, а не по часам сервера: имитация времени на демо сдвигает только её.
 /// Остатки всегда равны сумме операций — это проверяет <see cref="Reconcile"/>.
 /// </summary>
-public sealed class Loan
+public sealed partial class Loan
 {
     private readonly List<LoanScheduleItem> _schedule = [];
     private readonly List<LoanOperation> _operations = [];
@@ -160,14 +209,14 @@ public sealed class Loan
     /// <summary>Ближайший платёж, который ещё не внесён целиком.</summary>
     public LoanScheduleItem? NextPayment => CurrentSchedule.FirstOrDefault(i => !i.IsPaid);
 
-    /// <summary>Просроченная сумма по графику, без пеней.</summary>
-    public decimal OverdueAmount => CurrentSchedule.Where(i => i.IsOverdue(BusinessDate)).Sum(i => i.Left);
+    /// <summary>Просроченная сумма, без пеней: график и просроченный долг по овердрафту.</summary>
+    public decimal OverdueAmount => CurrentSchedule.Where(i => i.IsOverdue(BusinessDate)).Sum(i => i.Left) + (OverdraftOverdueSince is null ? 0 : OverdraftDebt);
 
-    /// <summary>Сколько нужно внести сегодня: наступившие платежи и пени.</summary>
-    public decimal DueNow => CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + PenaltyDue;
+    /// <summary>Сколько нужно внести сегодня: наступившие платежи, просроченный овердрафт и пени.</summary>
+    public decimal DueNow => CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + (OverdraftOverdueSince is null ? 0 : OverdraftDebt) + PenaltyDue;
 
-    /// <summary>Больше этого платить нечего: весь график с процентами и пени за вычетом аванса.</summary>
-    public decimal MaxPayment => CurrentSchedule.Sum(i => i.Left) + PenaltyDue - AdvanceBalance;
+    /// <summary>Больше этого платить нечего: весь график с процентами, занятое по овердрафту и пени за вычетом аванса.</summary>
+    public decimal MaxPayment => CurrentSchedule.Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance;
 
     /// <summary>Кредит по выданной заявке; null — заявка не выдана или без оферты.</summary>
     public static Loan? For(LoanApplication application, DateTimeOffset now)
@@ -195,13 +244,15 @@ public sealed class Loan
             BusinessDate = openedOn,
             ScheduleVersion = 1,
         };
-        var plan = revolving
-            ? AnnuitySchedule.LimitFee(offer.LimitFeePerMonth, offer.TermMonths, openedOn)
+        // У овердрафта в день подключения денег клиент не получил: долг появится вместе с использованием лимита.
+        // При траншах выдаётся только первый, график — от выданного
+        loan.OpenTranches(offer.Tranches);
+        var disbursed = revolving ? 0 : loan._tranches.Count > 0 ? loan._tranches[0].Amount : offer.Amount;
+        loan.PrincipalOutstanding = disbursed;
+        var plan = revolving ? AnnuitySchedule.LimitFee(offer.LimitFeePerMonth, offer.TermMonths, openedOn)
+            : loan._tranches.Count > 0 ? loan.Tail(disbursed, 1, offer.TermMonths, openedOn, 0)
             : AnnuitySchedule.Build(offer.Amount, offer.Rate, offer.TermMonths, openedOn);
         loan._schedule.AddRange(plan.Select(p => new LoanScheduleItem(1, p)));
-        // У овердрафта в день подключения денег клиент не получил: долг появится вместе с использованием лимита
-        var disbursed = revolving ? 0 : offer.Amount;
-        loan.PrincipalOutstanding = disbursed;
         loan.Log(new LoanOperation(1, openedOn, now, LoanOperationKind.Disbursement, LoanActor.System) { Amount = disbursed, Principal = disbursed });
         return loan;
     }
@@ -219,13 +270,16 @@ public sealed class Loan
 
         foreach (var item in CurrentSchedule.Where(i => i.DueOn == day).ToList())
         {
-            if (item.Interest + item.Fee > 0)
-            {
-                InterestDue += item.Interest;
-                FeeDue += item.Fee;
-                Log(Operation(LoanOperationKind.Accrual, now, LoanActor.System, item.Interest + item.Fee, interest: item.Interest, fee: item.Fee));
-            }
+            var (interest, fee) = (item.Interest - item.AccruedInterest, item.Fee - item.AccruedFee);
+            // Новый период процентов: остаток снова по графику
+            (AccrualFrom, AccruedCarry) = (null, 0);
+            if (interest + fee <= 0) continue;
+            InterestDue += interest;
+            FeeDue += fee;
+            Log(Operation(LoanOperationKind.Accrual, now, LoanActor.System, interest + fee, interest: interest, fee: fee));
         }
+        AccrueOverdraft(now);
+        ExpireTranches(now);
         ApplyAdvance(now);
 
         var penalty = LendingPolicy.Penalty(OverdueAmount);
@@ -271,20 +325,27 @@ public sealed class Loan
     public IReadOnlyList<string> Reconcile()
     {
         decimal Sum(Func<LoanOperation, decimal> part, params LoanOperationKind[] kinds) => _operations.Where(o => kinds.Contains(o.Kind)).Sum(part);
-        var taken = new[] { LoanOperationKind.Payment, LoanOperationKind.AdvanceApplied };
+        var taken = new[] { LoanOperationKind.Payment, LoanOperationKind.AdvanceApplied, LoanOperationKind.EarlyRepayment };
+        // Сторно возвращает то, что снял платёж
+        decimal Taken(Func<LoanOperation, decimal> part) => Sum(part, taken) - Sum(part, LoanOperationKind.Reversal);
         var problems = new List<string>();
         void Check(string name, decimal balance, decimal expected)
         {
             if (balance != expected) problems.Add($"{name}: остаток {balance}, по операциям {expected}");
         }
-        Check("основной долг", PrincipalOutstanding, Sum(o => o.Principal, LoanOperationKind.Disbursement) - Sum(o => o.Principal, taken));
-        Check("проценты", InterestDue, Sum(o => o.Interest, LoanOperationKind.Accrual) - Sum(o => o.Interest, taken));
-        Check("плата", FeeDue, Sum(o => o.Fee, LoanOperationKind.Accrual) - Sum(o => o.Fee, taken));
-        Check("пени", PenaltyDue, Sum(o => o.Penalty, LoanOperationKind.Penalty) - Sum(o => o.Penalty, taken));
+        Check("основной долг", PrincipalOutstanding, Sum(o => o.Principal, LoanOperationKind.Disbursement, LoanOperationKind.Draw) - Taken(o => o.Principal));
+        Check("проценты", InterestDue, Sum(o => o.Interest, LoanOperationKind.Accrual) - Taken(o => o.Interest));
+        Check("плата", FeeDue, Sum(o => o.Fee, LoanOperationKind.Accrual) - Taken(o => o.Fee));
+        Check("пени", PenaltyDue, Sum(o => o.Penalty, LoanOperationKind.Penalty) - Taken(o => o.Penalty));
         Check("аванс", AdvanceBalance,
-            Sum(o => o.Amount - o.Principal - o.Interest - o.Fee - o.Penalty, LoanOperationKind.Payment) - Sum(o => o.Amount, LoanOperationKind.AdvanceApplied));
+            Sum(Rest, LoanOperationKind.Payment) - Sum(Rest, LoanOperationKind.Reversal) - Sum(o => o.Amount, LoanOperationKind.AdvanceApplied));
+        // Обратный порядок: выданного не больше одобренного, график покрывает весь долг
+        if (!IsRevolving && Status != LoanStatus.Closed)
+            Check("график", PrincipalOutstanding, CurrentSchedule.Sum(i => i.Principal - i.PaidPrincipal));
         return problems;
     }
+
+    private static decimal Rest(LoanOperation o) => o.Amount - o.Principal - o.Interest - o.Fee - o.Penalty;
 
     /// <summary>Аванс гасит только наступившие платежи: пени клиент платит отдельно и видит их.</summary>
     private void ApplyAdvance(DateTimeOffset now)
@@ -314,24 +375,35 @@ public sealed class Loan
                 (principal, money) = (principal + paid, money - paid);
             }
         }
+        if (IsRevolving)
+        {
+            // Овердрафт гасится с поступлений: сначала проценты за дни, потом занятое
+            var overdraftInterest = Math.Min(money, InterestDue - interest);
+            var drawn = Math.Min(money - overdraftInterest, PrincipalOutstanding - principal);
+            (interest, principal, money) = (interest + overdraftInterest, principal + drawn, money - overdraftInterest - drawn);
+        }
         if (withPenalty) penalty = Math.Min(money, PenaltyDue);
 
         PrincipalOutstanding -= principal;
         InterestDue -= interest;
         FeeDue -= fee;
         PenaltyDue -= penalty;
+        if (IsRevolving && PrincipalOutstanding == 0) DrawnSince = null;
         return (principal, interest, fee, penalty);
     }
 
     /// <summary>Дни просрочки — от самого старого неоплаченного платежа; по ним — статус.</summary>
     private void Refresh()
     {
-        var oldest = CurrentSchedule.FirstOrDefault(i => i.IsOverdue(BusinessDate));
-        DaysPastDue = oldest is null ? 0 : BusinessDate.DayNumber - oldest.DueOn.DayNumber;
+        var before = Bucket;
+        var since = new[] { CurrentSchedule.FirstOrDefault(i => i.IsOverdue(BusinessDate))?.DueOn, OverdraftOverdueSince }.Where(d => d is not null).Min();
+        DaysPastDue = since is { } first ? BusinessDate.DayNumber - first.DayNumber : 0;
+        if (Bucket != before) _bucketMoves.Add(new LoanBucketMove(BusinessDate, before, Bucket));
 
-        // Овердрафт закрывается не раньше срока лимита: плата внесена, но лимитом ещё можно пользоваться
-        var termOver = !IsRevolving || BusinessDate >= OpenedOn.AddMonths(TermMonths);
-        if (termOver && PenaltyDue == 0 && PrincipalOutstanding == 0 && CurrentSchedule.All(i => i.IsPaid))
+        // Овердрафт закрывается не раньше срока лимита: плата внесена, но лимитом ещё можно пользоваться.
+        // Кредит с невыбранными траншами тоже ещё нужен
+        var termOver = !IsRevolving || BusinessDate >= TermEnd;
+        if (termOver && UndrawnAmount == 0 && PenaltyDue == 0 && PrincipalOutstanding == 0 && (!IsRevolving || InterestDue == 0) && CurrentSchedule.All(i => i.IsPaid))
         {
             MoveTo(LoanStatus.Closed);
             ClosedOn = BusinessDate;
@@ -341,7 +413,7 @@ public sealed class Loan
         if (Status == LoanStatus.Default) return;
         if (DaysPastDue == 0)
         {
-            if (Status == LoanStatus.Overdue) MoveTo(LoanStatus.Active);
+            if (Status == LoanStatus.Overdue) MoveTo(IsRestructured ? LoanStatus.Restructured : LoanStatus.Active);
             return;
         }
         if (Status != LoanStatus.Overdue) MoveTo(LoanStatus.Overdue);

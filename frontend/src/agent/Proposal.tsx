@@ -18,11 +18,15 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
   const [error, setError] = useState('');
   const navigate = useNavigate();
   const path = `/clients/${encodeURIComponent(inn)}/proposals`;
-  async function run(confirm: boolean) {
+  async function run(action: 'propose' | 'confirm' | 'reject') {
     setBusy(true);
     setError('');
     try {
-      if (confirm && proposal) {
+      if (action === 'reject' && proposal) {
+        await call<Proposal>(`${path}/${encodeURIComponent(proposal.id)}/reject`, 'POST');
+        setProposal(undefined);
+        refresh();
+      } else if (action === 'confirm' && proposal) {
         const draft = await call<Application>(`${path}/${encodeURIComponent(proposal.id)}/confirm`, 'POST');
         refresh();
         navigate(appUrl(draft), { replace: true });
@@ -39,7 +43,7 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void run(false);
+          void run('propose');
         }}
       >
         <label>
@@ -64,10 +68,10 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
             {proposal.purpose} · {proposal.product} · {formatRub(proposal.amount)} · {proposal.termMonths} мес.
           </p>
           <p>{proposal.explanation}</p>
-          <button disabled={busy} onClick={() => void run(true)}>
+          <button disabled={busy} onClick={() => void run('confirm')}>
             Подтвердить и создать черновик
           </button>
-          <button disabled={busy} className="subtle" onClick={() => setProposal(undefined)}>
+          <button disabled={busy} className="subtle" onClick={() => void run('reject')}>
             Отклонить предложение
           </button>
         </div>

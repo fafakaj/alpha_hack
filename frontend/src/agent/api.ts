@@ -1,6 +1,7 @@
 import type { ApplicationDto, AiPoints } from '../api/client';
+import type { ClientOffer } from '../api/offers';
 import { readAiStream, type AiStreamOptions } from '../api/aiStream';
-import type { Offer } from '../domain/types';
+import type { CollateralType, Offer } from '../domain/types';
 
 export interface Me {
   id: string;
@@ -47,6 +48,7 @@ export interface Task {
   waitingMinutes: number;
 }
 export interface Commission {
+  trancheNo: number;
   id: string;
   applicationId: string;
   baseAmount: number;
@@ -67,6 +69,12 @@ export interface Notes {
   unread: number;
   items: Note[];
 }
+
+export type AssignedOffer = ClientOffer & {
+  companyInn: string;
+  collateralType?: CollateralType;
+  collateralValue?: number;
+};
 export interface Check {
   gate: string;
   status: string;

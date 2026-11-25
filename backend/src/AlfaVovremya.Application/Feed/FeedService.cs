@@ -235,7 +235,7 @@ public sealed partial class FeedService(
             if (e.Kind == FeedEventKind.Holdout)
                 throw new DomainException("Контрольную группу отмечает сервер: событие HOLDOUT от клиента не принимается");
             if (e.Kind == FeedEventKind.Start && !PilotMetricsService.StartCardIds.Contains(e.CardId))
-                throw new DomainException("Для события START код — канал заявки: start-radar, start-manual или start-simulator");
+                throw new DomainException("Для события START код — канал заявки: start-radar, start-manual, start-simulator или start-bankoffer");
             // Метрики пилота не накручиваются выдуманными карточками: только карточки каталога и системные карточки ленты
             if (e.Kind != FeedEventKind.Start && !await KnownCardAsync(e.CardId, ct))
                 throw new NotFoundException($"Карточка «{e.CardId}» не найдена в ленте");

@@ -1,4 +1,5 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
+import type { PlannedTranche, TrancheAdviceRecord } from './loans';
 import { sessionCached } from './sessionCache';
 import { readAiStream, type AiStreamOptions } from './aiStream';
 import { PERSONAS } from '../domain/personas';
@@ -131,11 +132,22 @@ export function startClientSession(inn: string): void {
   if (DEMO_INNS.has(inn)) void clientToken(inn).catch(() => undefined);
 }
 
+/** Файл под тем же токеном, что и обычные запросы */
+export async function requestBlob(path: string): Promise<Blob> {
+  const headers: Record<string, string> = {};
+  const inn = clientInn(path);
+  if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;
+  else if (bankToken) headers.Authorization = `Bearer ${bankToken}`;
+  const response = await fetch(BASE + path, { headers });
+  if (!response.ok) throw new ApiError(`Файл не загрузился: ошибка ${response.status}`, response.status);
+  return response.blob();
+}
+
 export async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false, stream?: AiStreamOptions<T>): Promise<T> {
   const headers: Record<string, string> = { 'X-Demo-User': encodeURIComponent(actorName), ...extraHeaders };
   if (stream) headers.Accept = 'application/x-ndjson';
   // Имитация времени по кредиту — демо-метод, но под токеном аналитика
-  const bankCall = path.startsWith('/backoffice') || path.startsWith('/demo/loans/');
+  const bankCall = path.startsWith('/backoffice') || path.startsWith('/demo/loans/') || path === '/demo/income';
   if (bankCall && bankToken) headers.Authorization = `Bearer ${bankToken}`;
   const inn = clientInn(path);
   if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;
@@ -245,6 +257,8 @@ export interface CounterOfferPreview {
 
 export interface ApplicationDto {
   agent?: import('../domain/types').ApplicationAgent;
+  tranches?: PlannedTranche[];
+  trancheAdvice?: TrancheAdviceRecord;
   id: string;
   number: string;
   companyInn: string;
@@ -304,6 +318,8 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     documents: a.documents.map((d) => d.fileName),
     decision: a.decision ? toDecision(a.decision) : undefined,
     enrichmentRetries: a.enrichmentAttempts,
+    tranches: a.tranches,
+    trancheAdvice: a.trancheAdvice,
     source: a.source.toLowerCase() as LoanApplication['source'],
     checks: a.checks ?? [],
     pendingDecision: a.pendingDecision
@@ -329,6 +345,10 @@ export interface SubmitInput {
   umbrella: boolean;
   /** Обязателен, когда collateral: без оценки сервер вернёт 422 */
   pledge?: Pledge;
+  tranches?: PlannedTranche[];
+  trancheAdvice?: TrancheAdviceRecord;
+  /** Предложение банка, из которого пришёл клиент (J1) */
+  offerId?: string;
   source: LoanApplication['source'];
   consents: { creditBureau: boolean; personalData: boolean; taxData: boolean };
 }
@@ -371,7 +391,7 @@ export interface CompanyProfileDto {
 }
 
 export interface AssistantAction {
-  kind: 'apply' | 'simulator' | 'application';
+  kind: 'apply' | 'simulator' | 'application' | 'offers';
   label: string;
   params: Record<string, string>;
 }
@@ -598,6 +618,9 @@ export const api = {
           ...pledgeFields(input.collateral ? input.pledge : undefined),
           source: input.source.toUpperCase(),
           consents: input.consents,
+          tranches: input.tranches,
+          trancheAdvice: input.trancheAdvice,
+          offerId: input.offerId,
         },
         { 'Idempotency-Key': idempotencyKey },
       ),

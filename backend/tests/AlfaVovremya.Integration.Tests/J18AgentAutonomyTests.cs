@@ -42,6 +42,27 @@ public sealed class J18AgentAutonomyTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Rejected_proposal_is_final_and_appears_in_shared_bank_journal()
+    {
+        await using var api = await OpenAsync();
+        using var agent = await LoginAsync(api, "sokolova");
+        using var company = await api.CreateClientForAsync(Inn);
+        await GrantAsync(agent, company);
+        var proposal = await JsonAsync(await agent.PostAsJsonAsync(Proposals, new { text = Goal }, Ct));
+        var id = proposal.GetProperty("id").GetGuid();
+        var path = $"{Proposals}/{id}";
+        var rejected = await JsonAsync(await agent.PostAsync(path + "/reject", null, Ct));
+        Assert.Equal("REJECTED", rejected.GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await agent.PostAsync(path + "/confirm", null, Ct)).StatusCode);
+        var bank = api.CreateClient();
+        bank.DefaultRequestHeaders.Authorization = new("Bearer", await ApiSecurityTests.LoginAsync(bank, "analyst"));
+        var rows = await JsonAsync(await bank.GetAsync("/api/v1/backoffice/ai-actions", Ct));
+        var row = Assert.Single(rows.EnumerateArray(), a => a.GetProperty("id").GetGuid() == id);
+        Assert.Equal("REJECTED", row.GetProperty("status").GetString());
+        Assert.Equal("agent-1", row.GetProperty("decidedBy").GetString());
+    }
+
+    [Fact]
     public async Task J18_confirmation_once_across_concurrent_requests_quota_and_undo_are_audited()
     {
         await using var api = await OpenAsync();

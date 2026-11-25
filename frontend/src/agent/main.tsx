@@ -6,6 +6,7 @@ import {
   getToken,
   saveToken,
   type Application,
+  type AssignedOffer,
   type Commission,
   type Mandate,
   type Me,
@@ -15,10 +16,12 @@ import {
 import { Home, Clients, Commissions, Notifications } from './Cabinet';
 import { ApplicationScreen, DraftEditor } from './ApplicationScreen';
 import '../styles.css';
+import '../loans.css';
 import './agent.css';
 
 export interface Portfolio {
   me: Me;
+  offers: AssignedOffer[];
   applications: Application[];
   clients: Mandate[];
   tasks: Task[];
@@ -90,16 +93,17 @@ function Cabinet() {
     let alive = true;
     async function load() {
       try {
-        const [me, applications, clients, tasks, commissions, notifications] = await Promise.all([
+        const [me, applications, clients, tasks, commissions, notifications, offers] = await Promise.all([
           call<Me>('/me'),
           call<Application[]>('/applications'),
           call<Mandate[]>('/clients'),
           call<Task[]>('/tasks'),
           call<Commission[]>('/commissions'),
           call<Notes>('/notifications'),
+          call<AssignedOffer[]>('/offers'),
         ]);
         if (alive) {
-          setData({ me, applications, clients, tasks, commissions, notifications });
+          setData({ me, applications, clients, tasks, commissions, notifications, offers });
           setError('');
         }
       } catch (err) {

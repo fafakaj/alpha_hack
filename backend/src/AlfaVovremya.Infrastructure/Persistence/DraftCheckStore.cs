@@ -25,7 +25,7 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
     public static async Task TrackDraftsAsync(AppDbContext db, List<OutboxMessage> work, CancellationToken ct)
     {
         var changed = db.ChangeTracker.Entries<LoanApplication>()
-            .Where(e => e.Entity.Status == ApplicationStatus.Draft &&
+            .Where(e => e.Entity.Channel == ApplicationChannel.Agent && e.Entity.Status == ApplicationStatus.Draft &&
                 (e.State == EntityState.Added || e.Property(a => a.DraftRevision).IsModified))
             .ToList();
         foreach (var entry in changed)

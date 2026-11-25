@@ -13,7 +13,7 @@ public sealed class DraftGateBoundaryTests
             sourceRoot = sourceRoot.Parent;
         Assert.NotNull(sourceRoot);
 
-        var directory = Path.Combine(sourceRoot.FullName, "backend", "src", "AlfaVovremya.Application", "Agents");
+        var directory = Path.Combine(sourceRoot.FullName, "backend", "src", "AlfaVovremya.Application", "DraftChecks");
         var sources = Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
         foreach (var type in DraftGates.Types.Values)
         {

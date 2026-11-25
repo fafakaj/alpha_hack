@@ -50,8 +50,9 @@ public static class OwnExposures
             if (a.Decision?.Offer is not { } offer) return null;
             var service = CreditPolicy.DebtService(ProductCatalog.Get(a.Product), a.Request, offer.Amount, offer.TermMonths);
             if (loan is null) return new BankExposure(a.Product, offer.Amount, service, "A-" + a.Number);
-            // Платёж аннуитета с остатком не меняется. У овердрафта обязательство — весь лимит: клиент может занять его завтра
-            var amount = ProductCatalog.Get(a.Product).IsRevolving ? loan.ApprovedAmount : loan.PrincipalOutstanding;
+            // Платёж аннуитета с остатком не меняется. У овердрафта обязательство — весь лимит: клиент может занять его завтра.
+            // Невыбранные транши тоже держат лимит, пока не выданы или не аннулированы
+            var amount = ProductCatalog.Get(a.Product).IsRevolving ? loan.ApprovedAmount : loan.PrincipalOutstanding + loan.UndrawnAmount;
             return new BankExposure(a.Product, amount, service, "К-" + loan.Number, DaysPastDue: loan.DaysPastDue);
         }
         if (!IsOpen(a)) return null;

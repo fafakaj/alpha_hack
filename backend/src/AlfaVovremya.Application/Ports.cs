@@ -26,13 +26,15 @@ public interface ILoanApplicationRepository
 }
 
 /// <summary>
-/// Хранилище содержимого документов. Add не сохраняет сразу: файл записывается в той же транзакции,
-/// что и заявка (<see cref="ILoanApplicationRepository.SaveChangesAsync"/>), — документ без файла не появится.
+/// Хранилище содержимого документов. Файл загружается до записи в БД: сбой загрузки — исключение, и заявка не меняется;
+/// запись о файле сохраняется в той же транзакции, что и заявка, — документ без файла не появится.
 /// </summary>
 public interface IDocumentStore
 {
-    void Add(Guid applicationId, Guid documentId, byte[] content);
-    Task<byte[]?> GetAsync(Guid documentId, CancellationToken ct);
+    Task AddAsync(Guid applicationId, Guid documentId, Stream content, string contentType, CancellationToken ct);
+
+    /// <summary>Поток закрывает тот, кто открыл; null — файла нет.</summary>
+    Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct);
 }
 
 public sealed record CompanySummary(string Inn, string Name, string ShortName, string UserName, string UserRole);

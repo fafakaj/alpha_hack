@@ -1,8 +1,8 @@
 import { Status } from '@alfalab/core-components/status';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { loansApi, type LoanDetailsDto, type LoanDto, type LoanStatus, type PaymentState } from '../api/loans';
-import { LOAN_STATUS, OPERATION_LABEL, PAYMENT_STATE, foldPenalties, formatDay, formatMoney } from '../domain/loans';
+import { loansApi, type LoanDetailsDto, type LoanDto, type LoanOperationDto, type LoanStatus, type PaymentState, type SignalDto } from '../api/loans';
+import { LOAN_STATUS, OPERATION_LABEL, PAYMENT_STATE, SIGNAL_LABEL, foldPenalties, formatDay, formatMoney, saveBlob } from '../domain/loans';
 
 export function LoanBadge({ status }: { status: LoanStatus }) {
   return (
@@ -72,8 +72,15 @@ export function LoanProgress({ loan }: { loan: LoanDto }) {
 }
 
 /** График и журнал операций — одни и те же у клиента и банка */
-export function LoanTables({ details }: { details: LoanDetailsDto }) {
+export function LoanTables({ details, download, onReverse }: { details: LoanDetailsDto; download: (kind: 'schedule' | 'operations') => Promise<Blob>; onReverse?: (operation: LoanOperationDto) => void }) {
   const { loan, schedule, operations } = details;
+  const [failed, setFailed] = useState<string | null>(null);
+  const save = (kind: 'schedule' | 'operations') =>
+    download(kind)
+      .then((blob) => saveBlob(blob, `${loan.number}-${kind}.csv`))
+      .then(() => setFailed(null))
+      .catch((e: Error) => setFailed(e.message));
+  // У овердрафта проценты начисляются каждый день: показываем свёрнуто, как пени
   const [all, setAll] = useState(false);
   // Сначала показываем то, что сейчас важно: от последнего оплаченного и дальше
   const firstOpen = schedule.findIndex((p) => p.state !== 'PAID');
@@ -85,6 +92,9 @@ export function LoanTables({ details }: { details: LoanDetailsDto }) {
       <section className="card">
         <div className="row between">
           <h3>{loan.revolving ? 'Плата за лимит по месяцам' : 'График платежей'}</h3>
+          <button type="button" className="link-btn" onClick={() => void save('schedule')}>
+            Скачать CSV
+          </button>
           {schedule.length > 8 && (
             <button type="button" className="link-btn" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? 'Свернуть' : `Показать все ${schedule.length}`}
@@ -123,7 +133,17 @@ export function LoanTables({ details }: { details: LoanDetailsDto }) {
         </div>
       </section>
       <section className="card">
-        <h3>Операции</h3>
+        <div className="row between">
+          <h3>Операции</h3>
+          <button type="button" className="link-btn" onClick={() => void save('operations')}>
+            Скачать CSV
+          </button>
+        </div>
+        {failed && (
+          <p className="loan-bad" role="alert">
+            {failed}
+          </p>
+        )}
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Операции по кредиту">
           <table className="table">
             <thead>
@@ -139,9 +159,17 @@ export function LoanTables({ details }: { details: LoanDetailsDto }) {
               {rows.map((o) => (
                 <tr key={o.no}>
                   <td className="nowrap">{o.days > 1 ? `${formatDay(o.from)} – ${formatDay(o.businessDate)}` : formatDay(o.businessDate)}</td>
-                  <td>{o.days > 1 ? `Пени за ${o.days} дн.` : OPERATION_LABEL[o.kind]}</td>
+                  <td>
+                    {o.days > 1 ? `${o.kind === 'PENALTY' ? 'Пени' : 'Проценты'} за ${o.days} дн.` : OPERATION_LABEL[o.kind]}
+                    {o.note && <div className="small muted">{o.note}</div>}
+                    {o.canReverse && onReverse && (
+                      <button type="button" className="link-btn small" onClick={() => onReverse(o)}>
+                        Сторнировать
+                      </button>
+                    )}
+                  </td>
                   <td className="num">{formatMoney(o.amount)}</td>
-                  <td className="small">{o.kind === 'PAYMENT' || o.kind === 'ADVANCE_APPLIED' || o.kind === 'ACCRUAL' ? split(o) : '—'}</td>
+                  <td className="small">{['PAYMENT', 'ADVANCE_APPLIED', 'ACCRUAL', 'EARLY_REPAYMENT', 'REVERSAL'].includes(o.kind) ? split(o) : '—'}</td>
                   <td className="small muted">{o.actor}</td>
                 </tr>
               ))}
@@ -166,6 +194,25 @@ function split(o: { kind: string; amount: number; principal: number; interest: n
     .filter(([, v]) => v > 0)
     .map(([name, v]) => `${name} ${formatMoney(v)}`)
     .join(' · ');
+}
+
+/** Ранние сигналы: что будет и что сделать. Цвет дублируем словом */
+export function SignalList({ signals }: { signals: SignalDto[] }) {
+  if (signals.length === 0) return null;
+  return (
+    <ul className="loan-signals" aria-label="Сигналы по кредиту">
+      {signals.map((s) => (
+        <li key={s.code} className={s.level.toLowerCase()}>
+          <b>
+            {s.level === 'RED' ? 'Риск' : 'Внимание'}: {SIGNAL_LABEL[s.code] ?? s.code}
+          </b>
+          <span>{s.message}</span>
+          <span className="muted">{s.advice}</span>
+          <span className="small muted">с {formatDay(s.raisedOn)}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Выданная заявка продолжается кредитом: ближайший платёж и вход в карточку */

@@ -79,7 +79,7 @@
   margin: 12px 0;
   font-weight: 560;
 }
-.agent-shell input:not([type='checkbox']),
+.agent-shell input:not([type='checkbox']):not([type='radio']),
 .agent-shell select,
 .agent-shell textarea {
   display: block;

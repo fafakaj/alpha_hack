@@ -1,3 +1,4 @@
+import type { PlannedTranche, TrancheAdviceRecord } from '../api/loans';
 export type Industry = 'horeca' | 'logistics' | 'construction' | 'retail' | 'manufacturing';
 
 export const INDUSTRY_LABEL: Record<Industry, string> = {
@@ -110,6 +111,7 @@ export interface Offer {
   limitFeePerMonth?: number;
   /** До какого момента клиент может принять условия (ISO); просроченную оферту сервер не примет */
   validUntil?: string;
+  tranches?: PlannedTranche[] | null;
   /** Овердрафт: стоимость лимита, посчитанная сервером; у кредита поля нет */
   revolving?: RevolvingCost;
 }
@@ -198,7 +200,7 @@ export interface LoanApplication {
   documents: string[];
   decision?: Decision;
   enrichmentRetries: number;
-  source: 'manual' | 'radar' | 'simulator';
+  source: 'manual' | 'radar' | 'simulator' | 'bank_offer';
   /** Что конвейер узнал из источников на этапе обогащения */
   checks: SourceCheck[];
   /** Вид и оценка залога, если заявка с залогом */
@@ -209,6 +211,9 @@ export interface LoanApplication {
   pendingDecision?: PendingDecision;
   /** Что банк просит загрузить, пока заявка в NEED_INFO: текст аналитика или проверки полноты (нужна выписка) */
   infoRequest?: InfoRequest;
+  /** План траншей; нет — одной суммой */
+  tranches?: PlannedTranche[];
+  trancheAdvice?: TrancheAdviceRecord;
 }
 
 export interface InfoRequest {
