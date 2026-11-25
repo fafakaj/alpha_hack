@@ -84,3 +84,6 @@ def test_api_recreated_with_new_address_both_gateways_find_it():
     finally:
         for squatter in taken:
             subprocess.run(["docker", "kill", squatter], capture_output=True, timeout=30)
+        # Порт API на хосте привязан к отключённой сети: пока контейнер не перезапущен, он рвёт соединения
+        container("restart", "api")
+        wait_until(ready, bool, "API доступен и напрямую", 90)

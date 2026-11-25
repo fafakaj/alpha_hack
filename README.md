@@ -199,9 +199,9 @@ python ml/train.py
 dotnet test --solution AlfaVovremya.slnx
 ```
 
-Всего тестов бэкенда — <!--f:tests-->913<!--/f-->, фронта — <!--f:tests_frontend-->30<!--/f--> (`npm test` в `frontend/`).
+Всего тестов бэкенда — <!--f:tests-->927<!--/f-->, фронта — <!--f:tests_frontend-->40<!--/f--> (`npm test` в `frontend/`).
 
-Сквозные тесты на работающем стенде — <!--f:e2e-->0<!--/f-->, у каждого своя компания, данные не сбрасываются. Запуск — в [`tests/e2e/README.md`](tests/e2e/README.md):
+Сквозные тесты на работающем стенде — <!--f:e2e-->100<!--/f-->, у каждого своя компания, данные не сбрасываются. Запуск — в [`tests/e2e/README.md`](tests/e2e/README.md):
 
 ```bash
 pytest tests/e2e -n 4 -m "not chaos"

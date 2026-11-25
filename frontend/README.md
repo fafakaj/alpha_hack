@@ -75,5 +75,5 @@ npm run build                                    # проверка типов +
 - `src/apps/client/state/store.tsx` — сессия и заявки своей компании; `src/apps/bank/state/store.tsx` — очередь аналитика и роли; опрос статусов.
 - `src/apps/client/state/usePersona.ts` — демо-персона сессии; прогноз, остаток и профиль компании из API.
 - `src/shared/access/` — действия с причиной (`actions.ts`, `Gated.tsx`, `ReasonTip.tsx`) и «Видно только банку» (`BankOnly.tsx`).
-- `src/shared/domain/` — персоны (метаданные демо), каталог продуктов, типы прогноза, тексты согласий; `calculator.ts`, `reasons.ts`, `loans.ts` — правила экранов без React. Тесты — `tests/`, их <!--f:tests_frontend-->30<!--/f-->.
+- `src/shared/domain/` — персоны (метаданные демо), каталог продуктов, типы прогноза, тексты согласий; `calculator.ts`, `reasons.ts`, `loans.ts` — правила экранов без React. Тесты — `tests/`, их <!--f:tests_frontend-->40<!--/f-->.
 - `gateway/` — настройки nginx публичного и банковского входов.

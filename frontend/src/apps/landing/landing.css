@@ -997,7 +997,9 @@
 @media (max-width: 900px) {
   .hero-example {
     left: 0;
-    bottom: -4px;
+    top: calc(100% + 4px);
+    bottom: auto;
     text-align: center;
+    font-size: 12px;
   }
 }
