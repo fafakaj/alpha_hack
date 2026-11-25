@@ -46,7 +46,7 @@ export function CollateralFields({ value, onChange, maxByCollateral }: { value: 
 
 /** Черновик залога заполнен целиком: вид и стоимость больше нуля */
 export function completePledge(d: PledgeDraft): { type: CollateralType; value: number } | undefined {
-  return d.type && d.value && d.value > 0 ? { type: d.type, value: d.value } : undefined;
+  return d.type && d.value && Number.isFinite(d.value) && d.value > 0 ? { type: d.type, value: d.value } : undefined;
 }
 
 /** Залог в ссылке из калькулятора в заявку: &ctype=REAL_ESTATE&cvalue=95000000 */
@@ -57,5 +57,5 @@ export function pledgeParams(p: { type: CollateralType; value: number } | undefi
 export function pledgeFromParams(params: URLSearchParams): PledgeDraft | undefined {
   const type = params.get('ctype');
   const value = Number(params.get('cvalue'));
-  return type === 'REAL_ESTATE' || type === 'EQUIPMENT' ? { type, value: value > 0 ? value : undefined } : undefined;
+  return type === 'REAL_ESTATE' || type === 'EQUIPMENT' ? { type, value: Number.isFinite(value) && value > 0 ? value : undefined } : undefined;
 }

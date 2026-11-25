@@ -1,3 +1,5 @@
+import { requestId } from '../api/requestId';
+import { ApiError } from '../api/client';
 import { Button } from '@alfalab/core-components/button';
 import { Status } from '@alfalab/core-components/status';
 import { useEffect, useRef, useState } from 'react';
@@ -12,22 +14,29 @@ interface Props {
 }
 
 /** Общая отправка: занятость, ошибка сервера рядом с кнопкой, ключ повтора живёт до ответа */
-function useSubmit(onDone: (d: LoanDetailsDto) => void) {
+export function useLoanSubmit(onDone: (d: LoanDetailsDto) => void) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const key = useRef(crypto.randomUUID());
-  const send = async (call: (key: string) => Promise<LoanDetailsDto>, done: string) => {
-    if (busy) return;
+  const key = useRef<{ intent: string; id: string } | null>(null);
+  const sending = useRef(false);
+  const send = async (call: (key: string) => Promise<LoanDetailsDto>, done: string, intent = '') => {
+    if (sending.current) return false;
+    sending.current = true;
+    if (key.current?.intent !== intent) key.current = { intent, id: requestId() };
     setBusy(true);
     setNote(null);
     try {
-      onDone(await call(key.current));
-      key.current = crypto.randomUUID();
+      onDone(await call(key.current.id));
+      key.current = null;
       setNote({ ok: true, text: done });
+      return true;
     } catch (e) {
-      key.current = crypto.randomUUID();
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 409 && e.status !== 408)
+        key.current = null;
       setNote({ ok: false, text: (e as Error).message });
+      return false;
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -43,7 +52,7 @@ function useSubmit(onDone: (d: LoanDetailsDto) => void) {
 export function DrawForm({ inn, details, onDone }: Props) {
   const action = actionOf(details.availableActions, 'DRAW');
   const [text, setText] = useState('');
-  const { busy, send, view } = useSubmit(onDone);
+  const { busy, send, view } = useLoanSubmit(onDone);
   if (!action) return null;
   const { loan } = details;
   const amount = parseMoney(text);
@@ -54,9 +63,9 @@ export function DrawForm({ inn, details, onDone }: Props) {
       <div className="row loan-pay-row">
         <label className="loan-field">
           <span className="label">Сумма, ₽</span>
-          <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+          <input inputMode="decimal" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
         </label>
-        <GatedButton view="accent" size={48} reason={problem} loading={busy} onClick={() => void send((key) => loansApi.draw(inn, loan.id, amount!, key), 'Деньги на счёте').then(() => setText(''))}>
+        <GatedButton view="accent" size={48} reason={problem} loading={busy} onClick={() => void send((key) => loansApi.draw(inn, loan.id, amount!, key), 'Деньги на счёте', JSON.stringify([inn, loan.id, amount])).then(ok => { if (ok) setText(''); })}>
           Занять
         </GatedButton>
       </div>
@@ -76,7 +85,7 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
   const [text, setText] = useState('');
   const [quote, setQuote] = useState<EarlyQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { busy, send, view } = useSubmit(onDone);
+  const { busy, send, view } = useLoanSubmit(onDone);
   const amount = full ? null : parseMoney(text);
   const ready = open && !!action?.allowed && (full || amount !== null);
   const stamp = `${loan.businessDate}|${loan.principalOutstanding}`;
@@ -122,7 +131,7 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
             <>
               <label className="loan-field">
                 <span className="label">Сумма, ₽</span>
-                <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />
+                <input inputMode="decimal" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
               </label>
               <fieldset className="loan-behaviour">
                 <legend className="label">Что уменьшить</legend>
@@ -156,7 +165,7 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
             size={48}
             loading={busy}
             reason={quote ? null : (error ?? 'Сначала посчитаем сумму')}
-            onClick={() => void send((key) => loansApi.repayEarly(inn, loan.id, amount, mode, quote!.total, key), 'Погашено, график пересчитан')}
+            onClick={() => void send((key) => loansApi.repayEarly(inn, loan.id, amount, mode, quote!.total, key), 'Погашено, график пересчитан', JSON.stringify([inn, loan.id, amount, mode, quote!.total]))}
           >
             {quote ? `Погасить ${formatMoney(quote.total)}` : 'Погасить'}
           </GatedButton>
@@ -179,7 +188,7 @@ export function RestructuringPanel({ inn, details, onDone, offerId }: Props & { 
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<RestructuringPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { busy, send, view } = useSubmit(onDone);
+  const { busy, send, view } = useLoanSubmit(onDone);
   const can = open && !!action?.allowed;
   useEffect(() => {
     setPreview(null);
@@ -244,7 +253,7 @@ export function RestructuringPanel({ inn, details, onDone, offerId }: Props & { 
             size={48}
             loading={busy}
             reason={error ?? (!reason.trim() ? 'Напишите причину — её увидит аналитик' : null)}
-            onClick={() => void send(() => loansApi.requestRestructuring(inn, loan.id, grace, extend, reason, offerId), 'Запрос отправлен, решает аналитик').then(() => setOpen(false))}
+            onClick={() => void send(() => loansApi.requestRestructuring(inn, loan.id, grace, extend, reason, offerId), 'Запрос отправлен, решает аналитик').then(ok => { if (ok) setOpen(false); })}
           >
             Отправить запрос
           </GatedButton>
@@ -296,11 +305,13 @@ export function TranchesPanel({ inn, details, onDone }: Props) {
   const { loan, tranches, drawdownEnd } = details;
   const next = tranches.find((t) => t.status === 'PLANNED' || t.status === 'NEED_INFO');
   const previous = next && [...tranches].reverse().find((t) => t.no < next.no && t.status === 'DISBURSED');
-  const [checks, setChecks] = useState<TrancheCheck[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { busy, send, view } = useSubmit(onDone);
+  const [verification, setVerification] = useState<{ key: string; checks?: TrancheCheck[]; error?: string } | null>(null);
+  const { busy, send, view } = useLoanSubmit(onDone);
   const no = next?.no;
   const documents = tranches.reduce((sum, t) => sum + t.documents.length, 0);
+  const key = JSON.stringify([inn, loan.id, no, documents, loan.businessDate, loan.dueNow]);
+  const checks = verification?.key === key ? verification.checks : undefined;
+  const error = verification?.key === key ? verification.error : undefined;
   useEffect(() => {
     if (!no) return;
     let alive = true;
@@ -308,14 +319,13 @@ export function TranchesPanel({ inn, details, onDone }: Props) {
       .trancheChecks(inn, loan.id, no)
       .then((c) => {
         if (!alive) return;
-        setChecks(c);
-        setError(null);
+        setVerification({ key, checks: c });
       })
-      .catch((e: Error) => alive && setError(e.message));
+      .catch((e: Error) => alive && setVerification({ key, error: e.message }));
     return () => {
       alive = false;
     };
-  }, [inn, loan.id, no, documents, loan.businessDate, loan.dueNow]);
+  }, [inn, loan.id, no, key]);
   if (tranches.length === 0) return null;
   const failed = checks?.find((c) => !c.passed);
   return (

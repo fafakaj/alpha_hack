@@ -12,6 +12,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || !login.trim() || !password) return;
     setBusy(true);
     setError(null);
     try {
@@ -37,7 +38,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
             {showPassword ? 'Скрыть пароль' : 'Показать пароль'}
           </button>}
         />
-        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login ? 'Введите логин' : !password ? 'Введите пароль' : null}>
+        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
           Войти
         </GatedButton>
         <p className="small muted">
