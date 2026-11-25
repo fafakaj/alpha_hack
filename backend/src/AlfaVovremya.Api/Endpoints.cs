@@ -153,6 +153,7 @@ public static class Endpoints
         api.MapClientSession();
         api.MapClientAgentApi();
         api.MapAgentApi();
+        api.MapClientDraftChecks();
         api.MapLoanApi();
         api.MapFeedApi();
         api.MapMetricsApi();
@@ -202,8 +203,9 @@ public static class Endpoints
             .RequireRateLimiting("catalog")
             .CachedFor(60)
             .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
-        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, CreditAssistant assistant, CancellationToken ct) =>
-                assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
+        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
+                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct, preview), ct))
+            .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
             .RequiresClient()
@@ -220,6 +222,7 @@ public static class Endpoints
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 softChecks.Clear();
                 await db.Outbox.ExecuteDeleteAsync(ct);
+                await db.AiActions.ExecuteDeleteAsync(ct);
                 await db.DocumentContents.ExecuteDeleteAsync(ct);
                 await db.Notifications.ExecuteDeleteAsync(ct);
                 await db.AgentMandates.ExecuteDeleteAsync(ct);

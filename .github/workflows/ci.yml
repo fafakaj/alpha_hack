@@ -103,6 +103,14 @@ jobs:
       - run: docker compose up -d --build --wait
       - name: Сценарий из README
         run: python3 scripts/readme_run.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+      - name: Кабинет агента в Chromium — клиент, банк и агент
+        run: |
+          npm install --prefix "$RUNNER_TEMP/agent-browser" --no-save --no-audit --no-fund playwright@1.64.1 axe-core@4.14.1
+          "$RUNNER_TEMP/agent-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/agent-browser/node_modules" AXE_PATH="$RUNNER_TEMP/agent-browser/node_modules/axe-core/axe.min.js" node scripts/agent_browser.mjs
       - name: E2E
         run: python3 scripts/e2e_smoke.py http://localhost:8088
       - if: failure()

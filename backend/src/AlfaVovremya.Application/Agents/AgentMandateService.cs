@@ -63,7 +63,13 @@ public sealed class AgentMandateService(
     }
 
     /// <summary>Отклонить запрос или отозвать доступ. Неподтверждённые заявки этого агента закрываются вместе с доступом.</summary>
-    public async Task<AgentMandate> RevokeAsync(string inn, Guid id, string actor, CancellationToken ct)
+    public Task<AgentMandate> RevokeAsync(string inn, Guid id, string actor, CancellationToken ct)
+    {
+        var company = new Inn(inn).Value;
+        return agents.WithRevocationLockAsync(id, company, () => RevokeLockedAsync(company, id, actor, ct), ct);
+    }
+
+    private async Task<AgentMandate> RevokeLockedAsync(string inn, Guid id, string actor, CancellationToken ct)
     {
         var mandate = await OwnedAsync(inn, id, ct);
         var now = clock.GetUtcNow();

@@ -1,4 +1,6 @@
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Infrastructure.Ai;
 using AlfaVovremya.Infrastructure.External;
@@ -29,6 +31,12 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
         services.AddScoped<IDocumentStore, EfDocumentStore>();
+        services.AddScoped<IDraftCheckStore, DraftCheckStore>();
+        services.AddScoped<IOutboxHandler, DraftCheckHandler>();
+        services.AddScoped<DemoDraftChecks>();
+        foreach (var (code, type) in DraftGates.Types)
+            services.AddKeyedScoped(typeof(IDraftGate), code, type);
+
         services.AddScoped<AlfaVovremya.Application.Lending.ILoanRepository, EfLoanRepository>();
         services.AddScoped<AlfaVovremya.Application.Agents.IAgentRepository, EfAgentRepository>();
         services.AddScoped<AlfaVovremya.Application.Notifications.INotificationRepository, EfNotificationRepository>();

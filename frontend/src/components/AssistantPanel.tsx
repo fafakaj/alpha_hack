@@ -32,9 +32,14 @@ export function AssistantPanel() {
   const inputRef = useRef<HTMLInputElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
+  const current = useRef<AbortController>();
 
   // Новая компания — новый разговор
-  useEffect(() => setMessages([]), [persona.id]);
+  useEffect(() => {
+    setMessages([]);
+    setBusy(false);
+    return () => { current.current?.abort(); current.current = undefined; };
+  }, [persona.id]);
   // Закрытая панель не ловит Tab и не читается скринридером: inert (React 18 не знает этот атрибут — ставим вручную).
   // Открыли — фокус в поле вопроса, закрыли — обратно на кнопку ассистента
   useEffect(() => {
@@ -49,18 +54,24 @@ export function AssistantPanel() {
 
   const ask = async (text: string) => {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || current.current) return;
+    const job = new AbortController();
+    current.current = job;
     const history = messages.slice(-8).map((m) => ({ role: m.role, content: m.content }));
     setMessages((m) => [...m, { role: 'user', content: question }]);
     setInput('');
     setBusy(true);
+    const show = (reply: AssistantReply) => {
+      if (job.signal.aborted) return;
+      const answer: Message = { role: 'assistant', content: reply.text, reply };
+      setMessages(m => [...(m[m.length - 1]?.role === 'assistant' ? m.slice(0, -1) : m), answer]);
+    };
     try {
-      const reply = await api.ask(persona.company.inn, question, history);
-      setMessages((m) => [...m, { role: 'assistant', content: reply.text, reply }]);
+      await api.ask(persona.company.inn, question, history, { signal: job.signal, onReply: show });
     } catch (e) {
-      setMessages((m) => [...m, { role: 'assistant', content: `Не получилось ответить: ${(e as Error).message}` }]);
+      if (!job.signal.aborted) setMessages((m) => [...m, { role: 'assistant', content: `Не получилось ответить: ${(e as Error).message}` }]);
     } finally {
-      setBusy(false);
+      if (current.current === job) { current.current = undefined; setBusy(false); }
     }
   };
 
@@ -122,6 +133,7 @@ export function AssistantPanel() {
                   </div>
                 )}
                 <p>{m.content}</p>
+                {m.reply && <small>{m.reply.mode === 'rules' ? 'Ответ по правилам' : `Ответ модели ${m.reply.model ?? ''}`}</small>}
                 {m.reply && m.reply.actions.length > 0 && (
                   <div className="bubble-actions">
                     {m.reply.actions.map((a) => (
@@ -141,6 +153,7 @@ export function AssistantPanel() {
               <span />
               <span />
               <em>{aiModel ? 'Думаю — это может занять до 30 секунд' : 'Смотрю данные…'}</em>
+              <button type="button" onClick={() => current.current?.abort()}>Остановить</button>
             </div>
           )}
         </div>

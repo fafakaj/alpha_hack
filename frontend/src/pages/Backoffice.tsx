@@ -92,6 +92,7 @@ export function Backoffice() {
                       <CompanyIcon personaId={p.id} />
                       <span>
                         {p.company.name}
+                        {a.agent && <small className="small muted">Агент · {a.agent.name} · {a.agent.organization}</small>}
                         <span className="small muted">ИНН {p.company.inn}</span>
                       </span>
                     </span>
@@ -116,7 +117,7 @@ export function Backoffice() {
               <Link to={`/backoffice/${a.id}`}>
                 <span>
                   <b>
-                    {a.number} · {personaById(a.personaId).shortName}
+                    {a.number} · {personaById(a.personaId).shortName}{a.agent && " · Агент " + a.agent.name}
                   </b>
                   <span className="small muted">
                     {productById(a.productId).name} · {formatRubShort(a.amount)}

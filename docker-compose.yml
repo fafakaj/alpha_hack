@@ -103,7 +103,14 @@ services:
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
       Ai__BaseUrl: http://ollama:11434/
       Ai__Model: ${AI_MODEL:-qwen3:4b-instruct}
+      Ai__MaxConcurrent: ${AI_MAX_CONCURRENT:-2}
       # Демо-учётка аналитика бэк-офиса (на проде — OIDC банка)
+      Agents__Users__0__Login: ${AGENT_LOGIN:-sokolova}
+      Agents__Users__0__Password: ${AGENT_PASSWORD:-alfa-demo}
+      Agents__Users__1__Login: ${AGENT2_LOGIN:-demin}
+      Agents__Users__1__Password: ${AGENT2_PASSWORD:-alfa-demo}
+      Ai__MaxAutonomy: ${AI_MAX_AUTONOMY:-3}
+      Ai__ActionsPerAgentPerHour: ${AI_ACTIONS_PER_AGENT_PER_HOUR:-20}
       Backoffice__Users__0__Login: ${UNDERWRITER_LOGIN:-analyst}
       Backoffice__Users__0__Password: ${UNDERWRITER_PASSWORD:-alfa-demo}
       Backoffice__Users__0__Name: Е. Волкова
@@ -154,8 +161,10 @@ services:
       - ollama:/root/.ollama
     environment:
       OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: ${AI_MAX_CONCURRENT:-2}
     # Модель ~2,5 ГБ + контекст
     mem_limit: 4g
+    cpus: ${AI_CPUS:-2.0}
     security_opt: ["no-new-privileges:true"]
 
   # Одноразово скачивает модель в volume (повторный запуск — мгновенный)

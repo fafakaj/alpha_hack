@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Agents;
@@ -101,6 +102,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<DraftCheck> DraftChecks => Set<DraftCheck>();
+    public DbSet<AgentAiAction> AiActions => Set<AgentAiAction>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
 
     /// <summary>Ключи Data Protection (подпись bearer-токенов бэк-офиса): общие для всех экземпляров API и переживают перезапуск.</summary>
@@ -116,6 +119,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        DraftCheckStore.Configure(modelBuilder);
+        AgentAiAction.Configure(modelBuilder.Entity<AgentAiAction>());
         modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
         modelBuilder.Entity<DataProtectionKeyRecord>().ToTable("data_protection_keys");
         modelBuilder.Entity<ClientCredential>(e =>
@@ -266,6 +271,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var steps = new List<OutboxMessage>();
+        await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {

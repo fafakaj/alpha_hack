@@ -40,14 +40,14 @@ public sealed partial class CreditAssistant(
 
     private sealed record PlannedCall(string Tool, object Args);
 
-    public async Task<AssistantReply> AskAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct)
+    public async Task<AssistantReply> AskAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct, Func<AssistantReply, Task>? preview = null)
     {
-        var reply = await AnswerAsync(inn, message, history, ct);
+        var reply = await AnswerAsync(inn, message, history, ct, preview);
         metrics.Answered(reply.Mode);
         return reply;
     }
 
-    private async Task<AssistantReply> AnswerAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct)
+    private async Task<AssistantReply> AnswerAsync(string inn, string message, IReadOnlyList<ChatTurn> history, CancellationToken ct, Func<AssistantReply, Task>? preview)
     {
         var question = Trim(message);
         if (question.Length == 0) return new AssistantReply("Напишите вопрос — например, «хватит ли денег на зарплату в ноябре?»", "rules", null, [], []);
@@ -59,6 +59,8 @@ public sealed partial class CreditAssistant(
         var steps = new List<AssistantStep>();
         var actions = new List<AssistantAction>();
         var runs = await RunToolsAsync(ctx, [.. plan.Select(c => (c.Tool, JsonSerializer.SerializeToElement(c.Args)))], steps, actions, ct);
+        if (preview is not null && runs.Count > 0)
+            await preview(new AssistantReply(ComposeWithRules(question, runs), "rules", null, steps.ToArray(), Distinct(actions)));
 
         if (await llm.IsAvailableAsync(ct))
         {
@@ -81,8 +83,9 @@ public sealed partial class CreditAssistant(
     private static List<PlannedCall> Plan(string question)
     {
         var q = question.ToLowerInvariant();
-        if (Has(q, "заявк", "статус", "рассмотр", "одобрил", "где мо")) return [new("get_my_applications", new { })];
+        if (Has(q, "заявк", "заявок", "статус", "рассмотрен", "рассматрива", "одобрил", "где мо")) return [new("get_my_applications", new { })];
         if (Has(q, "почему", "отказ", "причин")) return [new("get_my_applications", new { })];
+        if (Has(q, "проверь остаток", "прогноз остат", "прогноз денег")) return [new("get_cashflow_forecast", new { })];
         if (ExtractAmount(q) is { } amount)
         {
             var product = GuessProduct(q, amount);

@@ -177,6 +177,7 @@ export function Landing() {
           <a href="#bank">Для банка</a>
         </nav>
         <div className="l-nav-cta">
+          <a href="/agent/" className="btn ghost">Агенту</a>
           <Link to="/backoffice" className="btn ghost">
             Бэк-офис
           </Link>

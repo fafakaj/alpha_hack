@@ -14,7 +14,13 @@ public static class ClientHistory
 
     public static ApplicationEvent ForClient(ApplicationEvent e) =>
         // Идентификаторы (логин сотрудника, ID агента) — внутренние: клиенту хватает имени и роли
-        (e.Actor != LoanApplication.EngineActor
-            ? e
-            : e with { Note = e.To == ApplicationStatus.ManualReview ? ManualReviewNote : AutomaticDecisionNote }) with { ActorId = null };
+        e with
+        {
+            ActorId = null,
+            Note = e.Actor == LoanApplication.EngineActor
+                ? (e.To == ApplicationStatus.ManualReview ? ManualReviewNote : AutomaticDecisionNote)
+                : e.Role == ActorRole.Agent && e.To == ApplicationStatus.AwaitingClient
+                    ? "Агент отправил заявку на подтверждение"
+                    : e.Note,
+        };
 }

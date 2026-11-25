@@ -58,9 +58,9 @@ public sealed class OutboxWorker(
     }
 
     /// <summary>Берёт пачку в аренду и обрабатывает её. Возвращает число взятых сообщений.</summary>
-    internal async Task<int> ProcessBatchAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline)
+    internal async Task<int> ProcessBatchAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline, Guid[]? subjects = null)
     {
-        var batch = await LeaseAsync(ct, kind);
+        var batch = await LeaseAsync(ct, kind, subjects);
         if (batch.Count == 0) return 0;
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Value.KindConcurrency.GetValueOrDefault(kind, options.Value.Concurrency)), CancellationToken = ct };
         await Parallel.ForEachAsync(batch, parallel, async (message, token) =>
@@ -84,10 +84,12 @@ public sealed class OutboxWorker(
     /// аренды нет или она истекла), пропуская строки, которые прямо сейчас берёт другой экземпляр, и записать аренду.
     /// Попытка засчитывается при взятии: сообщение, которое роняет процесс, тоже дойдёт до dead letter.
     /// </summary>
-    internal async Task<IReadOnlyList<OutboxMessage>> LeaseAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline)
+    internal async Task<IReadOnlyList<OutboxMessage>> LeaseAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline, Guid[]? subjects = null)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var selected = subjects ?? Array.Empty<Guid>();
+        var all = subjects is null;
         var lease = TimeSpan.FromSeconds(options.Value.LeaseSeconds);
         var limit = Math.Max(1, options.Value.BatchSize);
         var name = kind.ToString();
@@ -100,6 +102,7 @@ public sealed class OutboxWorker(
                     SELECT "Id" FROM outbox_messages
                     WHERE "Kind" = {name} AND "ProcessedAt" IS NULL AND "AvailableAt" <= now()
                       AND ("LockedUntil" IS NULL OR "LockedUntil" <= now())
+                      AND ({all} OR "SubjectId" = ANY({selected}))
                     ORDER BY "Id"
                     LIMIT {limit}
                     FOR UPDATE SKIP LOCKED)

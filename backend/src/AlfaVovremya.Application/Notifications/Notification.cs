@@ -56,8 +56,7 @@ public interface INotificationRepository
 {
     Task<IReadOnlyList<Notification>> ListAsync(Recipient recipient, bool unreadOnly, int limit, CancellationToken ct);
     Task<int> CountUnreadAsync(Recipient recipient, CancellationToken ct);
-    Task<Notification?> FindAsync(Guid id, CancellationToken ct);
-    Task SaveChangesAsync(CancellationToken ct);
+    Task<bool> MarkReadAsync(Recipient recipient, Guid id, DateTimeOffset now, CancellationToken ct);
     Task MarkAllReadAsync(Recipient recipient, DateTimeOffset now, CancellationToken ct);
 }
 
@@ -73,11 +72,8 @@ public sealed class NotificationService(INotificationRepository repository, Time
     /// <summary>Чужое уведомление неотличимо от несуществующего (404).</summary>
     public async Task MarkReadAsync(Recipient recipient, Guid id, CancellationToken ct)
     {
-        var notification = await repository.FindAsync(id, ct);
-        if (notification is null || notification.Role != recipient.Role || notification.RecipientId != recipient.Id)
+        if (!await repository.MarkReadAsync(recipient, id, clock.GetUtcNow(), ct))
             throw new NotFoundException($"Уведомление {id} не найдено");
-        notification.MarkRead(clock.GetUtcNow());
-        await repository.SaveChangesAsync(ct);
     }
 
     public Task MarkAllReadAsync(Recipient recipient, CancellationToken ct) => repository.MarkAllReadAsync(recipient, clock.GetUtcNow(), ct);

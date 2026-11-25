@@ -1,0 +1,361 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { formatDate, formatRub } from '../domain/money';
+import { StatusBadge } from '../components/StatusBadge';
+import { appUrl, call, rights, type Application, type ClientProfile, type MandateStatus, type Right } from './api';
+import type { Portfolio } from './main';
+import { ActionLog } from './ActionLog';
+
+const turn = { AGENT: 'Ваш ход', CLIENT: 'Ход клиента', BANK: 'Ход банка', NOBODY: 'Завершено' };
+const access: Record<MandateStatus, string> = {
+  PENDING: 'Ожидает подтверждения',
+  ACTIVE: 'Действует',
+  REVOKED: 'Отозван',
+  EXPIRED: 'Истёк',
+};
+const closed = ['REJECTED', 'CANCELLED', 'DISBURSED'];
+type Props = { data: Portfolio; refresh(): void };
+
+function Applications({ items }: { items: Application[] }) {
+  return items.length ? (
+    <ul className="agent-list">
+      {items.map((a) => (
+        <li key={a.id}>
+          <div>
+            <Link to={appUrl(a)}>
+              {a.number} · {a.productName}
+            </Link>
+            <small>
+              ИНН {a.companyInn} · {formatRub(a.amount)}
+            </small>
+          </div>
+          <div>
+            <StatusBadge status={a.status} />
+            <small>{turn[a.nextStep.turn]}</small>
+          </div>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p className="muted">Заявок с такими условиями пока нет.</p>
+  );
+}
+export function Home({ data }: { data: Portfolio }) {
+  const [q, setQ] = useState('');
+  const [who, setWho] = useState('');
+  const apps = data.applications;
+  const visible = apps.filter(
+    (a) =>
+      (!who || who === a.nextStep.turn) &&
+      `${a.number} ${a.companyInn} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
+  );
+  return (
+    <>
+      <h1>Задачи и заявки</h1>
+      <div className="agent-kpis">
+        {[
+          ['В работе', apps.filter((a) => !closed.includes(a.status)).length],
+          ['Подтверждено клиентом', apps.filter((a) => a.submittedAt).length],
+          ['Выдано', apps.filter((a) => a.status === 'DISBURSED').length],
+          ['Начислено', formatRub(data.commissions.reduce((s, c) => s + c.amount, 0))],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <small>{k}</small>
+            <strong>{v}</strong>
+          </div>
+        ))}
+      </div>
+      <section className="card">
+        <h2>Требуют действия</h2>
+        {data.tasks.length ? (
+          <ul className="agent-list">
+            {data.tasks.map((t) => (
+              <li key={t.application.id}>
+                <div>
+                  <Link to={appUrl(t.application)}>{t.step.title}</Link>
+                  <small>
+                    {t.application.number} · ИНН {t.application.companyInn} · ожидание {t.waitingMinutes} мин.
+                  </small>
+                </div>
+                <span>{t.step.hint}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Сейчас задач нет.</p>
+        )}
+      </section>
+      <section className="card">
+        <h2>Все заявки</h2>
+        <div className="agent-row">
+          <label>
+            Номер, ИНН или продукт
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <label>
+            Чей ход
+            <select value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Все</option>
+              {Object.entries(turn).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <Applications items={visible} />
+      </section>
+    </>
+  );
+}
+function Profile({ inn }: { inn: string }) {
+  const [profile, setProfile] = useState<ClientProfile>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setProfile(undefined);
+    setError('');
+    call<ClientProfile>(`/clients/${encodeURIComponent(inn)}`)
+      .then((result) => {
+        if (active) setProfile(result);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [inn, attempt]);
+  if (error)
+    return (
+      <p role="alert">
+        {error} <button onClick={() => setAttempt((n) => n + 1)}>Повторить</button>
+      </p>
+    );
+  if (!profile) return <p role="status">Загружаем реквизиты…</p>;
+  return (
+    <section className="card">
+      <h2>{profile.name}</h2>
+      <p>
+        {profile.form} · {profile.region}
+      </p>
+      <p>
+        ИНН {profile.inn} · ОГРН {profile.ogrn} · ОКВЭД {profile.okved}
+      </p>
+    </section>
+  );
+}
+export function Clients({ data, refresh }: Props) {
+  const { inn } = useParams();
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const accounts = inn ? data.clients.filter((c) => c.companyInn === inn) : data.clients;
+  return (
+    <>
+      <h1>{inn ? `Клиент ${inn}` : 'Клиенты'}</h1>
+      {inn && <Link to="/agent/clients">Все клиенты</Link>}
+      {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS')) && (
+        <Profile key={inn} inn={inn} />
+      )}
+      <section className="card">
+        <h2>Доступы</h2>
+        {accounts.length ? (
+          <ul className="agent-list">
+            {accounts.map((c) => (
+              <li key={c.id}>
+                <div>
+                  <Link to={`/agent/clients/${c.companyInn}`}>{c.companyName || `ИНН ${c.companyInn}`}</Link>
+                  <small>
+                    {access[c.status]} · до {formatDate(c.validUntil)}
+                  </small>
+                  <small>{c.rights.map((r) => rights[r]).join(', ')}</small>
+                </div>
+                {c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS') && (
+                  <Link to={`/agent/clients/${c.companyInn}/new`}>Новая заявка</Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Доступов пока нет.</p>
+        )}
+      </section>
+      {inn && (
+        <section className="card">
+          <h2>Заявки клиента</h2>
+          <Applications items={data.applications.filter((a) => a.companyInn === inn)} />
+        </section>
+      )}
+      {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS')) && (
+        <ActionLog key={inn} inn={inn} refresh={refresh} />
+      )}
+      <form
+        className="card"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          const selected = f.getAll('right');
+          if (!selected.length) {
+            setMsg('Выберите хотя бы одно право.');
+            return;
+          }
+          setBusy(true);
+          setMsg('');
+          try {
+            await call('/mandates', 'POST', {
+              inn: String(f.get('inn')).trim(),
+              termDays: Number(f.get('days')),
+              rights: selected,
+            });
+            setMsg('Запрос отправлен клиенту.');
+            refresh();
+          } catch (err) {
+            setMsg((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2>Запросить доступ</h2>
+        <div className="agent-row">
+          <label>
+            ИНН клиента
+            <input
+              key={inn}
+              defaultValue={inn}
+              name="inn"
+              required
+              pattern="[0-9]{10}|[0-9]{12}"
+              inputMode="numeric"
+              maxLength={12}
+            />
+          </label>
+          <label>
+            Срок, дней
+            <input name="days" type="number" min="1" max="365" defaultValue="90" required />
+          </label>
+        </div>
+        <fieldset>
+          <legend>Запрашиваемые права</legend>
+          {(Object.keys(rights) as Right[]).map((r) => (
+            <label className="agent-check" key={r}>
+              <input name="right" type="checkbox" value={r} defaultChecked />
+              {rights[r]}
+            </label>
+          ))}
+        </fieldset>
+        <button disabled={busy}>Отправить запрос</button>
+        {msg && <p role="status">{msg}</p>}
+      </form>
+    </>
+  );
+}
+export function Commissions({ data }: { data: Portfolio }) {
+  const pending = data.applications.filter((a) => !!a.decision?.offer && !closed.includes(a.status));
+  return (
+    <>
+      <h1>Вознаграждение</h1>
+      <p>Модель: банк начисляет 0,5% выданной суммы, до 150 000 ₽ на заявку.</p>
+      <section className="card">
+        <h2>Начислено · {formatRub(data.commissions.reduce((s, c) => s + c.amount, 0))}</h2>
+        {data.commissions.length ? (
+          <ul className="agent-list">
+            {data.commissions.map((c) => {
+              const a = data.applications.find((x) => x.id === c.applicationId);
+              return (
+                <li key={c.id}>
+                  <div>
+                    {a ? <Link to={appUrl(a)}>{a.number}</Link> : 'Выдача кредита'}
+                    <small>
+                      {formatDate(c.accruedAt)} · выдано {formatRub(c.baseAmount)}
+                    </small>
+                  </div>
+                  <b>{formatRub(c.amount)}</b>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p>Начислений пока нет.</p>
+        )}
+      </section>
+      <section className="card">
+        <h2>Ожидается выдача</h2>
+        {pending.length ? (
+          <ul className="agent-list">
+            {pending.map((a) => (
+              <li key={a.id}>
+                <Link to={appUrl(a)}>{a.number}</Link>
+                <span>Оценка по модели: {formatRub(Math.min(150000, a.decision!.offer!.amount * 0.005))}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Оферт в ожидании выдачи нет.</p>
+        )}
+      </section>
+    </>
+  );
+}
+export function Notifications({ data, refresh }: Props) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function read(id?: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await call(id ? `/notifications/${id}/read` : '/notifications/read', 'POST');
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <h1>Уведомления</h1>
+      <section className="card">
+        {data.notifications.unread > 0 && (
+          <button disabled={busy} onClick={() => void read()}>
+            Прочитать все
+          </button>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {data.notifications.items.length ? (
+          <ul className="agent-list">
+            {data.notifications.items.map((n) => {
+              const a = data.applications.find((v) => v.id === n.applicationId);
+              const c = data.clients.find((v) => v.id === n.mandateId);
+              return (
+                <li key={n.id}>
+                  <div>
+                    <strong>{n.title}</strong>
+                    <small>
+                      {formatDate(n.createdAt)} · {n.read ? 'Прочитано' : 'Новое'}
+                    </small>
+                    <p>{n.text}</p>
+                    {a ? (
+                      <Link to={appUrl(a)}>К заявке</Link>
+                    ) : c ? (
+                      <Link to={`/agent/clients/${c.companyInn}`}>К доступу</Link>
+                    ) : null}
+                  </div>
+                  {!n.read && (
+                    <button className="subtle" disabled={busy} onClick={() => void read(n.id)}>
+                      Прочитано
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p>Новых уведомлений пока нет.</p>
+        )}
+      </section>
+    </>
+  );
+}

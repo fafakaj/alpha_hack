@@ -1,0 +1,602 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { allProducts, useProducts } from '../domain/products';
+import { formatDate, formatPercent, formatRub } from '../domain/money';
+import { STATUS_LABEL } from '../domain/status';
+import { StatusBadge } from '../components/StatusBadge';
+import { CollateralFields, completePledge, type PledgeDraft } from '../components/CollateralFields';
+import { appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
+import { HintPanel } from './HintPanel';
+import type { Portfolio } from './main';
+import { ProposalForm } from './Proposal';
+import { ActionLog } from './ActionLog';
+import type { Mandate } from './api';
+
+export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): void }) {
+  const { inn = '' } = useParams();
+  const mandate = data.clients.find(
+    (c) => c.companyInn === inn && c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS'),
+  );
+  if (!mandate)
+    return (
+      <p>
+        Для подготовки заявки нужен подтверждённый доступ клиента. <Link to="/agent/clients">К доступам</Link>
+      </p>
+    );
+  return (
+    <>
+      <ProposalForm key={'ai-' + inn} inn={inn} refresh={refresh} />
+      <Editor key={inn} inn={inn} refresh={refresh} />
+    </>
+  );
+}
+
+function Editor({
+  inn,
+  existing,
+  refresh,
+  updated,
+}: {
+  inn: string;
+  existing?: Application;
+  refresh(): void;
+  updated?(a: Application): void;
+}) {
+  const catalog = useProducts();
+  const products = allProducts();
+  const navigate = useNavigate();
+  const [product, setProduct] = useState(existing?.product ?? 'EXPRESS');
+  const current = products.find((p) => p.id.toUpperCase() === product);
+  const [amount, setAmount] = useState(String(existing?.amount ?? 500000));
+  const [months, setMonths] = useState(String(existing?.termMonths ?? 12));
+  const [purpose, setPurpose] = useState(existing?.purpose ?? '');
+  const [collateral, setCollateral] = useState(existing?.collateral ?? false);
+  const [pledge, setPledge] = useState<PledgeDraft>({ type: existing?.collateralType, value: existing?.collateralValue });
+  const [umbrella, setUmbrella] = useState(existing?.umbrella ?? false);
+  const [picks, setPicks] = useState<Picks>();
+  const [quote, setQuote] = useState<Quote>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const createKey = useRef({ terms: '', key: '' });
+  const useCollateral = current?.collateral === 'required' || (current?.collateral === 'optional' && collateral);
+  const terms = {
+    product,
+    amount: Number(amount),
+    termMonths: Number(months),
+    purpose: purpose.trim(),
+    collateral: useCollateral,
+    umbrella,
+    collateralType: useCollateral ? pledge.type : undefined,
+    collateralValue: useCollateral ? pledge.value : undefined,
+  };
+  const base = `/clients/${encodeURIComponent(inn)}`;
+  async function execute(fn: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    try {
+      await fn();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function selectProduct(code: string) {
+    setProduct(code);
+    setQuote(undefined);
+  }
+  async function save() {
+    if (useCollateral && !completePledge(pledge)) throw new Error('Укажите вид и оценочную стоимость залога.');
+    const key = JSON.stringify(terms);
+    if (key !== createKey.current.terms) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      createKey.current = { terms: key, key: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('') };
+    }
+    const path = existing ? appPath(inn, existing.id) : `${base}/applications`;
+    const result = await call<Application>(
+      path,
+      existing ? 'PUT' : 'POST',
+      terms,
+      existing ? undefined : { 'Idempotency-Key': createKey.current.key },
+    );
+    refresh();
+    if (updated) updated(result);
+    else navigate(appUrl(result), { replace: true });
+  }
+  if (catalog.error)
+    return (
+      <p role="alert">
+        Не удалось загрузить продукты. <button onClick={catalog.retry}>Повторить</button>
+      </p>
+    );
+  if (!catalog.ready) return <p role="status">Загружаем продукты…</p>;
+  return (
+    <form
+      className="card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void execute(save);
+      }}
+      onChange={() => setQuote(undefined)}
+    >
+      <h2>{existing ? 'Изменить условия' : 'Новая заявка'}</h2>
+      <p>ИНН клиента {inn}</p>
+      <fieldset disabled={busy}>
+        <label>
+          Цель кредита
+          <textarea required value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+        </label>
+        <button
+          type="button"
+          className="subtle"
+          onClick={() =>
+            void execute(async () =>
+              setPicks(
+                await call<Picks>(`${base}/recommendations`, 'POST', {
+                  text: purpose,
+                  amount: Number(amount) || null,
+                  termMonths: Number(months) || null,
+                  collateral: useCollateral,
+                }),
+              ),
+            )
+          }
+        >
+          Подобрать продукты
+        </button>
+        {picks && (
+          <div aria-live="polite">
+            {picks.products.filter((p) => p.eligible).length ? (
+              picks.products
+                .filter((p) => p.eligible)
+                .map((p) => (
+                  <button type="button" className="subtle" key={p.product} onClick={() => selectProduct(p.product)}>
+                    {p.name}
+                  </button>
+                ))
+            ) : (
+              <p>{picks.nothingFits || 'На этих условиях подходящих продуктов нет.'}</p>
+            )}
+          </div>
+        )}
+        <label htmlFor="agent-product">Продукт</label>
+        <select id="agent-product" value={product} onChange={(e) => selectProduct(e.target.value)}>
+          {products.map((p) => (
+            <option key={p.id} value={p.id.toUpperCase()}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <div className="agent-row">
+          <label>
+            Сумма, ₽
+            <input
+              type="number"
+              min={current?.minAmount ?? 1}
+              max={current?.maxAmount}
+              step="0.01"
+              required
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </label>
+          <label>
+            Срок, месяцев
+            <input
+              type="number"
+              min={current?.minTerm ?? 1}
+              max={current?.maxTerm}
+              required
+              value={months}
+              onChange={(e) => setMonths(e.target.value)}
+            />
+          </label>
+        </div>
+        {current?.collateral === 'optional' && (
+          <label className="agent-check">
+            <input type="checkbox" checked={collateral} onChange={(e) => setCollateral(e.target.checked)} />
+            Есть залог
+          </label>
+        )}
+        {useCollateral && <CollateralFields value={pledge} onChange={setPledge} />}
+        <label className="agent-check">
+          <input type="checkbox" checked={umbrella} onChange={(e) => setUmbrella(e.target.checked)} />
+          Зонтичное поручительство
+        </label>
+        <button
+          type="button"
+          className="subtle"
+          onClick={() =>
+            void execute(async () => {
+              setQuote(await call<Quote>(`${base}/simulations`, 'POST', terms));
+            })
+          }
+        >
+          Рассчитать условия
+        </button>
+        {quote && (
+          <p role="status">
+            {quote.offer
+              ? `Предварительный расчёт: ${formatRub(quote.offer.amount)}, ${quote.offer.termMonths} мес., ${formatPercent(quote.offer.rate)} годовых.`
+              : 'По указанным условиям предварительной оферты нет.'}{' '}
+            {quote.needsStatement && 'Понадобится выписка.'}
+          </p>
+        )}
+        <button type="submit">{busy ? 'Подождите…' : 'Сохранить черновик'}</button>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+const checksText: Record<string, string> = {
+  QUEUED: 'В очереди',
+  RUNNING: 'Идёт проверка',
+  PASSED: 'Пройдено',
+  WARNING: 'Предупреждение',
+  BLOCKED: 'Нужно исправить',
+  FAILED: 'Сбой источника',
+  SUPERSEDED: 'Устарело',
+};
+const gates: Record<string, string> = {
+  CLIENT_ACTIVE: 'Статус клиента',
+  MANDATE_VALID: 'Доступ к клиенту',
+  TERMS_ALLOWED: 'Условия',
+  NO_DUPLICATE: 'Дубли заявок',
+  DOCS_READY: 'Комплект документов',
+  TURNOVER_KNOWN: 'Данные об обороте',
+  DATA_FRESH: 'Актуальность данных',
+  OFFER_MATCH: 'Предложение банка',
+};
+
+export function ApplicationScreen({ clients, refresh }: { clients: Mandate[]; refresh(): void }) {
+  const { inn = '', id = '' } = useParams();
+  const grant = clients.find((c) => c.companyInn === inn && c.status === 'ACTIVE');
+  if (!grant?.rights.includes('VIEW_APPLICATIONS'))
+    return (
+      <p>
+        Для просмотра нужен действующий доступ клиента. <Link to="/agent/clients">К доступам</Link>
+      </p>
+    );
+  return (
+    <Details
+      key={`${inn}:${id}`}
+      inn={inn}
+      id={id}
+      refresh={refresh}
+      canPrepare={grant.rights.includes('PREPARE_APPLICATIONS')}
+      canUpload={grant.rights.includes('UPLOAD_DOCUMENTS')}
+    />
+  );
+}
+
+function Details({
+  inn,
+  id,
+  refresh,
+  canPrepare,
+  canUpload,
+}: {
+  inn: string;
+  id: string;
+  refresh(): void;
+  canPrepare: boolean;
+  canUpload: boolean;
+}) {
+  const path = appPath(inn, id);
+  const [app, setApp] = useState<Application>();
+  const [checks, setChecks] = useState<Checks>();
+  const [ackToken, setAckToken] = useState('');
+  const ack = !!checks?.token && checks.token === ackToken;
+  const [loan, setLoan] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const [epoch, reload] = useState(0);
+  const [file, setFile] = useState<File>();
+  const [kind, setKind] = useState('OTHER');
+  const isDraft = app?.status === 'DRAFT';
+  useEffect(() => {
+    let alive = true;
+    let timer: number;
+    async function read() {
+      try {
+        const next = await call<Application>(path);
+        if (alive)
+          setApp((current) => (!current || Date.parse(next.updatedAt) >= Date.parse(current.updatedAt) ? next : current));
+      } catch (e) {
+        if (alive) {
+          setApp(undefined);
+          setError((e as Error).message);
+        }
+      }
+      if (alive) timer = window.setTimeout(() => void read(), 15000);
+    }
+    void read();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [path, epoch]);
+  useEffect(() => {
+    if (!isDraft) return;
+    let alive = true;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const value = await call<Checks>(`${path}/checks`);
+        if (alive) setChecks(value);
+      } catch (e) {
+        if (alive) setError((e as Error).message);
+      } finally {
+        if (alive) timer = window.setTimeout(() => void poll(), 4500);
+      }
+    };
+    void poll();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [path, isDraft, app?.agent?.revision, epoch]);
+  useEffect(() => {
+    if (app?.status !== 'DISBURSED') return;
+    let alive = true;
+    call<{ status: string }>(`${path}/loan`)
+      .then((r) => {
+        if (alive) setLoan(r.status === 'CLOSED' ? 'Закрыт' : 'Действует');
+      })
+      .catch((e) => {
+        if (alive) setError(e.message);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [app?.status, path]);
+  const mutate = useCallback(
+    async (fn: () => Promise<void>) => {
+      setBusy(true);
+      setError('');
+      try {
+        await fn();
+        refresh();
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
+  async function action(name: string) {
+    const a = await call<Application>(`${path}/${name}`, 'POST');
+    setApp(a);
+    setEdit(false);
+  }
+  if (!app)
+    return (
+      <p role={error ? 'alert' : 'status'}>
+        {error || 'Загружаем заявку…'} {error && <button onClick={() => reload((v) => v + 1)}>Повторить</button>}
+      </p>
+    );
+  const pending =
+    !checks ||
+    checks.revision !== app.agent.revision ||
+    !checks.items.length ||
+    checks.items.some((c) => ['QUEUED', 'RUNNING'].includes(c.status));
+  const blocked = !!checks?.items.some((c) => c.status === 'BLOCKED');
+  const warning = !!checks?.items.some((c) => ['WARNING', 'FAILED'].includes(c.status));
+  const hasUpload = canUpload && (isDraft || app.status === 'NEED_INFO');
+  return (
+    <>
+      <Link to={`/agent/clients/${inn}`}>К клиенту {inn}</Link>
+      <h1>Заявка {app.number}</h1>
+      <section className="card">
+        <StatusBadge status={app.status} />
+        <h2>{app.productName}</h2>
+        <p>
+          {formatRub(app.amount)} · {app.termMonths} мес. · {app.purpose}
+        </p>
+        <h3>{app.nextStep.title}</h3>
+        <p>{app.nextStep.hint}</p>
+        {app.infoRequest && <p>Запрос банка: {app.infoRequest.what}</p>}
+        {loan && <p>Кредит: {loan}</p>}
+        {app.decision?.offer && (
+          <p>
+            Оферта: {formatRub(app.decision.offer.amount)} · {formatPercent(app.decision.offer.rate)} годовых. Условия принимает
+            клиент.
+          </p>
+        )}
+        {canPrepare && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
+          <button className="subtle" disabled={busy} onClick={() => setEdit(!edit)}>
+            {edit ? 'Скрыть редактор' : 'Изменить условия'}
+          </button>
+        )}
+        <HintPanel key={`${path}:${app.agent.revision}:${app.status}`} path={path} />
+      </section>
+      {canPrepare && edit && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
+        <Editor
+          key={app.agent.revision}
+          inn={inn}
+          existing={app}
+          refresh={refresh}
+          updated={(a) => {
+            setApp(a);
+            setEdit(false);
+            setChecks(undefined);
+          }}
+        />
+      )}
+      {isDraft && (
+        <section className="card">
+          <h2>Проверки черновика</h2>
+          <p>Редакция {app.agent.revision}</p>
+          {checks?.items.length ? (
+            <ul className="agent-list">
+              {checks.items.map((c) => (
+                <li key={c.gate}>
+                  <div>
+                    <strong>{gates[c.gate] ?? c.gate}</strong>
+                    <small>
+                      {checksText[c.status] ?? c.status} · {c.message}
+                    </small>
+                  </div>
+                  {c.action &&
+                    (hasUpload && ['DOCS_READY', 'TURNOVER_KNOWN'].includes(c.gate) ? (
+                      <a href="#agent-upload">{c.action}</a>
+                    ) : canPrepare && ['TERMS_ALLOWED', 'NO_DUPLICATE'].includes(c.gate) ? (
+                      <button className="subtle" onClick={() => setEdit(true)}>
+                        {c.action}
+                      </button>
+                    ) : c.gate === 'MANDATE_VALID' ? (
+                      <Link to={`/agent/clients/${inn}`}>{c.action}</Link>
+                    ) : (
+                      <span>{c.action}</span>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Ожидаем проверки…</p>
+          )}
+          {canPrepare ? (
+            <>
+              <button
+                className="subtle"
+                disabled={busy}
+                onClick={() => void mutate(async () => setChecks(await call<Checks>(`${path}/checks/retry`, 'POST')))}
+              >
+                Повторить проверки
+              </button>
+              {warning && (
+                <label className="agent-check">
+                  <input
+                    type="checkbox"
+                    checked={ack}
+                    onChange={(e) => setAckToken(e.target.checked && checks ? checks.token : '')}
+                  />
+                  Я ознакомился с предупреждениями
+                </label>
+              )}
+              <button
+                disabled={busy || pending || blocked || (warning && !ack)}
+                onClick={() =>
+                  void mutate(async () => {
+                    if (!checks) return;
+                    try {
+                      await action(
+                        `send?expectedRevision=${checks.revision}&checkToken=${encodeURIComponent(checks.token)}&acknowledgeWarnings=${ack}`,
+                      );
+                    } catch (e) {
+                      setAckToken('');
+                      reload((v) => v + 1);
+                      throw e;
+                    }
+                  })
+                }
+              >
+                Отправить клиенту
+              </button>
+              <p className="muted">
+                {blocked
+                  ? 'Исправьте блокирующие замечания.'
+                  : pending
+                    ? 'Отправка откроется после проверки текущей редакции.'
+                    : warning && !ack
+                      ? 'Для отправки подтвердите предупреждения.'
+                      : 'Клиент проверит условия и даст согласия в своём кабинете.'}
+              </p>
+              <button
+                className="subtle"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm('Удалить этот черновик?')) void mutate(() => action('cancel'));
+                }}
+              >
+                Удалить черновик
+              </button>
+            </>
+          ) : (
+            <p>Клиент разрешил просмотр заявки. Для изменения условий и отправки нужен доступ на подготовку.</p>
+          )}
+        </section>
+      )}
+      <section className="card" id="agent-upload">
+        <h2>Документы</h2>
+        {app.documents.length ? (
+          <ul>
+            {app.documents.map((d) => (
+              <li key={d.id}>{d.fileName}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>Документов пока нет.</p>
+        )}
+        {hasUpload && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!file) return;
+              const form = new FormData();
+              form.append('file', file);
+              form.append('kind', kind);
+              const node = e.currentTarget;
+              void mutate(async () => {
+                const updated = await call<Application>(`${path}/documents`, 'POST', form);
+                setApp(updated);
+                setFile(undefined);
+                node.reset();
+                setKind('OTHER');
+                reload((v) => v + 1);
+              });
+            }}
+          >
+            <label>
+              Тип документа
+              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="OTHER">Документ</option>
+                <option value="BANK_STATEMENT">Банковская выписка</option>
+              </select>
+            </label>
+            <label>
+              Файл до 5 МБ
+              <input
+                type="file"
+                required
+                accept=".pdf,.jpg,.jpeg,.png,.csv,.txt"
+                onChange={(e) => setFile(e.target.files?.[0])}
+              />
+            </label>
+            <button disabled={busy || !file}>Загрузить</button>
+          </form>
+        )}
+      </section>
+      {canPrepare && (
+        <ActionLog
+          inn={inn}
+          app={app}
+          onApplication={(a) => {
+            setApp(a);
+            reload((v) => v + 1);
+          }}
+          refresh={refresh}
+        />
+      )}
+      <section className="card">
+        <h2>История заявки</h2>
+        <ol>
+          {app.history.map((h, i) => (
+            <li key={`${h.at}-${i}`}>
+              <strong>{STATUS_LABEL[h.to]}</strong> · {h.actor} · {formatDate(h.at)}
+              {h.note && <p>{h.note}</p>}
+            </li>
+          ))}
+        </ol>
+      </section>
+      {error && (
+        <p className="agent-alert" role="alert">
+          {error} <button onClick={() => reload((v) => v + 1)}>Обновить</button>
+        </p>
+      )}
+    </>
+  );
+}

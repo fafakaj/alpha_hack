@@ -261,6 +261,7 @@ public sealed class LoanApplication : AggregateRoot
         EnsureOwnAgent(agent);
         if (!StatusTransitions.NotSent.Contains(Status))
             throw new DomainException("Клиент уже подтвердил заявку — изменить её нельзя");
+        var previous = new DraftTerms(Product, Amount, TermMonths, Purpose, Collateral, Umbrella, Pledge);
         ApplyTerms(terms);
         DraftRevision++;
         UpdatedAt = now;
@@ -268,12 +269,29 @@ public sealed class LoanApplication : AggregateRoot
             MoveTo(ApplicationStatus.Draft, Author.Of(agent), "Агент забрал заявку и изменил условия", now);
         else
             Log(new ApplicationEvent(now, Status, Status, agent.Actor, "Агент изменил условия", ActorRole.Agent, agent.Id));
+
+        void RecordChange(string field, string before, string after)
+        {
+            if (before != after)
+                Log(new ApplicationEvent(now, Status, Status, agent.Actor,
+                    $"Изменения: редакция {DraftRevision}, {field}: {before} → {after}", ActorRole.Agent, agent.Id));
+        }
+
+        RecordChange("продукт", ProductCatalog.Get(previous.Product).Name, ProductCatalog.Get(Product).Name);
+        RecordChange("сумма, ₽", previous.Amount.ToString("0.##"), Amount.ToString("0.##"));
+        RecordChange("срок, мес.", previous.TermMonths.ToString(), TermMonths.ToString());
+        RecordChange("цель", previous.Purpose, Purpose);
+        RecordChange("залог", PledgeDescription(previous.Pledge), PledgeDescription(Pledge));
+        RecordChange("поручительство", previous.Umbrella ? "да" : "нет", Umbrella ? "да" : "нет");
     }
 
-    public void SendToClient(AgentRef agent, DateTimeOffset now)
+    private static string PledgeDescription(Pledge? pledge) => pledge is null ? "без залога"
+        : $"{(pledge.Type == Domain.Products.CollateralType.RealEstate ? "недвижимость" : "оборудование")}, {pledge.Value:0.##} ₽";
+
+    public void SendToClient(AgentRef agent, DateTimeOffset now, string? acknowledgement = null)
     {
         EnsureOwnAgent(agent);
-        MoveTo(ApplicationStatus.AwaitingClient, Author.Of(agent), "Отправлена клиенту на подтверждение", now);
+        MoveTo(ApplicationStatus.AwaitingClient, Author.Of(agent), acknowledgement ?? "Отправлена клиенту на подтверждение", now);
     }
 
     /// <summary>Агент удаляет свой черновик. Отправленную клиенту заявку отклоняет сам клиент.</summary>
@@ -435,13 +453,15 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>Документ загружает клиент или агент с доступом к клиенту — автор виден в журнале.</summary>
     public void AttachDocument(ApplicationDocument document, Author author, DateTimeOffset now)
     {
-        if (Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
+        var agentDraft = Status == ApplicationStatus.Draft && author.Role == ActorRole.Agent && author.Id == AgentId;
+        if (!agentDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
             throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
         if (_documents.Count >= 20)
             throw new DomainException("Слишком много документов в заявке");
         // Документы просил аналитик — заявка возвращается к нему; просила проверка полноты — снова на конвейер
         var backTo = InfoRequest is { ByAnalyst: true } ? ApplicationStatus.ManualReview : ApplicationStatus.Validation;
         _documents.Add(document);
+        if (agentDraft) DraftRevision++;
         UpdatedAt = now;
         if (Status == ApplicationStatus.NeedInfo)
             MoveTo(backTo, author, $"Загружен документ: {document.FileName}", now);

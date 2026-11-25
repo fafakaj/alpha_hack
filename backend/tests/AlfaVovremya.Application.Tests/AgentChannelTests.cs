@@ -19,6 +19,14 @@ namespace AlfaVovremya.Application.Tests;
 /// <summary>Агентский канал: доступы, черновики, подтверждение клиентом. Черновик не влияет ни на клиента, ни на банк.</summary>
 public class AgentChannelTests
 {
+    private sealed class PassingChecks : IDraftCheckStore
+    {
+        public Task<DraftCheckList> ReadAsync(LoanApplication a, CancellationToken ct) => Task.FromResult(
+            new DraftCheckList(a.DraftRevision, DraftGates.Types.Keys.Select(code => new DraftCheck {
+                ApplicationId = a.Id, Revision = a.DraftRevision, Gate = code, Status = CheckStatus.Passed }).ToList()));
+        public Task<DraftCheckList> PrepareSendAsync(LoanApplication a, CancellationToken ct) => ReadAsync(a, ct);
+        public Task<DraftCheckList> RetryAsync(LoanApplication a, CancellationToken ct) => ReadAsync(a, ct);
+    }
     private static readonly AgentRef Agent = StubAgentDirectory.Sokolova;
     private static readonly AgentRef Rival = StubAgentDirectory.Demin;
     private static readonly ConsentSet Consents = new(true, true, true);
@@ -38,7 +46,7 @@ public class AgentChannelTests
         _gateway = new FakeBorrowerGateway(_clock);
         _loans = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
         _mandates = new AgentMandateService(_agents, _repository, _gateway, _clock);
-        _drafts = new AgentDraftService(_repository, _mandates, _loans, _agents, _clock);
+        _drafts = new AgentDraftService(_repository, _mandates, _loans, _agents, _clock, new PassingChecks());
     }
 
     private static string Inn(string persona) => SeedPersonas.Get(persona).Inn;

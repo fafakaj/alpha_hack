@@ -4,6 +4,7 @@ import { Typography } from '@alfalab/core-components/typography';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
+import { DraftConfirmation } from './ClientAgents';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
 import { GatedButton } from '../components/Gated';
 import { LoanOfApplication } from '../components/LoanBits';
@@ -77,7 +78,7 @@ function ApplicationView({ app: actualApp }: { app: LoanApplication }) {
                       <b>{STATUS_LABEL[e.to]}</b>
                       {e.note && <div className="muted">{e.note}</div>}
                     </td>
-                    <td className="muted">{clientActor(e.actor)}</td>
+                    <td className="muted">{e.role === 'AGENT' ? e.actor : clientActor(e.actor)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -254,12 +255,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   }
 
   if (app.status === 'AWAITING_CLIENT') {
-    return (
-      <div className="card">
-        <h3>Заявка ждёт вашего подтверждения</h3>
-        <p className="muted">Её подготовил агент. Проверьте сумму, срок и цель: в банк заявка уйдёт только после вашего подтверждения и согласий.</p>
-      </div>
-    );
+    return <DraftConfirmation key={app.id + ':' + app.agent?.revision} application={app} />;
   }
 
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {

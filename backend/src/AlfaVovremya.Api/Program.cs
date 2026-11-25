@@ -95,13 +95,14 @@ static void DescribeContract(Microsoft.AspNetCore.OpenApi.OpenApiOptions o, Open
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST")
+    .WithMethods("GET", "POST", "PUT")
     .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization", RequestIdMiddleware.Header)
     .WithExposedHeaders(RequestIdMiddleware.Header)));
 
 builder.Services.AddBackofficeAuth();
 builder.Services.AddClientAuth();
 builder.Services.AddAgentAuth();
+builder.Services.AddScoped<AgentAutonomyService>();
 
 // Защита от перебора и автоматизации: отправка заявок и симулятор
 builder.Services.AddRateLimiter(o =>

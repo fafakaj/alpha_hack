@@ -59,7 +59,7 @@ def facts(with_tests: bool) -> dict[str, str]:
         "api_methods": len([m for ops in api["paths"].values() for m in ops]),
         "api_schemas": len(api["components"]["schemas"]),
         "openapi": api["openapi"],
-        "agent_stubs": len(re.findall(r"NotReady\)", read("backend/src/AlfaVovremya.Api/AgentEndpoints.cs"))),
+        "agent_methods": sum(len(ops) for path, ops in api["paths"].items() if path.startswith("/api/v1/agent/")),
         "postman_requests": postman.count('"request":'),
         "tables": len(set(re.findall(r'ToTable\("(\w+)"', snapshot))),
         "migrations": len(migrations),
@@ -93,6 +93,8 @@ def api_table() -> str:
     def who(path: str, op: dict) -> str:
         if not op.get("security"):
             return "без входа"
+        if path.startswith('/agent/'):
+            return 'агент, действующий доступ'
         return "сотрудник банка" if path.startswith(("/backoffice", "/demo")) else "клиент, своя компания"
 
     rows = []
