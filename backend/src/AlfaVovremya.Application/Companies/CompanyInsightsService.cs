@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
@@ -41,7 +42,8 @@ public sealed class CompanyInsightsService(
     DecisionEngine engine,
     TimeProvider clock,
     ILoanApplicationRepository? applications = null,
-    SoftCheckCache? softChecks = null)
+    SoftCheckCache? softChecks = null,
+    ILoanRepository? loans = null)
 {
     public const string RadarUnavailableNotice =
         "Кредитное бюро сейчас не отвечает, поэтому предложение по разрыву посчитаем позже. Прогноз остатка — по вашему счёту, он актуален.";
@@ -120,25 +122,12 @@ public sealed class CompanyInsightsService(
     public const string StatementAdvice =
         "Расчёт предварительный: счёт компании в другом банке. В заявке попросим выписку за 6 месяцев — решение примем по фактическим оборотам.";
 
-    /// <summary>Выданные продукты банка: у кредита деньги уже на счёте и дальше платежи, у овердрафта — плата за лимит и проценты за дни в минусе.</summary>
-    private async Task<IReadOnlyList<LoanFlow>> LoansAsync(string inn, CancellationToken ct)
-    {
-        if (applications is null) return [];
-        return (await applications.ListByCompanyAsync(inn, ct))
-            .Where(a => a is { Status: ApplicationStatus.Disbursed, Decision.Offer: not null })
-            .Select(a =>
-            {
-                var on = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.History.Last(e => e.To == ApplicationStatus.Disbursed).At, clock.LocalTimeZone).DateTime);
-                var offer = a.Decision!.Offer!;
-                return ProductCatalog.Get(a.Product).IsRevolving
-                    ? new LoanFlow(on, 0, offer.LimitFeePerMonth, "A-" + a.Number, offer.Amount, offer.Rate)
-                    : new LoanFlow(on, offer.Amount, offer.MonthlyPayment, "A-" + a.Number);
-            })
-            .ToList();
-    }
+    /// <summary>Кредиты банка: прошлое — по операциям, будущее — по настоящему графику (J3-R17).</summary>
+    private async Task<IReadOnlyList<LoanFlow>> LoansAsync(string inn, CancellationToken ct) =>
+        loans is null ? [] : [.. (await loans.ListByCompanyAsync(inn, ct)).Select(l => LoanCashflow.Of(l, Today()))];
 
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync(string inn, CancellationToken ct) =>
-        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, clock.GetUtcNow(), ct);
+        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, clock.GetUtcNow(), ct, loans);
 
     /// <summary>Компания по ИНН из реестра: неверный ИНН — 422, нет у источников — 404.</summary>
     public async Task<CompanyRegistration> FindAsync(string inn, CancellationToken ct) =>

@@ -149,6 +149,8 @@ public sealed class Loan
     public int ScheduleVersion { get; private set; }
     public uint Version { get; private set; }
 
+    public bool IsRevolving => ProductCatalog.Get(Product).IsRevolving;
+
     /// <summary>Все версии графика; действующая — <see cref="CurrentSchedule"/>.</summary>
     public IReadOnlyList<LoanScheduleItem> Schedule => _schedule;
     public IReadOnlyList<LoanOperation> Operations => _operations;
@@ -163,6 +165,9 @@ public sealed class Loan
 
     /// <summary>Сколько нужно внести сегодня: наступившие платежи и пени.</summary>
     public decimal DueNow => CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + PenaltyDue;
+
+    /// <summary>Больше этого платить нечего: весь график с процентами и пени за вычетом аванса.</summary>
+    public decimal MaxPayment => CurrentSchedule.Sum(i => i.Left) + PenaltyDue - AdvanceBalance;
 
     /// <summary>Кредит по выданной заявке; null — заявка не выдана или без оферты.</summary>
     public static Loan? For(LoanApplication application, DateTimeOffset now)
@@ -243,8 +248,7 @@ public sealed class Loan
             return done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для платежа на другую сумму");
         if (Status == LoanStatus.Closed) throw new DomainException("Кредит закрыт, платить нечего");
         if (amount <= 0 || amount != LendingPolicy.Round(amount)) throw new DomainException("Сумма платежа — больше нуля и с точностью до копейки");
-        var max = CurrentSchedule.Sum(i => i.Left) + PenaltyDue - AdvanceBalance;
-        if (amount > max) throw new DomainException($"Платёж больше всего долга с процентами по графику: можно внести до {max:N2} ₽");
+        if (amount > MaxPayment) throw new DomainException($"Платёж больше всего долга с процентами по графику: можно внести до {MaxPayment:N2} ₽");
 
         var (principal, interest, fee, penalty) = Allocate(amount, withPenalty: true);
         var rest = amount - principal - interest - fee - penalty;
@@ -326,7 +330,7 @@ public sealed class Loan
         DaysPastDue = oldest is null ? 0 : BusinessDate.DayNumber - oldest.DueOn.DayNumber;
 
         // Овердрафт закрывается не раньше срока лимита: плата внесена, но лимитом ещё можно пользоваться
-        var termOver = !ProductCatalog.Get(Product).IsRevolving || BusinessDate >= OpenedOn.AddMonths(TermMonths);
+        var termOver = !IsRevolving || BusinessDate >= OpenedOn.AddMonths(TermMonths);
         if (termOver && PenaltyDue == 0 && PrincipalOutstanding == 0 && CurrentSchedule.All(i => i.IsPaid))
         {
             MoveTo(LoanStatus.Closed);

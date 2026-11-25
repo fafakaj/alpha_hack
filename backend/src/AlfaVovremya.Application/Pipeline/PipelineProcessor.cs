@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Scoring;
@@ -31,7 +32,8 @@ public sealed class PipelineProcessor(
     IBorrowerDataGateway gateway,
     DecisionEngine engine,
     TimeProvider clock,
-    ILogger<PipelineProcessor> logger)
+    ILogger<PipelineProcessor> logger,
+    ILoanRepository? loans = null)
 {
     /// <param name="expectedStatus">
     /// Статус, для которого записано сообщение. Если заявка уже в другом статусе (сообщение обработали,
@@ -78,7 +80,7 @@ public sealed class PipelineProcessor(
                 break;
 
             case ApplicationStatus.Scoring:
-                var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
+                var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct, loans);
                 var decision = engine.Decide(application.ScoringBorrower!, application.Request, Today(), exposures);
                 application.ApplyAutomaticDecision(decision, now);
                 break;

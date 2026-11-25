@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
         services.AddScoped<IOutboxHandler, PipelineHandler>();
+        services.AddScoped<AlfaVovremya.Application.Lending.LoanService>();
+        services.AddScoped<IOutboxHandler, AlfaVovremya.Application.Lending.LoanDayHandler>();
         services.AddSingleton(new RadarControlGroup());
         services.AddScoped<FeedService>();
         services.AddScoped<PilotMetricsService>();

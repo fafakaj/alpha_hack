@@ -269,3 +269,62 @@ public class J03LoanTests
         Assert.True(closed > 500, $"закрылось только {closed}: сценарий не доходит до конца");
     }
 }
+
+/// <summary>F2: имитация времени ведёт кредит теми же правилами.</summary>
+public class J03SimulationTests
+{
+    private static readonly DateTimeOffset Now = new(2027, 1, 31, 12, 0, 0, TimeSpan.FromHours(3));
+
+    private static Loan Open(int months = 12)
+    {
+        var payment = Finance.AnnuityPayment(1_200_000, 0.24m, months);
+        return Loan.Open(Guid.NewGuid(), "165552601875", ProductCode.Express, null, new Offer(1_200_000, months, 0.24m, payment, 0), Now);
+    }
+
+    [Fact]
+    public void Month_steps_land_on_due_dates_even_after_february()
+    {
+        var loan = Open();
+        var dates = Enumerable.Range(0, 3).Select(_ =>
+        {
+            LoanSimulation.Run(loan, LoanSimulation.AfterMonths(loan, 1), PaymentBehaviour.Pay, Now);
+            return loan.BusinessDate;
+        }).ToList();
+        Assert.Equal([new(2027, 2, 28), new(2027, 3, 31), new(2027, 4, 30)], dates);
+        Assert.Equal(3, loan.CurrentSchedule.Count(i => i.IsPaid));
+        Assert.All(loan.Operations.Where(o => o.Kind == LoanOperationKind.Payment), o => Assert.Equal(LoanSimulation.Actor.Name, o.Actor));
+    }
+
+    [Fact]
+    public void Same_target_twice_changes_nothing()
+    {
+        var loan = Open();
+        var until = LoanSimulation.AfterMonths(loan, 2);
+        LoanSimulation.Run(loan, until, PaymentBehaviour.Partial, Now);
+        var operations = loan.Operations.Count;
+        LoanSimulation.Run(loan, until, PaymentBehaviour.Pay, Now);
+        Assert.Equal(operations, loan.Operations.Count);
+    }
+
+    [Fact]
+    public void Paying_to_the_end_closes_the_loan_and_stops()
+    {
+        var loan = Open(3);
+        LoanSimulation.Run(loan, loan.BusinessDate.AddDays(LoanSimulation.MaxDays), PaymentBehaviour.Pay, Now);
+        Assert.Equal((LoanStatus.Closed, new DateOnly(2027, 4, 30)), (loan.Status, loan.BusinessDate));
+        Assert.Empty(loan.Reconcile());
+        Assert.Equal("Кредит закрыт", LoanNextStep.For(loan).Title);
+    }
+
+    [Fact]
+    public void Missing_goes_through_overdue_to_default()
+    {
+        var loan = Open();
+        LoanSimulation.Run(loan, loan.OpenedOn.AddMonths(1).AddDays(1), PaymentBehaviour.Miss, Now);
+        Assert.Equal((LoanStatus.Overdue, "Просрочка 1 дн."), (loan.Status, LoanNextStep.For(loan).Title));
+        LoanSimulation.Run(loan, loan.OpenedOn.AddMonths(1).AddDays(LendingPolicy.DefaultAfterDays), PaymentBehaviour.Miss, Now);
+        Assert.Equal(LoanStatus.Default, loan.Status);
+        Assert.True(LoanNextStep.For(loan).Amount == loan.DueNow && loan.PenaltyDue > 0);
+        Assert.Empty(loan.Reconcile());
+    }
+}

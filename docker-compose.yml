@@ -98,6 +98,8 @@ services:
       ForwardedHeaders__KnownNetworks__0: ${WEB_PROXY_IP:-172.31.250.10}/32
       # Демо-стенд: кнопка «Сбросить данные» и сбои источников. Показ в сети (WEB_BIND=0.0.0.0) — с DEMO_ALLOW_RESET=false
       Demo__AllowReset: ${DEMO_ALLOW_RESET:-true}
+      # Имитация времени по кредиту (J3): только аналитик. Независима от сброса
+      Demo__AllowTimeTravel: ${DEMO_ALLOW_TIME_TRAVEL:-true}
       # ИИ включается профилем ai; без него ассистент работает в режиме правил (fallback)
       Ai__BaseUrl: http://ollama:11434/
       Ai__Model: ${AI_MODEL:-qwen3:4b-instruct}
