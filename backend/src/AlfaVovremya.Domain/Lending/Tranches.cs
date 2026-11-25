@@ -217,6 +217,8 @@ public sealed class Tranche
     public DateOnly? DisbursedOn { get; internal set; }
     public string? Comment { get; internal set; }
 
+    internal void Replan(PlanChangeLine line) => (Amount, PlannedOn, Purpose, Document) = (line.Amount, line.PlannedOn, line.Purpose, line.Document);
+
     /// <summary>Ещё может быть выдан: держит лимит клиента и плату за невыбранное.</summary>
     public bool IsOpen => Status is TrancheStatus.Planned or TrancheStatus.Requested or TrancheStatus.NeedInfo or TrancheStatus.Approved;
 }
@@ -293,6 +295,7 @@ public sealed partial class Loan
     {
         var tranche = FindTranche(no);
         if (tranche.Status is not (TrancheStatus.Planned or TrancheStatus.NeedInfo)) throw new DomainException(tranche.Status == TrancheStatus.Requested ? "Транш уже запрошен" : "Этот транш запросить нельзя");
+        if (OpenPlanChange is not null) throw new DomainException("Сначала завершите изменение плана: подпишите его или отзовите");
         EnsureChecks(no, facts);
         (tranche.Status, tranche.RequestedAt, tranche.Comment) = (TrancheStatus.Requested, now, null);
     }
@@ -302,6 +305,7 @@ public sealed partial class Loan
     {
         var tranche = FindTranche(no);
         if (!tranche.IsOpen) throw new DomainException("Этот транш уже выдан или закрыт");
+        if (OpenPlanChange is { } open) open.Status = PlanChangeStatus.Cancelled; // состав траншей изменился — прежний запрос о другом плане
         Release(tranche, TrancheStatus.Cancelled, now);
         Refresh();
     }

@@ -9,7 +9,7 @@
 | Слой | Что есть | Где |
 |---|---|---|
 | Фронт | React 18 + TS + `@alfalab/core-components`; лендинг, вход в одну из пяти демо-компаний, кабинет, бэк-офис, ИИ-ассистент. Живой трекер заявки с фактами из каждого источника, лента с анимированной перестройкой под клиента, воронка конвейера в бэк-офисе, форма условий андеррайтера и вторая подпись, «Требуют внимания» с перезапуском шага, экраны «Метрики пилота» (доля без человека, время до решения, конверсия радара, PSI) и «Лента клиентов» для маркетинга; анимации учитывают `prefers-reduced-motion` | `frontend/` |
-| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit (X-Forwarded-For только от адреса nginx), CORS, заголовки безопасности, health checks, проверка владельца заявки. **Бэк-офис — вход сотрудника** (bearer-токен, роли underwriter и marketing), автор решения в журнале — из токена | `backend/src/AlfaVovremya.Api` |
+| API | ASP.NET Core 10 Minimal API, OpenAPI + Scalar, problem+json, rate limit (X-Forwarded-For только от адресов gateway), CORS, заголовки безопасности, health checks, проверка владельца заявки. **Бэк-офис — вход сотрудника** (bearer-токен, роли underwriter и marketing), автор решения в журнале — из токена | `backend/src/AlfaVovremya.Api` |
 | Домен | Агрегат заявки с таблицей переходов, ИНН с контрольной суммой, прогноз денежного потока. Движок решений по слоям (§2.7): стоп-факторы (в т. ч. банкротство, приостановка счетов, ФССП) → **обученная скоркарта** (балл, PD, грейд) → **DSCR** по меньшему из потоков (отраслевая маржа ФНС и фактический поток счёта или разобранной выписки 1С/CSV) с учётом собственных обязательств клиента в банке → кредитная политика продукта (ставка и авторешение по ожидаемым потерям PD × LGD, лимит на клиента, LTV залога, один овердрафт на клиента) → контрпредложение перебором сетки «сумма × срок × поручительство». Решения аналитика от 50 млн ₽ — две подписи | `backend/src/AlfaVovremya.Domain` |
 | ML | Генератор синтетики с известными «истинными» коэффициентами, монотонный WoE-биннинг, логрегрессия, шкала PDO. Gini вне времени 0,50 (потолок 0,57), PSI 0,008, калибровка вне времени с тестом Хосмера–Лемешова и биномиальным тестом по грейдам и хвостам (2+ просрочки, нет кредитной истории), совпадение баллов .NET и Python на 300 контрольных заявках. Та же методика проверена на 700 тыс. реальных кредитов SBA 7(a): утечки найдены и исключены, бустинг не лучше скоркарты, кризис 2008 года показывает необходимость мониторинга PSI | `ml/`, отчёты [`ml/report.md`](../ml/report.md), [`ml/sba_report.md`](../ml/sba_report.md) |
 | Агентский канал | Кабинет `/agent/`, доступы, задачи, заявки, фоновые предпроверки, уведомления и вознаграждение. Клиент подтверждает редакцию и даёт согласия. Агент отдельно подтверждает предложенные ИИ действия. | `Domain/Agents`, `Application/Agents`, `Application/Notifications`, [руководство](agents.md) |
@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->913<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->147<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->927<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->154<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->40<!--/f--> тестов фронта (Vitest); <!--f:e2e-->100<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -47,9 +47,11 @@
 flowchart LR
   subgraph Browser
     WC[Кабинет клиента<br/>React + TS + @alfalab/core-components]
-    BO[Бэк-офис: андеррайтер, маркетинг<br/>тот же SPA, вход сотрудника]
+    AG[Кабинет агента]
+    BO[Бэк-офис: аналитик, менеджер,<br/>маркетинг — отдельная сборка]
   end
-  GW[web: nginx-unprivileged<br/>статика SPA, прокси /api, X-Request-Id,<br/>заголовки безопасности]
+  GW[gateway-public: лендинг, клиент, агент<br/>разрешённые пути, X-Request-Id, CSP]
+  GB[gateway-bank: бэк-офис, демо-методы,<br/>Grafana; список адресов]
   subgraph Core["api: ASP.NET Core, модульный монолит"]
     direction TB
     EP[Api: Minimal API, роли, rate limit,<br/>problem+json, OpenAPI]
@@ -62,20 +64,24 @@ flowchart LR
   MK[mock-external<br/>ЕГРЮЛ/ЕГРИП, ГИР БО, ФНС, ЕФРСБ, ФССП,<br/>БКИ, РКО + имитация сбоев]
   AI[ollama, профиль ai<br/>Qwen3-4B-Instruct]
   PG[(PostgreSQL 17<br/>заявки, outbox, документы,<br/>лента, ключи Data Protection)]
-  WC & BO --> GW --> EP
+  WC & AG --> GW --> EP
+  BO --> GB --> EP
   EP --> APP --> DOM
   APP --> INF
   INF --> PG
   WK -- очередь outbox --> PG
-  WK -- HTTP + Polly --> MK
+  GI[gateway-integration: разрешённые источники,<br/>журнал без ИНН]
+  WK -- HTTP + Polly --> GI --> MK
   MG --> PG
-  INF -- HTTP + Polly: retry, timeout,<br/>circuit breaker --> MK
+  INF -- HTTP + Polly: retry, timeout,<br/>circuit breaker --> GI
   INF -. JSON-схема, при сбое — правила .-> AI
 ```
 
 | Контейнер | Что внутри и зачем отдельно |
 |---|---|
-| `web` | nginx без root (uid 101), файловая система только для чтения; отдаёт SPA и проксирует `/api` |
+| `gateway-public` | публичный вход: лендинг, кабинеты клиента и агента, их методы API; остальное — 404. nginx без root (uid 101), файловая система только для чтения |
+| `gateway-bank` | банковский вход: бэк-офис, демо-методы, Grafana; только адреса из `deploy/gateway/bank-allow.conf` |
+| `gateway-integration` | единый исходящий путь к источникам: перечисленные пути и узлы, журнал без ИНН |
 | `migrator` | одноразовый (`--migrate`): миграции, лента, демо-данные. Базу готовит один процесс, `api` и `worker` ждут его завершения |
 | `api` | API без фоновой обработки (`Host:Surfaces=api`) |
 | `worker` | тот же образ, `Host:Surfaces=worker`: `OutboxWorker` и `OutboxCleaner`, маршрутов API и портов наружу нет. API остановлен — заявки из очереди доходят до решения. Экземпляры делят очередь через `SKIP LOCKED`: `docker compose up -d --scale worker=2` |
@@ -88,11 +94,11 @@ flowchart LR
 | `tempo` | только `--profile obs`: трассы |
 | `loki` | только `--profile obs`: логи |
 | `alloy` | только `--profile obs`: собирает логи контейнеров в Loki |
-| `grafana` | только `--profile obs`: пять дашбордов, порт только на localhost |
+| `grafana` | только `--profile obs`: пять дашбордов, открывается через банковский вход |
 | `ollama` | только `--profile ai`: базовый запуск не требует гигабайтов весов, ассистент работает на правилах |
 | `ollama-pull` | только `--profile ai`, одноразовый: скачивает модель в том `ollama` |
 
-Контейнеров — <!--f:containers-->14<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
+Контейнеров — <!--f:containers-->16<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Сетей пять: `public` и `bank` — входы и API, `data` — API, worker, база, хранилище (без выхода наружу), `external` — имитация внешнего мира, `ai` — модель. Входы базу и хранилище не видят (`tests/e2e/test_gateways.py`). Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
 
 ### Как идёт заявка (последовательность, как реализовано)
 
@@ -119,7 +125,7 @@ sequenceDiagram
 - **Идемпотентность**: `Idempotency-Key` на подаче (повтор — 200 и та же заявка, ключ сверяет цель, залог и согласия), уникальные индексы на ключ и на одну открытую заявку на продукт.
 - **Retry + timeout + circuit breaker** (Polly, `AddStandardResilienceHandler`) — свой конвейер и свой предохранитель на каждый источник (`SelectPipelineBy`: egrul, pb, girbo, bki, rko): сбой БКИ не размыкает ЕГРЮЛ. POST повторяется только с `Idempotency-Key` — лишний запрос в БКИ попадёт в кредитную историю. Частичный снимок — повторно опрашиваются только упавшие источники.
 - **Optimistic locking** (`xmin`) на агрегате заявки: два аналитика не перезапишут друг друга, конфликт не тратит попытку outbox.
-- **Correlation-ID** `X-Request-Id` от nginx до ответа, в scope логов и в `traceId` problem+json.
+- **Correlation-ID** `X-Request-Id` ставит gateway (присланный снаружи перезаписывается): он в ответе, в scope логов и в `traceId` problem+json. К источникам уходит номер трассы — его пишет журнал gateway-integration.
 - **Health/readiness**: `/health/ready` проверяет БД и mock-external (источник недоступен — `Degraded`, 200), `depends_on: condition: service_healthy` в compose.
 - **Метрики Prometheus** (`/metrics`): глубина outbox и возраст самого старого сообщения, dead letter — по видам (`kind`), зависшие заявки, состояние предохранителя по источнику, решения по исходам, ответы ИИ и срабатывания гейтов ответа (`alfa_*`).
 
@@ -311,7 +317,7 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->20<!--/f-->, последняя — <!--f:last_migration-->AgentCabinet<!--/f-->.
+Таблиц — <!--f:tables-->28<!--/f-->, миграций — <!--f:migrations-->21<!--/f-->, последняя — <!--f:last_migration-->PlanChangesAndSnapshotArchive<!--/f-->.
 
 ```mermaid
 erDiagram
@@ -326,10 +332,12 @@ erDiagram
   loans ||--o{ loan_bucket_moves : "переходы между корзинами просрочки"
   loans ||--o{ tranches : "план и выдача частями"
   loans ||--o{ tranche_documents : "основания и подтверждения трат"
+  loans ||--o{ tranche_plan_changes : "изменение плана после подписания"
   loan_applications ||--o{ draft_checks : "проверки черновика агента"
   loan_applications ||--o| bank_offers : "заявка по предложению банка"
   offer_campaigns ||--o{ bank_offers : "кампания"
   application_documents ||--o| document_objects : "ключ в хранилище, хеш"
+  loan_applications ||--o| snapshot_archives : "снимок закрытой заявки в архиве"
   application_documents ||--o| document_contents : "файл"
   feed_cards ||--o{ feed_events : "показы и клики"
   loan_applications ||--o| agent_commissions : "вознаграждение, одно"
@@ -537,6 +545,13 @@ erDiagram
     int TrancheNo
     varchar Kind
   }
+  tranche_plan_changes {
+    uuid Id PK
+    uuid LoanId FK "открытое изменение одно"
+    jsonb Lines "новый план"
+    varchar Fingerprint "к нему привязана подпись"
+    varchar Status
+  }
   bank_offers {
     uuid Id PK
     varchar CompanyInn "открытое одно на продукт"
@@ -570,6 +585,13 @@ erDiagram
     int Level
     varchar Status "что решил человек"
   }
+  snapshot_archives {
+    uuid ApplicationId PK
+    varchar Key "ключ в хранилище"
+    varchar Sha256
+    bigint SizeBytes
+    timestamptz ArchivedAt
+  }
   document_objects {
     uuid Id PK
     varchar Key "ключ в хранилище, без ИНН и имени файла"
@@ -599,7 +621,7 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->124<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
+Методов — <!--f:api_methods-->128<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
@@ -657,6 +679,7 @@ erDiagram
 | GET | `/backoffice/loans/{id}/documents/{documentId}` | сотрудник банка | Скачать документ транша |
 | GET | `/backoffice/loans/{id}/export` | сотрудник банка | График (kind=schedule) или операции (kind=operations) в CSV |
 | POST | `/backoffice/loans/{id}/operations/{oid}/reversal` | сотрудник банка | Сторно платежа новой операцией со ссылкой на прежнюю; причина обязательна |
+| POST | `/backoffice/loans/{id}/plan-changes/{rid}/decision` | сотрудник банка | Решение по изменению плана траншей. Согласие план не меняет — нужна подпись клиента |
 | POST | `/backoffice/loans/{id}/restructurings/{rid}/decision` | сотрудник банка | Решение по новому графику. DSCR считает движок решений; от 50 млн ₽ — две подписи |
 | POST | `/backoffice/loans/{id}/tranches/{no}/decision` | сотрудник банка | Решение по траншу: APPROVE \| REQUEST_INFO \| DECLINE. От 50 млн ₽ или при красном сигнале — две подписи |
 | POST | `/backoffice/login` | без входа | Вход аналитика: выдаёт bearer-токен на 8 часов (демо-учётка — в README) |
@@ -689,6 +712,7 @@ erDiagram
 | POST | `/companies/{inn}/applications/{id}/sign` | клиент, своя компания | Подписать оферту (в прототипе без step-up подтверждения) |
 | POST | `/companies/{inn}/assistant` | клиент, своя компания | Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам |
 | GET | `/companies/{inn}/cashflow` | клиент, своя компания | Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара |
+| GET | `/companies/{inn}/demo-statement` | клиент, своя компания | Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента) |
 | GET | `/companies/{inn}/feed` | клиент, своя компания | Персональная лента: сигналы профиля и карточки с причинами «почему я это вижу» |
 | POST | `/companies/{inn}/feed/events` | клиент, своя компания | События ленты: IMPRESSION, CLICK, DISMISS (карточка больше не показывается), APPLY (заявка из карточки, applicationId) |
 | GET | `/companies/{inn}/loans` | клиент, своя компания | Кредиты компании: остаток, ближайший платёж, просрочка |
@@ -698,6 +722,9 @@ erDiagram
 | POST | `/companies/{inn}/loans/{id}/early-repayment/quote` | клиент, своя компания | Расчёт досрочного погашения до подтверждения: сколько спишем, сколько сэкономит, новый график. Ничего не меняет |
 | GET | `/companies/{inn}/loans/{id}/export` | клиент, своя компания | График (kind=schedule) или операции (kind=operations) в CSV |
 | POST | `/companies/{inn}/loans/{id}/payments` | клиент, своя компания | Внести платёж со счёта. Idempotency-Key обязателен: повтор с тем же ключом второй раз не спишет. Лишнее — аванс до даты платежа |
+| POST | `/companies/{inn}/loans/{id}/plan-changes` | клиент, своя компания | Попросить изменить план невыданных траншей. Решает аналитик, действует после новой подписи клиента |
+| POST | `/companies/{inn}/loans/{id}/plan-changes/{rid}/cancel` | клиент, своя компания | Отозвать изменение плана |
+| POST | `/companies/{inn}/loans/{id}/plan-changes/{rid}/sign` | клиент, своя компания | Подписать новый план траншей. Отпечаток должен совпасть с тем планом, который видел клиент |
 | POST | `/companies/{inn}/loans/{id}/restructurings` | клиент, своя компания | Попросить новый график; у овердрафта — продление лимита на 12 мес. Решает аналитик |
 | POST | `/companies/{inn}/loans/{id}/restructurings/preview` | клиент, своя компания | Каким станет график: отсрочка основного долга и продление. Ничего не меняет |
 | POST | `/companies/{inn}/loans/{id}/restructurings/{rid}/cancel` | клиент, своя компания | Отозвать запрос нового графика |
@@ -721,12 +748,11 @@ erDiagram
 | POST | `/companies/{inn}/session` | без входа | Вход в кабинет компании по паролю: bearer-токен клиента на 8 часов, привязанный к ИНН (у демо-компаний — пароль стенда) |
 | POST | `/companies/{inn}/simulations` | клиент, своя компания | Симулятор «а что если»: тот же движок решений, ничего не сохраняется |
 | POST | `/companies/{inn}/tranche-advice` | клиент, своя компания | Частями или одной суммой: совет по правилам, план и выгода в рублях. 204 — продукт только одной суммой |
-| POST | `/demo/companies` | без входа | Добавить компанию по образцу демо-персоны (template: coffee \| logistics \| construction \| retail \| factory) |
-| POST | `/demo/faults` | без входа | Имитация сбоя внешнего источника (source: bki\|egrul\|pb\|girbo\|rko; mode: ok\|down\|slow) |
-| POST | `/demo/income` | сотрудник банка | Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика |
+| POST | `/demo/companies` | сотрудник банка | Добавить компанию по образцу демо-персоны (template: coffee \| logistics \| construction \| retail \| factory) |
+| POST | `/demo/faults` | сотрудник банка | Имитация сбоя внешнего источника (source: bki\|egrul\|pb\|girbo\|rko; mode: ok\|down\|slow) |
+| POST | `/demo/income` | сотрудник банка | Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть) и spent — сколько денег кредита потрачено на цель. Флаг Demo:AllowTimeTravel и роль аналитика |
 | POST | `/demo/loans/{id}/advance` | сотрудник банка | Имитация времени по кредиту: {days \| months, behaviour: PAY \| MISS \| PARTIAL}. Флаг Demo:AllowTimeTravel и роль аналитика; флаг выключен — 404 |
-| POST | `/demo/reset` | без входа | Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах |
-| GET | `/demo/statements/{inn}` | без входа | Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента) |
+| POST | `/demo/reset` | сотрудник банка | Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах |
 | GET | `/products` | без входа | Кредитные продукты для МСБ |
 <!--/b-->
 
@@ -890,10 +916,10 @@ sequenceDiagram
 - **Интеграционные** (`AlfaVovremya.Integration.Tests`, Testcontainers, PostgreSQL 17): outbox в той же транзакции, аренда и два worker-а, xmin, гонки подач, dead letter → retry, миграции на старых данных, старт на пустой базе.
 - **Фронт** (`frontend/tests`, Vitest): правила калькулятора, причины недоступности.
 - **Документы** (`scripts/docs_check.py`, `scripts/docs_facts.py`): имена, пути, маршруты, статусы, таблицы, контейнеры, ссылки, команды и числа.
-- **Сквозные** (`scripts/e2e_smoke.py`): <!--f:e2e-->12<!--/f--> сценариев против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
+- **Сквозные** (`tests/e2e`, pytest и Playwright): <!--f:e2e-->100<!--/f--> тестов, у каждого своя компания: права и чужие данные, путь агента, сбой БКИ, матрица входов и сетей, четыре роли в четырёх вкладках, сверка живого OpenAPI с файлом и с Postman.
 - **Коллекция Postman** (`docs/api/`) — генерируется `scripts/make_postman.py`, проверки на каждый запрос.
 - **Нагрузочные** (`scripts/load_test.py`, только стандартная библиотека): 200 компаний подают заявки по 20 параллельно, результат — ниже.
-- **Не сделано:** архитектурные тесты границ модулей, проверки в браузере в CI (они делались вручную скриптами Playwright: `docs/jury/tools`).
+- **Границы** модулей бэкенда и приложений фронта — тестами (`J07ArchitectureTests`, `frontend/tests/apps.test.ts`); браузерные сценарии идут в CI.
 
 ### Нагрузочный прогон конвейера (26.10.2026)
 
@@ -956,7 +982,9 @@ Rate limit (20 заявок в минуту с одного IP) не выклю�
 alpha_hack/
 ├── README.md                 # запуск, роли, проверка сценариев
 ├── THIRD_PARTY_NOTICES.md
-├── docker-compose.yml        # postgres, mock-external, api, web; профиль ai — ollama
+├── docker-compose.yml        # база, хранилище, api, worker, три gateway; профили ai и obs
+├── docker-compose.tls.yml    # HTTPS для обоих входов на сервере
+├── deploy/                   # gateway, хранилище, наблюдаемость
 ├── .env.example
 ├── .github/workflows/ci.yml
 ├── backend/

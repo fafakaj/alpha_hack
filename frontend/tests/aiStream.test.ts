@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readAiStream } from '../src/api/aiStream';
+import { readAiStream } from '../src/shared/api/aiStream';
 
 it('shows the rules reply before the model finishes, including split Cyrillic UTF-8', async () => {
   let source!: ReadableStreamDefaultController<Uint8Array>;

@@ -181,4 +181,77 @@ public sealed class J10DocumentStoreTests(PostgresFixture postgres) : IAsyncLife
         await ActivatorUtilities.CreateInstance<DataRetentionJob>(delete).RunAsync(Ct);
         Assert.Equal(0, (await ActivatorUtilities.CreateInstance<DataRetentionJob>(report).RunAsync(Ct))[0].Rows);
     }
+
+    [Fact]
+    public async Task J10_R8_old_closed_snapshot_goes_to_archive_with_hash_and_stays_readable()
+    {
+        var (old, fresh) = (await RejectedAsync(DateTimeOffset.UtcNow.AddDays(-400)), await RejectedAsync(DateTimeOffset.UtcNow));
+        await using var report = Services();
+        Assert.Equal(1, (await ActivatorUtilities.CreateInstance<DataRetentionJob>(report).RunAsync(Ct)).Single(l => l.Data.StartsWith("снимки", StringComparison.Ordinal)).Rows);
+        Assert.NotNull(await SnapshotInDbAsync(report, old)); // режим отчёта ничего не тронул
+
+        await using var apply = postgres.CreateServices(_clock, settings: new Dictionary<string, string?>(Settings) { ["Retention:Delete"] = "true" });
+        Assert.Equal(1, (await ActivatorUtilities.CreateInstance<DataRetentionJob>(apply).RunAsync(Ct)).Single(l => l.Data.StartsWith("снимки", StringComparison.Ordinal)).Rows);
+        Assert.Null(await SnapshotInDbAsync(apply, old));
+        Assert.NotNull(await SnapshotInDbAsync(apply, fresh)); // моложе срока — в базе
+
+        await using var scope = apply.CreateAsyncScope();
+        var archive = scope.ServiceProvider.GetRequiredService<ISnapshotArchive>();
+        Assert.Equal(SeedPersonas.Get("coffee").Inn, (await archive.FindAsync(old, Ct))!.Registration.Inn);
+        Assert.Null(await archive.FindAsync(fresh, Ct));
+
+        // Уборка файлов-сирот архив не трогает; подменённый снимок не отдаём
+        _clock.Now = _clock.Now.AddDays(3);
+        Assert.Equal(0, await ActivatorUtilities.CreateInstance<DocumentSweepHandler>(scope.ServiceProvider).SweepAsync(Ct));
+        await apply.GetRequiredService<IAmazonS3>().PutObjectAsync(new PutObjectRequest { BucketName = "documents", Key = ArchivedSnapshot.KeyFor(old), ContentBody = "{}" }, Ct);
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.FindAsync(old, Ct));
+    }
+
+    [Fact]
+    public async Task J10_R9_backup_restores_every_file_and_refuses_a_damaged_copy()
+    {
+        await using var services = Services();
+        var ids = new List<Guid>();
+        for (var i = 0; i < 10; i++) ids.Add(await AddAsync(services, $"файл {i}"));
+        var folder = Directory.CreateTempSubdirectory("alfa-backup").FullName;
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            var backup = scope.ServiceProvider.GetRequiredService<DocumentBackup>();
+            Assert.Equal(10, (await backup.SaveAsync(folder, Ct)).Files);
+
+            var s3 = services.GetRequiredService<IAmazonS3>();
+            foreach (var item in (await s3.ListObjectsV2Async(new ListObjectsV2Request { BucketName = "documents" }, Ct)).S3Objects) await s3.DeleteObjectAsync("documents", item.Key, Ct);
+            await Assert.ThrowsAnyAsync<Exception>(() => ReadAsync(services, ids[0]));
+            Assert.Equal(10, (await backup.RestoreAsync(folder, Ct)).Files);
+            for (var i = 0; i < ids.Count; i++) Assert.Equal($"файл {i}", await ReadAsync(services, ids[i]));
+
+            await File.WriteAllTextAsync(Directory.GetFiles(Path.Combine(folder, "documents"), "*", SearchOption.AllDirectories)[0], "порча", Ct);
+            await Assert.ThrowsAsync<InvalidDataException>(() => backup.RestoreAsync(folder, Ct));
+            await File.WriteAllTextAsync(Path.Combine(folder, "manifest.json"), """[{"key":"../../etc/passwd","sha256":"0","sizeBytes":1,"contentType":"x"}]""", Ct);
+            await Assert.ThrowsAsync<InvalidDataException>(() => backup.RestoreAsync(folder, Ct));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>Отказанная заявка со снимком; updatedAt — когда закрыта.</summary>
+    private async Task<Guid> RejectedAsync(DateTimeOffset updatedAt)
+    {
+        await using var services = Services();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var id = await OutboxWorkerTests.SubmitAsync(services, "coffee", AlfaVovremya.Domain.Products.ProductCode.Express, 800_000, 24, Guid.NewGuid().ToString());
+        var json = System.Text.Json.JsonSerializer.Serialize(SeedPersonas.Get("coffee").Snapshot(updatedAt), AlfaVovremya.Infrastructure.Json.Options);
+        await db.Database.ExecuteSqlAsync($"UPDATE loan_applications SET \"Status\" = 'Rejected', \"UpdatedAt\" = {updatedAt}, \"Snapshot\" = {json}::jsonb WHERE \"Id\" = {id}", Ct);
+        return id;
+    }
+
+    private static async Task<string?> SnapshotInDbAsync(IServiceProvider services, Guid id)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.SqlQuery<string?>($"SELECT \"Snapshot\"::text AS \"Value\" FROM loan_applications WHERE \"Id\" = {id}").SingleAsync(Ct);
+    }
 }

@@ -37,6 +37,12 @@ public interface IDocumentStore
     Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct);
 }
 
+/// <summary>Снимки источников закрытых заявок, вынесенные из БД (J10-R8). null — в архиве нет.</summary>
+public interface ISnapshotArchive
+{
+    Task<EnrichmentSnapshot?> FindAsync(Guid applicationId, CancellationToken ct);
+}
+
 public sealed record CompanySummary(string Inn, string Name, string ShortName, string UserName, string UserRole);
 
 public enum BureauRequestKind

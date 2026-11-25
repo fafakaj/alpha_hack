@@ -81,7 +81,9 @@ folders = [
         "name": "0. Справочники и здоровье",
         "item": [
             req("Health ready", "GET", "/../../health/ready".replace("/api/v1", ""), tests=status_is(200)),
-            req("Сброс демо-данных (повторный прогон)", "POST", "/demo/reset", tests=status_is(204)),
+            req("Вход аналитика для демо-методов", "POST", "/backoffice/login", {"login": "analyst", "password": "alfa-demo"},
+                tests=status_is(200, ["pm.collectionVariables.set('bankToken', pm.response.json().accessToken);"])),
+            req("Сброс демо-данных (повторный прогон)", "POST", "/demo/reset", headers={"Authorization": "Bearer {{bankToken}}"}, tests=status_is(204)),
             req("Продукты", "GET", "/products", tests=status_is(200)),
             req("Демо-компании", "GET", "/companies", tests=status_is(200)),
             *[req(f"Вход в кабинет: {title}", "POST", f"/companies/{{{{inn{key}}}}}/session", {"password": "{{clientPassword}}"}, tests=status_is(200, [
@@ -155,7 +157,7 @@ folders = [
                 headers={"Idempotency-Key": "{{$guid}}"},
                 tests=status_is(201, ["pm.collectionVariables.set('retailApp', pm.response.json().id);"])),
             req("Ждём NEED_INFO", "GET", f"/companies/{retail}/applications/{{{{retailApp}}}}", tests=wait_status("innRetail", "retailApp", ["NEED_INFO"])),
-            req("Демо-выписка 1С из банк-клиента другого банка", "GET", f"/demo/statements/{retail}", tests=status_is(200, [
+            req("Демо-выписка 1С из банк-клиента другого банка", "GET", f"/companies/{retail}/demo-statement", tests=status_is(200, [
                 "pm.test('Формат обмена 1С', () => pm.expect(pm.response.text()).to.include('1CClientBankExchange'));",
                 "pm.collectionVariables.set('statementText', pm.response.text());",
             ])),
@@ -239,7 +241,7 @@ folders = [
     {
         "name": "5. Надёжность и безопасность",
         "item": [
-            req("Сбой БКИ: включить", "POST", "/demo/faults", {"source": "bki", "mode": "DOWN"}, tests=status_is(200)),
+            req("Сбой БКИ: включить", "POST", "/demo/faults", {"source": "bki", "mode": "DOWN"}, headers={"Authorization": "Bearer {{bankToken}}"}, tests=status_is(200)),
             req("Подать заявку при сбое", "POST", "/companies/{{innLogistics}}/applications",
                 {"product": "GROWTH", "amount": 25000000, "termMonths": 36, "purpose": "Покупка транспорта",
                  "collateral": False, "umbrella": False, "source": "MANUAL", "consents": CONSENTS},
@@ -247,7 +249,7 @@ folders = [
                 tests=status_is(201, ["pm.collectionVariables.set('logApp', pm.response.json().id);"])),
             req("Заявка ждёт в ENRICHMENT", "GET", "/companies/{{innLogistics}}/applications/{{logApp}}",
                 tests=wait_status("innLogistics", "logApp", ["ENRICHMENT"])),
-            req("Сбой БКИ: выключить", "POST", "/demo/faults", {"source": "bki", "mode": "OK"}, tests=status_is(200)),
+            req("Сбой БКИ: выключить", "POST", "/demo/faults", {"source": "bki", "mode": "OK"}, headers={"Authorization": "Bearer {{bankToken}}"}, tests=status_is(200)),
             req("Конвейер продолжил: контроферта", "GET", "/companies/{{innLogistics}}/applications/{{logApp}}",
                 tests=wait_status("innLogistics", "logApp", ["COUNTER_OFFER"])),
             req("Контроферта: DSCR и варианты", "GET", "/companies/{{innLogistics}}/applications/{{logApp}}", tests=status_is(200, [
@@ -397,7 +399,9 @@ folders.append({
     "name": "8. Агент готовит заявку, клиент подтверждает, банк выдаёт",
     "description": "Самостоятельный сценарий для демо-стенда с разрешённым сбросом. В Collection Runner запускайте папку целиком. Для предложений ИИ нужен Ai:MaxAutonomy=3.",
     "item": [
-        req("Восстановить демо-данные перед агентским сценарием", "POST", "/demo/reset", tests=status_is(204, [
+        req("Вход аналитика для демо-методов", "POST", "/backoffice/login", {"login": "analyst", "password": "alfa-demo"},
+                tests=status_is(200, ["pm.collectionVariables.set('bankToken', pm.response.json().accessToken);"])),
+        req("Восстановить демо-данные перед агентским сценарием", "POST", "/demo/reset", headers={"Authorization": "Bearer {{bankToken}}"}, tests=status_is(204, [
             "pm.collectionVariables.unset('checkWaitStart');", "pm.collectionVariables.set('tries', 0);",
         ])),
         req("Клиент входит для согласований", "POST", company + "/session", {"password": "{{clientPassword}}"},
@@ -517,7 +521,7 @@ for path, operations in OPENAPI["paths"].items():
         target = re.sub(r"\{inn\}", "{{innCoffee}}", short)
         target = re.sub(r"\{no\}", "2", re.sub(r"\{(id|rid|oid|documentId)\}", NO_ID, target))
         headers = None
-        if target.startswith("/backoffice/") or target.startswith("/demo/income"):
+        if target.startswith("/backoffice/") or target.startswith("/demo/"):
             headers = {"Authorization": "Bearer {{managerToken}}" if "/offers" in target or "/campaigns" in target else "Bearer {{bankToken}}"}
         rest.append(req(operation.get("summary", short)[:120], method.upper(), target, {} if method in ("post", "put") else None, headers=headers,
                         tests=["pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"]))

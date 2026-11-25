@@ -9,6 +9,6 @@ scrape_configs:
     metrics_path: /metrics
     static_configs: [{ targets: ["worker:8080"] }]
     metric_relabel_configs:
-      - { source_labels: [__name__], regex: "alfa_external_circuit_state|up", action: keep }
+      - { source_labels: [__name__], regex: "alfa_external_circuit_state|alfa_external_calls_total|up", action: keep }
   - job_name: otel
     static_configs: [{ targets: ["collector:9464"] }]

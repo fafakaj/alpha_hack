@@ -15,6 +15,7 @@ DASH = {
         ("Очередь: возраст самого старого", "s", [('alfa_outbox_oldest_pending_age_seconds', '{{kind}}')]),
         ("Dead letter", "short", [('alfa_outbox_dead_letters', '{{kind}}')]),
         ("Предохранители (2 — разомкнут)", "short", [('alfa_external_circuit_state', '{{source}}')]),
+        ("Вызовы источников в секунду", "reqps", [('sum by (source, result) (rate(alfa_external_calls_total[2m]))', '{{source}} {{result}}')]),
         ("Размер БД и документов", "bytes", [('alfa_database_bytes', 'БД'), ('alfa_document_bytes', 'документы')]),
         ("Большие таблицы", "bytes", [('alfa_table_bytes', '{{table}}')]),
         ("Память процессов", "bytes", [('process_memory_usage_bytes or dotnet_process_memory_working_set_bytes', '{{service_name}}')]),

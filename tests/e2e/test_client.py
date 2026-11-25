@@ -40,7 +40,7 @@ def test_client_of_other_bank_uploads_1c_statement_gets_approval(make):
     retail = make("retail")
     app = retail.submit("EXPRESS", 1_000_000, 24, "Закупка товара")
     retail.wait(app, "NEED_INFO")
-    statement = requests.get(f"{API}/demo/statements/{retail.inn}", timeout=30).content
+    statement = requests.get(f"{API}{retail.base}/demo-statement", headers={"Authorization": f"Bearer {retail.token}"}, timeout=30).content
     uploaded = retail.post(f"{retail.base}/applications/{app['id']}/documents", files={"file": ("kl_to_1c.txt", statement, "text/plain")}, data={"kind": "BANK_STATEMENT"})
     assert uploaded["documents"][-1]["statement"]["operations"] > 100
     assert retail.decided(app)["status"] == "APPROVED"
@@ -68,12 +68,12 @@ def test_client_asks_for_tender_guarantee_is_told_there_is_no_product(make):
     assert "гарантия" in c.post(f"{c.base}/recommendations", {"text": "нужно обеспечение контракта по 44-ФЗ"})["nothingFits"]
 
 
-def test_client_applies_while_bureau_down_waits_and_gets_decision_after(make, anonymous):
+def test_client_applies_while_bureau_down_waits_and_gets_decision_after(make, analyst):
     c = make("logistics")
-    anonymous.post("/demo/faults", {"source": "bki", "mode": "DOWN", "inn": c.inn})
+    analyst.post("/demo/faults", {"source": "bki", "mode": "DOWN", "inn": c.inn})
     app = c.submit("GROWTH", 25_000_000, 36, "Покупка транспорта")
     wait_until(lambda: c.application(app), lambda a: a["status"] == "ENRICHMENT" and a["enrichmentAttempts"] >= 1, "повтор запроса в БКИ")
-    anonymous.post("/demo/faults", {"source": "bki", "mode": "OK", "inn": c.inn})
+    analyst.post("/demo/faults", {"source": "bki", "mode": "OK", "inn": c.inn})
     decided = c.wait(app, "COUNTER_OFFER", timeout=90)
     assert decided["decision"]["alternatives"]
     assert not {"score", "pd", "riskClass"} & set(decided["decision"])  # клиенту — без внутренней оценки

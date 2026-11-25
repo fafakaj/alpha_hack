@@ -211,6 +211,7 @@ app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct)
     .ExcludeFromDescription();
 
 if (args is [Migration.Argument]) return await Migration.RunAsync(app.Services);
+if (args is [Migration.BackupArgument or Migration.RestoreArgument, var folder]) return await Migration.BackupAsync(app.Services, folder, args[0] == Migration.RestoreArgument);
 if (args is [Migration.DocumentsArgument, ..]) return await Migration.MoveDocumentsAsync(app.Services, args.Contains("--delete"));
 
 app.Run();

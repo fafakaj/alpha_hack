@@ -8,3 +8,6 @@ __pycache__/
 node_modules/
 .venv/
 .DS_Store
+
+# Копии стенда (scripts/backup.py)
+backup/

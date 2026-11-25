@@ -30,7 +30,8 @@ public sealed record OpsMetrics(
     IReadOnlyList<KeyValuePair<string, long>> AiBlockedByGate,
     IReadOnlyList<KeyValuePair<string, long>> AiAnswersByMode,
     LoanMetrics Loans,
-    BusinessMetrics Business);
+    BusinessMetrics Business,
+    IReadOnlyList<(string Source, string Result, long Count)> ExternalCalls);
 
 /// <summary>Продажи, агентский канал, автономия ИИ и размер данных.</summary>
 public sealed record BusinessMetrics(
@@ -93,7 +94,8 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
                 [.. (await db.Loans.GroupBy(l => l.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct)).Select(s => KeyValuePair.Create(JsonNamingPolicy.SnakeCaseUpper.ConvertName(s.Key.ToString()), s.Count)).OrderBy(s => s.Key, StringComparer.Ordinal)],
                 [.. (await db.Loans.SelectMany(l => l.Signals.Where(s => s.ResolvedAt == null).Select(s => s.Code)).GroupBy(c => c).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct)).Select(s => KeyValuePair.Create(JsonNamingPolicy.SnakeCaseUpper.ConvertName(s.Key.ToString()), s.Count)).OrderBy(s => s.Key, StringComparer.Ordinal)],
                 await db.Loans.CountAsync(l => l.Discrepancy != null, ct)),
-            await BusinessAsync(ct));
+            await BusinessAsync(ct),
+            circuits.Calls());
     }
 
     private static string Name<T>(T value) where T : struct, Enum => JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
@@ -141,6 +143,8 @@ public static class PrometheusText
             [.. m.Decisions.Select(d => ($"outcome=\"{d.Outcome}\",decided_by=\"{d.DecidedBy.ToLowerInvariant()}\"", (double)d.Count))]);
         Gauge(text, "alfa_external_circuit_state", "Предохранитель внешнего источника: 0 — замкнут, 1 — пробный запрос, 2 — разомкнут",
             [.. m.Circuits.Select(c => ($"source=\"{c.Key}\"", (double)StateValue(c.Value)))]);
+        Counter(text, "alfa_external_calls_total", "Попытки вызова внешнего источника с запуска экземпляра: ok, refused — 4xx, error — 5xx, no_answer — сеть или таймаут",
+            [.. m.ExternalCalls.Select(c => ($"source=\"{c.Source}\",result=\"{c.Result}\"", (double)c.Count))]);
         Gauge(text, "alfa_loans", "Кредиты по статусу", [.. m.Loans.ByStatus.Select(s => ($"status=\"{s.Key}\"", (double)s.Value))]);
         Gauge(text, "alfa_loan_signals_open", "Открытые ранние сигналы по кодам", [.. m.Loans.OpenSignals.Select(s => ($"code=\"{s.Key}\"", (double)s.Value))]);
         Gauge(text, "alfa_loan_discrepancies", "Кредиты, у которых остатки не сходятся с операциями (ежедневная сверка)", [("", m.Loans.Discrepancies)]);

@@ -176,6 +176,20 @@ public sealed class LoanService(
     public Task<Loan> CancelTrancheAsync(string inn, Guid id, int no, CancellationToken ct) =>
         ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.CancelTranche(no, clock.GetUtcNow()), ct);
 
+    // ---------- Изменение плана после подписания (J2-R12) ----------
+
+    public Task<Loan> RequestPlanChangeAsync(string inn, Guid id, IReadOnlyList<PlanChangeLine> lines, string? reason, string actor, CancellationToken ct) =>
+        ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.RequestPlanChange(lines, reason ?? "", Owner(inn, actor), clock.GetUtcNow()), ct);
+
+    public Task<Loan> CancelPlanChangeAsync(string inn, Guid id, Guid changeId, CancellationToken ct) =>
+        ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.CancelPlanChange(changeId), ct);
+
+    public Task<Loan> SignPlanChangeAsync(string inn, Guid id, Guid changeId, string? fingerprint, string actor, CancellationToken ct) =>
+        ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.SignPlanChange(changeId, fingerprint ?? "", Owner(inn, actor), clock.GetUtcNow()), ct);
+
+    public Task<Loan> DecidePlanChangeAsync(Guid id, Guid changeId, bool approve, string analyst, string? comment, CancellationToken ct) =>
+        ChangeAsync(() => GetAsync(id, ct), loan => loan.DecidePlanChange(changeId, approve, analyst, comment, clock.GetUtcNow()), ct);
+
     public async Task<Loan> UploadTrancheDocumentAsync(string inn, Guid id, int no, TrancheDocumentKind kind, UploadedFile file, CancellationToken ct)
     {
         var policy = documents ?? throw new InvalidOperationException("Нет правил документов");

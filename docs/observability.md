@@ -8,7 +8,7 @@ J12. Что меряем, где смотреть, когда вмешивать
 OTEL_ENDPOINT=http://collector:4317 docker compose --profile obs up -d
 ```
 
-Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo` (`GRAFANA_PASSWORD`). Порт открыт только на localhost. Без профиля стенд работает как раньше: метрики отдаёт `/metrics`, логи — `docker compose logs`.
+Grafana — через банковский вход: `http://localhost:3001/grafana/`, логин `admin`, пароль `alfa-demo` (`GRAFANA_PASSWORD`). Своего порта у неё нет. Без профиля стенд работает как раньше: метрики отдаёт `/metrics`, логи — `docker compose logs`.
 
 | Что | Инструмент | Путь данных |
 |---|---|---|
@@ -25,6 +25,8 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 
 ## Метрики
 
+Снимки дашбордов — локальный стенд, 25.11.2026, через банковский вход; скрипт — [`grafana_shots.mjs`](jury/tools/grafana_shots.mjs).
+
 Источник — база в момент запроса, поэтому числа одинаковы у всех экземпляров и не обнуляются при перезапуске. Счётчики ИИ (`_total`) и предохранители — с запуска экземпляра.
 
 ### Техника — дашборд «Техника»
@@ -35,6 +37,7 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 | `alfa_outbox_oldest_pending_age_seconds` | Возраст самого старого сообщения, с | < 10 | > 60 — алерт [QueueOld](#queueold) |
 | `alfa_outbox_dead_letters` | Сообщения, исчерпавшие повторы | 0 | > 0 — алерт [DeadLetter](#deadletter) |
 | `alfa_external_circuit_state` | Предохранитель источника: 0 замкнут, 1 пробный, 2 разомкнут | 0 | 2 дольше минуты — [CircuitOpen](#circuitopen) |
+| `alfa_external_calls_total` | Попытки вызова источника `source` и исход `result`: `ok`, `refused` (4xx), `error` (5xx), `no_answer`. С запуска экземпляра | `ok` > 95% | Растут `error` и `no_answer` — журнал gateway-integration по этому источнику |
 | `alfa_database_bytes` | Размер базы | — | Следим за ростом |
 | `alfa_table_bytes` | Самые большие таблицы с индексами | — | Выросла одна — сроки хранения, `docs/data-lifecycle.md` |
 | `alfa_document_bytes` | Размер документов клиентов | — | План ёмкости хранилища |
@@ -43,6 +46,8 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 
 Запросы, ошибки и задержки API — `http_server_request_duration_seconds` (OpenTelemetry): частота, доля 5xx, p95 по маршруту.
 
+![Дашборд «Техника»](jury/img/J12-tech-after.png)
+
 ### Заявки — дашборд «Заявки»
 
 | Метрика | Что значит | Порог и действие |
@@ -50,6 +55,8 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 | `alfa_applications` | Заявки по текущему статусу | Копится `MANUAL_REVIEW` — не хватает аналитиков |
 | `alfa_applications_stalled` | Задержаны конвейером | > 0 — «Требуют внимания» в бэк-офисе, кнопка «Повторить» |
 | `alfa_decisions` | Решения по исходу и кто решил (`auto`, `underwriter`) | Доля `auto` упала — сменились данные или политика |
+
+![Дашборд «Заявки»](jury/img/J12-applications-after.png)
 
 ### Агентский канал и ИИ — дашборд «Агентский канал и ИИ»
 
@@ -61,6 +68,8 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 | `alfa_ai_answers_total` | Ответы ассистента: `llm` или `rules` | Доля `rules` выросла — модель недоступна или не проходит гейты |
 | `alfa_ai_gate_blocked_total` | Ответы модели, которые не показали, по гейтам | Рост — менять промпт или модель |
 
+![Дашборд «Агентский канал и ИИ»](jury/img/J12-agents-after.png)
+
 ### Портфель — дашборд «Портфель»
 
 | Метрика | Что значит | Порог и действие |
@@ -71,12 +80,16 @@ Grafana — `http://localhost:3300`, логин `admin`, пароль `alfa-demo
 | `alfa_loan_signals_open` | Открытые ранние сигналы по коду | Растёт `SHORT_FOR_PAYMENT` — связаться до даты платежа |
 | `alfa_loan_discrepancies` | Остатки не сходятся с операциями (ежедневная сверка) | > 0 — [LoanDiscrepancy](#loandiscrepancy) |
 
+![Дашборд «Портфель»](jury/img/J12-portfolio-after.png)
+
 ### Продажи — дашборд «Продажи»
 
 | Метрика | Что значит |
 |---|---|
 | `alfa_offers` | Предложения банка по статусу |
 | `alfa_offers_control` | Контрольная группа: посчитано, не показано |
+
+![Дашборд «Продажи»](jury/img/J12-sales-after.png)
 
 ## Алерты
 

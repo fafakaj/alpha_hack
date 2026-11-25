@@ -9,9 +9,11 @@ RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 .venv/bin/pytest tests/e2e -m chaos                    # останавливает контейнеры стенда
 ```
 
-`API_URL`, `WEB_URL` — другой адрес; `COMPOSE_PROJECT` — проект для `chaos`. Лимиты подачи и входа для прогона выше: все потоки идут с одного адреса. При падении рядом с отчётом — `artifacts/`: запросы теста с `X-Request-Id` (по нему находятся логи и трасса), снимок и трасса браузера.
+`API_URL`, `WEB_URL`, `BANK_WEB_URL` — другой адрес; `COMPOSE_PROJECT` — проект для `chaos`. Лимиты подачи и входа для прогона выше: все потоки идут с одного адреса. При падении рядом с отчётом — `artifacts/`: запросы теста с `X-Request-Id` (по нему находятся логи и трасса), снимок и трасса браузера.
 
-| Старый шаг `e2e_smoke.py` | Новые тесты |
+`test_gateways.py` проверяет входы банка (J11): матрицу путей, сети, журналы. Нужен доступ к `docker`.
+
+| Шаг удалённого `e2e_smoke.py` | Тесты |
 |---|---|
 | Кофейня: радар → выдача, идемпотентность | `test_client.py`: `…radar_offer…`, `…repeats_submit…`, `…second_overdraft…` |
 | Розница: выписка | `test_client.py`: `…statement…`, `…pdf_statement…` |
@@ -23,5 +25,5 @@ RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 | Четыре глаза | `test_bank.py`: `…four_eyes…` |
 | Негативные | `test_security.py` |
 | Кредит после выдачи | `test_lending.py` |
-| Агент | `test_agent.py` — действия клиента; вход агента добавит кабинет агента |
+| Агент | `test_agent.py`: границы ролей, черновик, проверки, возврат, полный путь `…from_access_request_to_commission…` |
 | Контракт | `test_contract.py` |

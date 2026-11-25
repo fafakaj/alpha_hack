@@ -18,11 +18,42 @@ public class ApiSecurityTests(PostgresFixture postgres)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres),
             new Dictionary<string, string?> { ["Demo:AllowReset"] = allowReset ? "true" : "false" });
-        using var client = api.CreateClient();
+        using var client = await api.CreateClientForAsync(CoffeeInn);
 
-        var response = await client.GetAsync($"/api/v1/demo/statements/{CoffeeInn}", TestContext.Current.CancellationToken);
+        var response = await client.GetAsync($"/api/v1/companies/{CoffeeInn}/demo-statement", TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task J11_R6_demo_statement_needs_token_of_the_same_company()
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?> { ["Demo:AllowReset"] = "true" });
+        using var anonymous = api.CreateClient();
+        using var logistics = await api.CreateClientForAsync(SeedPersonas.Get("logistics").Inn);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/api/v1/companies/{CoffeeInn}/demo-statement", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await logistics.GetAsync($"/api/v1/companies/{CoffeeInn}/demo-statement", TestContext.Current.CancellationToken)).StatusCode);
+    }
+
+    /// <summary>Сброс, сбои и тестовые компании — только сотруднику банка, даже если флаг демо включён.</summary>
+    [Theory]
+    [InlineData("/api/v1/demo/reset")]
+    [InlineData("/api/v1/demo/faults")]
+    [InlineData("/api/v1/demo/companies")]
+    [InlineData("/api/v1/demo/income")]
+    public async Task J11_R6_demo_methods_need_bank_staff(string path)
+    {
+        await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?> { ["Demo:AllowReset"] = "true", ["Demo:AllowTimeTravel"] = "true" });
+        using var anonymous = api.CreateClient();
+        using var company = await api.CreateClientForAsync(CoffeeInn);
+        using var staff = api.CreateClient();
+        staff.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", await LoginAsync(staff));
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(path, new { }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await company.PostAsJsonAsync(path, new { }, ct)).StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, (await staff.PostAsJsonAsync(path, new { }, ct)).StatusCode);
     }
 
     internal static object OverdraftRequest(decimal amount = 450_000) => new

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LoanOperationDto } from '../src/api/loans';
-import { actionOf, foldPenalties, formatDay, parseMoney, paymentProblem, planProblem } from '../src/domain/loans';
+import type { LoanOperationDto } from '../src/shared/api/loans';
+import { actionOf, foldPenalties, formatDay, parseMoney, paymentProblem, planChangeProblem, planProblem, scalePlan } from '../src/shared/domain/loans';
 
 const op = (no: number, kind: LoanOperationDto['kind'], businessDate: string, amount: number): LoanOperationDto => ({
   no, kind, businessDate, amount, at: '', principal: 0, interest: 0, fee: 0, penalty: kind === 'PENALTY' ? amount : 0, actor: '', id: String(no), canReverse: false,
@@ -52,5 +52,39 @@ describe('J3: ежедневные проценты овердрафта', () =>
     const day = (no: number, date: string) => ({ ...op(no, 'ACCRUAL', date, 1.1), interest: 1.1 });
     const rows = foldPenalties([day(3, '2027-01-03'), day(2, '2027-01-02'), day(1, '2026-12-20')]);
     expect(rows.map((r) => [r.days, r.amount])).toEqual([[2, 2.2], [1, 1.1]]);
+  });
+});
+
+describe('J2-R2: план траншей в контроферте', () => {
+  const plan = [
+    { no: 1, amount: 20_000_000, month: 0, purpose: 'Фундамент', document: 'Договор' },
+    { no: 2, amount: 25_000_000, month: 4, purpose: 'Стены', document: 'Акт' },
+  ];
+
+  it('доли сохраняются, сумма сходится до рубля', () => {
+    const scaled = scalePlan(plan, 45_000_000, 30_000_001, 'Стройка');
+    expect(scaled.reduce((s, t) => s + t.amount, 0)).toBe(30_000_001);
+    expect(scaled[0]).toMatchObject({ amount: 13_333_334, month: 0, purpose: 'Фундамент' });
+    expect(planProblem(scaled, 30_000_001, 1_000_000)).toBeNull();
+  });
+
+  it('плана не было — дату второго транша система не придумывает', () => {
+    expect(planProblem(scalePlan(undefined, 45_000_000, 30_000_000, 'Стройка'), 30_000_000, 1_000_000)).toMatch(/через сколько месяцев/);
+  });
+});
+
+describe('J2-R12: изменение плана после подписания', () => {
+  const lines = [
+    { no: 2, amount: 12_000_000, plannedOn: '2027-03-24', purpose: 'Монтаж', document: '' },
+    { no: 3, amount: 13_000_000, plannedOn: '2027-07-24', purpose: 'Пуск', document: '' },
+  ];
+  const check = (l = lines) => planChangeProblem(l, 25_000_000, '2026-11-24', '2027-11-24');
+
+  it('верный план можно отправить', () => expect(check()).toBeNull());
+  it('сумма договора не меняется', () => expect(check([lines[0], { ...lines[1], amount: 14_000_000 }])).toMatch(/должна остаться/));
+  it('дата прошла, не по порядку, после периода выборки', () => {
+    expect(check([{ ...lines[0], plannedOn: '2026-11-24' }, lines[1]])).toMatch(/позже 24\.11\.2026/);
+    expect(check([lines[0], { ...lines[1], plannedOn: '2027-03-24' }])).toMatch(/позже предыдущего/);
+    expect(check([lines[0], { ...lines[1], plannedOn: '2027-12-01' }])).toMatch(/до 24\.11\.2027/);
   });
 });
