@@ -7,6 +7,8 @@ using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using Microsoft.AspNetCore.Mvc;
 
+using AlfaVovremya.Application.Offers;
+
 namespace AlfaVovremya.Api;
 
 public sealed record ChangePlanRequest(IReadOnlyList<PlannedTranche> Plan);
@@ -283,7 +285,7 @@ public static class LoanEndpoints
             .WithSummary("Скачать документ транша");
 
         // «Поступления упали»: меняет mock-external и сразу пересчитывает сигналы кредитов компании
-        api.MapPost("/demo/income", async (IncomeDropRequest r, IHttpClientFactory http, IConfiguration config, LoanSignalService signals, CancellationToken ct) =>
+        api.MapPost("/demo/income", async (IncomeDropRequest r, IHttpClientFactory http, IConfiguration config, LoanSignalService signals, IOfferRepository offers, CancellationToken ct) =>
             {
                 if (!TimeTravel(config)) return Results.NotFound();
                 var inn = new AlfaVovremya.Domain.Common.Inn(r.Inn).Value;
@@ -291,6 +293,7 @@ public static class LoanEndpoints
                 var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
                 using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/incomes", new { inn, factor = r.Factor }, ct);
                 if (!response.IsSuccessStatusCode) return Results.Problem("mock-external не принял переключатель", statusCode: Unavailable);
+                await offers.QueueScanAsync(inn, ct);
                 return Results.Ok(new IncomeDropDto(inn, r.Factor, await signals.RefreshCompanyAsync(inn, ct)));
             })
             .RequiresAnalyst()

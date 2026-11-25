@@ -96,6 +96,8 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
 
         Assert.Equal(ApplicationStatus.Approved, (await LoadAsync(services, coffee)).Status);
         Assert.Equal(ApplicationStatus.ManualReview, (await LoadAsync(services, factory)).Status);
+        var scans = await worker.ProcessBatchAsync(CancellationToken.None, AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan);
+        Assert.Equal(2, scans);
         await using var scope = services.CreateAsyncScope();
         var outbox = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Outbox.ToListAsync(TestContext.Current.CancellationToken);
         Assert.All(outbox, m => Assert.NotNull(m.ProcessedAt));

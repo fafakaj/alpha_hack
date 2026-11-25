@@ -71,9 +71,11 @@ def test_client_asks_for_tender_guarantee_is_told_there_is_no_product(make):
 def test_client_applies_while_bureau_down_waits_and_gets_decision_after(make, analyst):
     c = make("logistics")
     analyst.post("/demo/faults", {"source": "bki", "mode": "DOWN", "inn": c.inn})
-    app = c.submit("GROWTH", 25_000_000, 36, "Покупка транспорта")
-    wait_until(lambda: c.application(app), lambda a: a["status"] == "ENRICHMENT" and a["enrichmentAttempts"] >= 1, "повтор запроса в БКИ")
-    analyst.post("/demo/faults", {"source": "bki", "mode": "OK", "inn": c.inn})
+    try:
+        app = c.submit("GROWTH", 25_000_000, 36, "Покупка транспорта")
+        wait_until(lambda: c.application(app), lambda a: a["status"] == "ENRICHMENT" and a["enrichmentAttempts"] >= 1, "повтор запроса в БКИ")
+    finally:
+        analyst.post("/demo/faults", {"source": "bki", "mode": "OK", "inn": c.inn})
     decided = c.wait(app, "COUNTER_OFFER", timeout=90)
     assert decided["decision"]["alternatives"]
     assert not {"score", "pd", "riskClass"} & set(decided["decision"])  # клиенту — без внутренней оценки

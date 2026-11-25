@@ -327,6 +327,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             foreach (var changed in application.DomainEvents.OfType<ApplicationStatusChanged>())
             {
                 Notifications.AddRange(NotificationRules.For(application, changed));
+                if (changed.To == ApplicationStatus.Scoring && application.Snapshot is not null)
+                    steps.Add(new OutboxMessage { Kind = OutboxKind.OfferScan, SubjectId = Guid.CreateVersion7(), Step = application.CompanyInn });
                 // Вознаграждение — в той же транзакции, что и выдача: второй раз заявка в DISBURSED не перейдёт, а индекс подстрахует
                 if (changed.To == ApplicationStatus.Disbursed && AgentCommission.For(application, changed.OccurredAt) is { } commission)
                     AgentCommissions.Add(commission);
