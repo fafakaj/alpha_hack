@@ -16,6 +16,9 @@
 | AWSSDK.S3 | 4.1.2.1 | Apache-2.0 |
 | OpenTelemetry.Exporter.OpenTelemetryProtocol, OpenTelemetry.Extensions.Hosting, OpenTelemetry.Instrumentation.AspNetCore, OpenTelemetry.Instrumentation.Http | 1.21.0 | Apache-2.0 |
 | xunit.v3 (с Microsoft.Testing.Platform 2.4.0, MIT) | 4.0.1 | Apache-2.0 |
+| xunit, xunit.runner.visualstudio (мутационные тесты) | 2.9.3, 4.0.1 | Apache-2.0 |
+| Microsoft.NET.Test.Sdk (VSTest для мутационных тестов) | 18.12.0 | MIT |
+| dotnet-stryker (мутационные тесты) | 5.1.0 | Apache-2.0 |
 | Testcontainers, Testcontainers.PostgreSql (только тесты: PostgreSQL в контейнере) | 4.15.0 | MIT |
 | Docker.DotNet.Enhanced, SSH.NET, BouncyCastle.Cryptography, SharpZipLib (зависимости Testcontainers) | 4.3.3, 2026.0.0, 2.7.0, 1.4.2 | MIT |
 | dotnet-ef (инструмент) | 10.0.12 | MIT |

@@ -68,4 +68,4 @@ dotnet build
 dotnet tool run dotnet-stryker --config-file stryker-config.json
 ```
 
-Версия инструмента закреплена в `backend/dotnet-tools.json`. В проекте используется Microsoft.Testing.Platform. Настройки ограничивают одновременную работу одной тестовой сессией. После завершения в `StrykerOutput` доступны отчёты HTML и JSON с результатом для каждой строки. [Настройки Stryker.NET](https://stryker-mutator.io/docs/stryker-net/configuration/) · [Статусы изменений](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/)
+Обычный прогон использует Microsoft.Testing.Platform и xUnit v3. Для Stryker проект `AlfaVovremya.Mutation.Tests` собирает те же файлы доменных тестов с адаптером xUnit v2 для VSTest. Так сборщик покрытия видит, какой тест выполнил изменённую строку. Фикстуры и утверждения общие для обоих запусков. Версия Stryker закреплена в `backend/dotnet-tools.json`. Итоговые HTML и JSON появляются в `StrykerOutput` после завершения прогона. [Настройки Stryker.NET](https://stryker-mutator.io/docs/stryker-net/configuration/) · [Статусы изменений](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/)

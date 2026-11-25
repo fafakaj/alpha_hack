@@ -1,10 +1,11 @@
 {
   "stryker-config": {
     "project": "AlfaVovremya.Domain.csproj",
-    "test-runner": "mtp",
-    "test-projects": ["AlfaVovremya.Domain.Tests.csproj"],
+    "test-runner": "vstest",
+    "test-projects": ["../AlfaVovremya.Mutation.Tests/AlfaVovremya.Mutation.Tests.csproj"],
     "mutate": ["**/Lending/*.cs", "**/Scoring/*.cs", "**/Agents/AgentMandate.cs", "**/Applications/ApplicationActions.cs"],
     "concurrency": 1,
+    "additional-timeout": 60000,
     "reporters": ["cleartext", "json", "html"]
   }
 }

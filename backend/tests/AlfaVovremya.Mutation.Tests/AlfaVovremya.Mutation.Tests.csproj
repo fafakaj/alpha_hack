@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AlfaVovremya.Domain/AlfaVovremya.Domain.csproj" />
+    <ProjectReference Include="../AlfaVovremya.TestKit/AlfaVovremya.TestKit.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <Using Include="Xunit" />
+    <Compile Include="../AlfaVovremya.Domain.Tests/**/*.cs" Exclude="../AlfaVovremya.Domain.Tests/obj/**;../AlfaVovremya.Domain.Tests/bin/**" />
+    <None Include="../AlfaVovremya.Domain.Tests/scorecard_parity.json" Link="scorecard_parity.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
