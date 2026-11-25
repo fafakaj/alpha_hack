@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError, DEMO_PASSWORD, type CompanyProfileDto } from '../api/client';
 import { Logo } from '../components/Brand';
+import { GatedNativeButton } from '../components/Gated';
+import { consentsReason, innReason, requiredText } from '../domain/reasons';
 import { Consent } from '../components/Consent';
 import { ArrowIcon, ShieldIcon } from '../components/Icons';
 import { PERSONAS } from '../domain/personas';
@@ -153,9 +155,9 @@ export function Onboarding() {
                 setInn(e.target.value.replace(/\D/g, ''));
                 setPersona(null);
               }} disabled={searching} />
-              <button className="btn red" disabled={searching || inn.length < 10}>
+              <GatedNativeButton className="btn red" disabled={searching} reason={innReason(inn)}>
                 Найти <ArrowIcon size={18} />
-              </button>
+              </GatedNativeButton>
             </form>
             {persona && !searching && (
               <form
@@ -178,9 +180,9 @@ export function Onboarding() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={authBusy}
                 />
-                <button className="btn red" disabled={authBusy || (mode === 'register' ? password.length < 8 : !password)}>
+                <GatedNativeButton className="btn red" disabled={authBusy} reason={mode === 'register' && password.length < 8 ? 'Пароль — не короче 8 символов' : password ? null : 'Введите пароль'}>
                   {mode === 'login' ? 'Войти' : 'Создать кабинет'} <ArrowIcon size={18} />
-                </button>
+                </GatedNativeButton>
                 <p className="small muted" id="ob-password-hint" style={{ margin: 0 }}>
                   {mode === 'login' ? (
                     <>
@@ -286,9 +288,9 @@ export function Onboarding() {
               <button className="btn ghost" onClick={() => setStep(0)}>
                 Назад
               </button>
-              <button className="btn red" onClick={() => setStep(2)} disabled={!name.trim()}>
+              <GatedNativeButton className="btn red" onClick={() => setStep(2)} reason={requiredText(name, 'Заполните, как к вам обращаться')}>
                 Далее <ArrowIcon size={18} />
-              </button>
+              </GatedNativeButton>
             </div>
           </section>
         )}
@@ -310,9 +312,9 @@ export function Onboarding() {
               <button className="btn ghost" onClick={() => setStep(1)}>
                 Назад
               </button>
-              <button className="btn red" onClick={finish} disabled={!consent.pd || !consent.dbo || !consent.bki}>
+              <GatedNativeButton className="btn red" onClick={finish} reason={consentsReason([consent.pd, consent.dbo, consent.bki])}>
                 Открыть кабинет <ArrowIcon size={18} />
-              </button>
+              </GatedNativeButton>
             </div>
           </section>
         )}

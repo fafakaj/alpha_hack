@@ -2,7 +2,9 @@ import type { AppStatus, LoanApplication } from './types';
 
 /** Таблица допустимых переходов — та же, что в диаграмме состояний (docs/architecture.md §2.4) */
 const TRANSITIONS: Record<AppStatus, AppStatus[]> = {
-  DRAFT: ['SUBMITTED', 'CANCELLED'],
+  // Черновик агента: в банк уходит только после подтверждения клиентом
+  DRAFT: ['AWAITING_CLIENT', 'CANCELLED'],
+  AWAITING_CLIENT: ['DRAFT', 'SUBMITTED', 'CANCELLED'],
   SUBMITTED: ['VALIDATION', 'CANCELLED'],
   VALIDATION: ['NEED_INFO', 'ENRICHMENT', 'CANCELLED'],
   NEED_INFO: ['VALIDATION', 'MANUAL_REVIEW', 'CANCELLED'],
@@ -28,6 +30,7 @@ export function assertCanMove(from: AppStatus, to: AppStatus): void {
 
 export const STATUS_LABEL: Record<AppStatus, string> = {
   DRAFT: 'Черновик',
+  AWAITING_CLIENT: 'Ждёт подтверждения',
   SUBMITTED: 'Отправлена',
   VALIDATION: 'Проверяем данные',
   NEED_INFO: 'Нужна информация',
@@ -47,6 +50,7 @@ export type StatusTone = 'green' | 'orange' | 'red' | 'blue' | 'grey';
 
 export const STATUS_TONE: Record<AppStatus, StatusTone> = {
   DRAFT: 'grey',
+  AWAITING_CLIENT: 'orange',
   SUBMITTED: 'blue',
   VALIDATION: 'blue',
   NEED_INFO: 'orange',
@@ -80,8 +84,11 @@ export const TRACKER_STAGES: TrackerStage[] = [
   { key: 'money', title: 'Деньги на счёте', hint: 'Зачисление и график платежей', statuses: ['DISBURSED'] },
 ];
 
+/** Заявка агента, которую клиент ещё не подтвердил: в банк она не ушла */
+export const NOT_SENT: AppStatus[] = ['DRAFT', 'AWAITING_CLIENT'];
+
 export function stageIndex(status: AppStatus): number {
-  if (status === 'DRAFT' || status === 'CANCELLED') return -1;
+  if (NOT_SENT.includes(status) || status === 'CANCELLED') return -1;
   return TRACKER_STAGES.findIndex((s) => s.statuses.includes(status));
 }
 

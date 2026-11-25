@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
@@ -110,7 +111,8 @@ public sealed record PilotMetrics(
     AttentionStats Attention,
     ModelStability Model,
     MoneyStats Money,
-    ControlGroupStats ControlGroup);
+    ControlGroupStats ControlGroup,
+    AgentChannelStats AgentChannel);
 
 /// <summary>
 /// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
@@ -122,7 +124,8 @@ public sealed class PilotMetricsService(
     TimeProvider clock,
     IBorrowerDataGateway? gateway = null,
     CashflowForecaster? forecaster = null,
-    RadarControlGroup? control = null)
+    RadarControlGroup? control = null,
+    IAgentRepository? agents = null)
 {
     /// <summary>Сколько заявок берём в расчёт. Для пилота достаточно; на проде — витрина в DWH.</summary>
     public const int MaxApplications = 10_000;
@@ -138,7 +141,7 @@ public sealed class PilotMetricsService(
 
     private static readonly ApplicationStatus[] DecisionStatuses = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.Rejected];
 
-    private static readonly ApplicationSource[] Sources = [ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator];
+    private static readonly ApplicationSource[] Sources = [ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator, ApplicationSource.BankOffer];
 
     /// <summary>Код события START для канала: start-radar, start-manual, start-simulator.</summary>
     public static string StartCardId(ApplicationSource source) => $"start-{source.ToString().ToLowerInvariant()}";
@@ -150,6 +153,7 @@ public sealed class PilotMetricsService(
         [ApplicationSource.Radar] = "Радар в ленте",
         [ApplicationSource.Manual] = "Каталог и подбор",
         [ApplicationSource.Simulator] = "Калькулятор",
+        [ApplicationSource.BankOffer] = "Предложение банка",
     };
 
     public async Task<PilotMetrics> CollectAsync(CancellationToken ct)
@@ -168,11 +172,15 @@ public sealed class PilotMetricsService(
             Attention(apps, now),
             Stability(apps, now, ScorecardModel.Embedded),
             Money(apps, await OverdraftForecastsAsync(apps, ct)),
-            ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent));
+            ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent),
+            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)));
     }
 
     /// <summary>Статусы после того, как клиент принял оферту: «взял» кредит.</summary>
     private static readonly ApplicationStatus[] TakenStatuses = [ApplicationStatus.OfferAccepted, ApplicationStatus.Signing, ApplicationStatus.Disbursed];
+
+    /// <summary>Когда заявка ушла в банк: подготовка черновика агентом — не время рассмотрения.</summary>
+    private static DateTimeOffset SentAt(LoanApplication a) => a.SubmittedAt ?? a.CreatedAt;
 
     private static bool Approved(LoanApplication a) => a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer);
 
@@ -181,7 +189,7 @@ public sealed class PilotMetricsService(
         var approved = apps.Where(a => Approved(a) && a.Decision?.Offer is not null).ToList();
         var rates = new[] { ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator }.Select(source =>
         {
-            var offers = approved.Where(a => a.Source == source).Select(a => a.Decision!.Offer!).ToList();
+            var offers = approved.Where(a => a.Source == source && a.Channel == ApplicationChannel.Direct).Select(a => a.Decision!.Offer!).ToList();
             var volume = offers.Sum(o => o.Amount);
             return new ChannelRate(source, SourceTitle[source], offers.Count, volume == 0 ? null : Math.Round(offers.Sum(o => o.Rate * o.Amount) / volume, 4));
         }).ToList();
@@ -210,7 +218,7 @@ public sealed class PilotMetricsService(
         {
             var companies = events.Where(e => e.CardId == FeedService.RadarCardId && e.Kind == kind).Select(e => e.CompanyInn).Distinct().ToList();
             var took = companies.Count(inn => apps.Any(a =>
-                a.CompanyInn == inn && a.Product == ProductCode.Overdraft && a.CreatedAt >= FirstTouch(inn, kind)
+                a.CompanyInn == inn && a.Product == ProductCode.Overdraft && SentAt(a) >= FirstTouch(inn, kind)
                 && a.History.Any(h => TakenStatuses.Contains(h.To))));
             return (companies.Count, took);
         }
@@ -250,9 +258,10 @@ public sealed class PilotMetricsService(
         var radarClicked = UniqueDaily(events, FeedEventKind.Click, FeedService.RadarCardId);
         return [.. Sources.Select(source =>
         {
-            var mine = apps.Where(a => a.Source == source).ToList();
+            // Заявки агентов — отдельный канал (A14): в воронку самостоятельных клиентов не входят
+            var mine = apps.Where(a => a.Source == source && a.Channel == ApplicationChannel.Direct).ToList();
             var radar = source == ApplicationSource.Radar;
-            var sentDays = mine.Select(a => (a.CompanyInn, Day: DateOnly.FromDateTime(a.CreatedAt.UtcDateTime))).ToHashSet();
+            var sentDays = mine.Select(a => (a.CompanyInn, Day: DateOnly.FromDateTime(SentAt(a).UtcDateTime))).ToHashSet();
             var started = events
                 .Where(e => e.Kind == FeedEventKind.Start && e.CardId == StartCardId(source))
                 .Select(e => (e.CompanyInn, Day: DateOnly.FromDateTime(e.At.UtcDateTime)))
@@ -367,7 +376,7 @@ public sealed class PilotMetricsService(
     public static ModelStability Stability(IReadOnlyList<LoanApplication> apps, DateTimeOffset now, ScorecardModel model)
     {
         var scores = apps
-            .Where(a => a.CreatedAt >= now.AddDays(-PsiWindowDays) && a.Decision is not null && a.History.Any(h => h.From == ApplicationStatus.Scoring))
+            .Where(a => SentAt(a) >= now.AddDays(-PsiWindowDays) && a.Decision is not null && a.History.Any(h => h.From == ApplicationStatus.Scoring))
             .Select(a => a.Decision!.Score)
             .ToList();
         if (scores.Count == 0 || model.ScoreDistribution is not { } reference)
@@ -389,7 +398,12 @@ public sealed class PilotMetricsService(
 
     private static DecisionTiming Timing(IReadOnlyList<(LoanApplication App, DateTimeOffset? At)> decided)
     {
-        var seconds = decided.Select(x => (x.At!.Value - x.App.CreatedAt).TotalSeconds).Order().ToList();
+        return TimingOf(decided.Select(x => (x.At!.Value - SentAt(x.App)).TotalSeconds));
+    }
+
+    internal static DecisionTiming TimingOf(IEnumerable<double> durations)
+    {
+        var seconds = durations.Order().ToList();
         return new DecisionTiming(seconds.Count, Percentile(seconds, 0.5), Percentile(seconds, 0.9));
     }
 
@@ -403,7 +417,7 @@ public sealed class PilotMetricsService(
         return Math.Round(sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo), 1);
     }
 
-    private static double? Share(int part, int total) => total == 0 ? null : Math.Round((double)part / total, 4);
+    internal static double? Share(int part, int total) => total == 0 ? null : Math.Round((double)part / total, 4);
 
     private static int UniqueDaily(IReadOnlyList<FeedEvent> events, FeedEventKind kind, string? cardId) =>
         events

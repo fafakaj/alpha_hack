@@ -1,0 +1,18 @@
+/ -> 200 1926b
+/app -> 200 1926b
+/agent -> 200 1926b
+/agent/applications -> 200 1926b
+/backoffice -> 200 1926b
+/start -> 200 1926b
+POST /api/v1/agent/login -> 501 application/problem+json
+GET /api/v1/agent/me -> 401 application/problem+json
+GET /api/v1/backoffice/applications -> 401 application/problem+json
+POST /api/v1/backoffice/login -> 400 application/problem+json
+POST /api/v1/demo/faults -> 400 application/problem+json
+GET /api/v1/products -> 200 application/json; charset=utf-8
+GET /metrics -> 200 text/html
+web /metrics body head: <!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset=
+api:8188/metrics -> 200

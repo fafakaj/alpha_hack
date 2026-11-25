@@ -60,19 +60,16 @@ public class SimulatorConsistencyTests
         Assert.StartsWith(field, error.Message);
     }
 
-    public static TheoryData<LoanRequest, string> CollateralRequests() => new()
-    {
-        // Экспресс без залога: калькулятор не может показать ставку «под залог», которую нельзя подать
-        { new LoanRequest(ProductCode.Express, 1_000_000, 24, true, false, new Pledge(CollateralType.Equipment, 3_000_000)), "выдаётся без залога" },
-        // Залог без вида и оценки: лимит по LTV не посчитать — как в заявке
-        { new LoanRequest(ProductCode.Growth, 5_000_000, 36, true, false), "Укажите вид и оценочную стоимость залога" },
-        { new LoanRequest(ProductCode.Secured, 20_000_000, 60, false, false), "Укажите вид и оценочную стоимость залога" },
-    };
-
+    // Простые типы, а не LoanRequest: иначе при поиске тестов три случая видны как один, и число тестов двоится
     [Theory]
-    [MemberData(nameof(CollateralRequests))]
-    public async Task Simulator_checks_collateral_like_the_application(LoanRequest request, string error)
+    // Экспресс без залога: калькулятор не может показать ставку «под залог», которую нельзя подать
+    [InlineData(ProductCode.Express, 1_000_000, 24, true, true, "выдаётся без залога")]
+    // Залог без вида и оценки: лимит по LTV не посчитать — как в заявке
+    [InlineData(ProductCode.Growth, 5_000_000, 36, true, false, "Укажите вид и оценочную стоимость залога")]
+    [InlineData(ProductCode.Secured, 20_000_000, 60, false, false, "Укажите вид и оценочную стоимость залога")]
+    public async Task Simulator_checks_collateral_like_the_application(ProductCode product, decimal amount, int term, bool collateral, bool valued, string error)
     {
+        var request = new LoanRequest(product, amount, term, collateral, false, valued ? new Pledge(CollateralType.Equipment, 3_000_000) : null);
         var clock = new FixedTimeProvider();
         var service = new CompanyInsightsService(new FakeBorrowerGateway(clock), new CashflowForecaster(), new DecisionEngine(), clock);
 

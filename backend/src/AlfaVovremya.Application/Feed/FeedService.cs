@@ -56,7 +56,7 @@ public sealed partial class FeedService(
         var profile = await insights.GetProfileAsync(inn, ct);
         var company = profile.Registration;
         var cashflow = await insights.GetCashflowAsync(company.Inn, ct);
-        var mine = await applications.ListByCompanyAsync(company.Inn, ct);
+        var mine = (await applications.ListByCompanyAsync(company.Inn, ct)).Where(a => a.VisibleToClient).ToList();
         var dismissed = await feed.DismissedAsync(company.Inn, ct);
         var today = Today();
         var gap = cashflow.Forecast.Gap;
@@ -195,6 +195,8 @@ public sealed partial class FeedService(
         IReadOnlyList<string> why = [$"Ваша заявка A-{app.Number}"];
         return app.Status switch
         {
+            ApplicationStatus.AwaitingClient => new FeedItem(id, FeedKind.Status, $"{what}: агент подготовил заявку",
+                $"{app.AgentName} ({app.AgentOrganization}) просит проверить условия. В банк заявка уйдёт только после вашего подтверждения.", null, new FeedAction("Проверить", to), why, 96),
             // Тот же текст, что в карточке заявки: что именно просит аналитик
             ApplicationStatus.NeedInfo when app.InfoRequest is { ByAnalyst: true } asked => new FeedItem(id, FeedKind.Status, "Аналитик просит документы",
                 $"{asked.What.TrimEnd('.')}. Загрузите в заявке «{what}» — PDF, JPG или PNG.", null, new FeedAction("Загрузить", to), why, 95),
@@ -209,9 +211,9 @@ public sealed partial class FeedService(
                 "В паспорте решения — причины и конкретный план, что сделать, чтобы получить одобрение.", null, new FeedAction("Открыть паспорт решения", to), why, 80),
             // У овердрафта графика нет: долг гасится поступлениями
             ApplicationStatus.Disbursed when app.Product == ProductCode.Overdraft => new FeedItem(id, FeedKind.Offer, $"{what}: лимит подключён",
-                "Когда на счёте не хватит денег на платёж, банк доплатит из лимита, долг погасится с ближайших поступлений.", null, new FeedAction("Подробнее", to), why, 60),
+                "Когда на счёте не хватит денег на платёж, банк доплатит из лимита, долг погасится с ближайших поступлений.", null, new FeedAction("Подробнее", "/app/loans"), why, 60),
             ApplicationStatus.Disbursed => new FeedItem(id, FeedKind.Offer, $"{what}: деньги на счёте",
-                "График платежей — в карточке кредита. Если поступления снизятся, мы предупредим заранее и предложим варианты.", null, new FeedAction("График платежей", to), why, 60),
+                "График и платежи — в карточке кредита.", null, new FeedAction("График платежей", "/app/loans"), why, 60),
             ApplicationStatus.ManualReview => new FeedItem(id, FeedKind.Status, $"{what}: заявку смотрит кредитный аналитик",
                 $"Обычно это {ProductCatalog.Get(app.Product).ReviewTime}. Если понадобятся документы — попросим здесь.", null, new FeedAction("Статус", to), why, 70),
             _ => null,
@@ -233,7 +235,7 @@ public sealed partial class FeedService(
             if (e.Kind == FeedEventKind.Holdout)
                 throw new DomainException("Контрольную группу отмечает сервер: событие HOLDOUT от клиента не принимается");
             if (e.Kind == FeedEventKind.Start && !PilotMetricsService.StartCardIds.Contains(e.CardId))
-                throw new DomainException("Для события START код — канал заявки: start-radar, start-manual или start-simulator");
+                throw new DomainException("Для события START код — канал заявки: start-radar, start-manual, start-simulator или start-bankoffer");
             // Метрики пилота не накручиваются выдуманными карточками: только карточки каталога и системные карточки ленты
             if (e.Kind != FeedEventKind.Start && !await KnownCardAsync(e.CardId, ct))
                 throw new NotFoundException($"Карточка «{e.CardId}» не найдена в ленте");

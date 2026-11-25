@@ -1,3 +1,4 @@
+import { overdraftCostLine } from './OverdraftCost';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import type { Alternative, Decision } from '../domain/types';
 
@@ -67,7 +68,7 @@ export function Alternatives({ decision, onPick }: { decision: Decision; onPick?
             <div>
               <b>{a.title}</b>
               <div className="small muted">
-                {formatPercent(a.offer.rate)} · платёж {formatRub(a.offer.monthlyPayment)}/мес. · запас на платежи ×{ratio(a.dscr)}
+                {formatPercent(a.offer.rate)} · {a.offer.revolving ? overdraftCostLine(a.offer.revolving) : `платёж ${formatRub(a.offer.monthlyPayment)}/мес.`} · запас на платежи ×{ratio(a.dscr)}
               </div>
             </div>
             {onPick && (
@@ -166,6 +167,12 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
               DSCR{asked} {ratio(decision.dscr)}
             </span>
           )}
+          {decision.offerDscr !== undefined && decision.offerPd !== undefined && decision.offer && (
+            <span className="chip">
+              Оферта {formatRubShort(decision.offer.amount)}: PD {formatPercent(decision.offerPd)}, DSCR {ratio(decision.offerDscr)}
+            </span>
+          )}
+          {decision.limitReason && <span className="chip">Ограничивает: {decision.limitReason.text}</span>}
           {decision.modelVersion && <span className="chip">{decision.modelVersion}</span>}
           <span className="chip">{decision.policyVersion}</span>
           {/* Заявка у аналитика: конвейер только оценил её, решения ещё нет */}

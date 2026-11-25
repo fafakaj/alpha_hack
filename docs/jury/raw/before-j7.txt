@@ -1,0 +1,2 @@
+статус сразу после остановки API: Submitted · через 20 с: Submitted
+после запуска API: CounterOffer за 6 с

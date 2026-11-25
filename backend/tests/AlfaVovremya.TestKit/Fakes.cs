@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Lending;
+using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
+using AlfaVovremya.Domain.Lending;
 
 namespace AlfaVovremya.TestKit;
 
@@ -28,6 +32,9 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
 
     /// <summary>Недоступные источники (имена из <see cref="EnrichmentSources"/>).</summary>
     public ConcurrentDictionary<string, bool> Down { get; } = new();
+
+    /// <summary>Поступления последних 30 дней к обычным — как переключатель mock-external.</summary>
+    public decimal IncomeFactor { get; set; } = 1;
 
     public bool BureauDown
     {
@@ -56,7 +63,7 @@ public sealed class FakeBorrowerGateway(TimeProvider clock) : IBorrowerDataGatew
 
     public Task<AccountProfile> GetAccountProfileAsync(string inn, CancellationToken ct) =>
         Ask(EnrichmentSources.Account, ByInn(inn).Account) is { } account
-            ? Task.FromResult(account)
+            ? Task.FromResult(account with { RecentIncomeFactor = IncomeFactor })
             : throw new ExternalSourceUnavailableException(EnrichmentSources.Account);
 
     public async Task<EnrichmentSnapshot> CollectAsync(string inn, BureauRequestKind bureauRequest, CancellationToken ct)
@@ -95,6 +102,8 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
 
     public int Saves { get; private set; }
 
+    public InMemoryLoanRepository Loans { get; } = new();
+
     public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(_items.FirstOrDefault(a => a.Id == id));
 
     public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) =>
@@ -104,7 +113,13 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.CompanyInn == companyInn).ToList());
 
     public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => status is null || a.Status == status).Take(limit).ToList());
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.SubmittedAt is not null && (status is null || a.Status == status)).Take(limit).ToList());
+
+    public Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.Channel == ApplicationChannel.Agent && a.VisibleToClient).Take(limit).ToList());
+
+    public Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.AgentId == agentId).ToList());
 
     public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<LoanApplication>>(_items.Where(a => a.IsStalled).OrderBy(a => a.StalledAt).Take(limit).ToList());
@@ -114,18 +129,84 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
     public Task SaveChangesAsync(CancellationToken ct)
     {
         Saves++;
-        foreach (var a in _items) a.ClearDomainEvents();
+        foreach (var a in _items)
+        {
+            if (a.DomainEvents.OfType<ApplicationStatusChanged>().FirstOrDefault(e => e.To == ApplicationStatus.Disbursed) is { } disbursed) Loans.Issue(a, disbursed.OccurredAt);
+            a.ClearDomainEvents();
+        }
         return Task.CompletedTask;
     }
 }
 
 public sealed class FakeDocumentStore : IDocumentStore
 {
-    private readonly Dictionary<Guid, byte[]> _files = [];
+    public Dictionary<Guid, byte[]> Files { get; } = [];
 
-    public void Add(Guid applicationId, Guid documentId, byte[] content) => _files[documentId] = content;
+    public bool Contains(Guid documentId) => Files.ContainsKey(documentId);
 
-    public Task<byte[]?> GetAsync(Guid documentId, CancellationToken ct) => Task.FromResult(_files.GetValueOrDefault(documentId));
+    public async Task AddAsync(Guid applicationId, Guid documentId, Stream content, string contentType, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, ct);
+        Files[documentId] = buffer.ToArray();
+    }
 
-    public bool Contains(Guid documentId) => _files.ContainsKey(documentId);
+    public Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct) => Task.FromResult<Stream?>(Files.TryGetValue(documentId, out var bytes) ? new MemoryStream(bytes) : null);
+}
+
+/// <summary>Доступы агентов в памяти; вознаграждения пишет БД (AppDbContext), здесь их нет.</summary>
+public sealed class InMemoryAgentRepository : IAgentRepository
+{
+    public Task<T> WithCreationLockAsync<T>(string agentId, string inn, Func<Task<T>> create, CancellationToken ct) => create();
+    public Task<T> WithRevocationLockAsync<T>(Guid id, string inn, Func<Task<T>> revoke, CancellationToken ct) => revoke();
+
+    private readonly List<AgentMandate> _mandates = [];
+
+    public Task<AgentMandate?> FindMandateAsync(Guid id, CancellationToken ct) => Task.FromResult(_mandates.FirstOrDefault(m => m.Id == id));
+
+    public Task<AgentMandate?> FindOpenMandateAsync(string agentId, string companyInn, CancellationToken ct) =>
+        Task.FromResult(_mandates.FirstOrDefault(m => m.AgentId == agentId && m.CompanyInn == companyInn && m.Status is (MandateStatus.Pending or MandateStatus.Active)));
+
+    public Task<IReadOnlyList<AgentMandate>> ListMandatesByCompanyAsync(string companyInn, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AgentMandate>>(_mandates.Where(m => m.CompanyInn == companyInn).ToList());
+
+    public Task<IReadOnlyList<AgentMandate>> ListMandatesByAgentAsync(string agentId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AgentMandate>>(_mandates.Where(m => m.AgentId == agentId).ToList());
+
+    public void AddMandate(AgentMandate mandate) => _mandates.Add(mandate);
+
+    public Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string? agentId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AgentCommission>>([]);
+
+    public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;
+}
+
+/// <summary>Кредиты в памяти: появляются при выдаче, как в AppDbContext.</summary>
+public sealed class InMemoryLoanRepository : ILoanRepository
+{
+    private readonly List<Loan> _items = [];
+
+    public void Issue(LoanApplication application, DateTimeOffset at)
+    {
+        if (_items.All(l => l.ApplicationId != application.Id) && Loan.For(application, at) is { } loan) _items.Add(loan);
+    }
+
+    public Task<Loan?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(_items.FirstOrDefault(l => l.Id == id));
+
+    public Task<IReadOnlyList<Loan>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Loan>>(_items.Where(l => l.CompanyInn == companyInn).ToList());
+
+    public Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, SignalCode? signal, int limit, CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<PortfolioCell>> PortfolioAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<LoanRequestRow>> RequestsAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<BucketMigration>> MigrationsAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<Guid>> OpenIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Guid>>(_items.Select(l => l.Id).ToList());
+
+    public Task<bool> TrySaveAsync(CancellationToken ct) => Task.FromResult(true);
+
+    public Task QueueDaysAsync(Guid loanId, LoanDays days, CancellationToken ct) => Task.CompletedTask;
 }

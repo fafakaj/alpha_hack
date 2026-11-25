@@ -5,6 +5,7 @@ using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -22,7 +23,24 @@ public sealed record SubmitApplicationRequest(
     ConsentsDto? Consents,
     ApplicationSource Source = ApplicationSource.Manual,
     CollateralType? CollateralType = null,
-    decimal? CollateralValue = null);
+    decimal? CollateralValue = null,
+    IReadOnlyList<PlannedTranche>? Tranches = null,
+    TrancheAdviceRecord? TrancheAdvice = null,
+    Guid? OfferId = null);
+
+/// <summary>Совет «частями или одной суммой». Plan — если клиент ввёл этапы; Rate пустая — базовая ставка продукта.</summary>
+public sealed record TrancheAdviceRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Plan = null, bool NeedAllNow = false)
+{
+    internal IResult Calculate(TimeProvider clock)
+    {
+        var product = ProductCatalog.Get(Product);
+        product.EnsureTermsAllowed(Amount, TermMonths);
+        if (Rate is < 0.01m or > 1m) throw new DomainException("Ставка — от 1% до 100%");
+        var advice = TrancheAdvisor.Advise(Product, Amount, TermMonths, Rate ?? product.BaseRate, (Purpose ?? "").Trim(),
+            DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Plan, NeedAllNow);
+        return advice is null ? Results.NoContent() : Results.Ok(advice);
+    }
+}
 
 public sealed record ConsentsDto(bool CreditBureau, bool PersonalData, bool TaxData);
 
@@ -43,12 +61,18 @@ public static class PledgeInput
 }
 
 /// <summary>Amount, TermMonths, Rate — условия контроферты или ставка одобрения; не заданы — из автоматической оценки.</summary>
-public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null)
+public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Tranches = null)
 {
-    public UnderwriterTerms? Terms => Amount is null && TermMonths is null && Rate is null ? null : new(Amount, TermMonths, Rate);
+    public UnderwriterTerms? Terms => Amount is null && TermMonths is null && Rate is null && Tranches is null ? null : new(Amount, TermMonths, Rate, Tranches);
 }
 
-public sealed record FaultRequest(string Source, string Mode);
+/// <summary>Условия контроферты для предпросмотра: те же поля, что в решении; пустое поле — по умолчанию.</summary>
+public sealed record DecisionPreviewRequest(decimal? Amount = null, int? TermMonths = null, decimal? Rate = null);
+
+/// <summary>Inn — сбой только для этой компании; пусто — для всех.</summary>
+public sealed record FaultRequest(string Source, string Mode, string? Inn = null);
+
+public sealed record DemoCompanyRequest(string Inn, string Template);
 
 /// <summary>
 /// Крупное решение (от 50 млн ₽), предложенное одним аналитиком и ждущее второй подписи. Подтвердить — тот же
@@ -79,13 +103,17 @@ public sealed record DecisionDto(
     decimal? MaxAmountByCollateral,
     int? Score = null,
     RiskClass? RiskClass = null,
-    double? Pd = null)
+    double? Pd = null,
+    LimitReason? LimitReason = null,
+    double? OfferDscr = null,
+    double? OfferPd = null)
 {
     public static DecisionDto From(Decision d) => ForClient(d) with
     {
         Score = d.Score,
         RiskClass = d.RiskClass,
         Pd = d.Pd,
+        OfferPd = d.OfferPd,
         Alternatives = d.Alternatives?.Select(a => new AlternativeDto(a.Title, a.Offer, a.Umbrella, a.Dscr, a.Pd)).ToList(),
     };
 
@@ -104,7 +132,9 @@ public sealed record DecisionDto(
         d.ModelVersion,
         d.Alternatives?.Select(a => new AlternativeDto(a.Title, a.Offer, a.Umbrella, a.Dscr)).ToList(),
         d.NeedsStatement,
-        d.MaxAmountByCollateral);
+        d.MaxAmountByCollateral,
+        LimitReason: d.LimitReason,
+        OfferDscr: d.OfferDscr);
 
     /// <summary>Класс риска простыми словами — то, что клиент видит вместо грейда.</summary>
     private static string ReliabilityOf(RiskClass riskClass) => riskClass switch
@@ -143,8 +173,16 @@ public sealed record ApplicationDto(
     IReadOnlyList<DocumentDto> Documents,
     IReadOnlyList<SourceCheckDto> Checks,
     PendingDecisionDto? PendingDecision = null,
-    InfoRequest? InfoRequest = null)
+    InfoRequest? InfoRequest = null,
+    ApplicationChannel Channel = ApplicationChannel.Direct,
+    ApplicationAgentDto? Agent = null,
+    DateTimeOffset? SubmittedAt = null,
+    NextStep? NextStep = null,
+    IReadOnlyList<PlannedTranche>? Tranches = null,
+    TrancheAdviceRecord? TrancheAdvice = null,
+    IReadOnlyList<AvailableApplicationAction>? AvailableActions = null)
 {
+    /// <summary>Заявка глазами банка.</summary>
     public static ApplicationDto From(LoanApplication a) => new(
         a.Id,
         $"A-{a.Number}",
@@ -169,7 +207,17 @@ public sealed record ApplicationDto(
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
         a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null,
-        a.InfoRequest);
+        a.InfoRequest,
+        a.Channel,
+        ApplicationAgentDto.From(a),
+        a.SubmittedAt,
+        StepFor(a, ActorRole.Underwriter),
+        a.Tranches,
+        a.TrancheAdvice,
+        ApplicationActionCatalog.For(a, ActorRole.Underwriter, DateTimeOffset.UtcNow));
+
+    /// <summary>Просрочка оферты — по текущему времени сервера: шаг показывает то, что доступно сейчас.</summary>
+    private static NextStep StepFor(LoanApplication a, ActorRole viewer) => NextSteps.For(a, viewer, DateTimeOffset.UtcNow);
 
     /// <summary>
     /// Заявка в кабинете клиента: без внутренней оценки банка — в паспорте решения нет балла, PD и грейда,
@@ -183,6 +231,26 @@ public sealed record ApplicationDto(
             Decision = a.Decision is null ? null : DecisionDto.ForClient(a.Decision),
             History = ClientHistory.Of(a),
             PendingDecision = dto.PendingDecision is { } p ? p with { ProposedBy = null, Comment = null } : null,
+            NextStep = StepFor(a, ActorRole.Client),
+            AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Client, DateTimeOffset.UtcNow),
+        };
+    }
+
+    /// <summary>
+    /// Заявка в кабинете агента: статус, шаг, условия оферты. Без внутренней оценки банка, без причин решения, разбора выписки
+    /// и сведений источников — это данные о клиенте. Файлы агент скачать не может, видит только список.
+    /// </summary>
+    public static ApplicationDto ForAgent(LoanApplication a)
+    {
+        var dto = ForClient(a);
+        return dto with
+        {
+            Checks = [],
+            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null } : null,
+            History = dto.History.Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
+            Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
+            NextStep = StepFor(a, ActorRole.Agent),
+            AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Agent, DateTimeOffset.UtcNow),
         };
     }
 }
@@ -264,9 +332,9 @@ public sealed record CashflowPointDto(DateOnly Date, decimal Balance, bool IsFor
 /// <summary>Предложение радара в кабинете клиента — паспорт решения без внутренней оценки банка.</summary>
 public sealed record RadarOfferDto(ProductCode Product, decimal Amount, bool CoversGap, DecisionDto Decision);
 
-public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOfferDto? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null)
+public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, RadarOfferDto? RadarOffer, BankExposure? ActiveOverdraft, IReadOnlyList<CashflowPointDto> Points, string? RadarNotice = null, GapCoverage? Coverage = null)
 {
-    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft) with { RadarNotice = insight.RadarNotice };
+    public static CashflowDto From(CashflowInsight insight) => From(insight.Forecast, insight.Offer, insight.ActiveOverdraft) with { RadarNotice = insight.RadarNotice, Coverage = insight.Coverage };
 
     private static CashflowDto From(CashflowForecast f, RadarOffer? offer, BankExposure? activeOverdraft) => new(
         Math.Round(f.AverageMonthlyTurnover),
@@ -281,3 +349,9 @@ public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, R
 public sealed record AssistantRequest(string Message, IReadOnlyList<AlfaVovremya.Application.Ai.ChatTurn>? History);
 
 public sealed record AiStatusDto(bool LlmAvailable, string? Model, string Mode);
+
+/// <summary>Запись журнала автономии ИИ.</summary>
+public sealed record AiActionDto(Guid Id, DateTimeOffset At, string ActorId, string CompanyInn, string Request, string Tool, int Level, string? Model, Domain.Autonomy.AiActionStatus Status, string? DecidedBy, DateTimeOffset? DecidedAt, Guid? ResultId)
+{
+    public static AiActionDto From(Domain.Autonomy.AiAction a) => new(a.Id, a.At, a.ActorId, a.CompanyInn, a.Request, a.Tool, a.Level, a.Model, a.Status, a.DecidedBy, a.DecidedAt, a.ResultId);
+}

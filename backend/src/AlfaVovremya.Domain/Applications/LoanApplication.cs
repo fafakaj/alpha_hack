@@ -1,5 +1,7 @@
+using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -10,6 +12,9 @@ public enum ApplicationSource
     Manual,
     Radar,
     Simulator,
+
+    /// <summary>Клиент оформляет предложение банка (J1).</summary>
+    BankOffer,
 }
 
 /// <summary>Согласия клиента. Без согласия на БКИ и ПДн заявку не отправить.</summary>
@@ -18,7 +23,35 @@ public sealed record ConsentSet(bool CreditBureau, bool PersonalData, bool TaxDa
     public bool CoversSubmission => CreditBureau && PersonalData && TaxData;
 }
 
-public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note);
+/// <summary>Кто привёл заявку: сам клиент или агент.</summary>
+public enum ApplicationChannel
+{
+    Direct,
+    Agent,
+}
+
+public enum ActorRole
+{
+    Client,
+    Agent,
+    Underwriter,
+
+    /// <summary>Конвейер, движок решений, АБС — действие без человека.</summary>
+    System,
+}
+
+/// <summary>Автор действия: имя для журнала, роль и идентификатор (ИНН клиента, ID агента, логин сотрудника).</summary>
+public readonly record struct Author(string Name, ActorRole Role, string? Id = null)
+{
+    public static Author Of(AgentRef agent) => new(agent.Actor, ActorRole.Agent, agent.Id);
+}
+
+/// <summary>Role и ActorId надёжно различают агента, клиента и банк; у записей до агентского канала роль проставила миграция.</summary>
+public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note, ActorRole? Role = null, string? ActorId = null);
+
+/// <summary>Условия заявки, которые готовит агент и проверяет клиент.</summary>
+public sealed record DraftTerms(ProductCode Product, decimal Amount, int TermMonths, string Purpose, bool Collateral, bool Umbrella,
+    Pledge? Pledge = null, IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null);
 
 /// <summary>Statement — итоги разобранной выписки (только у выписки 1С/CSV); сам файл лежит в хранилище документов.</summary>
 public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null);
@@ -71,6 +104,7 @@ public sealed class LoanApplication : AggregateRoot
 
     public decimal? CollateralValue { get; private set; }
     public ApplicationSource Source { get; private set; }
+    public Guid? BankOfferId { get; private set; }
     public ConsentSet Consents { get; private set; }
     public ApplicationStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -81,6 +115,11 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>Ответы источников, полученные до сбоя одного из них. После успешного обогащения — пусто, всё в <see cref="Snapshot"/>.</summary>
     public PartialSnapshot? PartialSnapshot { get; private set; }
     public Decision? Decision { get; private set; }
+    /// <summary>План траншей; пусто — одной суммой. Клиент подтверждает его вместе с редакцией черновика.</summary>
+    public IReadOnlyList<PlannedTranche>? Tranches { get; private set; }
+
+    /// <summary>Совет «частями или одной суммой» на момент подачи и что с ним сделали.</summary>
+    public TrancheAdviceRecord? TrancheAdvice { get; private set; }
     public string? IdempotencyKey { get; private set; }
 
     /// <summary>
@@ -94,7 +133,25 @@ public sealed class LoanApplication : AggregateRoot
 
     /// <summary>Крупное ручное решение, которое ждёт второй подписи (принцип четырёх глаз).</summary>
     public PendingDecision? PendingDecision { get; private set; }
+    public ApplicationChannel Channel { get; private set; }
+
+    /// <summary>Агент, который подготовил заявку (только канал Agent).</summary>
+    public string? AgentId { get; private set; }
+    public string? AgentName { get; private set; }
+    public string? AgentOrganization { get; private set; }
+
+    /// <summary>
+    /// Номер редакции черновика: растёт с каждой правкой агента. Клиент подтверждает ровно ту редакцию, которую видел.
+    /// У заявок, поданных клиентом напрямую, — 0.
+    /// </summary>
+    public int DraftRevision { get; private set; }
+
+    /// <summary>Когда заявка ушла в банк; null — черновик агента, который клиент не подтвердил.</summary>
+    public DateTimeOffset? SubmittedAt { get; private set; }
     public uint Version { get; private set; }
+
+    /// <summary>Клиент видит заявку, если она ушла в банк или агент хотя бы раз отправил её клиенту.</summary>
+    public bool VisibleToClient => SubmittedAt is not null || _history.Any(h => h.To == ApplicationStatus.AwaitingClient);
 
     public IReadOnlyList<ApplicationEvent> History => _history;
     public IReadOnlyList<ApplicationDocument> Documents => _documents;
@@ -140,45 +197,201 @@ public sealed class LoanApplication : AggregateRoot
         string actor,
         string? idempotencyKey,
         DateTimeOffset now,
-        Pledge? pledge = null)
+        Pledge? pledge = null,
+        IReadOnlyList<PlannedTranche>? tranches = null)
     {
         var catalogProduct = ProductCatalog.Get(product);
         catalogProduct.EnsureTermsAllowed(amount, termMonths);
         if (!consents.CoversSubmission)
             throw new DomainException("Для отправки заявки нужны согласия на запрос в БКИ, обработку ПДн и получение данных ФНС");
-        if (string.IsNullOrWhiteSpace(purpose) || purpose.Length > 200)
-            throw new DomainException("Укажите цель кредита (до 200 символов)");
-        catalogProduct.EnsureCollateralAllowed(collateral, pledge);
-        var withCollateral = collateral || catalogProduct.Collateral == CollateralPolicy.Required;
-
         var application = new LoanApplication
         {
             Id = Guid.CreateVersion7(now),
             CompanyInn = companyInn.Value,
-            Product = product,
-            Amount = amount,
-            TermMonths = termMonths,
-            Purpose = purpose.Trim(),
-            Collateral = withCollateral,
-            CollateralType = withCollateral ? pledge!.Type : null,
-            CollateralValue = withCollateral ? pledge!.Value : null,
-            Umbrella = umbrella,
             Source = source,
             Consents = consents,
             Status = ApplicationStatus.Submitted,
             CreatedAt = now,
             UpdatedAt = now,
+            SubmittedAt = now,
             IdempotencyKey = idempotencyKey,
         };
+        application.ApplyTerms(new DraftTerms(product, amount, termMonths, purpose, collateral, umbrella, pledge, tranches));
         var note = source == ApplicationSource.Radar ? "Из карточки радара в ленте" : null;
-        application._history.Add(new ApplicationEvent(now, null, ApplicationStatus.Submitted, actor, note));
+        application._history.Add(new ApplicationEvent(now, null, ApplicationStatus.Submitted, actor, note, ActorRole.Client, application.ClientId));
         application.Raise(new ApplicationStatusChanged(application.Id, null, ApplicationStatus.Submitted, now));
         return application;
     }
 
+    private void ApplyTerms(DraftTerms terms)
+    {
+        var product = ProductCatalog.Get(terms.Product);
+        product.EnsureTermsAllowed(terms.Amount, terms.TermMonths);
+        if (string.IsNullOrWhiteSpace(terms.Purpose) || terms.Purpose.Length > 200)
+            throw new DomainException("Укажите цель кредита (до 200 символов)");
+        product.EnsureCollateralAllowed(terms.Collateral, terms.Pledge);
+        var withCollateral = terms.Collateral || product.Collateral == CollateralPolicy.Required;
+        Product = terms.Product;
+        Amount = terms.Amount;
+        TermMonths = terms.TermMonths;
+        Purpose = terms.Purpose.Trim();
+        Collateral = withCollateral;
+        CollateralType = withCollateral ? terms.Pledge!.Type : null;
+        CollateralValue = withCollateral ? terms.Pledge!.Value : null;
+        Umbrella = terms.Umbrella;
+        Tranches = TranchePlan.Validated(terms.Product, terms.Amount, terms.TermMonths, terms.Tranches);
+    }
+
+    /// <summary>Записать показанный совет и что с ним сделали: применили, изменили, отклонили. Отказ агента — с причиной.</summary>
+    public void RecordTrancheAdvice(TrancheAdviceRecord record, Author author, DateTimeOffset now)
+    {
+        if (author.Role == ActorRole.Agent && record.Choice == TrancheAdviceChoice.Declined && string.IsNullOrWhiteSpace(record.Reason))
+            throw new DomainException("Напишите, почему совет не подошёл");
+        TrancheAdvice = record;
+        Log(new ApplicationEvent(now, Status, Status, author.Name, $"Совет «{record.AdviceText}»: {record.ChoiceText}{(record.Reason is { Length: > 0 } r ? $" — {r}" : "")}", author.Role, author.Id));
+    }
+
+    // ---------- Черновик агента: готовит агент, подтверждает клиент ----------
+
+    public static LoanApplication CreateDraft(Inn companyInn, AgentRef agent, DraftTerms terms, string? idempotencyKey, DateTimeOffset now)
+    {
+        var draft = new LoanApplication
+        {
+            Id = Guid.CreateVersion7(now),
+            CompanyInn = companyInn.Value,
+            Channel = ApplicationChannel.Agent,
+            AgentId = agent.Id,
+            AgentName = agent.Name,
+            AgentOrganization = agent.Organization,
+            DraftRevision = 1,
+            Source = terms.OfferId.HasValue ? ApplicationSource.BankOffer : ApplicationSource.Manual,
+            BankOfferId = terms.OfferId,
+            Status = ApplicationStatus.Draft,
+            CreatedAt = now,
+            UpdatedAt = now,
+            IdempotencyKey = idempotencyKey,
+        };
+        draft.ApplyTerms(terms);
+        draft._history.Add(new ApplicationEvent(now, null, ApplicationStatus.Draft, agent.Actor, "Агент создал черновик", ActorRole.Agent, agent.Id));
+        if (terms.TrancheAdvice is { } advice) draft.RecordTrancheAdvice(advice, Author.Of(agent), now);
+        return draft;
+    }
+
+    /// <summary>
+    /// Агент меняет условия. Заявка, уже отправленная клиенту, возвращается в черновик: клиент не подтвердит то, чего не видел.
+    /// </summary>
+    public void UpdateDraft(AgentRef agent, DraftTerms terms, DateTimeOffset now)
+    {
+        EnsureOwnAgent(agent);
+        if (!StatusTransitions.NotSent.Contains(Status))
+            throw new DomainException("Клиент уже подтвердил заявку — изменить её нельзя");
+        var previous = new DraftTerms(Product, Amount, TermMonths, Purpose, Collateral, Umbrella, Pledge);
+        if (terms.OfferId.HasValue && terms.OfferId != BankOfferId)
+            throw new DomainException("Привязать другое предложение к готовому черновику нельзя");
+        ApplyTerms(terms);
+        TrancheAdvice = null;
+        DraftRevision++;
+        UpdatedAt = now;
+        if (Status == ApplicationStatus.AwaitingClient)
+            MoveTo(ApplicationStatus.Draft, Author.Of(agent), "Агент забрал заявку и изменил условия", now);
+        else
+            Log(new ApplicationEvent(now, Status, Status, agent.Actor, "Агент изменил условия", ActorRole.Agent, agent.Id));
+
+        void RecordChange(string field, string before, string after)
+        {
+            if (before != after)
+                Log(new ApplicationEvent(now, Status, Status, agent.Actor,
+                    $"Изменения: редакция {DraftRevision}, {field}: {before} → {after}", ActorRole.Agent, agent.Id));
+        }
+
+        RecordChange("продукт", ProductCatalog.Get(previous.Product).Name, ProductCatalog.Get(Product).Name);
+        RecordChange("сумма, ₽", previous.Amount.ToString("0.##"), Amount.ToString("0.##"));
+        RecordChange("срок, мес.", previous.TermMonths.ToString(), TermMonths.ToString());
+        RecordChange("цель", previous.Purpose, Purpose);
+        RecordChange("залог", PledgeDescription(previous.Pledge), PledgeDescription(Pledge));
+        RecordChange("поручительство", previous.Umbrella ? "да" : "нет", Umbrella ? "да" : "нет");
+        if (terms.TrancheAdvice is { } advice) RecordTrancheAdvice(advice, Author.Of(agent), now);
+    }
+
+    private static string PledgeDescription(Pledge? pledge) => pledge is null ? "без залога"
+        : $"{(pledge.Type == Domain.Products.CollateralType.RealEstate ? "недвижимость" : "оборудование")}, {pledge.Value:0.##} ₽";
+
+    public void SendToClient(AgentRef agent, DateTimeOffset now, string? acknowledgement = null)
+    {
+        EnsureOwnAgent(agent);
+        MoveTo(ApplicationStatus.AwaitingClient, Author.Of(agent), acknowledgement ?? "Отправлена клиенту на подтверждение", now);
+    }
+
+    /// <summary>Агент удаляет свой черновик. Отправленную клиенту заявку отклоняет сам клиент.</summary>
+    public void DeleteDraft(AgentRef agent, DateTimeOffset now)
+    {
+        EnsureOwnAgent(agent);
+        if (Status != ApplicationStatus.Draft)
+            throw new DomainException("Удалить можно только черновик");
+        MoveTo(ApplicationStatus.Cancelled, Author.Of(agent), "Агент удалил черновик", now);
+    }
+
+    /// <summary>Клиент подтверждает заявку агента и сам даёт согласия: с этого момента она в банке.</summary>
+    /// <param name="revision">Редакция, которую клиент видел на экране. Другая — 409: агент успел изменить условия.</param>
+    public void ConfirmByClient(ConsentSet consents, int revision, string actor, DateTimeOffset now)
+    {
+        EnsureSeenByClient(revision);
+        if (!consents.CoversSubmission)
+            throw new DomainException("Для отправки заявки нужны согласия на запрос в БКИ, обработку ПДн и получение данных ФНС");
+        Consents = consents;
+        SubmittedAt = now;
+        MoveTo(ApplicationStatus.Submitted, Client(actor), "Клиент проверил условия и дал согласия", now);
+    }
+
+    /// <summary>Клиент возвращает заявку агенту с комментарием, что исправить.</summary>
+    public void ReturnToAgent(string? comment, int revision, string actor, DateTimeOffset now)
+    {
+        EnsureSeenByClient(revision);
+        if (string.IsNullOrWhiteSpace(comment))
+            throw new DomainException("Напишите агенту, что исправить");
+        if (comment.Length > 400)
+            throw new DomainException("Комментарий — до 400 символов");
+        MoveTo(ApplicationStatus.Draft, Client(actor), $"Клиент вернул заявку: {comment.Trim()}", now);
+    }
+
+    /// <summary>Доступ агента закончился: его неподтверждённые заявки закрываются.</summary>
+    public void CloseUnsent(string actor, string note, DateTimeOffset now)
+    {
+        if (!StatusTransitions.NotSent.Contains(Status))
+            throw new DomainException("Заявка уже ушла в банк");
+        MoveTo(ApplicationStatus.Cancelled, Client(actor), note, now);
+    }
+
+    /// <summary>Запись агента в журнал черновика: например, что предупреждения проверок он видел.</summary>
+    public void NoteByAgent(AgentRef agent, string note, DateTimeOffset now)
+    {
+        EnsureOwnAgent(agent);
+        Log(new ApplicationEvent(now, Status, Status, agent.Actor, note.Length > 500 ? note[..500] : note, ActorRole.Agent, agent.Id));
+    }
+
+    private void EnsureOwnAgent(AgentRef agent)
+    {
+        if (Channel != ApplicationChannel.Agent || AgentId != agent.Id)
+            throw new DomainException("Заявку ведёт другой агент");
+    }
+
+    private void EnsureSeenByClient(int revision)
+    {
+        if (Channel != ApplicationChannel.Agent)
+            throw new DomainException("Эту заявку подал сам клиент — подтверждать её не нужно");
+        if (Status == ApplicationStatus.Draft || (Status == ApplicationStatus.AwaitingClient && revision != DraftRevision))
+            throw new StaleVersionException("Агент изменил заявку после того, как вы её открыли. Обновите страницу и проверьте условия");
+        if (Status != ApplicationStatus.AwaitingClient)
+            throw new DomainException("Заявка уже не ждёт подтверждения");
+    }
+
+    private string ClientId => $"client:{CompanyInn}";
+    private Author Client(string actor) => new(actor, ActorRole.Client, ClientId);
+    private static Author System(string actor) => new(actor, ActorRole.System);
+
     // ---------- Шаги конвейера ----------
 
-    public void StartValidation(DateTimeOffset now) => MoveTo(ApplicationStatus.Validation, PipelineActor, null, now);
+    public void StartValidation(DateTimeOffset now) => MoveTo(ApplicationStatus.Validation, System(PipelineActor), null, now);
 
     /// <summary>
     /// Проверка полноты: без данных об оборотах (не клиент РКО и нет выписки) просим документы.
@@ -189,10 +402,10 @@ public sealed class LoanApplication : AggregateRoot
         EnsureStatus(ApplicationStatus.Validation);
         if (!account.HasStatements && !HasBankStatement)
         {
-            MoveTo(ApplicationStatus.NeedInfo, PipelineActor, "Нет данных об оборотах: компания не обслуживается в банке", now);
+            MoveTo(ApplicationStatus.NeedInfo, System(PipelineActor), "Нет данных об оборотах: компания не обслуживается в банке", now);
             return;
         }
-        MoveTo(ApplicationStatus.Enrichment, PipelineActor, null, now);
+        MoveTo(ApplicationStatus.Enrichment, System(PipelineActor), null, now);
         PartialSnapshot = (PartialSnapshot ?? PartialSnapshot.Empty) with { Account = account };
     }
 
@@ -208,7 +421,7 @@ public sealed class LoanApplication : AggregateRoot
         UpdatedAt = now;
         if (EnrichmentAttempts == 1)
             Log(new ApplicationEvent(now, Status, Status, PipelineActor,
-                $"{EnrichmentSources.NotResponding(unavailable, CompanyInn)} — повторяем запрос"));
+                $"{EnrichmentSources.NotResponding(unavailable, CompanyInn)} — повторяем запрос", ActorRole.System));
     }
 
     public void CompleteEnrichment(EnrichmentSnapshot snapshot, DateTimeOffset now)
@@ -220,17 +433,17 @@ public sealed class LoanApplication : AggregateRoot
             ? $"Данные получены после {EnrichmentAttempts} повторов"
             : $"{EnrichmentSources.NameFor(EnrichmentSources.Registry, CompanyInn)}, {EnrichmentSources.NameFor(EnrichmentSources.Statements, CompanyInn)}, "
               + $"{EnrichmentSources.RiskFlags}, {EnrichmentSources.Bureau}, обороты";
-        MoveTo(ApplicationStatus.Scoring, PipelineActor, note, now);
+        MoveTo(ApplicationStatus.Scoring, System(PipelineActor), note, now);
     }
 
     public void ApplyAutomaticDecision(Decision decision, DateTimeOffset now)
     {
         EnsureStatus(ApplicationStatus.Scoring);
-        Decision = WithValidity(decision, ToStatus(decision.Outcome), now);
+        Decision = WithValidity(decision, ToStatus(decision.Outcome), now, Tranches, Product, Amount);
         var note = decision.Outcome == Outcome.ManualReview
             ? "Нужен взгляд аналитика"
             : $"Балл {decision.Score}, PD {Text.Percent(decision.Pd)}, грейд {decision.RiskClass}";
-        MoveTo(ToStatus(decision.Outcome), EngineActor, note, now);
+        MoveTo(ToStatus(decision.Outcome), System(EngineActor), note, now);
     }
 
     /// <summary>
@@ -245,7 +458,7 @@ public sealed class LoanApplication : AggregateRoot
         StalledAt = now;
         StallReason = reason;
         UpdatedAt = now;
-        Log(new ApplicationEvent(now, Status, Status, PipelineActor, StallMessage));
+        Log(new ApplicationEvent(now, Status, Status, PipelineActor, StallMessage, ActorRole.System));
     }
 
     /// <summary>Что видит клиент, пока заявка задержана.</summary>
@@ -254,36 +467,41 @@ public sealed class LoanApplication : AggregateRoot
         : null;
 
     /// <summary>Аналитик перезапускает задержанный шаг: конвейер получит новый шаг для текущего статуса.</summary>
-    public void ResumePipeline(string actor, DateTimeOffset now)
+    public void ResumePipeline(string actor, DateTimeOffset now, string? login = null)
     {
         if (!IsStalled)
             throw new DomainException("Заявка не ждёт перезапуска: конвейер обрабатывает её сам");
         StalledAt = null;
         StallReason = null;
         UpdatedAt = now;
-        Log(new ApplicationEvent(now, Status, Status, actor, "Проверка перезапущена"));
+        Log(new ApplicationEvent(now, Status, Status, actor, "Проверка перезапущена", ActorRole.Underwriter, login));
         Raise(new PipelineResumed(Id, Status, now));
     }
 
     public void CompleteDisbursement(DateTimeOffset now) =>
-        MoveTo(ApplicationStatus.Disbursed, "АБС (симуляция)", "Договор зарегистрирован, средства зачислены", now);
+        MoveTo(ApplicationStatus.Disbursed, System("АБС (симуляция)"), "Договор зарегистрирован, средства зачислены", now);
 
     // ---------- Действия клиента ----------
 
-    public void AttachDocument(ApplicationDocument document, string actor, DateTimeOffset now)
+    public void AttachDocument(ApplicationDocument document, string actor, DateTimeOffset now) => AttachDocument(document, Client(actor), now);
+
+    /// <summary>Документ загружает клиент или агент с доступом к клиенту — автор виден в журнале.</summary>
+    public void AttachDocument(ApplicationDocument document, Author author, DateTimeOffset now)
     {
-        if (Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
+        var agentDraft = Status == ApplicationStatus.Draft && author.Role == ActorRole.Agent && author.Id == AgentId;
+        if (!agentDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
             throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
         if (_documents.Count >= 20)
             throw new DomainException("Слишком много документов в заявке");
         // Документы просил аналитик — заявка возвращается к нему; просила проверка полноты — снова на конвейер
         var backTo = InfoRequest is { ByAnalyst: true } ? ApplicationStatus.ManualReview : ApplicationStatus.Validation;
         _documents.Add(document);
+        if (agentDraft) DraftRevision++;
         UpdatedAt = now;
         if (Status == ApplicationStatus.NeedInfo)
-            MoveTo(backTo, actor, $"Загружен документ: {document.FileName}", now);
+            MoveTo(backTo, author, $"Загружен документ: {document.FileName}", now);
         else
-            Log(new ApplicationEvent(now, Status, Status, actor, $"Загружен документ: {document.FileName}"));
+            Log(new ApplicationEvent(now, Status, Status, author.Name, $"Загружен документ: {document.FileName}", author.Role, author.Id));
     }
 
     /// <summary>Срок действия оферты: дальше поток и долги клиента могли измениться, условия считаются заново.</summary>
@@ -292,7 +510,7 @@ public sealed class LoanApplication : AggregateRoot
     public void AcceptOffer(string actor, DateTimeOffset now)
     {
         EnsureOfferValid(now);
-        MoveTo(ApplicationStatus.OfferAccepted, actor, null, now);
+        MoveTo(ApplicationStatus.OfferAccepted, Client(actor), null, now);
     }
 
     /// <summary>Принять и подписать можно только действующую оферту: за 30 дней поток и долги клиента могли измениться.</summary>
@@ -304,9 +522,9 @@ public sealed class LoanApplication : AggregateRoot
     }
 
     /// <summary>Оферту, которую клиент может принять (одобрение или контроферта), ограничиваем сроком.</summary>
-    private static Decision WithValidity(Decision decision, ApplicationStatus next, DateTimeOffset now) =>
+    private static Decision WithValidity(Decision decision, ApplicationStatus next, DateTimeOffset now, IReadOnlyList<PlannedTranche>? tranches, ProductCode product, decimal requested) =>
         next is ApplicationStatus.Approved or ApplicationStatus.CounterOffer && decision.Offer is { } offer
-            ? decision with { Offer = offer with { ValidUntil = now.AddDays(OfferValidDays) } }
+            ? decision with { Offer = offer with { ValidUntil = now.AddDays(OfferValidDays), Tranches = TranchePlan.Scaled(tranches, product, requested, offer.Amount, offer.TermMonths) } }
             : decision;
 
     public void Sign(string actor, DateTimeOffset now)
@@ -314,14 +532,19 @@ public sealed class LoanApplication : AggregateRoot
         // Сначала статус (подпись не в том статусе — 409, как раньше), потом срок оферты
         StatusTransitions.EnsureAllowed(Status, ApplicationStatus.Signing);
         EnsureOfferValid(now);
-        MoveTo(ApplicationStatus.Signing, actor, "Оферта подписана (в целевом решении — с подтверждением)", now);
+        MoveTo(ApplicationStatus.Signing, Client(actor), "Оферта подписана (в целевом решении — с подтверждением)", now);
     }
 
     public void Cancel(string actor, DateTimeOffset now)
     {
         // Отзыв у аналитика снимает и решение, ждущее второй подписи: подтверждать больше нечего
-        var withdrawn = Status == ApplicationStatus.ManualReview;
-        MoveTo(ApplicationStatus.Cancelled, actor, withdrawn ? "Клиент отозвал заявку до решения аналитика" : null, now);
+        var note = Status switch
+        {
+            ApplicationStatus.ManualReview => "Клиент отозвал заявку до решения аналитика",
+            ApplicationStatus.Draft or ApplicationStatus.AwaitingClient => "Клиент отклонил заявку, подготовленную агентом",
+            _ => null,
+        };
+        MoveTo(ApplicationStatus.Cancelled, Client(actor), note, now);
         PendingDecision = null;
     }
 
@@ -334,7 +557,7 @@ public sealed class LoanApplication : AggregateRoot
     public void Expire(DateTimeOffset now)
     {
         if (!OfferExpired(now)) throw new DomainException("Оферта ещё действует");
-        MoveTo(ApplicationStatus.Cancelled, "Банк", $"Срок предложения истёк ({Decision!.Offer!.ValidUntil!.Value.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}) — заявка закрыта", now);
+        MoveTo(ApplicationStatus.Cancelled, System("Банк"), $"Срок предложения истёк ({Decision!.Offer!.ValidUntil!.Value.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}) — заявка закрыта", now);
     }
 
     // ---------- Действия андеррайтера ----------
@@ -369,11 +592,47 @@ public sealed class LoanApplication : AggregateRoot
         // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
         if (verdict is UnderwriterVerdict.Approve or UnderwriterVerdict.CounterOffer
             && decision.Offer is { } offer && ownDebt + offer.Amount >= FourEyesThreshold
-            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate), underwriter, login, comment, now))
+            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate, terms?.Tranches), underwriter, login, comment, now))
             return;
         PendingDecision = null;
-        Decision = WithValidity(decision, next, now);
-        MoveTo(next, underwriter, comment, now);
+        Decision = WithValidity(decision, next, now, terms?.Tranches is { } changed && decision.Offer is { } o ? TranchePlan.Validated(Product, o.Amount, o.TermMonths, changed) : Tranches, Product, terms?.Tranches is null ? Amount : decision.Offer?.Amount ?? Amount);
+        MoveTo(next, new Author(underwriter, ActorRole.Underwriter, login), comment, now);
+    }
+
+    /// <summary>
+    /// Предпросмотр контроферты: платёж считает тот же код, что оферту, а не экран (J16, баг 1). Минимальная ставка видна
+    /// до отправки (баг 10), а Problem — тот же отказ, который вернёт решение на этих условиях.
+    /// </summary>
+    public CounterOfferPreview PreviewCounterOffer(UnderwriterTerms terms, Func<LoanRequest, Decision>? reassess = null)
+    {
+        EnsureStatus(ApplicationStatus.ManualReview);
+        var auto = Decision ?? throw new DomainException("Нет автоматической оценки для ручного решения");
+        var product = ProductCatalog.Get(Product);
+        var amount = terms.Amount ?? Amount;
+        var term = terms.TermMonths ?? TermMonths;
+        var maxRate = product.BaseRate + MaxRiskPremium;
+        try
+        {
+            product.EnsureTermsAllowed(amount, term);
+        }
+        catch (DomainException e)
+        {
+            return new CounterOfferPreview(null, product.BaseRate, maxRate, auto.Limit, e.Message);
+        }
+        var request = Request with { Amount = amount, TermMonths = term };
+        var assessed = reassess?.Invoke(request) ?? auto;
+        var minRate = CreditPolicy.RateFor(product, assessed.Pd, request);
+        var offer = DecisionEngine.MakeOffer(product, amount, term, terms.Rate ?? minRate);
+        string? problem = null;
+        try
+        {
+            PlanManual(UnderwriterVerdict.CounterOffer, new UnderwriterTerms(amount, term, terms.Rate), reassess);
+        }
+        catch (DomainException e)
+        {
+            problem = e.Message;
+        }
+        return new CounterOfferPreview(offer, minRate, maxRate, assessed.Limit, problem);
     }
 
     /// <summary>Решение андеррайтера без изменения заявки: проверки политики и итоговые условия.</summary>
@@ -406,8 +665,8 @@ public sealed class LoanApplication : AggregateRoot
                 // Одобрение — ровно на запрошенных сумме и сроке; другие условия оформляются контрофертой, чтобы клиент их увидел и принял
                 if ((terms?.Amount is { } approveAmount && approveAmount != Amount) || (terms?.TermMonths is { } approveTerm && approveTerm != TermMonths))
                     throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
-                var rate = PolicyRate(Amount, TermMonths, out _);
-                return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
+                var rate = PolicyRate(Amount, TermMonths, out var approved);
+                return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, LimitReason = null, OfferPd = approved.Pd, OfferDscr = approved.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
             case UnderwriterVerdict.CounterOffer:
                 // По умолчанию — 70% запроса в пределах лимита модели; андеррайтер может задать свои сумму, срок и ставку
                 var amount = terms?.Amount ?? Math.Min(auto.Limit, Math.Floor(Amount * 0.7m / 100_000m) * 100_000m);
@@ -419,12 +678,12 @@ public sealed class LoanApplication : AggregateRoot
                 if (amount > Amount)
                     throw new DomainException($"Сумма контроферты не может быть больше запрошенной ({Amount:N0} ₽)");
                 product.EnsureTermsAllowed(amount, term);
-                var counterRate = PolicyRate(amount, term, out _);
-                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate), Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
+                var counterRate = PolicyRate(amount, term, out var countered);
+                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate), Alternatives = null, LimitReason = null, OfferPd = countered.Pd, OfferDscr = countered.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
             case UnderwriterVerdict.RequestInfo:
                 return (auto, ApplicationStatus.NeedInfo);
             case UnderwriterVerdict.Reject:
-                return (auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик отказал по этой заявке. Причина — в истории заявки."] }, ApplicationStatus.Rejected);
+                return (auto with { Outcome = Outcome.Rejected, Offer = null, Alternatives = null, LimitReason = null, OfferPd = null, OfferDscr = null, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик отказал по этой заявке. Причина — в истории заявки."] }, ApplicationStatus.Rejected);
             default:
                 throw new DomainException($"Неизвестное решение {verdict}");
         }
@@ -442,12 +701,12 @@ public sealed class LoanApplication : AggregateRoot
         {
             if (pending.SameAuthor(login))
                 throw new DomainException("Вторую подпись ставит другой сотрудник: решение от 50 млн ₽ принимают двое");
-            Log(new ApplicationEvent(now, Status, Status, underwriter, $"Вторая подпись: подтверждаю решение, предложенное {pending.ProposedBy}"));
+            Log(new ApplicationEvent(now, Status, Status, underwriter, $"Вторая подпись: подтверждаю решение, предложенное {pending.ProposedBy}", ActorRole.Underwriter, login));
             return true;
         }
         PendingDecision = proposal;
         UpdatedAt = now;
-        Log(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{VerdictName(verdict)}» — нужна вторая подпись (от 50 млн ₽)"));
+        Log(new ApplicationEvent(now, Status, Status, underwriter, $"Предложено решение «{VerdictName(verdict)}» — нужна вторая подпись (от 50 млн ₽)", ActorRole.Underwriter, login));
         return false;
     }
 
@@ -465,7 +724,7 @@ public sealed class LoanApplication : AggregateRoot
             throw new DomainException("Напишите, что доработать");
         PendingDecision = null;
         UpdatedAt = now;
-        Log(new ApplicationEvent(now, Status, Status, underwriter, $"Вернул на доработку решение «{VerdictName(pending.Verdict)}», предложенное {pending.ProposedBy}: {comment}"));
+        Log(new ApplicationEvent(now, Status, Status, underwriter, $"Вернул на доработку решение «{VerdictName(pending.Verdict)}», предложенное {pending.ProposedBy}: {comment}", ActorRole.Underwriter, login));
     }
 
     private static string VerdictName(UnderwriterVerdict verdict) => verdict switch
@@ -476,7 +735,7 @@ public sealed class LoanApplication : AggregateRoot
         _ => "отказать",
     };
 
-    private void MoveTo(ApplicationStatus next, string actor, string? note, DateTimeOffset now)
+    private void MoveTo(ApplicationStatus next, Author author, string? note, DateTimeOffset now)
     {
         StatusTransitions.EnsureAllowed(Status, next);
         var previous = Status;
@@ -484,7 +743,7 @@ public sealed class LoanApplication : AggregateRoot
         UpdatedAt = now;
         StalledAt = null;
         StallReason = null;
-        Log(new ApplicationEvent(now, previous, next, actor, note));
+        Log(new ApplicationEvent(now, previous, next, author.Name, note, author.Role, author.Id));
         Raise(new ApplicationStatusChanged(Id, previous, next, now));
     }
 
@@ -510,8 +769,12 @@ public sealed class LoanApplication : AggregateRoot
     };
 }
 
+/// <summary>Предпросмотр контроферты. Offer пуст, если сумма или срок вне границ продукта; Problem — почему сервер не примет эти условия.</summary>
+public sealed record CounterOfferPreview(Offer? Offer, decimal MinRate, decimal MaxRate, decimal Limit, string? Problem);
+
 /// <summary>Условия, которые андеррайтер задаёт вручную; пустое поле — взять из автоматической оценки.</summary>
-public sealed record UnderwriterTerms(decimal? Amount, int? TermMonths, decimal? Rate);
+/// <param name="Tranches">Новый план траншей в контроферте; null — прежний с теми же долями.</param>
+public sealed record UnderwriterTerms(decimal? Amount, int? TermMonths, decimal? Rate, IReadOnlyList<PlannedTranche>? Tranches = null);
 
 /// <summary>
 /// Решение, предложенное первым сотрудником и ожидающее второй подписи. ProposedBy — имя для журнала и карточки,
@@ -519,7 +782,9 @@ public sealed record UnderwriterTerms(decimal? Amount, int? TermMonths, decimal?
 /// </summary>
 public sealed record PendingDecision(UnderwriterVerdict Verdict, UnderwriterTerms? Terms, string? Comment, string ProposedBy, DateTimeOffset At, string? ProposedByLogin = null)
 {
-    public bool SameAs(PendingDecision other) => Verdict == other.Verdict && Equals(Terms, other.Terms);
+    public bool SameAs(PendingDecision other) =>
+        Verdict == other.Verdict && Equals(Terms is null ? null : Terms with { Tranches = null }, other.Terms is null ? null : other.Terms with { Tranches = null })
+        && (Terms?.Tranches ?? []).SequenceEqual(other.Terms?.Tranches ?? []);
 
     public bool SameAuthor(string login) => (ProposedByLogin ?? ProposedBy) == login;
 }

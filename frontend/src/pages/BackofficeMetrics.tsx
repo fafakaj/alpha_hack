@@ -1,7 +1,7 @@
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { api, type DecisionTimingDto, type PilotMetricsDto } from '../api/client';
+import { api, type AgentStatsDto, type DecisionTimingDto, type PilotMetricsDto } from '../api/client';
 import { AnimatedNumber } from '../components/Motion';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../domain/money';
@@ -26,6 +26,33 @@ function Timing({ title, t }: { title: string; t: DecisionTimingDto }) {
       <td className="num">{t.count}</td>
       <td className="num">{formatDuration(t.medianSeconds)}</td>
       <td className="num">{formatDuration(t.p90Seconds)}</td>
+    </tr>
+  );
+}
+
+function AgentRow({ a }: { a: AgentStatsDto }) {
+  return (
+    <tr>
+      <th scope="row">
+        {a.agent}
+        {a.organization && <div className="small muted">{a.organization}</div>}
+      </th>
+      <td className="num">{a.sent}</td>
+      <td className="num">
+        {a.confirmed} <span className="muted">· {share(a.conversion)}</span>
+      </td>
+      <td className="num">
+        {a.returned} <span className="muted">· {share(a.returnRate)}</span>
+      </td>
+      <td className="num">{formatDuration(a.toConfirm.medianSeconds)}</td>
+      <td className="num">
+        {a.rejected} <span className="muted">· {share(a.rejectionRate)}</span>
+      </td>
+      <td className="num">
+        {a.disbursed}
+        {a.disbursed > 0 && <span className="muted"> · {formatRubShort(a.disbursedVolume)}</span>}
+      </td>
+      <td className="num">{formatRubShort(a.commission)}</td>
     </tr>
   );
 }
@@ -353,6 +380,40 @@ export function BackofficeMetrics() {
           </section>
         </div>
       </div>
+
+      <section className="card" aria-labelledby="agents-title" style={{ marginTop: 20 }}>
+        <h3 id="agents-title">Агентский канал</h3>
+        <p className="small muted" style={{ margin: '4px 0 12px' }}>
+          Заявки, которые агент отправил клиенту. Время — от первой отправки до подтверждения, с доработками. Отказы — доля от решений банка. Вознаграждение
+          — гипотеза: 0,5% от выдачи, не больше 150 тыс. ₽.
+        </p>
+        {m.agentChannel.agents.length === 0 ? (
+          <p className="small muted">Агенты ещё не отправляли заявок клиентам.</p>
+        ) : (
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Показатели агентов">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Агент</th>
+                  <th className="num">Отправил</th>
+                  <th className="num">Подтвердили</th>
+                  <th className="num">Вернули</th>
+                  <th className="num">До подтверждения</th>
+                  <th className="num">Отказы банка</th>
+                  <th className="num">Выдано</th>
+                  <th className="num">Вознаграждение</th>
+                </tr>
+              </thead>
+              <tbody>
+                {m.agentChannel.agents.map((a) => (
+                  <AgentRow key={a.agentId} a={a} />
+                ))}
+                {m.agentChannel.agents.length > 1 && <AgentRow a={m.agentChannel.total} />}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="card" aria-labelledby="attention-title" style={{ marginTop: 20 }}>
         <h3 id="attention-title">Требуют внимания</h3>

@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
@@ -15,7 +16,22 @@ public sealed record RadarOffer(ProductCode Product, decimal Amount, bool Covers
 /// ActiveOverdraft — уже одобренный или выданный овердрафт: радар учитывает его лимит и не предлагает второй.
 /// RadarNotice — почему предложения нет, хотя разрыв есть (источник для оценки не ответил).
 /// </summary>
-public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null, string? RadarNotice = null);
+public sealed record CashflowInsight(CashflowForecast Forecast, RadarOffer? Offer, BankExposure? ActiveOverdraft = null, string? RadarNotice = null)
+{
+    /// <summary>
+    /// Сколько разрыва закрывает действующий овердрафт. Пусто, если закрывать нечего: нет лимита, нет разрыва
+    /// или отток структурный — овердрафт его не лечит (J16, баг 2).
+    /// </summary>
+    public GapCoverage? Coverage => ActiveOverdraft is { } active && Forecast.Gap is { Structural: false } gap
+        ? new GapCoverage(gap.Amount, Math.Min(gap.Amount, active.Amount))
+        : null;
+}
+
+/// <summary>Разрыв и его часть, которую закрывает лимит.</summary>
+public sealed record GapCoverage(decimal Gap, decimal Covered)
+{
+    public bool Full => Covered >= Gap;
+}
 
 public sealed record CompanyProfile(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover);
 
@@ -26,7 +42,8 @@ public sealed class CompanyInsightsService(
     DecisionEngine engine,
     TimeProvider clock,
     ILoanApplicationRepository? applications = null,
-    SoftCheckCache? softChecks = null)
+    SoftCheckCache? softChecks = null,
+    ILoanRepository? loans = null)
 {
     public const string RadarUnavailableNotice =
         "Кредитное бюро сейчас не отвечает, поэтому предложение по разрыву посчитаем позже. Прогноз остатка — по вашему счёту, он актуален.";
@@ -105,22 +122,12 @@ public sealed class CompanyInsightsService(
     public const string StatementAdvice =
         "Расчёт предварительный: счёт компании в другом банке. В заявке попросим выписку за 6 месяцев — решение примем по фактическим оборотам.";
 
-    /// <summary>Выданные кредиты (не овердрафт): деньги уже на счёте, и прогноз остатка должен это показать.</summary>
-    private async Task<IReadOnlyList<LoanFlow>> LoansAsync(string inn, CancellationToken ct)
-    {
-        if (applications is null) return [];
-        return (await applications.ListByCompanyAsync(inn, ct))
-            .Where(a => a is { Status: ApplicationStatus.Disbursed, Decision.Offer: not null } && a.Product != ProductCode.Overdraft)
-            .Select(a => new LoanFlow(
-                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(a.History.Last(e => e.To == ApplicationStatus.Disbursed).At, clock.LocalTimeZone).DateTime),
-                a.Decision!.Offer!.Amount,
-                a.Decision.Offer.MonthlyPayment,
-                "A-" + a.Number))
-            .ToList();
-    }
+    /// <summary>Кредиты банка: прошлое — по операциям, будущее — по настоящему графику (J3-R17).</summary>
+    private async Task<IReadOnlyList<LoanFlow>> LoansAsync(string inn, CancellationToken ct) =>
+        loans is null ? [] : [.. (await loans.ListByCompanyAsync(inn, ct)).Select(l => LoanCashflow.Of(l, Today()))];
 
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync(string inn, CancellationToken ct) =>
-        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, clock.GetUtcNow(), ct);
+        applications is null ? [] : await OwnExposures.LoadAsync(applications, inn, null, clock.GetUtcNow(), ct, loans);
 
     /// <summary>Компания по ИНН из реестра: неверный ИНН — 422, нет у источников — 404.</summary>
     public async Task<CompanyRegistration> FindAsync(string inn, CancellationToken ct) =>

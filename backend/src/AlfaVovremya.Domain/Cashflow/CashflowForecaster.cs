@@ -40,19 +40,23 @@ public sealed record CashflowForecast(
     }
 }
 
-/// <summary>Кредит нашего банка, уже выданный: сумма пришла на счёт в день выдачи, дальше раз в месяц — платёж.</summary>
-public sealed record LoanFlow(DateOnly DisbursedOn, decimal Amount, decimal MonthlyPayment, string Name)
-{
-    /// <summary>Сколько этот кредит изменил остаток к концу дня date: плюс сумма, минус платежи, наступившие к этому дню.</summary>
-    public decimal BalanceEffect(DateOnly date)
-    {
-        if (date < DisbursedOn) return 0;
-        var paid = 0;
-        while (DisbursedOn.AddMonths(paid + 1) <= date) paid++;
-        return Amount - MonthlyPayment * paid;
-    }
+/// <summary>Движение по счёту из-за кредита: плюс — выдача, минус — платёж.</summary>
+public sealed record LoanCash(DateOnly On, decimal Amount, string Name);
 
-    public bool PaymentDue(DateOnly date) => date > DisbursedOn && date.Day == DisbursedOn.AddMonths(1).Day;
+/// <summary>
+/// Кредит нашего банка в прогнозе: что уже прошло по счёту и что предстоит по графику. У овердрафта денег в день подключения нет
+/// (они приходят в дни минуса), Limit и Rate — для процентов за эти дни.
+/// </summary>
+public sealed record LoanFlow(IReadOnlyList<LoanCash> Cash, decimal Limit = 0, decimal Rate = 0)
+{
+    /// <summary>Проценты за день: только на занятую часть лимита, то есть на минус по счёту в пределах лимита.</summary>
+    public decimal InterestPerDay(decimal balance) => Limit <= 0 || balance >= 0 ? 0 : Math.Round(Math.Min(-balance, Limit) * Rate / 365, 2);
+
+    /// <summary>Сколько этот кредит изменил остаток к концу дня date.</summary>
+    public decimal BalanceEffect(DateOnly date) => Cash.Where(c => c.On <= date).Sum(c => c.Amount);
+
+    public IEnumerable<RecurringPayment> PaymentsOn(DateOnly date) =>
+        Cash.Where(c => c.On == date && c.Amount < 0).Select(c => new RecurringPayment(c.Name, -c.Amount, date.Day));
 }
 
 /// <summary>
@@ -63,6 +67,9 @@ public sealed class CashflowForecaster
 {
     public const int HistoryDays = 60;
     public const int ForecastDays = 60;
+
+    /// <summary>Окно «последних» поступлений для <see cref="AccountProfile.RecentIncomeFactor"/>.</summary>
+    public const int RecentDays = 30;
     /// <summary>Доля дней в минусе, начиная с которой отток считается структурным, а не временным разрывом.</summary>
     private const double StructuralNegativeShare = 0.4;
 
@@ -80,7 +87,7 @@ public sealed class CashflowForecaster
         for (var i = HistoryDays; i >= 1; i--)
         {
             var date = today.AddDays(-i);
-            var income = ExpectedIncome(industry, account, date) * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise);
+            var income = ExpectedIncome(industry, account, date) * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise) * (i <= RecentDays ? account.RecentIncomeFactor : 1);
             var outflows = PaymentsOn(account, date);
             running += income - outflows.Sum(p => p.Amount);
             raw.Add(new DayPoint(date, running, income, outflows, false));
@@ -90,14 +97,20 @@ public sealed class CashflowForecaster
 
         var forecast = new List<DayPoint>(ForecastDays);
         var balance = account.BalanceToday;
+        var interest = 0m;
         for (var i = 1; i <= ForecastDays; i++)
         {
             var date = today.AddDays(i);
-            var income = ExpectedIncome(industry, account, date);
+            // Спад последних 30 дней в прогнозе продолжается: оптимизм скрыл бы будущую нехватку
+            var income = ExpectedIncome(industry, account, date) * account.RecentIncomeFactor;
             var outflows = PaymentsOn(account, date);
             balance += income - outflows.Sum(p => p.Amount);
-            var credit = loans.Where(l => l.PaymentDue(date)).Select(l => new RecurringPayment($"Платёж по кредиту {l.Name}", l.MonthlyPayment, date.Day)).ToList();
-            forecast.Add(new DayPoint(date, balance + loans.Sum(l => l.BalanceEffect(date)), income, credit.Count == 0 ? outflows : [.. outflows, .. credit], true));
+            var credit = loans.SelectMany(l => l.PaymentsOn(date)).ToList();
+            // Проценты по овердрафту гасятся поступлениями, поэтому уменьшают остаток всех следующих дней
+            var end = balance + loans.Sum(l => l.BalanceEffect(date)) - interest;
+            var charged = loans.Sum(l => l.InterestPerDay(end));
+            interest += charged;
+            forecast.Add(new DayPoint(date, end - charged, income, credit.Count == 0 ? outflows : [.. outflows, .. credit], true));
         }
 
         var monthly = new List<decimal>(12);

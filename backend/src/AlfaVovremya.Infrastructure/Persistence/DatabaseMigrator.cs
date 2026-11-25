@@ -19,6 +19,7 @@ public sealed class DatabaseMigrator(IServiceScopeFactory scopes) : IHostedServi
         // Без этого EF на пустой базе сначала читает несуществующую __EFMigrationsHistory и пишет в лог fail со стектрейсом
         await db.GetService<IHistoryRepository>().CreateIfNotExistsAsync(ct);
         await db.Database.MigrateAsync(ct);
+        await ActivatorUtilities.CreateInstance<LoanBackfill>(scope.ServiceProvider).RunAsync(ct);
     }
 
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;

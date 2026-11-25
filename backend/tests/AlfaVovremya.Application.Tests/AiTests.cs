@@ -55,6 +55,13 @@ internal sealed class EchoDraftLlm : ILlmClient
     }
 }
 
+/// <summary>Инструменты без scope: в тестах без базы делить нечего.</summary>
+internal sealed class DirectToolRunner(IReadOnlyList<IAssistantTool> tools) : IAssistantToolRunner
+{
+    public Task<ToolResult> RunAsync(string tool, AssistantContext ctx, JsonElement args, CancellationToken ct) =>
+        tools.Single(t => t.Name == tool).ExecuteAsync(ctx, args, ct);
+}
+
 public class AiTests
 {
     private readonly FixedTimeProvider _clock = new();
@@ -70,12 +77,11 @@ public class AiTests
         _applications = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
     }
 
-    private CreditAssistant Assistant(ILlmClient llm) => new(
-        llm,
-        [new CashflowTool(_insights), new SimulateTool(_insights), new ProductsTool(), new ApplicationsTool(_applications), new PrepareApplicationTool()],
-        _insights,
-        _clock,
-        NullLogger<CreditAssistant>.Instance);
+    private CreditAssistant Assistant(ILlmClient llm)
+    {
+        IAssistantTool[] tools = [new CashflowTool(_insights), new SimulateTool(_insights), new ProductsTool(), new ApplicationsTool(_applications), new PrepareApplicationTool()];
+        return new CreditAssistant(llm, tools, new DirectToolRunner(tools), new AiGateMetrics(), _insights, _clock, NullLogger<CreditAssistant>.Instance);
+    }
 
     private static string Inn(string persona) => SeedPersonas.Get(persona).Inn;
 
@@ -86,6 +92,17 @@ public class AiTests
         Assert.Equal("rules", reply.Mode);
         Assert.Contains("может не хватить", reply.Text);
         Assert.Contains(reply.Actions, a => a.Kind == "apply" && a.Params["product"] == "overdraft");
+    }
+
+    [Fact]
+    public async Task Assistant_speaks_as_alfakot_and_does_not_pose_as_human()
+    {
+        var reply = await Assistant(new DisabledLlmClient()).AskAsync(Inn("coffee"), "Кто ты?", [], CancellationToken.None);
+        Assert.StartsWith("Я Альфакот, ИИ-ассистент", reply.Text);
+
+        var llm = new ScriptedLlm(ScriptedLlm.Say("Я Альфакот."));
+        await Assistant(llm).AskAsync(Inn("coffee"), "Кто ты?", [], CancellationToken.None);
+        Assert.Contains(llm.Requests[0], m => m.Role == "system" && m.Content.Contains("Ты — Альфакот, ИИ-ассистент") && m.Content.Contains("Не выдавай себя за человека"));
     }
 
     [Fact]
@@ -205,7 +222,7 @@ public class AiTests
         var pipeline = new Pipeline.PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<Pipeline.PipelineProcessor>.Instance);
         while (await pipeline.AdvanceAsync(app.Id, CancellationToken.None) == Pipeline.StepResult.Advanced) { }
 
-        var text = await new DecisionExplainer(new DisabledLlmClient(), new MemoryCache(new MemoryCacheOptions()), NullLogger<DecisionExplainer>.Instance).ExplainAsync(app, CancellationToken.None);
+        var text = await new DecisionExplainer(new DisabledLlmClient(), new MemoryCache(new MemoryCacheOptions()), new AiGateMetrics(), NullLogger<DecisionExplainer>.Instance).ExplainAsync(app, CancellationToken.None);
         Assert.Equal("rules", text.Mode);
         Assert.Contains("срок бизнеса", text.Text);
     }
@@ -220,7 +237,7 @@ public class AiTests
         var pipeline = new Pipeline.PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<Pipeline.PipelineProcessor>.Instance);
         while (await pipeline.AdvanceAsync(app.Id, CancellationToken.None) == Pipeline.StepResult.Advanced) { }
         var llm = new ScriptedLlm(ScriptedLlm.Say("Овердрафт одобрен."), ScriptedLlm.Say("Оферта принята."));
-        var explainer = new DecisionExplainer(llm, new MemoryCache(new MemoryCacheOptions()), NullLogger<DecisionExplainer>.Instance);
+        var explainer = new DecisionExplainer(llm, new MemoryCache(new MemoryCacheOptions()), new AiGateMetrics(), NullLogger<DecisionExplainer>.Instance);
 
         // Каждое открытие карточки не должно стоить вызова модели: ответ — из кэша, пока заявка не изменилась
         var first = await explainer.ExplainAsync(app, CancellationToken.None);

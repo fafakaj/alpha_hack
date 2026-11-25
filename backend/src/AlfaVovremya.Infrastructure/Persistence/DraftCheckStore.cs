@@ -1,0 +1,119 @@
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Domain.Agents;
+using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Common;
+using Microsoft.EntityFrameworkCore;
+
+namespace AlfaVovremya.Infrastructure.Persistence;
+
+public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraftCheckStore
+{
+    public static void Configure(ModelBuilder builder)
+    {
+        var check = builder.Entity<DraftCheck>();
+        check.ToTable("draft_checks");
+        check.HasKey(c => c.Id);
+        check.Property(c => c.Id).ValueGeneratedNever();
+        check.HasIndex(c => new { c.ApplicationId, c.Revision, c.Gate }).IsUnique();
+        check.Property(c => c.Gate).HasMaxLength(24);
+        check.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+        check.Property(c => c.Version).IsRowVersion();
+        check.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+    }
+
+    public static async Task TrackDraftsAsync(AppDbContext db, List<OutboxMessage> work, CancellationToken ct)
+    {
+        var changed = db.ChangeTracker.Entries<LoanApplication>()
+            .Where(e => e.Entity.Channel == ApplicationChannel.Agent && e.Entity.Status == ApplicationStatus.Draft &&
+                (e.State == EntityState.Added || e.Property(a => a.DraftRevision).IsModified))
+            .ToList();
+        foreach (var entry in changed)
+        {
+            var draft = entry.Entity;
+            if (entry.State != EntityState.Added)
+            {
+                var oldRows = await db.DraftChecks.Where(c => c.ApplicationId == draft.Id &&
+                    c.Revision != draft.DraftRevision && c.Status != CheckStatus.Superseded).ToListAsync(ct);
+                foreach (var old in oldRows) old.Status = CheckStatus.Superseded;
+            }
+            foreach (var gate in DraftGates.Types.Keys)
+            {
+                var row = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = gate };
+                db.DraftChecks.Add(row);
+                work.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = row.Id });
+            }
+        }
+
+        var grants = db.ChangeTracker.Entries<AgentMandate>()
+            .Where(e => e.Entity.DomainEvents.OfType<MandateChanged>().Any(m => m.Status == MandateStatus.Active))
+            .Select(e => e.Entity).ToList();
+        foreach (var grant in grants)
+        {
+            var affected = await (
+                from c in db.DraftChecks
+                join a in db.Applications on c.ApplicationId equals a.Id
+                where a.Status == ApplicationStatus.Draft && a.AgentId == grant.AgentId && a.CompanyInn == grant.CompanyInn
+                    && a.DraftRevision == c.Revision && c.Gate == "MANDATE_VALID"
+                select c).ToListAsync(ct);
+            foreach (var row in affected.Where(c => c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded)))
+            {
+                Reset(row);
+                work.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = row.Id });
+            }
+        }
+    }
+
+    public async Task<DraftCheckList> ReadAsync(LoanApplication draft, CancellationToken ct) =>
+        new(draft.DraftRevision, await Rows(draft).AsNoTracking().OrderBy(c => c.Gate).ToListAsync(ct));
+
+    public Task<DraftCheckList> PrepareSendAsync(LoanApplication draft, CancellationToken ct) =>
+        RefreshAsync(draft, retry: false, ct);
+
+    public Task<DraftCheckList> RetryAsync(LoanApplication draft, CancellationToken ct) =>
+        RefreshAsync(draft, retry: true, ct);
+
+    private IQueryable<DraftCheck> Rows(LoanApplication draft) =>
+        db.DraftChecks.Where(c => c.ApplicationId == draft.Id && c.Revision == draft.DraftRevision);
+
+    private async Task<DraftCheckList> RefreshAsync(LoanApplication draft, bool retry, CancellationToken ct)
+    {
+        if (draft.Status != ApplicationStatus.Draft) throw new DomainException("Для проверки нужен черновик до отправки");
+        var now = clock.GetUtcNow();
+        foreach (var entry in db.ChangeTracker.Entries<DraftCheck>()
+            .Where(e => e.State == EntityState.Unchanged && e.Entity.ApplicationId == draft.Id).ToList())
+            entry.State = EntityState.Detached;
+        var rows = await Rows(draft).ToListAsync(ct);
+        var queue = rows.Where(c =>
+            c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded) &&
+            (c.FinishedAt < now.AddDays(-1) || retry && c.Status is (CheckStatus.Warning or CheckStatus.Blocked or CheckStatus.Failed)))
+            .ToList();
+        foreach (var code in DraftGates.Types.Keys.Except(rows.Select(c => c.Gate)))
+        {
+            var missing = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = code };
+            db.DraftChecks.Add(missing);
+            rows.Add(missing);
+            queue.Add(missing);
+        }
+        foreach (var row in queue)
+        {
+            Reset(row);
+            db.Outbox.Add(new OutboxMessage { Kind = OutboxKind.DraftCheck, SubjectId = row.Id, CreatedAt = now, AvailableAt = now });
+        }
+        if (queue.Count > 0)
+        {
+            // Сериализует запрос повтора и отправку той же редакции с помощью xmin заявки.
+            db.Entry(draft).Property(a => a.UpdatedAt).IsModified = true;
+            await db.SaveChangesAsync(ct);
+        }
+        return new DraftCheckList(draft.DraftRevision, rows.OrderBy(c => c.Gate).ToList());
+    }
+
+    private static void Reset(DraftCheck row)
+    {
+        row.Status = CheckStatus.Queued;
+        row.StartedAt = row.FinishedAt = null;
+        row.Message = "Ожидает проверки";
+        row.Action = null;
+    }
+}

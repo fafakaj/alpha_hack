@@ -15,6 +15,8 @@ CONSENTS = {"creditBureau": True, "personalData": True, "taxData": True}
 
 
 def req(name, method, path, body=None, tests=None, headers=None, description="", form=None):
+    if path.startswith("/agent/") and path != "/agent/login" and "401" not in name:
+        headers = {"Authorization": "Bearer {{agentToken}}", **(headers or {})}
     if path.startswith("/backoffice/") and not path.startswith("/backoffice/login") and "401" not in name:
         headers = {"Authorization": "Bearer {{bankToken}}", **(headers or {})}
     # Кабинет компании — с токеном её сессии: {{innCoffee}} → {{tokenCoffee}} (выдаёт папка 0)
@@ -193,6 +195,12 @@ folders = [
             req("Сводка для аналитика (ИИ или правила)", "GET", "/backoffice/applications/{{factoryApp}}/copilot", tests=status_is(200)),
             req("Ставка вне коридора продукта → 422", "POST", "/backoffice/applications/{{factoryApp}}/decision",
                 {"verdict": "COUNTER_OFFER", "amount": 45000000, "rate": 0.9}, tests=status_is(422)),
+            req("Предпросмотр контроферты: платёж и минимальная ставка", "POST", "/backoffice/applications/{{factoryApp}}/decision/preview",
+                {"amount": 45_000_000, "termMonths": 96, "rate": 0.21},
+                tests=status_is(200, [
+                    "const b = pm.response.json();",
+                    "pm.test('Платёж посчитан, минимальная ставка названа', () => { pm.expect(b.offer.monthlyPayment).to.be.above(0); pm.expect(b.minRate).to.be.above(0); });",
+                ])),
             req("Решение андеррайтера: контроферта на своих условиях", "POST", "/backoffice/applications/{{factoryApp}}/decision",
                 {"verdict": "COUNTER_OFFER", "comment": "45 млн на 8 лет", "amount": 45000000, "termMonths": 96, "rate": 0.21},
                 tests=status_is(200, [
@@ -277,7 +285,243 @@ folders = [
                 tests=status_is(422, ["pm.test('Названа открытая заявка', () => pm.expect(pm.response.json().detail).to.match(/A-\\d+/));"])),
         ],
     },
+    {
+        "name": "6. Агент: ответ клиента и уведомления",
+        "item": [
+            req("Доступы агентов", "GET", "/companies/{{innLogistics}}/mandates", tests=status_is(200, [
+                "const m = pm.response.json()[0];",
+                "pm.test('Агент активен, клиент знает о вознаграждении', () => { pm.expect(m.status).to.eql('ACTIVE'); pm.expect(m.agentReceivesCommission).to.eql(true); });",
+                "pm.collectionVariables.set('mandate', m.id);",
+            ])),
+            req("Подтвердить уже действующий доступ → 422", "POST", "/companies/{{innLogistics}}/mandates/{{mandate}}/confirm", tests=status_is(422)),
+            req("Заявка агента ждёт клиента", "GET", "/companies/{{innLogistics}}/applications", tests=status_is(200, [
+                "const a = pm.response.json().find(x => x.status === 'AWAITING_CLIENT');",
+                "pm.test('Есть заявка на подтверждение', () => pm.expect(a).to.exist);",
+                "pm.collectionVariables.set('agentApp', a.id); pm.collectionVariables.set('agentRevision', a.agent.revision);",
+            ])),
+            req("Вернуть устаревшую редакцию → 409", "POST", "/companies/{{innLogistics}}/applications/{{agentApp}}/return",
+                {"comment": "Другой срок", "revision": 999}, tests=status_is(409)),
+            req("Подтвердить без согласий → 422", "POST", "/companies/{{innLogistics}}/applications/{{agentApp}}/confirm",
+                {"revision": "{{agentRevision}}"}, tests=status_is(422)),
+            req("Подтвердить заявку агента", "POST", "/companies/{{innLogistics}}/applications/{{agentApp}}/confirm",
+                {"revision": "{{agentRevision}}", "consents": CONSENTS},
+                tests=status_is(200, ["pm.test('Ушла в банк', () => pm.expect(pm.response.json().status).to.eql('SUBMITTED'));"])),
+            req("Отозвать доступ агента", "POST", "/companies/{{innLogistics}}/mandates/{{mandate}}/revoke",
+                tests=status_is(200, ["pm.test('Отозван', () => pm.expect(pm.response.json().status).to.eql('REVOKED'));"])),
+            req("Уведомления клиента", "GET", "/companies/{{innLogistics}}/notifications", tests=status_is(200, [
+                "pm.collectionVariables.set('notification', pm.response.json().items[0].id);"])),
+            req("Прочитать уведомление", "POST", "/companies/{{innLogistics}}/notifications/{{notification}}/read", tests=status_is(204)),
+            req("Прочитать все уведомления", "POST", "/companies/{{innLogistics}}/notifications/read", tests=status_is(204)),
+            req("Уведомления аналитиков", "GET", "/backoffice/notifications", tests=status_is(200, [
+                "pm.collectionVariables.set('bankNotification', pm.response.json().items[0].id);"])),
+            req("Аналитик прочитал уведомление", "POST", "/backoffice/notifications/{{bankNotification}}/read", tests=status_is(204)),
+            req("Аналитик прочитал все", "POST", "/backoffice/notifications/read", tests=status_is(204)),
+        ],
+    },
+    {
+        "name": "7. Кредит после выдачи",
+        "item": [
+            req("Мои кредиты: овердрафт кофейни", "GET", f"/companies/{coffee}/loans", tests=status_is(200, [
+                "const l = pm.response.json()[0];",
+                "pm.test('Кредит создан при выдаче', () => pm.expect(l.number).to.match(/^К-/));",
+                "pm.collectionVariables.set('loan', l.id);",
+            ])),
+            req("Портфель банка: корзины просрочки", "GET", "/backoffice/loans", tests=status_is(200, [
+                "pm.test('Пять корзин', () => pm.expect(pm.response.json().buckets).to.have.lengthOf(5));",
+            ])),
+            req("Карточка кредита в банке: сверка сходится", "GET", "/backoffice/loans/{{loan}}", tests=status_is(200, [
+                "pm.test('Остатки равны операциям', () => pm.expect(pm.response.json().discrepancies).to.eql([]));",
+            ])),
+            req("Имитация без роли аналитика → 403", "POST", "/demo/loans/{{loan}}/advance", {"months": 1, "behaviour": "MISS"},
+                headers={"Authorization": "Bearer {{tokenCoffee}}"}, tests=status_is(403)),
+            req("Имитация: месяц без платежа", "POST", "/demo/loans/{{loan}}/advance", {"months": 1, "behaviour": "MISS"},
+                headers={"Authorization": "Bearer {{bankToken}}"}, tests=status_is(202)),
+            req("Кредит: график и операции", "GET", f"/companies/{coffee}/loans/{{{{loan}}}}", tests=status_is(200)),
+            req("Платёж без Idempotency-Key → 422", "POST", f"/companies/{coffee}/loans/{{{{loan}}}}/payments", {"amount": 100}, tests=status_is(422)),
+            req("Платёж", "POST", f"/companies/{coffee}/loans/{{{{loan}}}}/payments", {"amount": 100},
+                headers={"Idempotency-Key": "{{$guid}}"}, tests=status_is(200)),
+        ],
+    },
 ]
+
+def save_id(variable):
+    return [f"pm.collectionVariables.set('{variable}', pm.response.json().id);"]
+
+
+def wait_draft_checks(label, route):
+    script = [
+        "const result = pm.response.json();",
+        "const rows = result.items;",
+        "if (!rows.length || rows.some(row => ['QUEUED', 'RUNNING'].includes(row.status))) {",
+        "  const started = Number(pm.collectionVariables.get('checkWaitStart') || Date.now());",
+        "  pm.collectionVariables.set('checkWaitStart', started);",
+        "  if (Date.now() - started < 60000) { setTimeout(() => {}, 600); pm.execution.setNextRequest(pm.info.requestName); return; }",
+        "}",
+        "pm.collectionVariables.unset('checkWaitStart');",
+        "pm.collectionVariables.set('currentChecksToken', result.token);",
+        "pm.test('Проверки текущей редакции завершены', () => {",
+        "  pm.expect(result.revision).to.eql(Number(pm.collectionVariables.get('currentDraftRevision')));",
+        "  pm.expect(rows.map(r => r.gate)).to.have.members(['CLIENT_ACTIVE','MANDATE_VALID','TERMS_ALLOWED','NO_DUPLICATE','DOCS_READY','TURNOVER_KNOWN','DATA_FRESH','OFFER_MATCH']);",
+        "  rows.forEach(r => pm.expect(['PASSED','WARNING']).to.include(r.status));",
+        "});",
+    ]
+    return req(label, "GET", route + "/checks", tests=status_is(200, script))
+
+
+company = "/companies/{{innCoffee}}"
+agent_company = "/agent/clients/{{innCoffee}}"
+applications = agent_company + "/applications"
+draft = applications + "/{{workingDraft}}"
+client_draft = company + "/applications/{{workingDraft}}"
+proposal = agent_company + "/proposals/{{proposalId}}"
+grant = company + "/mandates/{{requestedGrant}}"
+terms = {"product": "EXPRESS", "amount": 500000, "termMonths": 24, "purpose": "Кофемашина для второй стойки",
+         "collateral": False, "umbrella": False}
+save_revision = "pm.collectionVariables.set('currentDraftRevision', pm.response.json().agent.revision);"
+safe_result = [
+    "pm.test('В ответе отсутствуют внутренние оценки банка', () => {",
+    "  pm.expect(pm.response.text()).not.to.match(/\"(pd|grade|score|riskClass|bureauReport)\"\\s*:/i);",
+    "});",
+]
+
+upload = req("Агент прикладывает счёт к черновику", "POST", draft + "/documents", tests=status_is(200, [save_revision]))
+boundary = "alfa-draft-document"
+upload["request"]["header"].append({"key": "Content-Type", "value": "multipart/form-data; boundary=" + boundary})
+upload["request"]["body"] = {"mode": "raw", "raw": (
+    f'--{boundary}\r\nContent-Disposition: form-data; name="kind"\r\n\r\nOTHER\r\n'
+    f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="invoice.pdf"\r\n'
+    f'Content-Type: application/pdf\r\n\r\n%PDF-1.7 demo invoice\r\n--{boundary}--\r\n'
+)}
+
+folders.append({
+    "name": "8. Агент готовит заявку, клиент подтверждает, банк выдаёт",
+    "description": "Самостоятельный сценарий для демо-стенда с разрешённым сбросом. В Collection Runner запускайте папку целиком. Для предложений ИИ нужен Ai:MaxAutonomy=3.",
+    "item": [
+        req("Восстановить демо-данные перед агентским сценарием", "POST", "/demo/reset", tests=status_is(204, [
+            "pm.collectionVariables.unset('checkWaitStart');", "pm.collectionVariables.set('tries', 0);",
+        ])),
+        req("Клиент входит для согласований", "POST", company + "/session", {"password": "{{clientPassword}}"},
+            tests=status_is(200, ["pm.collectionVariables.set('tokenCoffee', pm.response.json().accessToken);"])),
+        *[req(f"Вход агента {login}", "POST", "/agent/login", {"login": login, "password": "{{agentPassword}}"},
+              tests=status_is(200, [f"pm.collectionVariables.set('{token}', pm.response.json().accessToken);",
+                                   "pm.test('Срок токена — 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"]))
+          for login, token in (("demin", "agentToken"), ("sokolova", "secondAgentToken"))],
+        req("Профиль агента", "GET", "/agent/me", tests=status_is(200, [
+            "pm.test('Вошёл Дёмин', () => pm.expect(pm.response.json().id).to.eql('agent-2'));",
+        ])),
+        req("Кабинет агента без входа → 401", "GET", "/agent/tasks", tests=status_is(401)),
+        req("Клиенту кабинет агента закрыт → 403", "GET", "/agent/tasks",
+            headers={"Authorization": "Bearer {{tokenCoffee}}"}, tests=status_is(403)),
+        req("Запросить у кофейни доступ на 30 дней", "POST", "/agent/mandates",
+            {"inn": "{{innCoffee}}", "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS", "UPLOAD_DOCUMENTS"], "termDays": 30},
+            tests=status_is(200, save_id("requestedGrant"))),
+        req("Реквизиты до согласия клиента → 404", "GET", agent_company, tests=status_is(404)),
+        req("Клиент подтверждает доступ Дёмину", "POST", grant + "/confirm", tests=status_is(200)),
+        req("Клиенты агента", "GET", "/agent/clients", tests=status_is(200)),
+        req("Реквизиты клиента после согласия", "GET", agent_company, tests=status_is(200, safe_result)),
+        req("Агент подбирает продукты", "POST", agent_company + "/recommendations",
+            {"text": "нужно 500 тыс. рублей на оборудование"}, tests=status_is(200, safe_result)),
+        req("Агент рассчитывает условия", "POST", agent_company + "/simulations",
+            {"product": "EXPRESS", "amount": 500000, "termMonths": 24, "collateral": False, "umbrella": False},
+            tests=status_is(200, safe_result)),
+        req("Создать запасной черновик", "POST", applications, terms, tests=status_is(200, save_id("spareDraft"))),
+        req("Отменить запасной черновик", "POST", applications + "/{{spareDraft}}/cancel", tests=status_is(200)),
+        req("Предложение ИИ по запросу агента", "POST", agent_company + "/proposals",
+            {"text": "Нужно 500 тыс. рублей на оборудование на 24 месяца"},
+            tests=status_is(200, save_id("proposalId") + ["pm.test('Требуется подтверждение', () => pm.expect(pm.response.json().level).to.eql(2));"])),
+        req("Журнал предложений", "GET", agent_company + "/proposals", tests=status_is(200)),
+        req("Чужое предложение недоступно → 404", "POST", proposal + "/confirm",
+            headers={"Authorization": "Bearer {{secondAgentToken}}"}, tests=status_is(404)),
+        req("Агент подтверждает создание черновика", "POST", proposal + "/confirm", tests=status_is(200, [
+            "pm.test('Создан черновик', () => pm.expect(pm.response.json().status).to.eql('DRAFT'));",
+        ])),
+        req("Агент отменяет создание до первой отправки", "POST", proposal + "/undo", tests=status_is(200)),
+        req("Создать рабочий черновик", "POST", applications, terms, headers={"Idempotency-Key": "{{$guid}}"},
+            tests=status_is(200, save_id("workingDraft") + [save_revision])),
+        req("Список своих заявок", "GET", "/agent/applications", tests=status_is(200)),
+        req("Задачи с очередностью", "GET", "/agent/tasks", tests=status_is(200)),
+        req("Открыть карточку агента", "GET", draft, tests=status_is(200, safe_result)),
+        req("Другому агенту заявка недоступна → 404", "GET", draft, headers={"Authorization": "Bearer {{secondAgentToken}}"}, tests=status_is(404)),
+        req("Подсказка к черновику", "GET", draft + "/hint", tests=status_is(200)),
+        wait_draft_checks("Дождаться первых проверок", draft),
+        req("Предложить повтор проверок", "POST", draft + "/proposals", {"tool": "RETRY_CHECKS"},
+            tests=status_is(200, save_id("retryProposal"))),
+        req("Подтвердить повтор проверок", "POST", agent_company + "/proposals/{{retryProposal}}/confirm", tests=status_is(200)),
+        wait_draft_checks("Дождаться проверок после действия ИИ", draft),
+        req("Агент повторяет проверки вручную", "POST", draft + "/checks/retry", tests=status_is(200)),
+        wait_draft_checks("Дождаться повторных проверок", draft),
+        req("Предупреждения требуют подтверждения → 422", "POST", draft + "/send?expectedRevision={{currentDraftRevision}}&checkToken={{currentChecksToken}}", tests=status_is(422)),
+        upload,
+        req("Уменьшить сумму до 450 тыс. ₽", "PUT", draft, {**terms, "amount": 450000}, tests=status_is(200, [save_revision])),
+        wait_draft_checks("Дождаться проверок изменённой редакции", draft),
+        req("Отправить клиенту с подтверждением предупреждений", "POST", draft + "/send?expectedRevision={{currentDraftRevision}}&checkToken={{currentChecksToken}}&acknowledgeWarnings=true", tests=status_is(200)),
+        req("Клиент видит краткий итог", "GET", client_draft + "/draft-checks", tests=status_is(200, [
+            "pm.test('Внутренний протокол скрыт', () => pm.expect(pm.response.json()).not.to.have.property('items'));",
+        ])),
+        req("Клиент подтверждает условия и согласия", "POST", client_draft + "/confirm",
+            {"revision": "{{currentDraftRevision}}", "consents": CONSENTS}, tests=status_is(200)),
+        req("Ждём решение по агентской заявке", "GET", client_draft, tests=wait_status("innCoffee", "workingDraft", ["APPROVED", "COUNTER_OFFER"])),
+        req("Агент не принимает оферту → 403", "POST", client_draft + "/offer/accept", headers={"Authorization": "Bearer {{agentToken}}"}, tests=status_is(403)),
+        req("Клиент принимает оферту по агентской заявке", "POST", client_draft + "/offer/accept", tests=status_is(200)),
+        req("Клиент подписывает агентскую заявку", "POST", client_draft + "/sign", tests=status_is(200)),
+        req("Ждём выдачу по агентской заявке", "GET", client_draft, tests=wait_status("innCoffee", "workingDraft", ["DISBURSED"])),
+        req("Агент видит статус кредита", "GET", draft + "/loan", tests=status_is(200, [
+            "pm.test('Только статус кредита', () => pm.expect(pm.response.json()).to.deep.equal({status:'ACTIVE'}));",
+        ])),
+        req("Комиссия за выданный кредит", "GET", "/agent/commissions", tests=status_is(200, [
+            "const earned = pm.response.json().filter(c => c.applicationId === pm.collectionVariables.get('workingDraft'));",
+            "pm.test('Вознаграждение начислено один раз', () => { pm.expect(earned.length).to.eql(1); pm.expect(earned[0].amount).to.be.above(0); });",
+        ])),
+        req("Уведомления агента", "GET", "/agent/notifications", tests=status_is(200, [
+            "pm.collectionVariables.set('agentNotification', pm.response.json().items[0].id);",
+        ])),
+        req("Агент читает уведомление", "POST", "/agent/notifications/{{agentNotification}}/read", tests=status_is(204)),
+        req("Агент читает остальные уведомления", "POST", "/agent/notifications/read", tests=status_is(204)),
+        req("Клиент отзывает разрешение", "POST", grant + "/revoke", tests=status_is(200)),
+        req("После отзыва заявка недоступна → 404", "GET", draft, tests=status_is(404)),
+    ],
+})
+
+# 8. Сценарий продаж и остальные методы. Покрыты все методы контракта: которых нет в сценариях, добавляем сами —
+# с несуществующим ID и проверкой, что сервер отвечает понятной ошибкой (не 5xx)
+folders.append({
+    "name": "8. Предложения банка",
+    "item": [
+        req("Вход менеджера", "POST", "/backoffice/login", {"login": "manager", "password": "alfa-demo"}, tests=status_is(200, ["pm.collectionVariables.set('managerToken', pm.response.json().accessToken);"])),
+        req("Расчёт предложений", "POST", "/backoffice/offers/scan", {}, headers={"Authorization": "Bearer {{managerToken}}"}, tests=status_is(200)),
+        req("Возможности менеджера: без PD", "GET", "/backoffice/offers", headers={"Authorization": "Bearer {{managerToken}}"}, tests=status_is(200, ["pm.test('Нет PD', () => pm.expect(pm.response.text()).to.not.include('\"pd\"'));"])),
+        req("Менеджеру заявки закрыты → 403", "GET", "/backoffice/applications", headers={"Authorization": "Bearer {{managerToken}}"}, tests=status_is(403)),
+    ],
+})
+OPENAPI = json.loads((OUT.parent / "openapi.json").read_text(encoding="utf-8"))
+NO_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def covered(method, path):
+    parts = path.split("/")
+    for folder in folders:
+        for item in folder["item"]:
+            request = item["request"]
+            url = request["url"].split("}}", 1)[-1].split("?")[0].split("/")
+            if request["method"] == method and len(url) == len(parts) and all(a == b or a.startswith("{") for a, b in zip(parts, url)):
+                return True
+    return False
+
+
+rest = []
+for path, operations in OPENAPI["paths"].items():
+    for method, operation in operations.items():
+        if method not in ("get", "post", "put", "patch", "delete") or covered(method.upper(), path):
+            continue
+        short = path.removeprefix("/api/v1")
+        target = re.sub(r"\{inn\}", "{{innCoffee}}", short)
+        target = re.sub(r"\{no\}", "2", re.sub(r"\{(id|rid|oid|documentId)\}", NO_ID, target))
+        headers = None
+        if target.startswith("/backoffice/") or target.startswith("/demo/income"):
+            headers = {"Authorization": "Bearer {{managerToken}}" if "/offers" in target or "/campaigns" in target else "Bearer {{bankToken}}"}
+        rest.append(req(operation.get("summary", short)[:120], method.upper(), target, {} if method in ("post", "put") else None, headers=headers,
+                        tests=["pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"]))
+folders.append({"name": "9. Остальные методы: ошибки понятны", "item": rest})
 
 collection = {
     "info": {
@@ -295,6 +539,11 @@ collection = {
         {"key": "tries", "value": "0"},
         {"key": "bankToken", "value": ""},
         {"key": "marketingToken", "value": ""},
+        {"key": "agentPassword", "value": "alfa-demo"},
+        {"key": "agentToken", "value": ""},
+        {"key": "secondAgentToken", "value": ""},
+
+        {"key": "managerToken", "value": ""},
         {"key": "clientPassword", "value": "alfa-demo"},
         {"key": "tokenCoffee", "value": ""},
         {"key": "tokenLogistics", "value": ""},

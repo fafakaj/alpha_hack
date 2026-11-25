@@ -182,7 +182,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         await using (var scope = services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            db.Outbox.Add(new OutboxMessage { ApplicationId = id, Step = nameof(ApplicationStatus.Submitted), CreatedAt = _clock.GetUtcNow(), AvailableAt = _clock.GetUtcNow() });
+            db.Outbox.Add(new OutboxMessage { SubjectId = id, Step = nameof(ApplicationStatus.Submitted), CreatedAt = _clock.GetUtcNow(), AvailableAt = _clock.GetUtcNow() });
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
         var before = (await LoadAsync(services, id)).History.Count;
@@ -200,7 +200,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         await using var lagging = postgres.CreateServices(new FixedTimeProvider(DateTimeOffset.UtcNow.AddHours(-1)), o => o.LeaseSeconds = 60);
         await using var rushing = postgres.CreateServices(new FixedTimeProvider(DateTimeOffset.UtcNow.AddMinutes(2)), o => o.LeaseSeconds = 60);
-        var message = new OutboxMessage { ApplicationId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow, AvailableAt = DateTimeOffset.UtcNow.AddSeconds(-1) };
+        var message = new OutboxMessage { SubjectId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow, AvailableAt = DateTimeOffset.UtcNow.AddSeconds(-1) };
         await using (var scope = lagging.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -271,7 +271,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         var now = DateTimeOffset.UtcNow;
         OutboxMessage Message(int createdDaysAgo, int? processedDaysAgo, string? error = null) => new()
         {
-            ApplicationId = Guid.NewGuid(),
+            SubjectId = Guid.NewGuid(),
             CreatedAt = now.AddDays(-createdDaysAgo),
             AvailableAt = now.AddDays(-createdDaysAgo),
             ProcessedAt = processedDaysAgo is { } days ? now.AddDays(-days) : null,
@@ -301,7 +301,7 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         // Dead letter — след ошибки для разбора: обработано (повторы исчерпаны) и с причиной
         var deadLetter = new OutboxMessage
         {
-            ApplicationId = Guid.NewGuid(),
+            SubjectId = Guid.NewGuid(),
             CreatedAt = now.AddDays(-40),
             AvailableAt = now.AddDays(-40),
             ProcessedAt = now.AddDays(-30),
@@ -342,18 +342,18 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var messages = Enumerable.Range(0, count)
-            .Select(_ => new OutboxMessage { ApplicationId = Guid.NewGuid(), CreatedAt = _clock.GetUtcNow(), AvailableAt = _clock.GetUtcNow() })
+            .Select(_ => new OutboxMessage { SubjectId = Guid.NewGuid(), CreatedAt = _clock.GetUtcNow(), AvailableAt = _clock.GetUtcNow() })
             .ToList();
         db.Outbox.AddRange(messages);
         await db.SaveChangesAsync();
-        return messages.Select(m => m.ApplicationId).ToList();
+        return messages.Select(m => m.SubjectId).ToList();
     }
 
     private static async Task<List<Guid>> LeaseAllAsync(OutboxWorker worker)
     {
         var leased = new List<Guid>();
         while (await worker.LeaseAsync(CancellationToken.None) is { Count: > 0 } batch)
-            leased.AddRange(batch.Select(m => m.ApplicationId));
+            leased.AddRange(batch.Select(m => m.SubjectId));
         return leased;
     }
 
@@ -392,6 +392,8 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) => inner.FindAsync(id, ct);
         public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) => inner.FindByIdempotencyKeyAsync(companyInn, key, ct);
         public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct) => inner.ListByCompanyAsync(companyInn, ct);
+        public Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) => inner.ListAgentChannelAsync(limit, ct);
+        public Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) => inner.ListByAgentAsync(agentId, ct);
         public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) => inner.ListAsync(status, limit, ct);
         public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) => inner.ListStalledAsync(limit, ct);
         public void Add(LoanApplication application) => inner.Add(application);

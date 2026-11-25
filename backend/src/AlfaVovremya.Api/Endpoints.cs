@@ -5,6 +5,7 @@ using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Application.Recommendations;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Infrastructure.Persistence;
@@ -61,6 +62,12 @@ public static class Endpoints
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
             .RequiresClient()
             .WithSummary("Симулятор «а что если»: тот же движок решений, ничего не сохраняется");
+        companies.MapPost("/{inn}/tranche-advice", (TrancheAdviceRequest r, TimeProvider clock) => r.Calculate(clock))
+            .RequireRateLimiting("client")
+            .Produces<TrancheAdviceResult>().Produces(StatusCodes.Status204NoContent)
+            .Problems(BadRequest, Unprocessable, TooManyRequests)
+            .RequiresClient()
+            .WithSummary("Частями или одной суммой: совет по правилам, план и выгода в рублях. 204 — продукт только одной суммой");
         companies.MapPost("/{inn}/recommendations", (string inn, RecommendationRequest r, ProductRecommender s, CancellationToken ct) =>
                 s.RecommendAsync(inn, new NeedRequest(Limit(r.Text, NeedParser.MaxTextLength), r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct))
             .RequireRateLimiting("assistant")
@@ -86,7 +93,7 @@ public static class Endpoints
                 var consents = r.Consents ?? throw new DomainException("Передайте согласия (consents): на запрос в БКИ, обработку персональных данных и налоговой тайны");
                 var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose ?? "", r.Collateral, r.Umbrella,
                     new ConsentSet(consents.CreditBureau, consents.PersonalData, consents.TaxData), r.Source,
-                    PledgeInput.From(r.CollateralType, r.CollateralValue));
+                    PledgeInput.From(r.CollateralType, r.CollateralValue), r.Tranches, r.TrancheAdvice, r.OfferId);
                 var (application, replayed) = await s.SubmitOrReplayAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
                 // Повтор с тем же ключом ничего не создал — 200 с той же заявкой
                 return replayed
@@ -151,6 +158,11 @@ public static class Endpoints
 
         api.MapBackofficeAuth();
         api.MapClientSession();
+        api.MapClientAgentApi();
+        api.MapAgentApi();
+        api.MapClientDraftChecks();
+        api.MapLoanApi();
+        api.MapOfferApi();
         api.MapFeedApi();
         api.MapMetricsApi();
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequiresAnalyst();
@@ -161,7 +173,7 @@ public static class Endpoints
                 (await s.ListStalledAsync(ct)).Select(ApplicationDto.From))
             .WithSummary("Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска");
         backoffice.MapPost("/applications/{id:guid}/retry", async (Guid id, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct)))
+                ApplicationDto.From(await s.RetryPipelineAsync(id, BackofficeAuth.Actor(user), ct, BackofficeAuth.Login(user))))
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля");
         backoffice.MapGet("/applications/{id:guid}", async (Guid id, LoanApplicationService s, CancellationToken ct) =>
@@ -175,7 +187,7 @@ public static class Endpoints
             {
                 var document = (await s.GetAsync(id, ct)).Documents.FirstOrDefault(d => d.Id == documentId)
                     ?? throw new NotFoundException($"Документ {documentId} не найден в заявке");
-                var content = await store.GetAsync(documentId, ct) ?? throw new NotFoundException("Файл документа не сохранён");
+                var content = await store.OpenAsync(documentId, ct) ?? throw new NotFoundException("Файл документа не сохранён");
                 return Results.File(content, document.ContentType, document.FileName);
             })
             .Produces(StatusCodes.Status200OK, typeof(byte[]), "application/octet-stream")
@@ -185,8 +197,15 @@ public static class Endpoints
                 ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms, BackofficeAuth.Login(user))))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable)
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
+        backoffice.MapPost("/applications/{id:guid}/decision/preview", async (Guid id, DecisionPreviewRequest r, LoanApplicationService s, CancellationToken ct) =>
+                await s.PreviewCounterOfferAsync(id, new UnderwriterTerms(r.Amount, r.TermMonths, r.Rate), ct))
+            .Problems(BadRequest, NotFound, Unprocessable)
+            .WithSummary("Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет");
 
         var ai = api.MapGroup("").WithTags("ИИ");
+        ai.MapGet("/backoffice/ai-actions", async (AlfaVovremya.Application.Autonomy.AgentAutopilot autopilot, CancellationToken ct) => (await autopilot.JournalAsync(ct)).Select(AiActionDto.From))
+            .RequiresAnalyst()
+            .WithSummary("Журнал автономии: что предложил ИИ, на каком уровне и что решил человек");
         ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>
             {
                 var available = await llm.IsAvailableAsync(ct);
@@ -195,8 +214,9 @@ public static class Endpoints
             .RequireRateLimiting("catalog")
             .CachedFor(60)
             .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
-        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, CreditAssistant assistant, CancellationToken ct) =>
-                assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct))
+        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
+                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct, preview), ct))
+            .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
             .RequiresClient()
@@ -207,22 +227,29 @@ public static class Endpoints
             .Problems(NotFound)
             .WithSummary("Сводка рисков для андеррайтера. Решение остаётся за человеком");
 
-        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, LoanApplicationService s, SoftCheckCache softChecks, CancellationToken ct) =>
+        api.MapPost("/demo/reset", async (IConfiguration config, AppDbContext db, DemoData demo, SoftCheckCache softChecks, CancellationToken ct) =>
             {
                 // Только для демо-стенда: на проде выключается Demo:AllowReset=false
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 softChecks.Clear();
                 await db.Outbox.ExecuteDeleteAsync(ct);
+                await db.AiActions.ExecuteDeleteAsync(ct);
                 await db.DocumentContents.ExecuteDeleteAsync(ct);
-                await db.Applications.ExecuteDeleteAsync(ct);
+                await db.DocumentObjects.ExecuteDeleteAsync(ct); // сами файлы в хранилище уберёт DocumentSweep
+                await db.Notifications.ExecuteDeleteAsync(ct);
+                await db.AgentMandates.ExecuteDeleteAsync(ct);
+                await db.BankOffers.ExecuteDeleteAsync(ct);
+                await db.OfferCampaigns.ExecuteDeleteAsync(ct);
+                await db.OfferPreferences.ExecuteDeleteAsync(ct);
+                await db.Applications.ExecuteDeleteAsync(ct); // вместе с журналом и вознаграждениями (каскад)
                 await FeedSeeder.ResetAsync(db, ct);
-                await DemoSeeder.SeedFactoryAsync(s, ct);
+                await demo.SeedAsync(ct);
                 return Results.NoContent();
             })
             .RequireRateLimiting("reads")
             .Produces(StatusCodes.Status204NoContent)
             .Produces(NotFound)
-            .WithTags("Демо").WithSummary("Сбросить демо-данные и положить заявку завода в очередь");
+            .WithTags("Демо").WithSummary("Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах");
 
         api.MapGet("/demo/statements/{inn}", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
@@ -238,6 +265,19 @@ public static class Endpoints
             .RequireRateLimiting("reads")
             .Problems(NotFound, Unprocessable, TooManyRequests, Unavailable)
             .WithTags("Демо").WithSummary("Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента)");
+
+        api.MapPost("/demo/companies", async (DemoCompanyRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
+            {
+                // Компания теста: своя у каждого, поэтому тесты не зависят друг от друга. Только на демо-стенде, как сброс
+                if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
+                var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
+                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/companies", new { inn = new Inn(r.Inn).Value, r.Template }, ct);
+                return response.IsSuccessStatusCode ? Results.NoContent() : Results.NotFound();
+            })
+            .RequireRateLimiting("reads")
+            .Produces(StatusCodes.Status204NoContent).Produces(NotFound)
+            .Problems(BadRequest, Unprocessable)
+            .WithTags("Демо").WithSummary("Добавить компанию по образцу демо-персоны (template: coffee | logistics | construction | retail | factory)");
 
         api.MapPost("/demo/faults", async (FaultRequest r, IHttpClientFactory http, IConfiguration config, SoftCheckCache softChecks, CancellationToken ct) =>
             {
@@ -287,7 +327,7 @@ public static class Endpoints
     }
 
     /// <summary>Enum из query/формы: принимаем и "MANUAL_REVIEW" (как в JSON), и "ManualReview".</summary>
-    private static T? ParseEnum<T>(string? value) where T : struct, Enum =>
+    internal static T? ParseEnum<T>(string? value) where T : struct, Enum =>
         Enum.TryParse<T>(value?.Replace("_", ""), ignoreCase: true, out var parsed) ? parsed : null;
 
     /// <summary>

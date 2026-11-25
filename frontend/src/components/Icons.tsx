@@ -37,12 +37,6 @@ export const DocIcon = (p: IconProps) => (
     <path d="M14 3v5h5M10 13h6M10 17h6" />
   </Svg>
 );
-export const ChatIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M4 5h16v11H9l-5 4z" />
-    <path d="M8 10h8M8 13h5" />
-  </Svg>
-);
 export const SparkIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" />

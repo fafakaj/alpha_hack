@@ -18,6 +18,14 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
 {
     public FixedTimeProvider Clock { get; } = new();
 
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        // У каждой фабрики своя тестовая база. Возвращённые в пул подключения больше не нужны.
+        using var connection = new NpgsqlConnection(connectionString);
+        NpgsqlConnection.ClearPool(connection);
+    }
+
     /// <summary>Пароль демо-компаний на тестовом стенде.</summary>
     public const string DemoPassword = "demo-pass";
 

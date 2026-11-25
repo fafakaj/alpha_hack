@@ -4,15 +4,22 @@ import { Typography } from '@alfalab/core-components/typography';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../api/client';
+import { DraftConfirmation } from './ClientAgents';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../components/DecisionPassport';
+import { GatedButton } from '../components/Gated';
+import { LoanOfApplication } from '../components/LoanBits';
+import { OverdraftCost } from '../components/OverdraftCost';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Mascot } from '../components/Mascot';
 import { LiveTracker, shownStatus, useReplayedStage } from '../components/LiveTracker';
 import { StatusBadge } from '../components/StatusBadge';
+import { counterOfferHint, gapCoverageText } from '../domain/calculator';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../domain/money';
 import { productById } from '../domain/products';
 import { STATUS_LABEL, stageOf } from '../domain/status';
 import type { LoanApplication, Offer } from '../domain/types';
 import { useStore } from '../state/store';
+import { useBankCashflow } from '../state/usePersona';
 
 export function ApplicationPage() {
   const { id } = useParams();
@@ -71,7 +78,7 @@ function ApplicationView({ app: actualApp }: { app: LoanApplication }) {
                       <b>{STATUS_LABEL[e.to]}</b>
                       {e.note && <div className="muted">{e.note}</div>}
                     </td>
-                    <td className="muted">{clientActor(e.actor)}</td>
+                    <td className="muted">{e.role === 'AGENT' ? e.actor : clientActor(e.actor)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -92,6 +99,7 @@ function clientActor(actor: string): string {
 function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boolean }) {
   if (revolving) {
     return (
+      <>
       <div className="row" style={{ gap: 28 }}>
         <span>
           <span className="label">Лимит</span>
@@ -113,14 +121,9 @@ function OfferView({ offer, revolving = false }: { offer: Offer; revolving?: boo
           <br />
           <b>автоматически с поступлений</b>
         </span>
-        {offer.limitFeePerYear !== undefined && offer.limitFeePerYear > 0 && (
-          <span>
-            <span className="label">Плата за лимит</span>
-            <br />
-            <b>{formatRub(offer.limitFeePerYear)} в год</b>
-          </span>
-        )}
       </div>
+      {offer.revolving && <OverdraftCost cost={offer.revolving} />}
+      </>
     );
   }
   return (
@@ -241,9 +244,24 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // Заявку готовит агент. Кнопки «Подтвердить» и «Вернуть» — задача B6: POST …/confirm и …/return уже есть в API
+  if (app.status === 'DRAFT') {
+    return (
+      <div className="card">
+        <h3>Агент готовит заявку</h3>
+        <p className="muted">Она ещё не отправлена в банк. Когда черновик будет готов, вы проверите условия и решите, подавать ли заявку.</p>
+      </div>
+    );
+  }
+
+  if (app.status === 'AWAITING_CLIENT') {
+    return <DraftConfirmation key={app.id + ':' + app.agent?.revision} application={app} />;
+  }
+
   if (['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(app.status)) {
     return (
       <div className="card">
+        <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Работаем над заявкой</h3>
         <p className="muted">Ничего делать не нужно — статус обновится сам. Обычно решение по этому продукту приходит {productById(app.productId).decisionTime}.</p>
       </div>
@@ -289,6 +307,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'MANUAL_REVIEW') {
     return (
       <div className="card">
+        <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Решение примет кредитный аналитик</h3>
         {/* Почему заявка у аналитика и сколько ждать — из совета движка: сумма, поручительство, политика */}
         {(app.decision?.advice ?? []).map((a) => (
@@ -330,7 +349,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
             </p>
           )}
           {app.status === 'COUNTER_OFFER' && (
-            <p className="small">Вы просили {formatRubShort(app.amount)}. Банк подобрал вариант, при котором поток бизнеса покрывает платежи с запасом.</p>
+            <p className="small">Вы просили {formatRubShort(app.amount)}. {d.decidedBy === 'auto' ? `${counterOfferHint(d)}.` : 'Условия предложил аналитик.'}</p>
           )}
           <RiskStats decision={d} />
           {app.status !== 'REJECTED' && (
@@ -358,7 +377,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           <Explain applicationId={app.id} inn={app.companyInn} />
           <DecisionPassport decision={d} />
         </div>
-        {app.status === 'COUNTER_OFFER' && d.alternatives.length > 1 && (
+        {app.status === 'COUNTER_OFFER' && d.alternatives.length > 0 && (
           <div className="card">
             <Alternatives
               decision={d}
@@ -380,6 +399,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   if (app.status === 'SIGNING') {
     return (
       <div className="card">
+        <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Регистрируем договор</h3>
         <p className="muted">Ещё несколько секунд — и деньги будут на счёте.</p>
       </div>
@@ -388,13 +408,12 @@ function ActionPanel({ app }: { app: LoanApplication }) {
 
   if (app.status === 'DISBURSED' && d?.offer && app.productId === 'overdraft') {
     return (
-      <div className="card">
-        <h3>Овердрафт {formatRubShort(d.offer.amount)} подключён</h3>
-        <p className="muted">
-          Когда на счёте не хватит денег на платёж, банк доплатит из лимита. Проценты — только за дни в минусе, долг гасится автоматически с
-          ближайших поступлений{d.offer.limitFeePerYear ? `; плата за лимит — ${formatRub(d.offer.limitFeePerYear)} в год` : ''}. Прогнозируемый кассовый разрыв закрыт.
-        </p>
-      </div>
+      <>
+        <OverdraftConnected offer={d.offer} />
+        <div className="card">
+          <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
+        </div>
+      </>
     );
   }
 
@@ -402,8 +421,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
     return (
       <div className="card">
         <h3>{formatRub(d.offer.amount)} на вашем счёте</h3>
-        <p className="muted">Первый платёж — через месяц. Если поступления снизятся, мы предупредим заранее и предложим сдвинуть платёж.</p>
-        <Schedule offer={d.offer} />
+        <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
       </div>
     );
   }
@@ -433,6 +451,22 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   );
 }
 
+/** Овердрафт подключён. Про разрыв говорим, только если он есть в прогнозе и лимит его закрывает — целиком или частью */
+function OverdraftConnected({ offer }: { offer: Offer }) {
+  const { coverage } = useBankCashflow();
+  const gap = gapCoverageText(coverage);
+  return (
+    <div className="card">
+      <h3>Овердрафт {formatRubShort(offer.amount)} подключён</h3>
+      <p className="muted">
+        Когда на счёте не хватит денег на платёж, банк доплатит из лимита. Проценты — только за дни в минусе, долг гасится автоматически с ближайших
+        поступлений.{gap && ` ${gap}`}
+      </p>
+      {offer.revolving && <OverdraftCost cost={offer.revolving} />}
+    </div>
+  );
+}
+
 /** Подпись — после того как клиент увидел все условия: график платежей (или условия лимита) и подтверждение, что он с ними ознакомлен */
 function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boolean; onSign: () => void }) {
   const [agreed, setAgreed] = useState(false);
@@ -444,7 +478,6 @@ function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boole
         <p className="small" style={{ marginTop: 12 }}>
           Графика платежей у овердрафта нет: банк доплачивает платежи из лимита, проценты {formatPercent(offer.rate)} годовых начисляются только за дни в
           минусе, долг гасится с ближайших поступлений.
-          {offer.limitFeePerYear ? ` Плата за лимит — ${formatRub(offer.limitFeePerYear)} в год, даже если лимит не понадобится.` : ''}
         </p>
       ) : (
         <>
@@ -463,9 +496,9 @@ function SignStep({ offer, revolving, onSign }: { offer: Offer; revolving: boole
         Нажимая «Подписать договор», вы подписываете кредитный договор простой электронной подписью. В прототипе подтверждение отключено; в рабочей
         версии банк попросит подтвердить подпись ещё раз в приложении, без SMS.
       </p>
-      <Button view="accent" size={48} disabled={!agreed} onClick={onSign}>
+      <GatedButton view="accent" size={48} reason={agreed ? null : 'Подтвердите, что ознакомились с условиями'} onClick={onSign}>
         Подписать договор
-      </Button>
+      </GatedButton>
     </div>
   );
 }

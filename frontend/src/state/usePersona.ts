@@ -31,6 +31,7 @@ export function useBankCashflow() {
     balanceToday: number;
     radar: { amount: number } | null;
     activeOverdraft: { amount: number; number: string } | null;
+    coverage: CashflowDto['coverage'] | null;
   } | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -48,6 +49,7 @@ export function useBankCashflow() {
           balanceToday: forecast.history.at(-1)?.balance ?? 0,
           radar: dto.radarOffer ? { amount: dto.radarOffer.amount } : null,
           activeOverdraft: dto.activeOverdraft ? { amount: dto.activeOverdraft.amount, number: dto.activeOverdraft.number } : null,
+          coverage: dto.coverage ?? null,
         });
       })
       .catch(() => alive && setError(true));
@@ -62,6 +64,8 @@ export function useBankCashflow() {
     radar: fresh ? fresh.radar : undefined,
     // undefined — прогноз ещё грузится, null — овердрафта нет
     activeOverdraft: fresh ? fresh.activeOverdraft : undefined,
+    /** Какую часть разрыва закрывает действующий овердрафт; null — закрывать нечего */
+    coverage: fresh?.coverage ?? null,
     error,
   };
 }

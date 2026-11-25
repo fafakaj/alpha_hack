@@ -1,11 +1,20 @@
 using System.Text.Json;
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Notifications;
+using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Autonomy;
 using AlfaVovremya.Domain.Borrowers;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
+using AlfaVovremya.Domain.Offers;
 using AlfaVovremya.Domain.Scoring;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.Options;
+using AlfaVovremya.Infrastructure.Documents;
 
 namespace AlfaVovremya.Infrastructure.Persistence;
 
@@ -29,6 +38,12 @@ public sealed class PipelineOptions
     public int Concurrency { get; set; } = 4;
 
     /// <summary>
+    /// Своя параллельность для вида сообщений: <c>Pipeline:KindConcurrency:OfferScan = 1</c>. Не задана — <see cref="Concurrency"/>.
+    /// У каждого вида свой цикл: долгий скан предложений не задерживает заявки.
+    /// </summary>
+    public Dictionary<OutboxKind, int> KindConcurrency { get; set; } = [];
+
+    /// <summary>
     /// Срок аренды сообщения. Если экземпляр упал посреди шага, после этого срока сообщение
     /// подхватит другой экземпляр. Должен быть заметно больше самого долгого шага (обогащение — до 8 с).
     /// </summary>
@@ -41,27 +56,30 @@ public sealed class PipelineOptions
     public int OutboxCleanupIntervalMinutes { get; set; } = 60;
 }
 
-/// <summary>Сообщение transactional outbox: «выполни следующий шаг конвейера для заявки».</summary>
+/// <summary>Сообщение transactional outbox: «выполни работу такого-то вида для такого-то объекта».</summary>
 public sealed class OutboxMessage
 {
-    public const string PipelineStep = "PipelineStep";
-
     public long Id { get; set; }
-    public Guid ApplicationId { get; set; }
-    public string Type { get; set; } = PipelineStep;
+    public OutboxKind Kind { get; set; } = OutboxKind.Pipeline;
+
+    /// <summary>Заявка, кредит или компания — определяет <see cref="Kind"/>, внешнего ключа нет.</summary>
+    public Guid SubjectId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset AvailableAt { get; set; }
     public int Attempts { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public string? LastError { get; set; }
 
-    /// <summary>Статус заявки, для которого записан шаг. Если заявка уже ушла дальше, сообщение пропускается.</summary>
+    /// <summary>Уточнение для обработчика. У конвейера — статус заявки, для которого записан шаг: если она ушла дальше, сообщение пропускается.</summary>
     public string? Step { get; set; }
 
     /// <summary>Аренда: до этого момента сообщение обрабатывает экземпляр <see cref="LockedBy"/>, другие его не берут.</summary>
     public DateTimeOffset? LockedUntil { get; set; }
 
     public string? LockedBy { get; set; }
+
+    /// <summary>Контекст трассы запроса, который поставил сообщение: шаг worker-а продолжает её.</summary>
+    public string? TraceParent { get; set; }
 }
 
 /// <summary>Содержимое загруженного документа (выписки). Отдельно от заявки: агрегат не тянет байты при каждом чтении.</summary>
@@ -74,10 +92,10 @@ public sealed class StoredDocument
     public DateTimeOffset StoredAt { get; set; }
 }
 
-/// <summary>Статусы завершённых заявок: по продукту можно подать новую.</summary>
+/// <summary>Статусы, в которых заявка не занимает продукт: завершена или ещё не ушла в банк (черновик агента).</summary>
 file static class ClosedStatuses
 {
-    public static readonly string SqlList = string.Join(", ", new[] { ApplicationStatus.Rejected, ApplicationStatus.Cancelled, ApplicationStatus.Disbursed }.Select(s => $"'{s}'"));
+    public static readonly string SqlList = string.Join(", ", new[] { ApplicationStatus.Rejected, ApplicationStatus.Cancelled, ApplicationStatus.Disbursed, ApplicationStatus.Draft, ApplicationStatus.AwaitingClient }.Select(s => $"'{s}'"));
 }
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOptions<PipelineOptions> pipeline) : DbContext(options)
@@ -90,14 +108,28 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     public DbSet<LoanApplication> Applications => Set<LoanApplication>();
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
+    public DbSet<DraftCheck> DraftChecks => Set<DraftCheck>();
     public DbSet<StoredDocument> DocumentContents => Set<StoredDocument>();
+    public DbSet<DocumentObject> DocumentObjects => Set<DocumentObject>();
 
     /// <summary>Ключи Data Protection (подпись bearer-токенов бэк-офиса): общие для всех экземпляров API и переживают перезапуск.</summary>
     public DbSet<DataProtectionKeyRecord> DataProtectionKeys => Set<DataProtectionKeyRecord>();
     public DbSet<ClientCredential> ClientCredentials => Set<ClientCredential>();
+    public DbSet<AgentMandate> AgentMandates => Set<AgentMandate>();
+    public DbSet<AgentCommission> AgentCommissions => Set<AgentCommission>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<AiAction> AiActions => Set<AiAction>();
+    public DbSet<BankOffer> BankOffers => Set<BankOffer>();
+    public DbSet<OfferPreference> OfferPreferences => Set<OfferPreference>();
+    public DbSet<OfferCampaign> OfferCampaigns => Set<OfferCampaign>();
+
+    /// <summary>Не больше одного незакрытого доступа на пару агент–клиент.</summary>
+    public const string OpenMandateIndex = "ux_agent_mandates_open";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        DraftCheckStore.Configure(modelBuilder);
         modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
         modelBuilder.Entity<DataProtectionKeyRecord>().ToTable("data_protection_keys");
         modelBuilder.Entity<ClientCredential>(e =>
@@ -121,6 +153,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.CollateralType).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.CollateralValue).HasPrecision(18, 2);
             b.Ignore(a => a.Pledge);
+            b.Property(a => a.Channel).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.AgentId).HasMaxLength(40);
+            b.Property(a => a.AgentName).HasMaxLength(100);
+            b.Property(a => a.AgentOrganization).HasMaxLength(100);
+            b.Ignore(a => a.VisibleToClient);
+            b.HasIndex(a => a.AgentId).HasFilter("\"AgentId\" IS NOT NULL");
             b.Property(a => a.Purpose).HasMaxLength(200);
             b.Property(a => a.IdempotencyKey).HasMaxLength(100);
             b.Property(a => a.StallReason).HasMaxLength(200);
@@ -130,6 +168,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.ComplexProperty(a => a.Consents);
             JsonColumn(b.Property(a => a.Snapshot));
             JsonColumn(b.Property(a => a.PartialSnapshot));
+            JsonColumn(b.Property(a => a.Tranches));
+            JsonColumn(b.Property(a => a.TrancheAdvice));
             JsonColumn(b.Property(a => a.Decision));
             JsonColumn(b.Property(a => a.PendingDecision));
             b.HasIndex(a => a.CompanyInn);
@@ -148,6 +188,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 h.Property(e => e.To).HasConversion<string>().HasMaxLength(20);
                 h.Property(e => e.Actor).HasMaxLength(100);
                 h.Property(e => e.Note).HasMaxLength(500);
+                h.Property(e => e.Role).HasConversion<string>().HasMaxLength(20);
+                h.Property(e => e.ActorId).HasMaxLength(100);
             });
             b.Navigation(a => a.History).UsePropertyAccessMode(PropertyAccessMode.Field);
 
@@ -174,16 +216,92 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(x => x.ApplicationId);
         });
 
+        modelBuilder.Entity<DocumentObject>(b =>
+        {
+            b.ToTable("document_objects");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Key).HasMaxLength(120);
+            b.Property(x => x.Sha256).HasMaxLength(64);
+            b.Property(x => x.ContentType).HasMaxLength(100);
+            b.HasIndex(x => x.Key).IsUnique().HasFilter("\"Key\" IS NOT NULL");
+            b.HasIndex(x => x.ApplicationId);
+        });
+
         modelBuilder.Entity<OutboxMessage>(b =>
         {
             b.ToTable("outbox_messages");
             b.HasKey(m => m.Id);
-            b.Property(m => m.Type).HasMaxLength(50);
+            b.Property(m => m.Kind).HasConversion<string>().HasMaxLength(20).HasDefaultValue(OutboxKind.Pipeline).HasSentinel(OutboxKind.Pipeline);
             b.Property(m => m.Step).HasMaxLength(20);
             b.Property(m => m.LockedBy).HasMaxLength(100);
-            b.HasIndex(m => new { m.ProcessedAt, m.AvailableAt });
+            b.Property(m => m.TraceParent).HasMaxLength(60);
+            b.HasIndex(m => new { m.Kind, m.ProcessedAt, m.AvailableAt });
         });
 
+        modelBuilder.Entity<AgentMandate>(b =>
+        {
+            b.ToTable("agent_mandates");
+            b.HasKey(m => m.Id);
+            b.Property(m => m.Id).ValueGeneratedNever();
+            b.Property(m => m.AgentId).HasMaxLength(40);
+            b.Property(m => m.AgentName).HasMaxLength(100);
+            b.Property(m => m.AgentOrganization).HasMaxLength(100);
+            b.Property(m => m.CompanyInn).HasMaxLength(12);
+            b.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(m => m.DecidedBy).HasMaxLength(100);
+            b.Property(m => m.Version).IsRowVersion();
+            b.Ignore(m => m.Agent);
+            b.HasIndex(m => m.CompanyInn);
+            b.HasIndex(m => new { m.AgentId, m.CompanyInn }, OpenMandateIndex).IsUnique().HasFilter("\"Status\" IN ('Pending', 'Active')");
+        });
+
+        modelBuilder.Entity<AgentCommission>(b =>
+        {
+            b.ToTable("agent_commissions");
+            b.HasKey(c => c.Id);
+            b.Property(c => c.Id).ValueGeneratedNever();
+            b.Property(c => c.AgentId).HasMaxLength(40);
+            b.Property(c => c.BaseAmount).HasPrecision(18, 2);
+            b.Property(c => c.Amount).HasPrecision(18, 2);
+            b.Property(c => c.Rate).HasPrecision(9, 6);
+            b.Property(c => c.TrancheNo).HasDefaultValue(1).HasSentinel(1);
+            b.HasIndex(c => new { c.ApplicationId, c.TrancheNo }).IsUnique(); // одно вознаграждение на выдачу или транш, что бы ни повторял конвейер
+            b.HasIndex(c => c.AgentId);
+            // Вознаграждение не переживает заявку: сброс демо-стенда удаляет их вместе
+            b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Notification>(b =>
+        {
+            b.ToTable("notifications");
+            b.HasKey(n => n.Id);
+            b.Property(n => n.Id).ValueGeneratedNever();
+            b.Property(n => n.Role).HasConversion<string>().HasMaxLength(20);
+            b.Property(n => n.RecipientId).HasMaxLength(40);
+            b.Property(n => n.Title).HasMaxLength(160);
+            b.Property(n => n.Text).HasMaxLength(500);
+            b.HasIndex(n => new { n.Role, n.RecipientId, n.CreatedAt });
+        });
+
+        LoanModelConfiguration.Apply(modelBuilder);
+        OfferModelConfiguration.Apply(modelBuilder);
+        modelBuilder.Entity<AiAction>(b =>
+        {
+            b.ToTable("ai_actions");
+            b.HasKey(a => a.Id);
+            b.Property(a => a.Id).ValueGeneratedNever();
+            b.Property(a => a.Role).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.ActorId).HasMaxLength(40);
+            b.Property(a => a.CompanyInn).HasMaxLength(12);
+            b.Property(a => a.Request).HasMaxLength(500);
+            b.Property(a => a.Tool).HasMaxLength(40);
+            b.Property(a => a.Input).HasColumnType("jsonb");
+            b.Property(a => a.Model).HasMaxLength(60);
+            b.Property(a => a.DecidedBy).HasMaxLength(100);
+            b.HasIndex(a => new { a.ActorId, a.At });
+        });
         FeedModelConfiguration.Apply(modelBuilder);
     }
 
@@ -195,15 +313,48 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var steps = new List<OutboxMessage>();
+        await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
         foreach (var application in aggregates)
         {
             foreach (var step in application.DomainEvents.Select(PipelineStep))
             {
                 if (step is not { } status || !StatusTransitions.Automatic.Contains(status)) continue;
-                steps.Add(new OutboxMessage { ApplicationId = application.Id, Step = status.ToString() });
+                steps.Add(new OutboxMessage { SubjectId = application.Id, Step = status.ToString() });
             }
+            foreach (var changed in application.DomainEvents.OfType<ApplicationStatusChanged>())
+            {
+                Notifications.AddRange(NotificationRules.For(application, changed));
+                // Вознаграждение — в той же транзакции, что и выдача: второй раз заявка в DISBURSED не перейдёт, а индекс подстрахует
+                if (changed.To == ApplicationStatus.Disbursed && AgentCommission.For(application, changed.OccurredAt) is { } commission)
+                    AgentCommissions.Add(commission);
+                // Кредит — там же: выданная заявка без кредита или два кредита на заявку невозможны (уникальный индекс)
+                if (changed.To == ApplicationStatus.Disbursed && Loan.For(application, changed.OccurredAt) is { } loan)
+                    Loans.Add(loan);
+            }
+            // Предложение банка закрывается вместе с заявкой: выдано или нет
+            if (application.Source == ApplicationSource.BankOffer
+                && application.DomainEvents.OfType<ApplicationStatusChanged>().LastOrDefault(e => e.To is ApplicationStatus.Disbursed or ApplicationStatus.Rejected or ApplicationStatus.Cancelled) is { } ended
+                && await BankOffers.FirstOrDefaultAsync(o => o.ApplicationId == application.Id, cancellationToken) is { } offer)
+                offer.Finish(ended.To == ApplicationStatus.Disbursed, ended.OccurredAt);
             application.ClearDomainEvents();
+        }
+        foreach (var offer in ChangeTracker.Entries<BankOffer>().Where(e => e.State == EntityState.Modified && e.Property(o => o.Status) is { IsModified: true, CurrentValue: OfferStatus.Sent }).Select(e => e.Entity).ToList())
+            Notifications.AddRange(NotificationRules.For(offer));
+        foreach (var loan in ChangeTracker.Entries<Loan>().Select(e => e.Entity).ToList())
+        {
+            foreach (var signal in loan.TakeRaisedSignals())
+                Notifications.AddRange(NotificationRules.For(loan, signal));
+            // Вознаграждение за следующие транши — в той же транзакции, что и их выдача
+            foreach (var tranche in loan.TakeDisbursedTranches())
+                if (AgentCommission.For(loan, tranche, DateTimeOffset.UtcNow) is { } commission)
+                    AgentCommissions.Add(commission);
+        }
+        foreach (var mandate in ChangeTracker.Entries<AgentMandate>().Select(e => e.Entity).ToList())
+        {
+            foreach (var changed in mandate.DomainEvents.OfType<MandateChanged>())
+                Notifications.AddRange(NotificationRules.For(mandate, changed));
+            mandate.ClearDomainEvents();
         }
         if (steps.Count > 0)
         {
@@ -211,22 +362,25 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             foreach (var message in steps)
             {
                 message.CreatedAt = now;
-                message.AvailableAt = now.AddMilliseconds(pipeline.Value.StepDelayMs);
+                // Пауза шага — чтобы на демо было видно конвейер; проверкам черновика она не нужна
+                message.AvailableAt = message.Kind == OutboxKind.Pipeline ? now.AddMilliseconds(pipeline.Value.StepDelayMs) : now;
             }
             Outbox.AddRange(steps);
         }
+        foreach (var message in ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added))
+            message.Entity.TraceParent ??= Observability.Tracing.Current;
         return await base.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>Для какого статуса событие требует шага конвейера: переход в статус или перезапуск аналитиком.</summary>
-    private static ApplicationStatus? PipelineStep(AlfaVovremya.Domain.Common.IDomainEvent domainEvent) => domainEvent switch
+    private static ApplicationStatus? PipelineStep(IDomainEvent domainEvent) => domainEvent switch
     {
         ApplicationStatusChanged changed => changed.To,
         PipelineResumed resumed => resumed.Status,
         _ => null,
     };
 
-    private static void JsonColumn<T>(PropertyBuilder<T?> property) where T : class
+    internal static void JsonColumn<T>(PropertyBuilder<T?> property) where T : class
     {
         property
             .HasColumnType("jsonb")

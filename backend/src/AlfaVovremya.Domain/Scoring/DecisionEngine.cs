@@ -35,6 +35,15 @@ public sealed class CurrentOverdueRule : IStopRule
         ctx.Borrower.Bureau.OverdueNow ? "Есть текущая просроченная задолженность" : null;
 }
 
+/// <summary>Просрочка в нашем банке (J3-R16). В бюро она появится позже, поэтому смотрим на сам кредит.</summary>
+public sealed class BankOverdueRule : IStopRule
+{
+    public string? Check(ScoringContext ctx) =>
+        ctx.Exposures.MaxBy(e => e.DaysPastDue) is { DaysPastDue: > 0 } late
+            ? $"Просрочка по кредиту {late.Number} в нашем банке: {late.DaysPastDue} дн."
+            : null;
+}
+
 public sealed class TaxDebtRule : IStopRule
 {
     public string? Check(ScoringContext ctx) => ctx.Borrower.Flags.TaxDebt ? "Задолженность перед бюджетом" : null;
@@ -102,6 +111,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         new BankruptcyRule(),
         new AccountsSuspendedRule(),
         new CurrentOverdueRule(),
+        new BankOverdueRule(),
         new TaxDebtRule(),
         new EnforcementDebtRule(),
         new MinBusinessAgeRule(),
@@ -154,6 +164,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         IReadOnlyList<Alternative> alternatives = [];
         var limit = cap;
         ManualReason? manualReason = null;
+        LimitReason? limitReason = null;
+        Alternative? offered = null;
         if (stopFactors.Count > 0)
         {
             outcome = Outcome.Rejected;
@@ -172,12 +184,15 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             // Лимит — сколько проходит на запрошенных сроке и обеспечении (радар берёт именно его)
             limit = variants.FirstOrDefault(v => v.Alternative.Offer.TermMonths == effective.TermMonths && v.Alternative.Umbrella == effective.Umbrella)?.Alternative.Offer.Amount ?? 0;
             offer = main?.Alternative.Offer;
+            offered = main?.Alternative;
+            limitReason = assessment.LimitedBy(effective, limit);
             // Принятая контроферта ведёт к выдаче без человека — она проходит те же проверки, что одобрение.
             // Основной вариант не прошёл бы авторешение — заявку смотрит аналитик, варианты — подсказка ему.
             // Прошёл — клиенту показываем только варианты, которые тоже проходят авторешение
             manualReason = main?.Reason is { } reason ? reason with { CounterOffer = true } : null;
             outcome = main is null ? Outcome.Rejected : manualReason is null ? Outcome.CounterOffer : Outcome.ManualReview;
-            alternatives = (manualReason is null ? variants.Where(v => v.Reason is null) : variants).Select(v => v.Alternative).ToList();
+            // Основной вариант — это и есть оферта: среди «других вариантов» его не повторяем (J16, баг 4)
+            alternatives = variants.Where(v => v != main && (manualReason is not null || v.Reason is null)).Select(v => v.Alternative).ToList();
         }
         // Выписка другого банка, которая не сходится с отчётностью, — повод для аналитика, а не для автоматической выдачи
         if (outcome is Outcome.Approved or Outcome.CounterOffer && StatementMismatch(borrower) is { } mismatch)
@@ -217,7 +232,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             stopFactors,
             limit,
             offer,
-            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella, umbrellaGain, maxByDscr, exposures),
+            AdviceFor(outcome, asked, stopFactors, effective, umbrellaAvailable, offer, manualReason, request.Umbrella, umbrellaGain, maxByDscr, exposures, limitReason, alternatives.Count > 0),
             PolicyVersion,
             DecisionMaker.Auto,
             Math.Round(asked.Score.Pd, 4),
@@ -226,7 +241,10 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             scorecard.Model.Version,
             alternatives,
             MaxAmountByCollateral: maxByCollateral,
-            UmbrellaHelps: umbrellaGain is { Rate: not null } or { Amount: not null });
+            UmbrellaHelps: umbrellaGain is { Rate: not null } or { Amount: not null },
+            LimitReason: limitReason,
+            OfferPd: offered?.Pd,
+            OfferDscr: offered?.Dscr);
     }
 
     /// <summary>
@@ -361,14 +379,36 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         }
 
         /// <summary>Потолок суммы: максимум продукта, кратность обороту, DSCR не ниже порога, совокупный лимит на клиента и LTV залога.</summary>
-        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(new[]
+        public decimal Cap(LoanRequest request) => CreditPolicy.RoundDown(Ceilings(request).Min(c => c.Amount));
+
+        /// <summary>Потолки суммы; при равенстве называем тот, что выше в списке.</summary>
+        private IReadOnlyList<(LimitedBy By, decimal Amount)> Ceilings(LoanRequest request) =>
+        [
+            (Scoring.LimitedBy.Cashflow, MaxAmountByDscr(request)),
+            (Scoring.LimitedBy.Turnover, CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover)),
+            (Scoring.LimitedBy.Collateral, CreditPolicy.CollateralCap(request)),
+            (Scoring.LimitedBy.ClientLimit, CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures)),
+            (Scoring.LimitedBy.ProductMax, product.MaxAmount),
+        ];
+
+        /// <summary>Что не дало запрошенную сумму: наименьший потолок, а если сумма в потолке (или лимит ниже него) — оценка риска.</summary>
+        public LimitReason LimitedBy(LoanRequest request, decimal limit)
         {
-            product.MaxAmount,
-            CreditPolicy.TurnoverCap(product, cashflow.AverageMonthlyTurnover),
-            MaxAmountByDscr(request),
-            CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures),
-            CreditPolicy.CollateralCap(request),
-        }.Min());
+            var cap = Cap(request);
+            var by = limit < cap && limit < request.Amount ? Scoring.LimitedBy.Risk : Ceilings(request).MinBy(c => c.Amount).By;
+            // Лимит меньше минимума продукта тоже даёт 0: причина — потолок, а не риск
+            if (cap < product.MinAmount) by = Ceilings(request).MinBy(c => c.Amount).By;
+            return new LimitReason(by, by switch
+            {
+                Scoring.LimitedBy.Cashflow => $"свободный поток бизнеса: он должен покрывать все платежи по кредитам с запасом от ×{Text.Ratio((double)CreditPolicy.MinDscr)}",
+                Scoring.LimitedBy.Turnover when product.IsRevolving => $"лимит овердрафта — до {Text.Percent((double)product.TurnoverMultiplier)} месячного оборота",
+                Scoring.LimitedBy.Turnover => $"лимит по обороту — до {Text.Ratio((double)product.TurnoverMultiplier)} месячного оборота",
+                Scoring.LimitedBy.Collateral => $"стоимость залога: под {request.Pledge!.NameAccusative} банк даёт до {Text.Percent((double)request.Pledge.MaxLtv)} оценки",
+                Scoring.LimitedBy.ClientLimit => "совокупный лимит на клиента: учитываем кредиты в банках и открытые заявки",
+                Scoring.LimitedBy.ProductMax => $"максимум продукта — {Text.RubShort(product.MaxAmount)}",
+                _ => "оценка риска: на большей сумме она выше, чем допускает продукт",
+            });
+        }
 
         /// <summary>Наибольшая сумма не больше запрошенной, которая проходит и по потолку, и по PD.</summary>
         public Evaluation? Feasible(LoanRequest request)
@@ -426,10 +466,12 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     /// <param name="umbrellaAsked">Клиент просил поручительство (даже если для продукта его нет).</param>
     /// <param name="umbrellaGain">Что даст поручительство, которого в заявке нет: ставка ниже и (или) сумма больше.</param>
     private static List<string> AdviceFor(Outcome outcome, Evaluation asked, List<string> stopFactors, LoanRequest request, bool umbrellaAvailable, Offer? offer, ManualReason? manual, bool umbrellaAsked,
-        UmbrellaGain? umbrellaGain, decimal maxByDscr, IReadOnlyList<BankExposure> exposures)
+        UmbrellaGain? umbrellaGain, decimal maxByDscr, IReadOnlyList<BankExposure> exposures, LimitReason? limitReason, bool hasAlternatives)
     {
         var ctx = asked.Context;
         var advice = new List<string>();
+        if (exposures.MaxBy(e => e.DaysPastDue) is { DaysPastDue: > 0 } late)
+            advice.Add($"Погасите просрочку по кредиту {late.Number} в разделе «Мои кредиты» — после этого заявку можно подать снова.");
         if (stopFactors.Any(s => s.StartsWith("Срок бизнеса", StringComparison.Ordinal)))
         {
             var wait = ctx.Product.MinBusinessAgeMonths - ctx.BusinessAgeMonths;
@@ -440,7 +482,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             advice.Add($"Вернитесь через {wait} мес. — мы напомним в ленте.{alt}");
         }
         if (outcome == Outcome.CounterOffer && offer is not null)
-            advice.Add($"На запрошенных условиях не проходит, но можем дать {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес. Ниже — другие варианты, которые проходят по политике банка.");
+            advice.Add($"На запрошенных условиях не проходит, но можем дать {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес. Сумму ограничивает {limitReason!.Text}."
+                + (hasAlternatives ? " Ниже — другие варианты, которые проходят по политике банка." : ""));
         // Причина — та, что сработала: если поток уже занят своими кредитами и заявками, «возьмите меньше» не поможет
         var minimum = ProductCatalog.Get(request.Product).MinAmount;
         if (maxByDscr < minimum && exposures.Count > 0 && stopFactors.Count == 0)
@@ -463,7 +506,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             {
                 { Guarantee: true } => $"Решение зависит от поручительства Корпорации МСП: аналитик подтвердит его и вернётся с ответом, обычно {reviewTime}.",
                 { CounterOffer: true } when offer is not null =>
-                    $"На запрошенных условиях не проходит. Можно {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес., но такое решение принимает кредитный аналитик: {manual.Text}. Обычно это занимает {reviewTime}.",
+                    $"На запрошенных условиях не проходит: сумму ограничивает {limitReason!.Text}. Можно {Text.RubShort(offer.Amount)} на {offer.TermMonths} мес., но такое решение принимает кредитный аналитик: {manual.Text}. Обычно это занимает {reviewTime}.",
                 _ => $"Заявку смотрит кредитный аналитик: {manual.Text}. Обычно это занимает {reviewTime}.",
             });
         if (umbrellaAsked && !umbrellaAvailable)

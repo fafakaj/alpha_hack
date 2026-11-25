@@ -334,6 +334,9 @@ body {
     opacity 0.25s;
   animation: fabIn 0.6s 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+.assistant-fab .mascot-face {
+  margin: -8px 0 -8px -10px;
+}
 .assistant-fab:hover {
   background: #2a2a2d;
   transform: translateY(-3px);
@@ -382,8 +385,18 @@ body {
   border-bottom: 1px solid #f0f1f3;
 }
 .assistant header b {
+  display: block;
   font-size: 17px;
-  margin-right: 10px;
+}
+.assistant-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.assistant header .ai-mode {
+  display: inline-block;
+  margin-top: 2px;
 }
 .ai-mode {
   font-size: 12px;
@@ -426,8 +439,9 @@ body {
   color: var(--text-2);
   padding: 10px 6px;
 }
-.assistant-hello svg {
-  color: var(--accent-text);
+.assistant-cat img {
+  transform-origin: 50% 100%;
+  animation: alfakotBreath 2.6s ease-in-out infinite;
 }
 .assistant-hello p {
   line-height: 1.5;
@@ -454,6 +468,14 @@ body {
 .bubble-actions button:hover {
   background: #fff1f0;
   color: var(--accent-text);
+}
+.turn {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.turn.from-user {
+  justify-content: flex-end;
 }
 .bubble {
   max-width: 88%;
@@ -509,17 +531,20 @@ body {
   gap: 5px;
   flex-wrap: wrap;
 }
-.bubble.typing span {
+.typing-cat {
+  flex-basis: 100%;
+}
+.bubble.typing > span {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #9a9ba1;
   animation: typingDot 1.2s infinite;
 }
-.bubble.typing span:nth-child(2) {
+.bubble.typing > span:nth-of-type(2) {
   animation-delay: 0.15s;
 }
-.bubble.typing span:nth-child(3) {
+.bubble.typing > span:nth-of-type(3) {
   animation-delay: 0.3s;
 }
 .bubble.typing em {
@@ -1779,6 +1804,11 @@ body {
   gap: 20px;
   align-items: start;
 }
+/* Кот справа от текста карточки */
+.card-cat {
+  float: right;
+  margin: -6px -4px 4px 16px;
+}
 .apps-empty {
   display: grid;
   justify-items: start;
@@ -2279,4 +2309,93 @@ body {
 }
 .meter.strong .meter-bar span {
   background: #0b1f35;
+}
+
+/* Стоимость овердрафта: одинаковая на всех экранах (J16, баг 5) */
+.od-cost {
+  margin-top: 12px;
+}
+.od-cost-title {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+.od-cost dd {
+  white-space: nowrap;
+}
+.od-cost-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.calc-limit-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+/* Недоступное действие с причиной (J5) */
+.gated {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+.gated:not(.block) {
+  align-items: flex-start;
+}
+.gated.block {
+  display: flex;
+}
+.uw-terms > .gated {
+  grid-column: 1 / -1;
+}
+.gated [aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.gated-reason {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #a04a00;
+}
+.gated-reason.pressed {
+  font-weight: 600;
+}
+.row.between > .gated,
+.ob-actions > .gated {
+  align-items: flex-end;
+  text-align: right;
+}
+.no-access h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+.reason-anchor {
+  display: inline-flex;
+  max-width: 100%;
+}
+.reason-anchor.block {
+  display: flex;
+  flex-direction: column;
+}
+.gated-switch label {
+  cursor: not-allowed;
+}
+/* Гасим только сам переключатель: причина под ним должна читаться */
+.gated-switch input + * {
+  opacity: 0.4;
+}
+.reason-tip {
+  position: fixed;
+  z-index: 1100;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #212124;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }

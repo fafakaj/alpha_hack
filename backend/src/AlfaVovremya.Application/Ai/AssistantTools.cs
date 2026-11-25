@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.Offers;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
@@ -63,9 +64,11 @@ internal static class ToolJson
         return Serialize(new { type = "object", properties, required = props.Where(p => p.Required).Select(p => p.Name).ToArray() });
     }
 
-    public static object DecisionBrief(Decision d) => new
+    public static object DecisionBrief(Decision d, LoanRequest? request = null) => new
     {
         outcome = d.Outcome.ToString(),
+        requestedAmount = request?.Amount,
+        requestedTermMonths = request?.TermMonths,
         limit = d.Limit,
         rate = d.Offer?.Rate,
         monthlyPayment = d.Offer?.MonthlyPayment,
@@ -142,7 +145,7 @@ public sealed class SimulateTool(CompanyInsightsService insights) : IAssistantTo
             ["term"] = request.TermMonths.ToString(CultureInfo.InvariantCulture),
             ["umbrella"] = request.Umbrella ? "1" : "0",
         });
-        return new ToolResult(ToolJson.Serialize(ToolJson.DecisionBrief(decision)), Label, action);
+        return new ToolResult(ToolJson.Serialize(ToolJson.DecisionBrief(decision, request)), Label, action);
     }
 
     internal static (CreditProduct? Product, LoanRequest? Request, string? Error) ParseRequest(JsonElement args)
@@ -183,7 +186,9 @@ public sealed class ProductsTool : IAssistantTool
 
 public sealed class ApplicationsTool(LoanApplicationService applications) : IAssistantTool
 {
-    public string Name => "get_my_applications";
+    public const string ToolName = "get_my_applications";
+
+    public string Name => ToolName;
     public string Description => "Заявки клиента: номер, продукт, сумма, текущий статус, решение и что нужно сделать клиенту.";
     public string ParametersSchema => ToolJson.Schema();
     public string Label => "Проверяю ваши заявки";
@@ -207,6 +212,8 @@ public sealed class ApplicationsTool(LoanApplicationService applications) : IAss
 
     internal static string StatusText(ApplicationStatus s) => s switch
     {
+        ApplicationStatus.Draft => "агент готовит заявку, в банк она не отправлена",
+        ApplicationStatus.AwaitingClient => "ждёт подтверждения клиента, в банк не отправлена",
         ApplicationStatus.Submitted or ApplicationStatus.Validation => "проверяем данные",
         ApplicationStatus.NeedInfo => "нужна информация от клиента",
         ApplicationStatus.Enrichment => "собираем сведения из ФНС и бюро кредитных историй",
@@ -224,6 +231,7 @@ public sealed class ApplicationsTool(LoanApplicationService applications) : IAss
 
     internal static string? NextStep(ApplicationStatus s) => s switch
     {
+        ApplicationStatus.AwaitingClient => "проверить условия, которые подготовил агент, и подтвердить или вернуть заявку",
         ApplicationStatus.NeedInfo => "загрузить выписку по счёту за 6 месяцев в карточке заявки",
         ApplicationStatus.Approved or ApplicationStatus.CounterOffer => "посмотреть условия и принять или отказаться",
         ApplicationStatus.OfferAccepted => "подписать договор в карточке заявки",
@@ -257,5 +265,32 @@ public sealed class PrepareApplicationTool : IAssistantTool
         if (!string.IsNullOrWhiteSpace(purpose)) p["purpose"] = purpose.Length > 100 ? purpose[..100] : purpose;
         var json = ToolJson.Serialize(new { prepared = true, product = product.Name, amount = request.Amount, termMonths = request.TermMonths, note = "Черновик готов. Клиент сам проверит данные и нажмёт «Отправить»." });
         return Task.FromResult(new ToolResult(json, Label, new AssistantAction("apply", $"Открыть заявку: {product.Name}", p)));
+    }
+}
+
+/// <summary>Предложения банка — те же записи, что на странице «Предложения» (J1-R11).</summary>
+public sealed class OffersTool(OfferService offers) : IAssistantTool
+{
+    public const string ToolName = "get_my_offers";
+
+    public string Name => ToolName;
+    public string Description => "Предварительные предложения банка клиенту: продукт, сумма, ставка, платёж, почему сейчас и до какого числа.";
+    public string ParametersSchema => ToolJson.Schema();
+    public string Label => "Смотрю предложения банка";
+
+    public async Task<ToolResult> ExecuteAsync(AssistantContext ctx, JsonElement args, CancellationToken ct)
+    {
+        var list = await offers.ListForClientAsync(ctx.Inn, ct);
+        var json = ToolJson.Serialize(list.Select(o => new
+        {
+            product = ProductCatalog.Get(o.Product).Name,
+            amount = o.Amount,
+            termMonths = o.TermMonths,
+            rate = o.Rate,
+            monthlyPayment = o.MonthlyPayment,
+            why = o.Reasons,
+            validUntil = o.ValidUntil.ToOffset(TimeSpan.FromHours(3)).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+        }));
+        return new ToolResult(json, Label, list.Count == 0 ? null : new AssistantAction("offers", "Посмотреть предложения", new Dictionary<string, string>()));
     }
 }

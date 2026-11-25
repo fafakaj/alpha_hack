@@ -34,7 +34,7 @@ public sealed class RepositoryTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.True(application.Number >= 1001);
         Assert.Single(application.History);
         var message = Assert.Single(await db.Outbox.ToListAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(id, message.ApplicationId);
+        Assert.Equal(id, message.SubjectId);
         Assert.Equal(nameof(ApplicationStatus.Submitted), message.Step);
     }
 

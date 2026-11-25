@@ -1,0 +1,24 @@
+// Снимки и проверки «после» по J1. Сбрасывает демо-данные: только на отдельном стенде.
+import { chromium } from 'playwright';
+const B = process.env.WEB_URL || 'http://localhost:3200', A = (process.env.API_URL || 'http://localhost:8288') + '/api/v1', OUT = process.env.OUT || './';
+const L = (...x) => console.log(...x);
+await fetch(A + '/demo/reset', { method: 'POST' });
+await new Promise((r) => setTimeout(r, 4000));
+const br = await chromium.launch();
+const page = async (w = 1440, h = 900) => { const p = await (await br.newContext({ viewport: { width: w, height: h }, locale: 'ru-RU', reducedMotion: 'reduce' })).newPage(); p.setDefaultTimeout(15000); p.on('pageerror', (e) => L('ОШИБКА СТРАНИЦЫ', e.message)); p.on('console', (m) => m.type() === 'error' && L('КОНСОЛЬ', m.text())); return p; };
+const shot = async (p, n) => { await p.waitForTimeout(1200); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (w > 0) L('ГОРИЗОНТАЛЬНАЯ ПРОКРУТКА', n, w); await p.screenshot({ path: `${OUT}${n}-after.png`, fullPage: true }); L('снимок', n); };
+const staff = async (login) => { const p = await page(); await p.goto(B + '/backoffice'); await p.waitForTimeout(1500); await p.locator('form input:not([type=checkbox]):not([type=password])').first().fill(login); await p.locator('input[type=password]').fill('alfa-demo'); await p.locator('form button[type=submit]').click(); await p.waitForTimeout(2500); return p; };
+const m = await staff('manager');
+await m.getByRole('button', { name: 'Пересчитать' }).click(); await m.getByText('Результат расчёта').waitFor(); await m.waitForTimeout(1500); await shot(m, 'J1-opportunities');
+await m.getByRole('row', { name: /Кофейня.*Овердрафт|Овердрафт.*Кофейня/ }).first().getByRole('button').click(); await m.getByText('Аргументы').waitFor(); await shot(m, 'J1-offer-card');
+await m.getByRole('button', { name: 'Показать клиенту' }).click(); await m.locator('[aria-label="Карточка предложения"]').getByText('Отправлено', { exact: true }).waitFor();
+await m.goto(B + '/backoffice/loans'); await m.getByText('Нет доступа').waitFor(); await shot(m, 'J1-manager-no-access');
+const c = await page(); await c.goto(B + '/start'); await c.evaluate(() => localStorage.setItem('alfa-vovremya-session', JSON.stringify({ personaId: 'coffee', userName: 'Анна Смирнова', role: 'Владелец' })));
+await c.goto(B + '/app'); await c.getByText('Для вас одобрено предварительно').waitFor(); await shot(c, 'J1-home');
+await c.goto(B + '/app/offers'); await c.getByText('Получать предложения').waitFor(); await shot(c, 'J1-offers');
+await c.getByRole('button', { name: /Оформить/ }).click(); await c.getByText('Условия из предложения банка').waitFor(); await c.getByRole('button', { name: 'Далее' }).click(); await c.getByRole('button', { name: 'Далее' }).click();
+for (const box of await c.locator('.card input[type=checkbox]').all()) if (!(await box.isChecked())) await box.evaluate((el) => el.click());
+await c.getByRole('button', { name: 'Отправить заявку' }).click(); await c.getByText(/Одобрен|одобрен/).first().waitFor({ timeout: 30000 }); await shot(c, 'J1-application-from-offer');
+await m.goto(B + '/backoffice/offers'); await m.getByRole('heading', { name: 'Воронка' }).waitFor(); await m.waitForTimeout(1500); await m.getByRole('heading', { name: 'Воронка' }).scrollIntoViewIfNeeded(); await shot(m, 'J1-funnel');
+const s = await page(390, 844); await s.goto(B + '/start'); await s.evaluate(() => localStorage.setItem('alfa-vovremya-session', JSON.stringify({ personaId: 'coffee', userName: 'Анна Смирнова', role: 'Владелец' }))); await s.goto(B + '/app/offers'); await s.getByText('Получать предложения').waitFor(); await shot(s, 'J1-offers-390');
+await br.close();

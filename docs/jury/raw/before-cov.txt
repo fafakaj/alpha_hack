@@ -1,0 +1,5 @@
+AlfaVovremya.Api: 923/1056 = 87.4%
+AlfaVovremya.Application: 2238/2476 = 90.4%
+AlfaVovremya.Domain: 1465/1515 = 96.7%
+AlfaVovremya.Infrastructure: 721/858 = 84.0%
+Всего: 5347/5905 = 90.6%

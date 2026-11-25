@@ -228,7 +228,7 @@ public class PilotMetricsTests
         Assert.Null(m.Money.Overdraft.DaysInMinusShare);
         Assert.Null(m.ControlGroup.ShownRate);
         Assert.Null(m.ControlGroup.Uplift);
-        Assert.Equal(3, m.Funnels.Count);
+        Assert.Equal(4, m.Funnels.Count);
         Assert.Equal(ModelStabilityLevel.NoData, m.Model.Level);
     }
 

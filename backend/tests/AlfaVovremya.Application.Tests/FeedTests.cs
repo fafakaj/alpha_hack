@@ -27,9 +27,9 @@ public class FeedTests
     public FeedTests()
     {
         var gateway = _gateway = new FakeBorrowerGateway(_clock);
-        var insights = _insights = new CompanyInsightsService(gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _applications, new SoftCheckCache(_clock));
-        _service = new LoanApplicationService(_applications, gateway, new DocumentPolicy(), _clock);
-        _pipeline = new PipelineProcessor(_applications, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
+        var insights = _insights = new CompanyInsightsService(gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _applications, new SoftCheckCache(_clock), loans: _applications.Loans);
+        _service = new LoanApplicationService(_applications, gateway, new DocumentPolicy(), _clock, loans: _applications.Loans);
+        _pipeline = new PipelineProcessor(_applications, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance, _applications.Loans);
         _sut = new FeedService(insights, _applications, _feed, _clock);
     }
 

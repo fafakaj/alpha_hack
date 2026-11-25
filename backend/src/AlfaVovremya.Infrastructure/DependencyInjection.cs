@@ -1,10 +1,15 @@
 using AlfaVovremya.Application;
+using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Infrastructure.Ai;
+using AlfaVovremya.Infrastructure.Documents;
 using AlfaVovremya.Infrastructure.External;
 using AlfaVovremya.Infrastructure.Observability;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.Infrastructure.Pipeline;
+using Amazon.Runtime;
+using Amazon.S3;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +23,7 @@ namespace AlfaVovremya.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool runWorker = true)
     {
         var connectionString = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("Не задана строка подключения ConnectionStrings:Postgres");
@@ -28,7 +33,37 @@ public static class DependencyInjection
         // а коллекции маленькие (десяток событий), так что декартово произведение не страшно
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
-        services.AddScoped<IDocumentStore, EfDocumentStore>();
+        services.Configure<DocumentStoreOptions>(configuration.GetSection(DocumentStoreOptions.Section));
+        services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.Section));
+        var documents = configuration.GetSection(DocumentStoreOptions.Section).Get<DocumentStoreOptions>() ?? new DocumentStoreOptions();
+        if (documents.UseS3)
+        {
+            services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(documents.AccessKey, documents.SecretKey, new AmazonS3Config
+            {
+                ServiceURL = documents.ServiceUrl,
+                ForcePathStyle = true,
+                Timeout = TimeSpan.FromSeconds(10),
+                MaxErrorRetry = 1,
+                RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+                ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
+            }));
+            services.AddScoped<IDocumentStore, S3DocumentStore>();
+            services.AddScoped<DocumentMigration>();
+            services.AddScoped<AlfaVovremya.Application.Pipeline.IOutboxHandler, DocumentSweepHandler>();
+        }
+        else
+        {
+            services.AddScoped<IDocumentStore, EfDocumentStore>();
+        }
+        services.AddScoped<AlfaVovremya.Application.Lending.ILoanRepository, EfLoanRepository>();
+        services.AddScoped<AlfaVovremya.Application.Offers.IOfferRepository, EfOfferRepository>();
+        services.AddScoped<IDraftCheckStore, DraftCheckStore>();
+        services.AddScoped<IOutboxHandler, DraftCheckHandler>();
+        services.AddScoped<DemoDraftChecks>();
+        services.AddScoped<AlfaVovremya.Application.Autonomy.IAiActionRepository, EfAiActionRepository>();
+        services.Configure<AlfaVovremya.Application.Autonomy.AutonomyOptions>(configuration.GetSection(AlfaVovremya.Application.Autonomy.AutonomyOptions.Section));
+        services.AddScoped<AlfaVovremya.Application.Agents.IAgentRepository, EfAgentRepository>();
+        services.AddScoped<AlfaVovremya.Application.Notifications.INotificationRepository, EfNotificationRepository>();
         services.AddScoped<AlfaVovremya.Application.Feed.IFeedRepository, EfFeedRepository>();
 
         services.AddExternalSources(configuration["External:BaseUrl"] ?? "http://localhost:5080/");
@@ -50,10 +85,13 @@ public static class DependencyInjection
         // Порядок важен: сначала миграции, затем worker (и сидеры Api, которые регистрируются позже)
         if (configuration.GetValue("Database:MigrateOnStartup", true))
             services.AddHostedService<DatabaseMigrator>();
-        if (configuration.GetValue("Pipeline:RunWorker", true))
+        if (runWorker && configuration.GetValue("Pipeline:RunWorker", true))
         {
             services.AddHostedService<OutboxWorker>();
             services.AddHostedService<OutboxCleaner>();
+            services.AddHostedService<LoanReconciler>();
+            services.AddHostedService<OfferScheduler>();
+            services.AddHostedService<DataRetentionJob>();
         }
 
         services.AddScoped<OpsMetricsCollector>();
@@ -61,7 +99,8 @@ public static class DependencyInjection
         // сам (повторы, dead letter), и вывод экземпляра из балансировки только усугубил бы отказ
         services.AddHealthChecks()
             .AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"])
-            .AddCheck<ExternalSourcesHealthCheck>("mock-external", HealthStatus.Degraded, ["ready"]);
+            .AddCheck<ExternalSourcesHealthCheck>("mock-external", HealthStatus.Degraded, ["ready"])
+            .AddCheck<DocumentStoreHealthCheck>("documents", HealthStatus.Degraded, ["ready"]);
         return services;
     }
 

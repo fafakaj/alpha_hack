@@ -1,0 +1,24 @@
+// Логи контейнеров стенда → Loki. Приложение уже пишет JSON с маскированием ИНН
+discovery.docker "stand" {
+  host = "unix:///var/run/docker.sock"
+}
+discovery.relabel "stand" {
+  targets = discovery.docker.stand.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "api|worker|web|migrator|mock-external"
+    action        = "keep"
+  }
+}
+loki.source.docker "stand" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.stand.output
+  forward_to = [loki.write.loki.receiver]
+}
+loki.write "loki" {
+  endpoint { url = "http://loki:3100/loki/api/v1/push" }
+}

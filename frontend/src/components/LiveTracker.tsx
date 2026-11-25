@@ -4,6 +4,7 @@ import { TRACKER_STAGES, stageOf } from '../domain/status';
 import { productById } from '../domain/products';
 import type { AppStatus, LoanApplication } from '../domain/types';
 import { Confetti } from './Confetti';
+import { MascotJump } from './Mascot';
 
 const STEP_MS = 700;
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -39,7 +40,7 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
   const target = finished && !catchingUp ? TRACKER_STAGES.length - 1 : Math.max(0, shown);
   const rail = useRail(target);
 
-  // Конфетти — только когда клиент своими глазами увидел зачисление
+  // Конфетти и прыжок Альфакота — только когда клиент своими глазами увидел зачисление
   const sawProgress = useRef(!finished);
   const [celebrate, setCelebrate] = useState(false);
   useEffect(() => {
@@ -51,7 +52,7 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
     <div className="live-tracker" ref={rail.ref}>
       <div className="lt-rail" aria-hidden style={{ top: rail.top, height: rail.height }}>
         <div className="lt-fill" style={{ height: rail.fill }} />
-        {!finished && app.status !== 'REJECTED' && <div className="lt-packet" style={{ top: rail.fill }} />}
+        {!finished && shown >= 0 && app.status !== 'REJECTED' && <div className="lt-packet" style={{ top: rail.fill }} />}
       </div>
       <ol>
         {TRACKER_STAGES.map((s, i) => {
@@ -92,9 +93,20 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
         })}
       </ol>
       <p className="sr-only" aria-live="polite">
-        {finished && !catchingUp ? 'Деньги на счёте' : `Этап ${Math.max(0, shown) + 1} из ${TRACKER_STAGES.length}: ${TRACKER_STAGES[Math.max(0, shown)].title}`}
+        {finished && !catchingUp
+          ? 'Деньги на счёте'
+          : shown < 0
+            ? app.status === 'CANCELLED'
+              ? 'Заявка отменена'
+              : 'Заявка ещё не отправлена в банк'
+            : `Этап ${shown + 1} из ${TRACKER_STAGES.length}: ${TRACKER_STAGES[shown].title}`}
       </p>
-      {celebrate && <Confetti />}
+      {celebrate && (
+        <>
+          <Confetti />
+          <MascotJump />
+        </>
+      )}
     </div>
   );
 }

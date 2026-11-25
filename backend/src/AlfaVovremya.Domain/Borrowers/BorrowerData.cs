@@ -76,8 +76,12 @@ public sealed record AccountProfile(
     decimal Noise,
     bool HasStatements,
     decimal? MonthlyCfads = null,
-    IReadOnlyList<int>? ObservedMonths = null)
+    IReadOnlyList<int>? ObservedMonths = null,
+    decimal RecentIncomeFactor = 1)
 {
+    // RecentIncomeFactor — поступления за последние 30 дней к обычным (1 — как всегда). Видит банк по своему счёту;
+    // на демо меняет переключатель «поступления упали» в mock-external. Скоринг им не пользуется: месяц — не тренд
+
     /// <summary>Поступления за год по профилю: средний день × сезонность каждого месяца.</summary>
     public decimal AnnualIncome() => Math.Round(AvgDailyIncome * 30.4m * Seasonality.Sum(), 2);
 }

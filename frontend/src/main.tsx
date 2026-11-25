@@ -5,6 +5,7 @@ import { App } from './App';
 import { StoreProvider } from './state/store';
 import './styles.css';
 import './cabinet.css';
+import './loans.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,3 +1,4 @@
+import type { PlannedTranche, TrancheAdviceRecord } from '../api/loans';
 export type Industry = 'horeca' | 'logistics' | 'construction' | 'retail' | 'manufacturing';
 
 export const INDUSTRY_LABEL: Record<Industry, string> = {
@@ -75,6 +76,7 @@ export interface CreditProduct {
 
 export type AppStatus =
   | 'DRAFT'
+  | 'AWAITING_CLIENT'
   | 'SUBMITTED'
   | 'VALIDATION'
   | 'NEED_INFO'
@@ -109,6 +111,18 @@ export interface Offer {
   limitFeePerMonth?: number;
   /** До какого момента клиент может принять условия (ISO); просроченную оферту сервер не примет */
   validUntil?: string;
+  tranches?: PlannedTranche[] | null;
+  /** Овердрафт: стоимость лимита, посчитанная сервером; у кредита поля нет */
+  revolving?: RevolvingCost;
+}
+
+/** Проценты при полностью занятом лимите; плата за лимит — отдельно, totalPerMonth — вместе */
+export interface RevolvingCost {
+  interestPerDay: number;
+  interestPer10Days: number;
+  interestPerMonth: number;
+  limitFeePerMonth: number;
+  totalPerMonth: number;
 }
 
 /** Вариант контрпредложения из перебора сетки «сумма × срок × обеспечение» */
@@ -147,9 +161,16 @@ export interface Decision {
   decidedBy: 'auto' | 'underwriter';
   /** Расчёт предварительный: банк не видит счёт клиента, в заявке попросят выписку (advice[0] — текст для клиента) */
   needsStatement?: boolean;
+  /** Что ограничило сумму контрпредложения: код и текст («лимит овердрафта — до 30% месячного оборота») */
+  limitReason?: { code: 'CASHFLOW' | 'TURNOVER' | 'COLLATERAL' | 'CLIENT_LIMIT' | 'PRODUCT_MAX' | 'RISK'; text: string };
+  /** Запас на платежи на предложенных условиях (dscr — на запрошенных) */
+  offerDscr?: number;
+  /** PD предложенных условий — только в бэк-офисе */
+  offerPd?: number;
 }
 
 export interface AppEvent {
+  role?: string;
   at: number;
   from: AppStatus | null;
   to: AppStatus;
@@ -157,7 +178,10 @@ export interface AppEvent {
   note?: string;
 }
 
+export interface ApplicationAgent { name: string; organization: string; revision: number; receivesCommission: boolean }
+
 export interface LoanApplication {
+  agent?: ApplicationAgent;
   id: string;
   /** Человекочитаемый номер «A-1001» */
   number: string;
@@ -176,7 +200,7 @@ export interface LoanApplication {
   documents: string[];
   decision?: Decision;
   enrichmentRetries: number;
-  source: 'manual' | 'radar' | 'simulator';
+  source: 'manual' | 'radar' | 'simulator' | 'bank_offer';
   /** Что конвейер узнал из источников на этапе обогащения */
   checks: SourceCheck[];
   /** Вид и оценка залога, если заявка с залогом */
@@ -187,6 +211,9 @@ export interface LoanApplication {
   pendingDecision?: PendingDecision;
   /** Что банк просит загрузить, пока заявка в NEED_INFO: текст аналитика или проверки полноты (нужна выписка) */
   infoRequest?: InfoRequest;
+  /** План траншей; нет — одной суммой */
+  tranches?: PlannedTranche[];
+  trancheAdvice?: TrancheAdviceRecord;
 }
 
 export interface InfoRequest {

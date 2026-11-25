@@ -1,0 +1,7 @@
+# HELP alfa_outbox_pending Сообщения outbox, которые ждут обработки (глубина очереди конвейера)
+# HELP alfa_outbox_oldest_pending_age_seconds Возраст самого старого необработанного сообщения outbox, с
+# HELP alfa_outbox_dead_letters Сообщения outbox, у которых исчерпаны повторы (dead letter)
+# HELP alfa_applications_stalled Заявки, задержанные конвейером: ждут аналитика
+# HELP alfa_applications Заявки по текущему статусу
+# HELP alfa_decisions Заявки с решением: исход и кто решил (auto — движок, underwriter — аналитик)
+# HELP alfa_external_circuit_state Предохранитель внешнего источника: 0 — замкнут, 1 — пробный запрос, 2 — разомкнут

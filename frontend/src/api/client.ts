@@ -1,7 +1,9 @@
 // Тонкий клиент к API бэкенда (/api/v1). Ошибки — RFC 9457 problem+json → ApiError с понятным текстом.
+import type { PlannedTranche, TrancheAdviceRecord } from './loans';
 import { sessionCached } from './sessionCache';
+import { readAiStream, type AiStreamOptions } from './aiStream';
 import { PERSONAS } from '../domain/personas';
-import type { AppStatus, CollateralType, Decision, LoanApplication, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
+import type { AppStatus, CollateralType, Decision, LoanApplication, Offer, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
 const BASE = '/api/v1';
 
@@ -130,9 +132,22 @@ export function startClientSession(inn: string): void {
   if (DEMO_INNS.has(inn)) void clientToken(inn).catch(() => undefined);
 }
 
-async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false): Promise<T> {
+/** Файл под тем же токеном, что и обычные запросы */
+export async function requestBlob(path: string): Promise<Blob> {
+  const headers: Record<string, string> = {};
+  const inn = clientInn(path);
+  if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;
+  else if (bankToken) headers.Authorization = `Bearer ${bankToken}`;
+  const response = await fetch(BASE + path, { headers });
+  if (!response.ok) throw new ApiError(`Файл не загрузился: ошибка ${response.status}`, response.status);
+  return response.blob();
+}
+
+export async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false, stream?: AiStreamOptions<T>): Promise<T> {
   const headers: Record<string, string> = { 'X-Demo-User': encodeURIComponent(actorName), ...extraHeaders };
-  const bankCall = path.startsWith('/backoffice');
+  if (stream) headers.Accept = 'application/x-ndjson';
+  // Имитация времени по кредиту — демо-метод, но под токеном аналитика
+  const bankCall = path.startsWith('/backoffice') || path.startsWith('/demo/loans/') || path === '/demo/income';
   if (bankCall && bankToken) headers.Authorization = `Bearer ${bankToken}`;
   const inn = clientInn(path);
   if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;
@@ -144,11 +159,13 @@ async function request<T>(method: string, path: string, body?: unknown, extraHea
   }
   let response: Response;
   try {
-    response = await fetch(BASE + path, { method, headers, body: payload });
+    response = await fetch(BASE + path, { method, headers, body: payload, signal: stream?.signal });
   } catch {
+    stream?.signal.throwIfAborted();
     throw new ApiError('Нет связи с сервером. Запустите docker compose up', 0);
   }
   if (response.status === 204) return undefined as T;
+  if (response.ok && stream) return readAiStream(response, stream);
   const text = await response.text();
   let data: unknown;
   try {
@@ -161,7 +178,7 @@ async function request<T>(method: string, path: string, body?: unknown, extraHea
   // свой кабинет — снова на вход по паролю
   if (response.status === 401 && inn) {
     saveClientToken(inn, null);
-    if (!retried && DEMO_INNS.has(inn)) return request<T>(method, path, body, extraHeaders, true);
+    if (!retried && DEMO_INNS.has(inn)) return request<T>(method, path, body, extraHeaders, true, stream);
     window.dispatchEvent(new CustomEvent(CLIENT_AUTH_EVENT, { detail: inn }));
   }
   if (!response.ok) {
@@ -229,7 +246,19 @@ export interface UnderwriterTerms {
   rate?: number;
 }
 
+/** Предпросмотр контроферты: платёж и минимальная ставка — с сервера, problem — почему такие условия не примут */
+export interface CounterOfferPreview {
+  offer?: Offer;
+  minRate: number;
+  maxRate: number;
+  limit: number;
+  problem?: string;
+}
+
 export interface ApplicationDto {
+  agent?: import('../domain/types').ApplicationAgent;
+  tranches?: PlannedTranche[];
+  trancheAdvice?: TrancheAdviceRecord;
   id: string;
   number: string;
   companyInn: string;
@@ -250,7 +279,7 @@ export interface ApplicationDto {
   updatedAt: string;
   enrichmentAttempts: number;
   decision?: DecisionDto;
-  history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; note?: string }>;
+  history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; role?: string; note?: string }>;
   documents: Array<{ id: string; fileName: string; kind: string }>;
   checks?: SourceCheck[];
   pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
@@ -284,10 +313,13 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     status: a.status,
     createdAt: Date.parse(a.createdAt),
     updatedAt: Date.parse(a.updatedAt),
-    events: a.history.map((h) => ({ at: Date.parse(h.at), from: h.from ?? null, to: h.to, actor: h.actor, note: h.note })),
+    agent: a.agent,
+    events: a.history.map((h) => ({ at: Date.parse(h.at), from: h.from ?? null, to: h.to, actor: h.actor, role: h.role, note: h.note })),
     documents: a.documents.map((d) => d.fileName),
     decision: a.decision ? toDecision(a.decision) : undefined,
     enrichmentRetries: a.enrichmentAttempts,
+    tranches: a.tranches,
+    trancheAdvice: a.trancheAdvice,
     source: a.source.toLowerCase() as LoanApplication['source'],
     checks: a.checks ?? [],
     pendingDecision: a.pendingDecision
@@ -313,6 +345,10 @@ export interface SubmitInput {
   umbrella: boolean;
   /** Обязателен, когда collateral: без оценки сервер вернёт 422 */
   pledge?: Pledge;
+  tranches?: PlannedTranche[];
+  trancheAdvice?: TrancheAdviceRecord;
+  /** Предложение банка, из которого пришёл клиент (J1) */
+  offerId?: string;
   source: LoanApplication['source'];
   consents: { creditBureau: boolean; personalData: boolean; taxData: boolean };
 }
@@ -342,6 +378,8 @@ export interface CashflowDto {
   activeOverdraft: { product: string; amount: number; monthlyPayment: number; number: string } | null;
   /** Разрыв есть, а предложения нет: источник для оценки не ответил. Прогноз при этом актуален */
   radarNotice?: string;
+  /** Сколько разрыва закрывает действующий овердрафт; нет поля — закрывать нечего */
+  coverage?: { gap: number; covered: number; full: boolean };
   points: Array<{ date: string; balance: number; isForecast: boolean; payments: string[] }>;
 }
 
@@ -353,7 +391,7 @@ export interface CompanyProfileDto {
 }
 
 export interface AssistantAction {
-  kind: 'apply' | 'simulator' | 'application';
+  kind: 'apply' | 'simulator' | 'application' | 'offers';
   label: string;
   params: Record<string, string>;
 }
@@ -451,6 +489,28 @@ export interface DecisionTimingDto {
   p90Seconds?: number;
 }
 
+/** Показатели агента: sent — заявки, которые видел клиент; доли пустые, пока считать не из чего */
+export interface AgentStatsDto {
+  agentId: string;
+  agent: string;
+  organization: string;
+  sent: number;
+  confirmed: number;
+  returned: number;
+  declined: number;
+  waiting: number;
+  decided: number;
+  approved: number;
+  rejected: number;
+  disbursed: number;
+  disbursedVolume: number;
+  commission: number;
+  conversion?: number;
+  returnRate?: number;
+  rejectionRate?: number;
+  toConfirm: DecisionTimingDto;
+}
+
 export interface PilotMetricsDto {
   generatedAt: string;
   applications: number;
@@ -503,6 +563,7 @@ export interface PilotMetricsDto {
     holdoutRate?: number;
     uplift?: number;
   };
+  agentChannel: { total: AgentStatsDto; agents: AgentStatsDto[] };
 }
 
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;
@@ -557,6 +618,9 @@ export const api = {
           ...pledgeFields(input.collateral ? input.pledge : undefined),
           source: input.source.toUpperCase(),
           consents: input.consents,
+          tranches: input.tranches,
+          trancheAdvice: input.trancheAdvice,
+          offerId: input.offerId,
         },
         { 'Idempotency-Key': idempotencyKey },
       ),
@@ -596,6 +660,7 @@ export const api = {
 
   decide: async (id: string, outcome: Verdict, comment: string, terms?: UnderwriterTerms) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: VERDICT[outcome], comment, ...terms })),
+  previewCounterOffer: (id: string, terms: UnderwriterTerms) => request<CounterOfferPreview>('POST', `/backoffice/applications/${id}/decision/preview`, terms),
   /** Второй аналитик не подтверждает крупное решение: снимает его с причиной, заявка остаётся у аналитика */
   returnForRework: async (id: string, comment: string) =>
     toApplication(await request<ApplicationDto>('POST', `/backoffice/applications/${id}/decision`, { verdict: 'RETURN_FOR_REWORK', comment })),
@@ -607,8 +672,8 @@ export const api = {
 
   /** Статус ассистента — из кэша сессии: его спрашивает каждая страница, а меняется он редко */
   aiStatus: () => sessionCached('ai-status', () => request<{ llmAvailable: boolean; model?: string; mode: string }>('GET', '/ai/status')),
-  ask: (inn: string, message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>) =>
-    request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }),
+  ask: (inn: string, message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>, stream?: AiStreamOptions<AssistantReply>) =>
+    request<AssistantReply>('POST', `/companies/${inn}/assistant`, { message, history }, undefined, false, stream),
   explain: (inn: string, id: string) => request<AiText>('GET', `/companies/${inn}/applications/${id}/explanation`),
   copilot: (id: string) => request<AiPoints>('GET', `/backoffice/applications/${id}/copilot`),
 

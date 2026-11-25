@@ -1,0 +1,33 @@
+__EFMigrationsHistory 24576
+agent_commissions 24576
+agent_mandates 57344
+application_documents 24576
+application_history 49152
+client_credentials 16384
+data_protection_keys 32768
+document_contents 24576
+feed_cards 32768
+feed_events 24576
+loan_applications 155648
+notifications 49152
+outbox_messages 49152
+db 8509107
+Id uuid
+ApplicationId uuid
+Content bytea
+Sha256 character varying
+StoredAt timestamp with time zone
+Id bigint
+ApplicationId uuid
+Type character varying
+CreatedAt timestamp with time zone
+AvailableAt timestamp with time zone
+Attempts integer
+ProcessedAt timestamp with time zone
+LastError text
+LockedBy character varying
+LockedUntil timestamp with time zone
+Step character varying
+PK_agent_commissions CREATE UNIQUE INDEX "PK_agent_commissions" ON public.agent_commissions USING btree ("Id")
+IX_agent_commissions_AgentId CREATE INDEX "IX_agent_commissions_AgentId" ON public.agent_commissions USING btree ("AgentId")
+IX_agent_commissions_ApplicationId CREATE UNIQUE INDEX "IX_agent_commissions_ApplicationId" ON public.agent_commissions USING btree ("ApplicationId")

@@ -19,6 +19,7 @@ import { formatDate, formatRubShort } from '../domain/money';
 import { productById } from '../domain/products';
 import { INDUSTRY_LABEL } from '../domain/types';
 import { useStore } from '../state/store';
+import { HomeOffer } from './Offers';
 
 const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
   radar: ChartLineAscMIcon,
@@ -40,7 +41,7 @@ const KIND_LABEL: Record<FeedItem['kind'], string> = {
 
 export function Home() {
   const { persona, businessAgeMonths } = usePersona();
-  const { forecast, balanceToday, activeOverdraft, error: cashflowError } = useBankCashflow();
+  const { forecast, balanceToday, activeOverdraft, coverage, error: cashflowError } = useBankCashflow();
   const gap = forecast?.gap ?? null;
   const low = forecast ? lowestPoint(forecast) : null;
   const { applications } = useStore();
@@ -55,7 +56,7 @@ export function Home() {
     ? 'loading'
     : !gap
       ? 'calm'
-      : activeOverdraft && activeOverdraft.amount >= gap.amount
+      : coverage?.full
         ? 'covered'
         : gap.structural
           ? 'structural'
@@ -136,6 +137,7 @@ export function Home() {
           )}
         </div>
       </section>
+      <HomeOffer inn={persona.company.inn} />
 
       <div className="grid-2">
         <section className="stack" aria-label="Персональная лента" ref={feedRef}>
