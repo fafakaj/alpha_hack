@@ -48,6 +48,14 @@ public sealed class S3DocumentStore(AppDbContext db, IAmazonS3 s3, IOptions<Docu
 {
     public async Task AddAsync(Guid applicationId, Guid documentId, Stream content, string contentType, CancellationToken ct)
     {
+        // The hash must be known before PUT. Buffer a forward-only input on disk so the SDK can retry.
+        await using var staged = !content.CanSeek || content.Position != 0 ? TemporaryFile() : null;
+        if (staged is not null)
+        {
+            await content.CopyToAsync(staged, ct);
+            staged.Position = 0;
+            content = staged;
+        }
         var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
         content.Position = 0;
         var key = DocumentObject.KeyFor(applicationId, documentId);
@@ -64,7 +72,7 @@ public sealed class S3DocumentStore(AppDbContext db, IAmazonS3 s3, IOptions<Docu
     {
         var stored = await db.DocumentObjects.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
         if (stored is not { Key: { } key }) return null;
-        var copy = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        var copy = TemporaryFile();
         try
         {
             using var response = await s3.GetObjectAsync(options.Value.Bucket, key, ct);
@@ -84,6 +92,9 @@ public sealed class S3DocumentStore(AppDbContext db, IAmazonS3 s3, IOptions<Docu
             throw;
         }
     }
+
+    private static FileStream TemporaryFile() => new(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite,
+        FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
 
     internal static async Task PutAsync(IAmazonS3 s3, string bucket, string key, Stream content, string contentType, string sha256, CancellationToken ct)
     {
