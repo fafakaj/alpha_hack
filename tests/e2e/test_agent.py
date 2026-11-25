@@ -56,7 +56,7 @@ def test_agent_logs_in_and_reads_own_profile(agent):
 
 
 def test_client_receives_checked_draft_with_selected_amount(agent, coffee, active_draft):
-    # verifies: J8-R6
+    # verifies: J8-R6 J14-R4
     draft, path = active_draft
     assert send_checked(agent, draft, path)["status"] == "AWAITING_CLIENT"
     received = coffee.application(draft)
@@ -82,9 +82,24 @@ def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_
                             {"revision": sent["agent"]["revision"], "consents": CONSENTS})
     assert coffee.decided(submitted)["status"] in {"APPROVED", "COUNTER_OFFER"}
     coffee.accept_and_sign(submitted)
-    assert agent.get(path + "/loan")["status"] == "ACTIVE"
     commissions = [c for c in agent.get("/agent/commissions") if c["applicationId"] == draft["id"]]
     assert len(commissions) == 1 and commissions[0]["amount"] > 0
+
+
+def test_agent_sees_only_status_before_and_after_loan_closure(agent, coffee, active_draft):
+    # verifies: J3-R20
+    draft, path = active_draft
+    sent = send_checked(agent, draft, path)
+    app = coffee.post(f"{coffee.base}/applications/{draft['id']}/confirm",
+                      {"revision": sent["agent"]["revision"], "consents": CONSENTS})
+    coffee.accept_and_sign(coffee.decided(app))
+    assert agent.get(path + "/loan") == {"status": "ACTIVE"}
+    loan = coffee.loan(app)["loan"]
+    repayment = f"{coffee.base}/loans/{loan['id']}/early-repayment"
+    quote = coffee.post(repayment + "/quote", {"mode": "SHORTER_TERM"})
+    coffee.post(repayment, {"mode": "SHORTER_TERM", "expectedTotal": quote["total"]},
+                headers={"Idempotency-Key": uuid.uuid4().hex})
+    assert agent.get(path + "/loan") == {"status": "CLOSED"}
 
 
 def test_anonymous_opens_agent_methods_is_401(anonymous):
@@ -174,9 +189,9 @@ def test_agent_can_open_superseded_checks_for_the_previous_revision(page, agent,
     page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
     page.goto(WEB + path)
     summary = page.get_by_text(f"Устаревшие проверки редакции {revision}", exact=True)
-    expect(page.get_by_text("Кредитная оценка · Видно только банку")).to_be_visible()
     summary.click()
     expect(page.locator("details[open] li")).to_have_count(8)
+    expect(page.get_by_text("Кредитная оценка · Видно только банку")).to_be_visible()
 
 def test_client_returns_agent_draft_and_confirms_only_its_updated_terms(agent, coffee, mandate, anonymous, log):
     # verifies: J8-R4 J8-R6 J14-R1 J14-R6

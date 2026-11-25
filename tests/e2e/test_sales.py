@@ -1,3 +1,6 @@
+import json
+from decimal import Decimal
+
 import pytest
 from conftest import as_staff, wait_until
 
@@ -20,6 +23,49 @@ def test_manager_scans_client_with_gap_offer_is_created(offered):
 def test_client_before_sending_sees_no_offer(offered):
     coffee, _ = offered
     assert coffee.get(f"{coffee.base}/offers") == []
+
+
+@pytest.mark.browser
+def test_manager_sees_factors_that_explain_offer_priority(page, offered):
+    # verifies: J1-R6
+    _, offer = offered
+    parts = offer["priorityParts"]
+    factors = [Decimal(str(parts[key])) for key in ("chance", "value", "urgency")]
+    chance, value, urgency = factors
+    assert offer["priority"] == parts["total"] == round(100 * chance * value * urgency)
+
+    as_staff(page, "manager")
+    name = offer.get("companyName") or f"ИНН {offer['companyInn']}"
+    row = page.get_by_role("row").filter(has_text=name).filter(has_text=offer["productName"])
+    row.get_by_text(" × ".join(f"{float(x):g}" for x in factors), exact=True).wait_for()
+
+
+def test_client_assistant_uses_currently_visible_offers(offered, manager):
+    # verifies: J1-R11 J8-R10
+    coffee, offer = offered
+
+    def preview():
+        stream = coffee.post(f"{coffee.base}/assistant", {"message": "Что банк может мне предложить?"},
+                             headers={"Accept": "application/x-ndjson"})
+        first, final = [json.loads(line) for line in stream.splitlines()]
+        assert first["mode"] == "rules"
+        assert final["mode"] in ("rules", "llm")
+        assert "get_my_offers" in [step["tool"] for step in first["steps"]]
+        return first
+
+    manager.post(f"/backoffice/offers/{offer['id']}/send")
+    visible, = coffee.get(f"{coffee.base}/offers")
+    assert visible["id"] == offer["id"]
+    answer = preview()
+    assert "offers" in [action["kind"] for action in answer["actions"]]
+    assert visible["productName"] in answer["text"]
+    rate = format((Decimal(str(visible["rate"])) * 100).normalize(), "f")
+    assert f"{rate}%" in answer["text"].replace(",", ".")
+
+    coffee.post(f"{coffee.base}/offers/{offer['id']}/dismiss", {"reason": "Другое"})
+    after = preview()
+    assert "offers" not in [action["kind"] for action in after["actions"]]
+    assert visible["productName"] not in after["text"]
 
 
 @pytest.mark.browser

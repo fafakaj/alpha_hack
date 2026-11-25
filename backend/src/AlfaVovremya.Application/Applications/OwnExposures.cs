@@ -48,7 +48,10 @@ public static class OwnExposures
         if (Committed.Contains(a.Status))
         {
             if (a.Decision?.Offer is not { } offer) return null;
-            var service = CreditPolicy.DebtService(ProductCatalog.Get(a.Product), a.Request, offer.Amount, offer.TermMonths);
+            var released = loan?.Tranches
+                .Where(t => t.Status is TrancheStatus.Cancelled or TrancheStatus.Declined or TrancheStatus.Expired)
+                .Sum(t => t.Amount) ?? 0m;
+            var service = CreditPolicy.DebtService(ProductCatalog.Get(a.Product), a.Request, offer.Amount - released, offer.TermMonths);
             if (loan is null) return new BankExposure(a.Product, offer.Amount, service, "A-" + a.Number);
             // Платёж аннуитета с остатком не меняется. У овердрафта обязательство — весь лимит: клиент может занять его завтра.
             // Невыбранные транши тоже держат лимит, пока не выданы или не аннулированы

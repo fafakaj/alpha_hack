@@ -36,6 +36,7 @@ def sample(containers, finished, readings, errors):
 
 
 def main():
+    # verifies: J7-R8
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, help="имя выделенного Compose-проекта")
     parser.add_argument("--env-file", type=Path, required=True)

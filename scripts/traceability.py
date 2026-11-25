@@ -14,7 +14,7 @@ TAG = re.compile(r"(?<![a-zA-Z0-9])J0*(\d+)[-_]R(\d+(?:_R\d+)*)", re.I)
 def test_references():
     references = defaultdict(set)
     for folder, pattern in (("backend/tests", "*.cs"), ("frontend/tests", "*.test.ts"), ("frontend/tests", "*.test.tsx"), ("tests/e2e", "test_*.py"),
-                            ("scripts", "*.py"), ("scripts", "*.mjs"), ("frontend/scripts", "*.mjs"), (".github/workflows", "*.yml")):
+                            ("business", "test_*.py"), ("scripts", "*.py"), ("scripts", "*.mjs"), ("frontend/scripts", "*.mjs"), (".github/workflows", "*.yml")):
         for path in sorted((ROOT / folder).rglob(pattern)):
             if {"obj", "bin"} & set(path.parts):
                 continue
