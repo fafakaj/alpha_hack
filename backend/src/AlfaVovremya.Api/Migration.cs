@@ -1,6 +1,8 @@
 using AlfaVovremya.Infrastructure.Documents;
 using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.Infrastructure.Pipeline;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace AlfaVovremya.Api;
@@ -56,9 +58,22 @@ public static class Migration
         return 0;
     }
 
+    // Подготовить общее кольцо до одновременного старта API, worker и jobs.
+    internal static async Task PrepareSessionKeysAsync(IServiceProvider services, CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('session-key-bootstrap'))", ct);
+        var protector = services.GetRequiredService<IDataProtectionProvider>().CreateProtector("session-key-bootstrap");
+        _ = protector.Protect(Array.Empty<byte>());
+        await transaction.CommitAsync(ct);
+    }
+
     public static async Task<int> RunAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await ActivatorUtilities.CreateInstance<DatabaseMigrator>(services).StartAsync(ct);
+        await PrepareSessionKeysAsync(services, ct);
         await ActivatorUtilities.CreateInstance<FeedSeeder>(services).StartAsync(ct);
         if (services.GetRequiredService<IConfiguration>().GetValue("Demo:Seed", true))
             await ActivatorUtilities.CreateInstance<DemoSeeder>(services).SeedWithRetriesAsync(ct);

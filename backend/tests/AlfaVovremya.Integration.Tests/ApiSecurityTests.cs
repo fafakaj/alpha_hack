@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AlfaVovremya.TestKit;
+using AlfaVovremya.Api;
+using AlfaVovremya.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AlfaVovremya.Integration.Tests;
 
@@ -251,6 +256,38 @@ public class ApiSecurityTests(PostgresFixture postgres)
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/companies/{CoffeeInn}/session") { Content = JsonContent.Create(new { password = ApiFactory.DemoPassword }) };
         request.Headers.Add("X-Forwarded-For", forwardedFor);
         return (await client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode;
+    }
+
+    [Fact]
+    public async Task J7_R7_migrator_initializes_shared_session_keys_before_client_replicas_start()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await ApiFactory.CreateDatabaseAsync(postgres);
+        var name = new Npgsql.NpgsqlConnectionStringBuilder(connection).Database!;
+        var migrationOptions = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Demo:Seed"] = "false" }).Build();
+        await using (var migrator = postgres.CreateServices(new FixedTimeProvider(DateTimeOffset.UtcNow), database: name,
+            configure: services =>
+            {
+                services.AddSingleton<IConfiguration>(migrationOptions);
+                services.AddBackofficeAuth();
+            }))
+        {
+            Assert.Equal(0, await Migration.RunAsync(migrator, ct));
+            await using var scope = migrator.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(1, await context.DataProtectionKeys.CountAsync(ct));
+        }
+        var replica = new Dictionary<string, string?> { ["Database:MigrateOnStartup"] = "false", ["Host:Surfaces"] = "client" };
+        await using var first = new ApiFactory(connection, replica);
+        await using var second = new ApiFactory(connection, replica);
+        var clients = await Task.WhenAll(first.CreateClientForAsync(CoffeeInn), second.CreateClientForAsync(CoffeeInn));
+        using var left = clients[0];
+        using var right = clients[1];
+        (left.DefaultRequestHeaders.Authorization, right.DefaultRequestHeaders.Authorization) =
+            (right.DefaultRequestHeaders.Authorization, left.DefaultRequestHeaders.Authorization);
+        foreach (var client in clients)
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/companies/{CoffeeInn}/applications", ct)).StatusCode);
     }
 
     [Fact]
