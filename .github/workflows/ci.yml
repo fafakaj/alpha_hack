@@ -105,7 +105,8 @@ jobs:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
         run: |
           echo '{"args":["--no-sandbox"]}' > "$RUNNER_TEMP/mermaid-browser.json"
-          npx --yes --package=@mermaid-js/mermaid-cli@11.12.0 mmdc -i docs/c4.md -p "$RUNNER_TEMP/mermaid-browser.json" -o "$RUNNER_TEMP/c4.md"
+          npm install --prefix "$RUNNER_TEMP/c4-cli" --no-audit --no-fund @mermaid-js/mermaid-cli@11.12.0
+          python scripts/render_c4.py "$RUNNER_TEMP/c4-svg" --mmdc "$RUNNER_TEMP/c4-cli/node_modules/.bin/mmdc" --browser-config "$RUNNER_TEMP/mermaid-browser.json"
       # Проверка, которая ничего не находит на заведомо неверных документах, бесполезна
       - name: На документах v3.0 проверка должна быть красной
         run: |
