@@ -67,6 +67,9 @@ public sealed class CashflowForecaster
 {
     public const int HistoryDays = 60;
     public const int ForecastDays = 60;
+
+    /// <summary>Окно «последних» поступлений для <see cref="AccountProfile.RecentIncomeFactor"/>.</summary>
+    public const int RecentDays = 30;
     /// <summary>Доля дней в минусе, начиная с которой отток считается структурным, а не временным разрывом.</summary>
     private const double StructuralNegativeShare = 0.4;
 
@@ -84,7 +87,7 @@ public sealed class CashflowForecaster
         for (var i = HistoryDays; i >= 1; i--)
         {
             var date = today.AddDays(-i);
-            var income = ExpectedIncome(industry, account, date) * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise);
+            var income = ExpectedIncome(industry, account, date) * (1 + (decimal)(random.Next() * 2 - 1) * account.Noise) * (i <= RecentDays ? account.RecentIncomeFactor : 1);
             var outflows = PaymentsOn(account, date);
             running += income - outflows.Sum(p => p.Amount);
             raw.Add(new DayPoint(date, running, income, outflows, false));
@@ -98,7 +101,8 @@ public sealed class CashflowForecaster
         for (var i = 1; i <= ForecastDays; i++)
         {
             var date = today.AddDays(i);
-            var income = ExpectedIncome(industry, account, date);
+            // Спад последних 30 дней в прогнозе продолжается: оптимизм скрыл бы будущую нехватку
+            var income = ExpectedIncome(industry, account, date) * account.RecentIncomeFactor;
             var outflows = PaymentsOn(account, date);
             balance += income - outflows.Sum(p => p.Amount);
             var credit = loans.SelectMany(l => l.PaymentsOn(date)).ToList();

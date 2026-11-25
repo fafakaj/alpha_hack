@@ -2,7 +2,7 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { Link, useNavigate } from 'react-router-dom';
 import { loansApi } from '../api/loans';
-import { LoanBadge, LoanProgress, usePolled } from '../components/LoanBits';
+import { LoanBadge, LoanProgress, SignalList, usePolled } from '../components/LoanBits';
 import { Mascot } from '../components/Mascot';
 import { formatMoney } from '../domain/loans';
 import { formatRubShort } from '../domain/money';
@@ -63,6 +63,7 @@ export function Loans() {
               </div>
             </dl>
             <p className="small muted">{loan.nextStep.text}</p>
+            <SignalList signals={loan.signals} />
             <LoanProgress loan={loan} />
           </article>
         ))}

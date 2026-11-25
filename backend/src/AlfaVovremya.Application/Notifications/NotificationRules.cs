@@ -1,5 +1,7 @@
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Lending;
+using AlfaVovremya.Domain.Offers;
 using AlfaVovremya.Domain.Products;
 
 namespace AlfaVovremya.Application.Notifications;
@@ -52,6 +54,22 @@ public static class NotificationRules
                 return [];
         }
     }
+
+    /// <summary>Отправленное предложение: клиенту или агенту, которому его передали.</summary>
+    public static IEnumerable<Notification> For(BankOffer offer)
+    {
+        var what = $"{ProductCatalog.Get(offer.Product).Name}, {offer.Amount:N0} ₽ под {offer.Rate * 100:0.##}%. {offer.Reasons.FirstOrDefault()}";
+        yield return offer.AgentId is { } agent
+            ? new Notification(RecipientRole.Agent, agent, "Предложите клиенту", $"Клиент с ИНН {offer.CompanyInn}: {what}", offer.SentAt!.Value)
+            : new Notification(RecipientRole.Client, offer.CompanyInn, "Для вас одобрено предварительно", what, offer.SentAt!.Value);
+    }
+
+    /// <summary>Ранний сигнал по кредиту: клиенту — что будет и что сделать, банку — что случилось. Агенту — ничего: после выдачи он видит только «действует / закрыт».</summary>
+    public static IEnumerable<Notification> For(Loan loan, LoanSignal signal) =>
+    [
+        new Notification(RecipientRole.Client, loan.CompanyInn, $"Кредит К-{loan.Number}: {(signal.Level == SignalLevel.Red ? "риск просрочки" : "обратите внимание")}", $"{signal.Message} {signal.Advice}", signal.RaisedAt, loanId: loan.Id),
+        new Notification(RecipientRole.Bank, null, $"Сигнал по кредиту К-{loan.Number}", signal.Message, signal.RaisedAt, loanId: loan.Id),
+    ];
 
     public static IEnumerable<Notification> For(AgentMandate m, MandateChanged e) => e.Status switch
     {

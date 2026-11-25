@@ -54,7 +54,8 @@ public sealed class AgentDraftService(
     public async Task<LoanApplication> UploadDocumentAsync(AgentRef agent, string inn, Guid id, UploadedFile file, CancellationToken ct)
     {
         var application = await GetAsync(agent, inn, id, ct, MandateRights.UploadDocuments);
-        if (application.Status != ApplicationStatus.NeedInfo)
+        // В черновик документы можно добавить заранее: проверки сами пересчитаются (J17)
+        if (application.Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.Draft))
             throw new DomainException("Банк сейчас не запрашивает документы по этой заявке");
         return await loans.UploadDocumentAsync(id, file, Author.Of(agent), ct);
     }

@@ -5,6 +5,7 @@ using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -22,7 +23,13 @@ public sealed record SubmitApplicationRequest(
     ConsentsDto? Consents,
     ApplicationSource Source = ApplicationSource.Manual,
     CollateralType? CollateralType = null,
-    decimal? CollateralValue = null);
+    decimal? CollateralValue = null,
+    IReadOnlyList<PlannedTranche>? Tranches = null,
+    TrancheAdviceRecord? TrancheAdvice = null,
+    Guid? OfferId = null);
+
+/// <summary>Совет «частями или одной суммой». Plan — если клиент ввёл этапы; Rate пустая — базовая ставка продукта.</summary>
+public sealed record TrancheAdviceRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Plan = null, bool NeedAllNow = false);
 
 public sealed record ConsentsDto(bool CreditBureau, bool PersonalData, bool TaxData);
 
@@ -43,15 +50,18 @@ public static class PledgeInput
 }
 
 /// <summary>Amount, TermMonths, Rate — условия контроферты или ставка одобрения; не заданы — из автоматической оценки.</summary>
-public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null)
+public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Tranches = null)
 {
-    public UnderwriterTerms? Terms => Amount is null && TermMonths is null && Rate is null ? null : new(Amount, TermMonths, Rate);
+    public UnderwriterTerms? Terms => Amount is null && TermMonths is null && Rate is null && Tranches is null ? null : new(Amount, TermMonths, Rate, Tranches);
 }
 
 /// <summary>Условия контроферты для предпросмотра: те же поля, что в решении; пустое поле — по умолчанию.</summary>
 public sealed record DecisionPreviewRequest(decimal? Amount = null, int? TermMonths = null, decimal? Rate = null);
 
-public sealed record FaultRequest(string Source, string Mode);
+/// <summary>Inn — сбой только для этой компании; пусто — для всех.</summary>
+public sealed record FaultRequest(string Source, string Mode, string? Inn = null);
+
+public sealed record DemoCompanyRequest(string Inn, string Template);
 
 /// <summary>
 /// Крупное решение (от 50 млн ₽), предложенное одним аналитиком и ждущее второй подписи. Подтвердить — тот же
@@ -156,7 +166,10 @@ public sealed record ApplicationDto(
     ApplicationChannel Channel = ApplicationChannel.Direct,
     ApplicationAgentDto? Agent = null,
     DateTimeOffset? SubmittedAt = null,
-    NextStep? NextStep = null)
+    NextStep? NextStep = null,
+    IReadOnlyList<PlannedTranche>? Tranches = null,
+    TrancheAdviceRecord? TrancheAdvice = null,
+    IReadOnlyList<AvailableApplicationAction>? AvailableActions = null)
 {
     /// <summary>Заявка глазами банка.</summary>
     public static ApplicationDto From(LoanApplication a) => new(
@@ -187,7 +200,10 @@ public sealed record ApplicationDto(
         a.Channel,
         ApplicationAgentDto.From(a),
         a.SubmittedAt,
-        StepFor(a, ActorRole.Underwriter));
+        StepFor(a, ActorRole.Underwriter),
+        a.Tranches,
+        a.TrancheAdvice,
+        ApplicationActionCatalog.For(a, ActorRole.Underwriter, DateTimeOffset.UtcNow));
 
     /// <summary>Просрочка оферты — по текущему времени сервера: шаг показывает то, что доступно сейчас.</summary>
     private static NextStep StepFor(LoanApplication a, ActorRole viewer) => NextSteps.For(a, viewer, DateTimeOffset.UtcNow);
@@ -205,6 +221,7 @@ public sealed record ApplicationDto(
             History = ClientHistory.Of(a),
             PendingDecision = dto.PendingDecision is { } p ? p with { ProposedBy = null, Comment = null } : null,
             NextStep = StepFor(a, ActorRole.Client),
+            AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Client, DateTimeOffset.UtcNow),
         };
     }
 
@@ -222,6 +239,7 @@ public sealed record ApplicationDto(
             History = dto.History.Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
             Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
             NextStep = StepFor(a, ActorRole.Agent),
+            AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Agent, DateTimeOffset.UtcNow),
         };
     }
 }
@@ -320,3 +338,9 @@ public sealed record CashflowDto(decimal AverageMonthlyTurnover, CashGap? Gap, R
 public sealed record AssistantRequest(string Message, IReadOnlyList<AlfaVovremya.Application.Ai.ChatTurn>? History);
 
 public sealed record AiStatusDto(bool LlmAvailable, string? Model, string Mode);
+
+/// <summary>Запись журнала автономии ИИ.</summary>
+public sealed record AiActionDto(Guid Id, DateTimeOffset At, string ActorId, string CompanyInn, string Request, string Tool, int Level, string? Model, Domain.Autonomy.AiActionStatus Status, string? DecidedBy, DateTimeOffset? DecidedAt, Guid? ResultId)
+{
+    public static AiActionDto From(Domain.Autonomy.AiAction a) => new(a.Id, a.At, a.ActorId, a.CompanyInn, a.Request, a.Tool, a.Level, a.Model, a.Status, a.DecidedBy, a.DecidedAt, a.ResultId);
+}

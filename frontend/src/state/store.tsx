@@ -261,6 +261,7 @@ export function useBankUser() {
     /** Решения по заявкам — только аналитик; лента — маркетинг */
     isUnderwriter: roles.includes('underwriter'),
     isMarketing: roles.includes('marketing'),
+    isManager: roles.includes('manager'),
     checked,
     login: (login: string, password: string) => api.bankLogin(login, password),
     logout: () => setBankToken(null),

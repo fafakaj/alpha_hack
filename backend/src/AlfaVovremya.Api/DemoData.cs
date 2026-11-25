@@ -17,7 +17,10 @@ public sealed class DemoData(
     AgentMandateService mandates,
     AgentDraftService drafts,
     IAgentRepository agents,
-    ILoanApplicationRepository applications)
+    ILoanApplicationRepository applications,
+    AlfaVovremya.Application.Offers.OfferService offers,
+    AlfaVovremya.Application.Offers.IOfferRepository offerStore,
+    IBorrowerDataGateway gateway)
 {
     private const string CoffeeInn = "165552601875";
     private const string LogisticsInn = "6316159084";
@@ -38,6 +41,10 @@ public sealed class DemoData(
     {
         var anna = Endpoints.Actor("Анна Смирнова");
         var marina = Endpoints.Actor("Марина Ларина");
+
+        // Демо-компании дали согласие на мягкий запрос в бюро при регистрации (J1-R7); новые компании решают сами
+        foreach (var company in await gateway.ListDemoCompaniesAsync(ct))
+            if (await offerStore.FindPreferenceAsync(company.Inn, ct) is null) await offers.SetPreferenceAsync(company.Inn, true, true, ct);
 
         // Завод: заявка агента прошла весь путь до аналитика — её видит бэк-офис
         if (await applications.FindByIdempotencyKeyAsync(FactoryInn, FactoryKey, ct) is null

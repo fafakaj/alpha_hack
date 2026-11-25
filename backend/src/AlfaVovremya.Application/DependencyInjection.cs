@@ -36,6 +36,19 @@ public static class DependencyInjection
         services.AddSingleton<IAgentDirectory, StubAgentDirectory>();
         services.AddScoped<AgentMandateService>();
         services.AddScoped<AgentDraftService>();
+        // Проверки черновика: новый гейт — класс и строка здесь
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.ClientActiveGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.MandateValidGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.TermsAllowedGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.NoDuplicateGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.DocsReadyGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.TurnoverKnownGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.DataFreshGate>();
+        services.AddScoped<DraftChecks.IDraftGate, DraftChecks.OfferMatchGate>();
+        services.AddScoped<DraftChecks.DraftCheckService>();
+        services.AddScoped<IOutboxHandler, DraftChecks.DraftCheckHandler>();
+        services.AddOptions<Autonomy.AutonomyOptions>();
+        services.AddScoped<Autonomy.AgentAutopilot>();
         services.AddScoped<NotificationService>();
         services.AddSingleton<SoftCheckCache>();
         services.AddScoped<CompanyInsightsService>();
@@ -43,9 +56,13 @@ public static class DependencyInjection
         services.AddScoped<ProductRecommender>();
         services.AddScoped<PipelineProcessor>();
         services.AddScoped<IOutboxHandler, PipelineHandler>();
+        services.AddScoped<AlfaVovremya.Application.Lending.LoanSignalService>();
         services.AddScoped<AlfaVovremya.Application.Lending.LoanService>();
         services.AddScoped<IOutboxHandler, AlfaVovremya.Application.Lending.LoanDayHandler>();
         services.AddSingleton(new RadarControlGroup());
+        services.AddScoped<AlfaVovremya.Application.Offers.OfferScanner>();
+        services.AddScoped<AlfaVovremya.Application.Offers.OfferService>();
+        services.AddScoped<IOutboxHandler, AlfaVovremya.Application.Offers.OfferScanHandler>();
         services.AddScoped<FeedService>();
         services.AddScoped<PilotMetricsService>();
 
@@ -57,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<IAssistantTool, ProductsTool>();
         services.AddScoped<IAssistantTool, ApplicationsTool>();
         services.AddScoped<IAssistantTool, PrepareApplicationTool>();
+        services.AddScoped<IAssistantTool, OffersTool>();
         services.AddSingleton<IAssistantToolRunner, ScopedToolRunner>();
         services.AddSingleton<AiGateMetrics>();
         services.AddScoped<CreditAssistant>();

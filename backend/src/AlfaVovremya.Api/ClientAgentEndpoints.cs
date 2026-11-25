@@ -35,6 +35,11 @@ public static class ClientAgentEndpoints
 
         var drafts = api.MapGroup("/companies/{inn}/applications/{id:guid}").WithTags("Агенты клиента").RequiresClient()
             .Problems(StatusCodes.Status400BadRequest, NotFound, Conflict, Unprocessable, TooManyRequests);
+        drafts.MapGet("/checks", async (string inn, Guid id, LoanApplicationService s, AlfaVovremya.Application.DraftChecks.DraftCheckService checks, CancellationToken ct) =>
+                await checks.SummaryForClientAsync(await s.GetOwnedAsync(inn, id, ct), ct))
+            .RequireRateLimiting("client")
+            .Problems(StatusCodes.Status404NotFound)
+            .WithSummary("Что банк проверил в заявке агента: комплектность, условия, дубли. Без внутренних сообщений");
         drafts.MapPost("/confirm", async (string inn, Guid id, ConfirmDraftRequest r, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 var consents = r.Consents ?? throw new DomainException("Передайте согласия (consents): на запрос в БКИ, обработку персональных данных и налоговой тайны");

@@ -4,8 +4,9 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { loansApi, type LoanDetailsDto } from '../api/loans';
 import { GatedButton } from '../components/Gated';
-import { LoanBadge, LoanProgress, LoanTables, usePolled } from '../components/LoanBits';
-import { formatDay, formatMoney, parseMoney, paymentProblem } from '../domain/loans';
+import { DrawForm, EarlyRepayment, RestructuringPanel, TranchesPanel } from '../components/LoanServicing';
+import { LoanBadge, LoanProgress, LoanTables, SignalList, usePolled } from '../components/LoanBits';
+import { actionOf, formatDay, formatMoney, parseMoney, paymentProblem } from '../domain/loans';
 import { formatPercent, formatRub, monthsWord } from '../domain/money';
 import { usePersona } from '../state/usePersona';
 
@@ -49,20 +50,28 @@ export function LoanPage() {
           <h3>{loan.nextStep.title}</h3>
           {loan.nextStep.amount ? <div className="kpi">{formatMoney(loan.nextStep.amount)}</div> : null}
           <p className="muted">{loan.nextStep.text}</p>
+          <SignalList signals={loan.signals} />
           <LoanProgress loan={loan} />
         </section>
         <section className="card">
           <h3>Сколько осталось</h3>
           <dl className="loan-list">
             <Fact name={loan.revolving ? 'Лимит' : 'Основной долг'} value={loan.revolving ? loan.approvedAmount : loan.principalOutstanding} />
+            {loan.revolving && loan.overdraftDebt > 0 && <Fact name="Занято с процентами" value={loan.overdraftDebt} />}
+            {loan.revolving && <Fact name="Можно занять" value={loan.availableLimit} />}
+            {loan.undrawnAmount > 0 && <Fact name="Ещё не выдано по траншам" value={loan.undrawnAmount} />}
             {loan.overdueAmount > 0 && <Fact name="Просрочено по графику" value={loan.overdueAmount} />}
             {loan.penaltyDue > 0 && <Fact name="Пени" value={loan.penaltyDue} />}
             {loan.advanceBalance > 0 && <Fact name="Внесено вперёд" value={loan.advanceBalance} />}
           </dl>
         </section>
       </div>
-      {data.availableActions.includes('PAY') && <PayForm key={loan.id} inn={inn} details={data} onPaid={set} />}
-      <LoanTables details={data} />
+      {actionOf(data.availableActions, 'PAY')?.allowed && <PayForm key={loan.id} inn={inn} details={data} onPaid={set} />}
+      <DrawForm inn={inn} details={data} onDone={set} />
+      <TranchesPanel inn={inn} details={data} onDone={set} />
+      <EarlyRepayment inn={inn} details={data} onDone={set} />
+      <RestructuringPanel inn={inn} details={data} onDone={set} />
+      <LoanTables details={data} download={(kind) => loansApi.exportClient(inn, loan.id, kind)} />
     </main>
   );
 }

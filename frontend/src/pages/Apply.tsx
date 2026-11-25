@@ -16,6 +16,9 @@ import { sendFeedEvents } from '../domain/feed';
 import { CollateralFields, completePledge, pledgeFromParams, type PledgeDraft } from '../components/CollateralFields';
 import { Consent } from '../components/Consent';
 import { useSimulation } from '../state/useSimulation';
+import type { PlannedTranche } from '../api/loans';
+import { planProblem } from '../domain/loans';
+import { TrancheAdviceCard, TranchePlanEditor, adviceRecord, canSplit, useTrancheAdvice } from '../components/TrancheAdvisor';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 
@@ -33,7 +36,7 @@ export function Apply() {
   // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота
   const card = params.get('card');
   // Клиент открыл форму — «начал заявку»: доходимость «начал → отправил» в метриках пилота (повтор за день сервер схлопнет)
-  useEffect(() => sendFeedEvents(persona.company.inn, [{ cardId: `start-${source}`, kind: 'START' }]), [persona.company.inn, source]);
+  useEffect(() => sendFeedEvents(persona.company.inn, [{ cardId: `start-${source.replace('_', '')}`, kind: 'START' }]), [persona.company.inn, source]);
 
   const [step, setStep] = useState(0);
   // Поле может временно выходить за границы, пока клиент печатает: сумму нельзя подменять на каждой цифре
@@ -54,6 +57,12 @@ export function Apply() {
   // Платёж считает сервер — тот же расчёт, что в калькуляторе; без полной оценки залога он его не примет
   const sim = useSimulation(persona.company.inn, { productId: product.id, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, step === 0 && !pledgeMissing);
   const top = sliderTop(product, sim.decision?.limit);
+  // Транши: опция клиента. Совет считает сервер по ставке предварительного решения
+  const [plan, setPlan] = useState<PlannedTranche[] | null>(null);
+  const [needAllNow, setNeedAllNow] = useState(false);
+  const minTranche = Math.max(product.minAmount, amount * 0.1);
+  const badPlan = plan ? planProblem(plan, amount, minTranche) : null;
+  const tranche = useTrancheAdvice(persona.company.inn, product.id, amount, term, purpose, sim.decision?.offer?.rate, badPlan ? null : plan, needAllNow);
   // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
@@ -91,6 +100,9 @@ export function Apply() {
         collateral,
         umbrella,
         pledge: fullPledge,
+        tranches: plan ?? undefined,
+        trancheAdvice: adviceRecord(tranche.advice, plan),
+        offerId: params.get('offer') ?? undefined,
         source,
         consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
       });
@@ -109,6 +121,7 @@ export function Apply() {
         </Typography.Title>
         <p>
           {source === 'radar' && 'Заявка из радара: сумма уже рассчитана по прогнозу разрыва. '}
+          {source === 'bank_offer' && 'Условия из предложения банка подставлены, решение — по свежим данным. '}
           Данные о бизнесе мы заполнили сами — по реестрам и ФНС{bankSeesTurnover ? ', обороты — по выписке счёта' : ''}. Вам осталось выбрать сумму, срок и цель и дать согласия{typed > 0 ? ` (готово: ${Math.min(typed, 4)} из 4)` : ''}.
         </p>
         <details className="why apply-autofilled">
@@ -203,6 +216,25 @@ export function Apply() {
             <ApplyEstimate sim={sim} amount={amount} term={term} pledgeMissing={pledgeMissing} />
             {umbrella && <p className="small muted">С поручительством Корпорации МСП.</p>}
             {collateral && <CollateralFields value={pledge} onChange={setPledge} />}
+            {canSplit(product.id) && (
+              <div className="apply-tranches">
+                <fieldset className="loan-behaviour">
+                  <legend className="label">Как получить деньги</legend>
+                  <label className={plan ? '' : 'on'}>
+                    <input type="radio" name="tranches" checked={!plan} onChange={() => setPlan(null)} /> Одной суммой
+                  </label>
+                  <label className={plan ? 'on' : ''}>
+                    <input type="radio" name="tranches" checked={!!plan} disabled={!tranche.advice?.plan.length} onChange={() => tranche.advice?.plan.length && setPlan(tranche.advice.plan.map((t) => ({ ...t, month: 0 })))} /> Частями, под этапы
+                  </label>
+                  <label className={needAllNow ? 'on' : ''}>
+                    <input type="checkbox" checked={needAllNow} onChange={(e) => setNeedAllNow(e.target.checked)} /> Вся сумма нужна сразу
+                  </label>
+                </fieldset>
+                {tranche.advice && <TrancheAdviceCard advice={tranche.advice} />}
+                {tranche.error && <p className="small muted">{tranche.error}</p>}
+                {plan && <TranchePlanEditor plan={plan} onChange={setPlan} amount={amount} purpose={purpose} />}
+              </div>
+            )}
           </div>
         )}
 
@@ -244,7 +276,7 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <GatedButton view="accent" size={48} reason={step === 0 ? pledgeReason(collateral, pledge) : null} onClick={() => setStep(step + 1)}>
+            <GatedButton view="accent" size={48} reason={step === 0 ? (pledgeReason(collateral, pledge) ?? badPlan) : null} onClick={() => setStep(step + 1)}>
               Далее
             </GatedButton>
           ) : (

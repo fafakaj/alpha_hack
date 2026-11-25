@@ -37,6 +37,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationLayer();
 var surfaces = HostSurfaces.From(builder.Configuration);
+builder.AddTelemetry(surfaces);
 builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker);
 builder.Services.AddScoped<DemoData>();
 // Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
@@ -95,7 +96,7 @@ static void DescribeContract(Microsoft.AspNetCore.OpenApi.OpenApiOptions o, Open
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST")
+    .WithMethods("GET", "POST", "PUT")
     .WithHeaders("Content-Type", "Idempotency-Key", "X-Demo-User", "Authorization", RequestIdMiddleware.Header)
     .WithExposedHeaders(RequestIdMiddleware.Header)));
 
@@ -120,7 +121,7 @@ builder.Services.AddRateLimiter(o =>
     };
     o.AddPolicy("submissions", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:SubmissionsPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("assistant", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
@@ -209,6 +210,7 @@ app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct)
     .ExcludeFromDescription();
 
 if (args is [Migration.Argument]) return await Migration.RunAsync(app.Services);
+if (args is [Migration.DocumentsArgument, ..]) return await Migration.MoveDocumentsAsync(app.Services, args.Contains("--delete"));
 
 app.Run();
 return 0;

@@ -7,7 +7,7 @@
 
 Шаги (отдельный стенд, не демо-стенд: в БД остаются 200 синтетических заявок):
   python scripts/load_test.py seed                      # scripts/load/personas.load.json: 5 демо-персон + 200 клонов
-  COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.10 WEB_PORT=3100 API_PORT=8100 \
+  COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.250 WEB_PORT=3100 API_PORT=8100 \
     docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build
   python scripts/load_test.py run http://127.0.0.1:8100 --reset [--count 200] [--parallel 20]
   docker compose -p alfa-c3 down -v

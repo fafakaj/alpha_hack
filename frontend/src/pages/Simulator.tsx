@@ -21,6 +21,7 @@ import { allProducts, productById } from '../domain/products';
 import type { Alternative, Decision, ProductId } from '../domain/types';
 import { useBankCashflow, usePersona } from '../state/usePersona';
 import { useSimulation } from '../state/useSimulation';
+import { TrancheAdviceCard, canSplit, useTrancheAdvice } from '../components/TrancheAdvisor';
 
 const SHORT_NAME: Record<ProductId, string> = {
   overdraft: 'Овердрафт',
@@ -98,6 +99,7 @@ export function Simulator() {
   const needsStatementOnly = decision?.needsStatement === true && decision.outcome === 'REJECTED';
   // Верх шкалы — лимит клиента на этих условиях; расчёт прошлого продукта для неё не годится
   const top = sliderTop(product, decisionProduct === productId ? decision?.limit : undefined);
+  const tranche = useTrancheAdvice(persona.company.inn, productId, amount, term, persona.demoRequest.productId === productId ? persona.demoRequest.purpose : product.purposes[0], decision?.offer?.rate, null);
   const fixedTerm = product.minTerm === product.maxTerm;
 
   return (
@@ -307,6 +309,14 @@ export function Simulator() {
           )}
         </aside>
       </div>
+
+      {canSplit(productId) && tranche.advice && (
+        <section className="calc-section">
+          <h2>Одной суммой или частями</h2>
+          <p className="muted">Проценты — только с выданного. Этапы и даты вы введёте в заявке; здесь — сравнение за весь срок.</p>
+          <TrancheAdviceCard advice={tranche.advice} />
+        </section>
+      )}
 
       {decision && decision.alternatives.length > 0 && (
         <section className="calc-section">
