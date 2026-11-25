@@ -101,8 +101,10 @@ public class ClientSessionTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, (await PostPasswordAsync(client, CoffeeInn, "session", ApiFactory.DemoPassword)).StatusCode);
     }
 
-    [Fact]
-    public async Task New_company_registers_once_and_then_signs_in_only_with_its_password()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task New_company_registers_once_and_then_signs_in_only_with_its_password(bool softBureau)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         var inn = SeedPersonas.Get("construction").Inn;
@@ -111,9 +113,12 @@ public class ClientSessionTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostPasswordAsync(client, inn, "session", ApiFactory.DemoPassword)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await PostPasswordAsync(client, inn, "registration", "short")).StatusCode);
-        var registered = await PostPasswordAsync(client, inn, "registration", "stroy-2026!");
+        var registered = await client.PostAsJsonAsync($"/api/v1/companies/{inn}/registration", new { password = "stroy-2026!", softBureau }, Ct);
         Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
-        Assert.False(string.IsNullOrEmpty((await registered.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString()));
+        var token = (await registered.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var saved = await client.GetFromJsonAsync<JsonElement>($"/api/v1/companies/{inn}/offer-preferences", Ct);
+        Assert.Equal(softBureau, saved.GetProperty("softBureau").GetBoolean());
 
         // Занятый ИНН второй раз не регистрируется: иначе кто угодно перехватил бы кабинет новым паролем
         Assert.Equal(HttpStatusCode.Conflict, (await PostPasswordAsync(client, inn, "registration", "other-pass-1")).StatusCode);

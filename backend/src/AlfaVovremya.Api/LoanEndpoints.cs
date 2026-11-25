@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AlfaVovremya.Api;
 
 public sealed record LoanPaymentRequest(decimal Amount);
+public sealed record AccountIncomeRequest(string Inn, string Reference, decimal Amount, DateOnly BookedOn);
 
 /// <summary>Days или Months — ровно одно. Behaviour: PAY — клиент платит всё, MISS — не платит, PARTIAL — половину наступившего платежа.</summary>
 public sealed record AdvanceLoanRequest(int? Days = null, int? Months = null, PaymentBehaviour Behaviour = PaymentBehaviour.Pay);
@@ -247,6 +248,10 @@ public static class LoanEndpoints
         bank.MapGet("/{id:guid}/export", async (Guid id, string? kind, LoanService s, CancellationToken ct) => LoanCsv.File(await s.GetAsync(id, ct), kind))
             .Produces(StatusCodes.Status200OK, typeof(string), "text/csv").Problems(NotFound)
             .WithSummary("График (kind=schedule) или операции (kind=operations) в CSV");
+        bank.MapPost("/{id:guid}/account-incomes", (Guid id, AccountIncomeRequest r, ClaimsPrincipal user, LoanService s, CancellationToken ct) =>
+                s.PostAccountIncomeAsync(r.Inn, id, r.Reference, r.Amount, r.BookedOn, BackofficeAuth.Actor(user), BackofficeAuth.Login(user), ct))
+            .Problems(NotFound, Conflict, Unprocessable)
+            .WithSummary("Учесть проводку поступления на счёт компании и погасить задолженность по овердрафту. Остаток остаётся на счёте");
         bank.MapPost("/{id:guid}/restructurings/{rid:guid}/decision", (Guid id, Guid rid, RestructuringDecisionRequest r, ClaimsPrincipal user, LoanService s, IConfiguration config, CancellationToken ct) =>
                 CardAsync(s.DecideRestructuringAsync(id, rid, r.Approve, BackofficeAuth.Actor(user), BackofficeAuth.Login(user), r.Comment, ct), s, config, ct))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable, Unavailable)

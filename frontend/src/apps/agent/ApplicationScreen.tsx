@@ -8,6 +8,7 @@ import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
 import type { PlannedTranche, TrancheAdvice, loansApi } from '../../shared/api/loans';
 import type { ProductId } from '../../shared/domain/types';
 import type { AssignedOffer } from './api';
+import { planProblem } from '../../shared/domain/loans';
 import { adviceRecord, canSplit, TrancheAdviceCard, TranchePlanEditor, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
 
 function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheAdvice>[1]) {
@@ -81,6 +82,7 @@ function Editor({
   const [reason,setReason]=useState(existing?.trancheAdvice?.reason ?? '');
   const productId=product.toLowerCase() as ProductId;
   const split=canSplit(productId);
+  const planError = split && plan && current ? planProblem(plan, Number(amount), Math.max(current.minAmount, Number(amount) * 0.1), Number(months)) : null;
   const tranche=useTrancheAdvice(inn,productId,Number(amount),Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,needAllNow,fetchAgentAdvice);
   const record=tranche.fresh ? adviceRecord(tranche.advice, plan) : undefined;
   const chosenAdvice=record && { ...record,
@@ -123,6 +125,7 @@ function Editor({
     if (useCollateral && !completePledge(pledge)) throw new Error('Укажите вид и оценочную стоимость залога.');
     if (offer && (product!==offer.product || Number(amount)!==offer.amount || Number(months)!==offer.termMonths))
       throw new Error('Чтобы изменить сумму, срок или продукт предложения банка, создайте обычную заявку.');
+    if (planError) throw new Error(planError);
     if (split && !tranche.fresh) throw new Error('Дождитесь расчёта плана выдачи.');
     if (split && tranche.error) throw new Error(tranche.error);
     if (chosenAdvice?.choice==='DECLINED' && !reason.trim()) throw new Error('Укажите причину выбора другого варианта выдачи.');
@@ -283,7 +286,7 @@ function Editor({
             </div>
           )}
           {!tranche.fresh && <p role="status">Рассчитываем условия выдачи…</p>}
-          {tranche.error && <p role="alert">{tranche.error}</p>}
+          {(planError || tranche.error) && <p role="alert">{planError || tranche.error}</p>}
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!plan} onChange={()=>{setPlan(null);setChangedPlan(false);}}/>Одной суммой</label>
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!!plan} onChange={()=>{
             const parts=tranche.advice?.plan;

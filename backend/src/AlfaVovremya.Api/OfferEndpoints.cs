@@ -33,7 +33,7 @@ public sealed record ManagerOfferDto(Guid Id, string CompanyInn, string? Company
     OfferTrigger Trigger, string Why, IReadOnlyList<string> Reasons, decimal Priority, OfferPriority PriorityParts, bool NeedsAnalyst, bool WithBureau, bool Control, OfferStatus Status, DateTimeOffset CreatedAt,
     DateTimeOffset ValidUntil, DateTimeOffset? PostponedUntil, OfferChannel? Channel, string? AgentId, string? SentBy, DateTimeOffset? SentAt, DateTimeOffset? ViewedAt, string? DismissReason, Guid? ApplicationId)
 {
-    public static ManagerOfferDto From(BankOffer o, (string Name, string Industry)? company = null) => new(o.Id, o.CompanyInn, company?.Name, company?.Industry, o.Product, ProductCatalog.Get(o.Product).Name, o.Amount, o.TermMonths, o.Rate,
+    public static ManagerOfferDto From(BankOffer o, (string Name, string Industry)? company = null) => new(o.Id, o.CompanyInn, company?.Name, o.Industry ?? company?.Industry, o.Product, ProductCatalog.Get(o.Product).Name, o.Amount, o.TermMonths, o.Rate,
         o.MonthlyPayment, o.Trigger, OfferPolicy.Text(o.Trigger), o.Reasons, o.Priority, OfferPolicy.Priority(o.Trigger, o.NeedsAnalyst, o.EventOn is { } day ? day.DayNumber - BankDayOf(o.CreatedAt).DayNumber : null),
         o.NeedsAnalyst, o.WithBureau, o.Control, o.Status, o.CreatedAt, o.ValidUntil, o.PostponedUntil, o.Channel, o.AgentId, o.SentBy, o.SentAt, o.ViewedAt, o.DismissReason, o.ApplicationId);
 
@@ -142,7 +142,7 @@ public static class OfferEndpoints
     {
         try
         {
-            return (await gateway.ListDemoCompaniesAsync(ct)).ToDictionary(c => c.Inn, c => (c.ShortName, ""));
+            return (await gateway.ListDemoCompaniesAsync(ct)).ToDictionary(c => c.Inn, c => (c.ShortName, c.Industry ?? ""));
         }
         catch (ExternalSourceUnavailableException)
         {

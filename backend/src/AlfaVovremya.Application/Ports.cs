@@ -37,7 +37,7 @@ public interface IDocumentStore
     Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct);
 }
 
-public sealed record CompanySummary(string Inn, string Name, string ShortName, string UserName, string UserRole);
+public sealed record CompanySummary(string Inn, string Name, string ShortName, string UserName, string UserRole, string? Industry = null);
 
 public enum BureauRequestKind
 {

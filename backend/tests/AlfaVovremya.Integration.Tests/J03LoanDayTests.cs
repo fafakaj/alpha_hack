@@ -5,6 +5,7 @@ using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.Infrastructure.Persistence;
+using AlfaVovremya.Infrastructure.Pipeline;
 using AlfaVovremya.TestKit;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -42,6 +43,23 @@ public sealed class J03LoanDayTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     private static Task<int> RunAsync(IServiceProvider services) => PostgresFixture.CreateWorker(services).ProcessBatchAsync(Ct, OutboxKind.LoanDay);
+
+    [Fact]
+    public async Task J3_calendar_catches_up_once_without_simulated_payments()
+    {
+        await using var services = postgres.CreateServices(_clock);
+        var id = await LoanAsync(services);
+        var job = ActivatorUtilities.CreateInstance<LoanCalendar>(services);
+        _clock.Now = _clock.Now.AddMonths(1).AddDays(1);
+        Assert.Equal(1, (await Task.WhenAll(job.RunAsync(Ct), job.RunAsync(Ct))).Sum());
+        Assert.Equal(1, await RunAsync(services));
+        var loan = await With(services, s => s.GetAsync(id, Ct));
+        Assert.Equal(BankDay.Of(_clock.GetUtcNow()), loan.BusinessDate);
+        Assert.Equal(LoanStatus.Overdue, loan.Status);
+        Assert.DoesNotContain(loan.Operations, o => o.Kind == LoanOperationKind.Payment);
+        Assert.Empty(loan.Reconcile());
+        Assert.Equal(0, await job.RunAsync(Ct));
+    }
 
     [Theory]
     [InlineData(PaymentBehaviour.Pay, LoanStatus.Active, 0)]

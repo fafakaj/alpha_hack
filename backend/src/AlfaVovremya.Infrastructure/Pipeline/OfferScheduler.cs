@@ -1,5 +1,7 @@
 using AlfaVovremya.Application;
 using AlfaVovremya.Application.Offers;
+using AlfaVovremya.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -22,7 +24,13 @@ public sealed class OfferScheduler(IServiceScopeFactory scopes, ILogger<OfferSch
                 await using var scope = scopes.CreateAsyncScope();
                 var gateway = scope.ServiceProvider.GetRequiredService<IBorrowerDataGateway>();
                 var offers = scope.ServiceProvider.GetRequiredService<IOfferRepository>();
-                foreach (var company in await gateway.ListDemoCompaniesAsync(stoppingToken)) await offers.QueueScanAsync(company.Inn, stoppingToken);
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var registered = await db.ClientCredentials.Select(c => c.Inn).ToListAsync(stoppingToken);
+                foreach (var inn in registered)
+                    await offers.QueueScanAsync(inn, stoppingToken);
+                var demo = await gateway.ListDemoCompaniesAsync(stoppingToken);
+                foreach (var inn in demo.Select(company => company.Inn).Except(registered))
+                    await offers.QueueScanAsync(inn, stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

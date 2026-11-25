@@ -25,6 +25,7 @@ public static class ClientAuth
     public const int MinPasswordLength = 8;
 
     public sealed record PasswordRequest(string? Password);
+    public sealed record RegistrationRequest(string? Password, bool SoftBureau = false);
 
     private static readonly PasswordHasher<string> Hasher = new();
 
@@ -95,7 +96,7 @@ public static class ClientAuth
             .Problems(StatusCodes.Status401Unauthorized, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status429TooManyRequests)
             .WithSummary("Вход в кабинет компании по паролю: bearer-токен клиента на 8 часов, привязанный к ИНН (у демо-компаний — пароль стенда)");
 
-        api.MapPost("/companies/{inn}/registration", async (string inn, PasswordRequest r, AppDbContext db, CompanyInsightsService companies, TimeProvider clock, CancellationToken ct) =>
+        api.MapPost("/companies/{inn}/registration", async (string inn, RegistrationRequest r, AppDbContext db, CompanyInsightsService companies, TimeProvider clock, CancellationToken ct) =>
             {
                 var company = new Inn(inn).Value;
                 var password = RequirePassword(r.Password);
@@ -104,7 +105,18 @@ public static class ClientAuth
                 await companies.FindAsync(company, ct);
                 if (await IsDemoAsync(company, companies, ct) || await db.ClientCredentials.AnyAsync(c => c.Inn == company, ct))
                     return AlreadyRegistered();
-                db.ClientCredentials.Add(new ClientCredential { Inn = company, PasswordHash = Hasher.HashPassword(company, password), CreatedAt = clock.GetUtcNow() });
+                var now = clock.GetUtcNow();
+                db.ClientCredentials.Add(new ClientCredential { Inn = company, PasswordHash = Hasher.HashPassword(company, password), CreatedAt = now });
+                if (r.SoftBureau)
+                {
+                    var preference = await db.OfferPreferences.FindAsync([company], ct);
+                    if (preference is null)
+                    {
+                        preference = new AlfaVovremya.Domain.Offers.OfferPreference(company);
+                        db.OfferPreferences.Add(preference);
+                    }
+                    preference.Set(preference.Enabled, true, now);
+                }
                 try
                 {
                     await db.SaveChangesAsync(ct);

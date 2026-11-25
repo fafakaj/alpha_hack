@@ -609,10 +609,12 @@ public sealed class LoanApplication : AggregateRoot
         // Вторая подпись — только для решений о деньгах: одобрение и контроферта. Запрос документов и отказ — одна подпись
         if (verdict is UnderwriterVerdict.Approve or UnderwriterVerdict.CounterOffer
             && decision.Offer is { } offer && ownDebt + offer.Amount >= FourEyesThreshold
-            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate, terms?.Tranches), underwriter, login, comment, now))
+            && !SecondSignature(verdict, new UnderwriterTerms(offer.Amount, offer.TermMonths, offer.Rate, verdict == UnderwriterVerdict.CounterOffer ? offer.Tranches ?? [] : Tranches), underwriter, login, comment, now))
             return;
         PendingDecision = null;
-        Decision = WithValidity(decision, next, now, terms?.Tranches is { } changed && decision.Offer is { } o ? TranchePlan.Validated(Product, o.Amount, o.TermMonths, changed) : Tranches, Product, terms?.Tranches is null ? Amount : decision.Offer?.Amount ?? Amount);
+        Decision = verdict == UnderwriterVerdict.CounterOffer && decision.Offer is { } counter
+            ? decision with { Offer = counter with { ValidUntil = now.AddDays(OfferValidDays) } }
+            : WithValidity(decision, next, now, Tranches, Product, Amount);
         MoveTo(next, new Author(underwriter, ActorRole.Underwriter, login), comment, now);
     }
 
@@ -643,7 +645,7 @@ public sealed class LoanApplication : AggregateRoot
         string? problem = null;
         try
         {
-            PlanManual(UnderwriterVerdict.CounterOffer, new UnderwriterTerms(amount, term, terms.Rate), reassess);
+            offer = PlanManual(UnderwriterVerdict.CounterOffer, terms with { Amount = amount, TermMonths = term }, reassess).Decision.Offer!;
         }
         catch (DomainException e)
         {
@@ -682,6 +684,8 @@ public sealed class LoanApplication : AggregateRoot
                 // Одобрение — ровно на запрошенных сумме и сроке; другие условия оформляются контрофертой, чтобы клиент их увидел и принял
                 if ((terms?.Amount is { } approveAmount && approveAmount != Amount) || (terms?.TermMonths is { } approveTerm && approveTerm != TermMonths))
                     throw new DomainException("Одобрение — на запрошенных сумме и сроке. Чтобы изменить условия, отправьте контроферту");
+                if (terms?.Tranches is { } approvalPlan && !approvalPlan.SequenceEqual(Tranches ?? []))
+                    throw new DomainException("Чтобы изменить план траншей, отправьте контроферту");
                 var rate = PolicyRate(Amount, TermMonths, out var approved);
                 return (auto with { Outcome = Outcome.Approved, Offer = DecisionEngine.MakeOffer(product, Amount, TermMonths, rate), Alternatives = null, LimitReason = null, OfferPd = approved.Pd, OfferDscr = approved.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = ["Аналитик одобрил заявку на запрошенных условиях. Примите их и подпишите — деньги придут на счёт."] }, ApplicationStatus.Approved);
             case UnderwriterVerdict.CounterOffer:
@@ -690,13 +694,16 @@ public sealed class LoanApplication : AggregateRoot
                 var term = terms?.TermMonths ?? TermMonths;
                 if (amount < product.MinAmount)
                     throw new DomainException($"Доступный лимит ниже минимальной суммы продукта ({product.MinAmount:N0} ₽): запросите документы или откажите");
-                if (amount >= Amount && term == TermMonths && terms?.Rate is null)
+                var counterPlan = terms?.Tranches is { } proposed
+                    ? TranchePlan.Validated(Product, amount, term, proposed)
+                    : TranchePlan.Scaled(Tranches, Product, Amount, amount, term);
+                if (amount >= Amount && term == TermMonths && terms?.Rate is null && (counterPlan ?? []).SequenceEqual(Tranches ?? []))
                     throw new DomainException("Контроферта должна отличаться от запроса: меньше сумма, другой срок или ставка — иначе это одобрение");
                 if (amount > Amount)
                     throw new DomainException($"Сумма контроферты не может быть больше запрошенной ({Amount:N0} ₽)");
                 product.EnsureTermsAllowed(amount, term);
                 var counterRate = PolicyRate(amount, term, out var countered);
-                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate), Alternatives = null, LimitReason = null, OfferPd = countered.Pd, OfferDscr = countered.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
+                return (auto with { Outcome = Outcome.CounterOffer, Offer = DecisionEngine.MakeOffer(product, amount, term, counterRate) with { Tranches = counterPlan }, Alternatives = null, LimitReason = null, OfferPd = countered.Pd, OfferDscr = countered.Dscr, DecidedBy = DecisionMaker.Underwriter, Advice = [$"Аналитик предлагает {Text.RubShort(amount)} на {term} мес. Примите условия, если они подходят, или отмените заявку."] }, ApplicationStatus.CounterOffer);
             case UnderwriterVerdict.RequestInfo:
                 return (auto, ApplicationStatus.NeedInfo);
             case UnderwriterVerdict.Reject:

@@ -42,6 +42,7 @@ public class J02TrancheTests
     public void J2_R1_plan_rules()
     {
         IReadOnlyList<PlannedTranche>? Check(ProductCode p, decimal amount, params PlannedTranche[] plan) => TranchePlan.Validated(p, amount, 60, plan);
+        Assert.Throws<DomainException>(() => Check(ProductCode.Secured, 45_000_000, Plan[0], Plan[1] with { Document = " " }, Plan[2]));
         Assert.Equal(3, Check(ProductCode.Secured, 45_000_000, Plan)!.Count);
         Assert.Null(Check(ProductCode.Secured, 45_000_000, new PlannedTranche(1, 45_000_000, 0, "Всё"))); // один транш — это одна сумма
         Assert.Throws<DomainException>(() => Check(ProductCode.Express, 45_000_000, Plan));

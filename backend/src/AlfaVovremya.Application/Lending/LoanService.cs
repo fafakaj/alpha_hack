@@ -47,15 +47,15 @@ public sealed record BucketMigration(DelayBucket From, DelayBucket To, int Count
 public sealed record PortfolioCell(LoanStatus Status, DelayBucket Delay, int Count, decimal Principal, decimal OverdraftLimits);
 
 /// <summary>До какой даты вести кредит и как платит клиент; в очереди — строкой «2026-12-25:PARTIAL».</summary>
-public sealed record LoanDays(DateOnly Until, PaymentBehaviour Behaviour)
+public sealed record LoanDays(DateOnly Until, PaymentBehaviour Behaviour, bool Calendar = false)
 {
-    public override string ToString() => $"{Until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}:{Behaviour.ToString().ToUpperInvariant()}";
+    public override string ToString() => $"{Until.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}:{(Calendar ? "CALENDAR" : Behaviour.ToString().ToUpperInvariant())}";
 
     public static LoanDays? Parse(string? step) =>
         step?.Split(':') is [var date, var name]
         && DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var until)
-        && Enum.TryParse<PaymentBehaviour>(name, ignoreCase: true, out var behaviour)
-            ? new LoanDays(until, behaviour)
+            ? name == "CALENDAR" ? new LoanDays(until, PaymentBehaviour.Miss, Calendar: true)
+              : Enum.TryParse<PaymentBehaviour>(name, ignoreCase: true, out var behaviour) ? new LoanDays(until, behaviour) : null
             : null;
 }
 
@@ -99,6 +99,14 @@ public sealed class LoanService(
         var key = ClientKey(idempotencyKey);
         var paid = await ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.Pay(amount, Owner(inn, actor), clock.GetUtcNow(), key), ct);
         return await WithSignalsAsync(paid, ct);
+    }
+
+    public async Task<AccountIncomeResult> PostAccountIncomeAsync(string inn, Guid id, string reference, decimal amount, DateOnly bookedOn, string actor, string login, CancellationToken ct)
+    {
+        AccountIncomeResult? result = null;
+        await ChangeAsync(() => GetOwnedAsync(inn, id, ct),
+            loan => result = loan.PostAccountIncome(reference, amount, bookedOn, new LoanActor(actor, ActorRole.Underwriter, login), clock.GetUtcNow()), ct);
+        return result!;
     }
 
     // Приставка: ключ клиента не совпадёт с ключом дня имитации
@@ -259,7 +267,16 @@ public sealed class LoanService(
     public async Task<bool> ProcessDaysAsync(Guid id, LoanDays days, CancellationToken ct)
     {
         if (await loans.FindAsync(id, ct) is null) return false;
-        await ChangeAsync(() => GetAsync(id, ct), loan => LoanSimulation.Run(loan, days.Until, days.Behaviour, clock.GetUtcNow()), ct);
+        await ChangeAsync(() => GetAsync(id, ct), loan =>
+        {
+            var now = clock.GetUtcNow();
+            if (days.Calendar)
+            {
+                while (loan.BusinessDate < days.Until && loan.Status != LoanStatus.Closed)
+                    loan.ProcessDay(loan.BusinessDate.AddDays(1), now);
+            }
+            else LoanSimulation.Run(loan, days.Until, days.Behaviour, now);
+        }, ct);
         if (signals is not null) await signals.RefreshAsync(id, ct);
         return true;
     }

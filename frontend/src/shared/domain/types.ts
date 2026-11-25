@@ -244,6 +244,7 @@ export const COLLATERAL_LABEL: Record<CollateralType, string> = {
 };
 
 export interface PendingDecision {
+  tranches?: PlannedTranche[];
   verdict: 'APPROVE' | 'COUNTER_OFFER';
   amount: number;
   termMonths: number;

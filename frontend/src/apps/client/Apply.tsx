@@ -61,7 +61,7 @@ export function Apply() {
   const [plan, setPlan] = useState<PlannedTranche[] | null>(null);
   const [needAllNow, setNeedAllNow] = useState(false);
   const minTranche = Math.max(product.minAmount, amount * 0.1);
-  const badPlan = plan ? planProblem(plan, amount, minTranche) : null;
+  const badPlan = plan ? planProblem(plan, amount, minTranche, term) : null;
   const tranche = useTrancheAdvice(persona.company.inn, product.id, amount, term, purpose, sim.decision?.offer?.rate, badPlan ? null : plan, needAllNow);
   // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });

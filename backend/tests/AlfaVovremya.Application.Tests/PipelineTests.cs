@@ -462,6 +462,21 @@ public class PipelineTests
     }
 
     [Fact]
+    public async Task J2_counteroffer_plan_round_trips_through_the_second_signature()
+    {
+        var app = await FactoryInManualReviewAsync();
+        var rate = ProductCatalog.Get(ProductCode.Secured).BaseRate + 0.02m;
+        AlfaVovremya.Domain.Lending.PlannedTranche[] plan = [new(1, 25_000_000, 0, "Станки", "Договор"), new(2, 30_000_000, 4, "Монтаж", "Акт")];
+        var terms = new UnderwriterTerms(55_000_000, 120, rate, plan);
+        await _service.DecideAsync(app.Id, UnderwriterVerdict.CounterOffer, "Аналитик 1", null, CancellationToken.None, terms);
+        var pending = AlfaVovremya.Api.ApplicationDto.From(app).PendingDecision!;
+        Assert.Equal(plan, pending.Tranches!.ToArray());
+        await _service.DecideAsync(app.Id, pending.Verdict, "Аналитик 2", null, CancellationToken.None, new UnderwriterTerms(pending.Amount, pending.TermMonths, pending.Rate, pending.Tranches));
+        Assert.Equal(ApplicationStatus.CounterOffer, app.Status);
+        Assert.Equal(plan, app.Decision!.Offer!.Tranches!.ToArray());
+    }
+
+    [Fact]
     public async Task Other_terms_from_the_second_underwriter_are_a_new_proposal()
     {
         var app = await FactoryInManualReviewAsync();

@@ -245,7 +245,7 @@ public static class Endpoints
             .Problems(BadRequest, NotFound, Conflict, Unprocessable)
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
         backoffice.MapPost("/applications/{id:guid}/decision/preview", async (Guid id, DecisionPreviewRequest r, LoanApplicationService s, CancellationToken ct) =>
-                await s.PreviewCounterOfferAsync(id, new UnderwriterTerms(r.Amount, r.TermMonths, r.Rate), ct))
+                await s.PreviewCounterOfferAsync(id, new UnderwriterTerms(r.Amount, r.TermMonths, r.Rate, r.Tranches), ct))
             .Problems(BadRequest, NotFound, Unprocessable)
             .WithSummary("Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет");
 

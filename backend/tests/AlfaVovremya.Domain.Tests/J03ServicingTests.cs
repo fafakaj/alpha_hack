@@ -41,6 +41,25 @@ public class J03ServicingTests
         Assert.Equal(loan.PrincipalOutstanding, loan.IsRevolving ? loan.PrincipalOutstanding : loan.CurrentSchedule.Sum(i => i.Principal - i.PaidPrincipal));
     }
 
+    [Fact]
+    public void J3_R11_incoming_account_posting_is_repaid_once_even_if_replayed_after_a_new_draw()
+    {
+        var loan = Overdraft();
+        var day = loan.BusinessDate;
+        var first = loan.PostAccountIncome("receipt-1", 80_000, day, Analyst, Now);
+        Assert.Equal(new AccountIncomeResult(80_000, 0, 80_000), first);
+        loan.Draw(40_000, Client, Now);
+        Assert.Equal(first, loan.PostAccountIncome("receipt-1", 80_000, day, Analyst, Now));
+        var second = loan.PostAccountIncome("receipt-2", 80_000, day, Analyst, Now);
+        Assert.Equal(new AccountIncomeResult(80_000, 40_000, 40_000), second);
+        Assert.Equal(second, loan.PostAccountIncome("receipt-2", 80_000, day, Analyst, Now));
+        Assert.Throws<DomainException>(() => loan.PostAccountIncome("receipt-2", 90_000, day, Analyst, Now));
+        Assert.Equal(0, loan.OverdraftDebt);
+        Assert.Equal(0, loan.AdvanceBalance);
+        Assert.Single(loan.Operations, o => o.Kind == LoanOperationKind.Payment);
+        Consistent(loan);
+    }
+
     // ---------- Досрочное ----------
 
     [Fact]

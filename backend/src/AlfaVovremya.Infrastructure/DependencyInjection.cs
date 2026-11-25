@@ -96,6 +96,7 @@ public static class DependencyInjection
         {
             services.AddHostedService<OutboxCleaner>();
             services.AddHostedService<LoanReconciler>();
+            services.AddHostedService<LoanCalendar>();
             services.AddHostedService<OfferScheduler>();
             services.AddHostedService<DataRetentionJob>();
         }

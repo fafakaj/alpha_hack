@@ -38,7 +38,7 @@ app.Use(async (context, next) =>
 });
 
 app.MapGet("/registry/companies", (PersonaStore store) =>
-    store.All.Select(p => new { p.Company.Inn, p.Company.Name, p.ShortName, UserName = p.User.Name, UserRole = p.User.Role }));
+    store.All.Select(p => new { p.Company.Inn, p.Company.Name, p.ShortName, p.Company.Industry, UserName = p.User.Name, UserRole = p.User.Role }));
 
 app.MapGet("/egrul/{inn}", (string inn, PersonaStore store) => store.Find(inn) is { } p
     ? Results.Ok(new

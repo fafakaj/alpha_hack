@@ -31,6 +31,7 @@ public static class LoanCsv
         LoanOperationKind.Payment => "Платёж",
         LoanOperationKind.AdvanceApplied => "Зачтён аванс",
         LoanOperationKind.EarlyRepayment => "Досрочное погашение",
+        LoanOperationKind.AccountIncome => "Поступление на счёт",
         LoanOperationKind.Draw => "Использование лимита",
         _ => "Сторно",
     };

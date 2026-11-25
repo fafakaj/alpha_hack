@@ -335,6 +335,9 @@ folders = [
             req("Карточка кредита в банке: сверка сходится", "GET", "/backoffice/loans/{{loan}}", tests=status_is(200, [
                 "pm.test('Остатки равны операциям', () => pm.expect(pm.response.json().discrepancies).to.eql([]));",
             ])),
+            req("Учесть поступление без банковской роли → 403", "POST", "/backoffice/loans/{{loan}}/account-incomes",
+                {"inn": coffee, "reference": "test-posting", "amount": 12000, "bookedOn": "2026-11-25"},
+                headers={"Authorization": "Bearer {{tokenCoffee}}"}, tests=status_is(403)),
             req("Имитация без роли аналитика → 403", "POST", "/demo/loans/{{loan}}/advance", {"months": 1, "behaviour": "MISS"},
                 headers={"Authorization": "Bearer {{tokenCoffee}}"}, tests=status_is(403)),
             req("Имитация: месяц без платежа", "POST", "/demo/loans/{{loan}}/advance", {"months": 1, "behaviour": "MISS"},

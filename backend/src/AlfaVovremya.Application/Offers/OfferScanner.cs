@@ -92,7 +92,7 @@ public sealed class OfferScanner(
             if (!withBureau) reasons.Add("Посчитано по данным банка, без бюро: окончательно — после заявки");
             if (best.NeedsAnalyst) reasons.Add("Условия подтвердит аналитик");
             var offer = new BankOffer(inn, best.Terms, trigger, reasons, OfferPolicy.Priority(trigger, best.NeedsAnalyst, eventOn?.DayNumber - today.DayNumber), best.NeedsAnalyst, withBureau,
-                control.IsHoldout(inn), best.Decision.PolicyVersion, best.Decision.ModelVersion, new OfferInternal(best.Decision.Pd, best.Decision.RiskClass, best.Decision.Dscr), now, eventOn);
+                control.IsHoldout(inn), best.Decision.PolicyVersion, best.Decision.ModelVersion, new OfferInternal(best.Decision.Pd, best.Decision.RiskClass, best.Decision.Dscr, snapshot.Registration.Industry.ToString()), now, eventOn);
             offers.Add(offer);
             created.Add(offer);
         }

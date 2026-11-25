@@ -7,6 +7,9 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { GatedButton } from '../../shared/access/Gated';
 import { DecisionPassport } from '../../shared/ui/DecisionPassport';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
+import { canSplit, TranchePlanEditor } from '../../shared/ui/TrancheAdvisor';
+import { planProblem } from '../../shared/domain/loans';
+import type { PlannedTranche } from '../../shared/api/loans';
 import { OverdraftCost } from '../../shared/ui/OverdraftCost';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../../shared/domain/money';
 import { requiredText } from '../../shared/domain/reasons';
@@ -69,12 +72,22 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(() => Math.max(product.minAmount, Math.min(d?.limit ?? app.amount, Math.floor((app.amount * 0.7) / 100_000) * 100_000)));
   const [term, setTerm] = useState(app.termMonths);
+  const [plan, setPlan] = useState<PlannedTranche[]>();
+  const original = app.tranches ?? [];
+  const mode = plan === undefined ? (original.length > 1 ? 'original' : 'single') : plan.length ? 'parts' : 'single';
+  function changePlan(value: string) {
+    if (value === 'original') return setPlan(undefined);
+    if (value === 'single') return setPlan([]);
+    if (original.length > 1) return setPlan(original.map(t => ({ ...t })));
+    const first = Math.floor(amount / 2);
+    setPlan([first, amount - first].map((part, i) => ({ no: i + 1, amount: part, month: 0, purpose: app.purpose, document: '' })));
+  }
   const [ratePct, setRatePct] = useState(() => +((d?.offer?.rate ?? product.baseRate) * 100).toFixed(2));
   // Платёж, минимальная ставка и отказ — с сервера: тот же расчёт, что у оферты и у самого решения
   const [preview, setPreview] = useState<{ key: string; data: CounterOfferPreview } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const terms: UnderwriterTerms = { amount, termMonths: term, rate: +(ratePct / 100).toFixed(4) };
-  const key = `${app.id}|${amount}|${term}|${terms.rate}`;
+  const terms: UnderwriterTerms = { amount, termMonths: term, rate: +(ratePct / 100).toFixed(4), tranches: plan };
+  const key = JSON.stringify([app.id, terms]);
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -103,7 +116,7 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
   const p = preview?.data;
   const fresh = preview?.key === key;
   // Почему отправить нельзя — текстом у кнопки, а не после отказа сервера
-  const blocked = previewError ?? (!fresh ? null : (p?.problem ?? null));
+  const blocked = (plan?.length ? planProblem(plan, amount, Math.max(product.minAmount, amount * 0.1), term) : null) ?? previewError ?? (!fresh ? null : (p?.problem ?? null));
   return (
     <div className="uw-terms">
       <label>
@@ -118,14 +131,25 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
         <span>Ставка, %</span>
         <input type="number" step={0.25} min={p ? +(p.minRate * 100).toFixed(2) : undefined} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
       </label>
+      {canSplit(app.productId) && <>
+        <label>Выдача по контрпредложению
+          <select value={mode} onChange={e => changePlan(e.target.value)}>
+            {original.length > 1 && <option value="original">Сохранить доли из заявки</option>}
+            <option value="single">Одной суммой</option>
+            <option value="parts">Задать план траншей</option>
+          </select>
+        </label>
+        {mode === 'parts' && plan && <TranchePlanEditor plan={plan} amount={amount} purpose={app.purpose} onChange={setPlan} />}
+      </>}
       <div className="uw-preview" aria-live="polite">
         {p ? (
           <>
-            {p.offer && !p.offer.revolving && (
+            {p.offer && !p.offer.revolving && !p.offer.tranches?.length && (
               <>
                 Платёж <b>{formatRub(p.offer.monthlyPayment)}</b> в месяц ·{' '}
               </>
             )}
+            {!!p.offer?.tranches?.length && <ol>{p.offer.tranches.map(t => <li key={t.no}>{formatRub(t.amount)} · через {t.month} мес. · {t.purpose} · {t.document}</li>)}</ol>}
             лимит политики {formatRubShort(p.limit)} · ставка от {formatRate(p.minRate)} до {formatRate(p.maxRate)}
           </>
         ) : (
@@ -340,6 +364,7 @@ export function BackofficeCard() {
                   {pending.rate !== undefined && ` под ${formatPercent(pending.rate)}`} — предложил {pending.proposedBy.replace(/^Андеррайтер /, '')},{' '}
                   {formatTime(pending.at)}
                 </span>
+                {pending.tranches?.length ? <ol>{pending.tranches.map(t => <li key={t.no}>{formatRub(t.amount)} · через {t.month} мес. · {t.purpose} · {t.document}</li>)}</ol> : <span>Выдача одной суммой</span>}
                 {pending.comment && <span className="muted">«{pending.comment}»</span>}
                 {ownProposal ? (
                   <span className="small muted">Вы предложили это решение. Подтвердить его или вернуть на доработку должен другой аналитик (демо: analyst2 / alfa-demo).</span>
@@ -361,7 +386,7 @@ export function BackofficeCard() {
                             app.id,
                             pending.verdict === 'APPROVE' ? 'APPROVED' : 'COUNTER_OFFER',
                             comment || pending.comment || '',
-                            pending.verdict === 'APPROVE' ? undefined : { amount: pending.amount, termMonths: pending.termMonths, rate: pending.rate },
+                            pending.verdict === 'APPROVE' ? undefined : { amount: pending.amount, termMonths: pending.termMonths, rate: pending.rate, tranches: pending.tranches },
                           )
                           .catch(() => undefined)
                       }

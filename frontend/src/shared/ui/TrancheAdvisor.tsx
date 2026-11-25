@@ -92,7 +92,7 @@ export function TranchePlanEditor({ plan, onChange, amount, purpose }: { plan: P
           </label>
           <label className="loan-field">
             <span className="label">Какой документ</span>
-            <input value={t.document} maxLength={120} onChange={(e) => set(t.no, { document: e.target.value })} />
+            <input value={t.document ?? ''} required maxLength={120} onChange={(e) => set(t.no, { document: e.target.value })} />
           </label>
         </fieldset>
       ))}
@@ -103,7 +103,7 @@ export function TranchePlanEditor({ plan, onChange, amount, purpose }: { plan: P
             size={40}
             onClick={() => {
               const rest = amount - plan.reduce((s, t) => s + t.amount, 0);
-              onChange([...plan, { no: plan.length + 1, amount: Math.max(0, rest), month: Math.min(12, (plan.at(-1)?.month ?? 0) + 3), purpose, document: 'Акт по этапу' }]);
+              onChange([...plan, { no: plan.length + 1, amount: Math.max(0, rest), month: 0, purpose, document: '' }]);
             }}
           >
             Добавить транш

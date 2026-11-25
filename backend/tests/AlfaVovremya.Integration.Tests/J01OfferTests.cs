@@ -118,6 +118,7 @@ public sealed class J01OfferTests(PostgresFixture postgres)
 
         var offer = await FirstAsync(manager, Coffee, "OVERDRAFT");
         Assert.Equal("CASH_GAP", offer.GetProperty("trigger").GetString());
+        Assert.Equal("Horeca", offer.GetProperty("industry").GetString());
         var id = offer.GetProperty("id").GetGuid();
         Assert.Empty((await GetAsync(client, $"/companies/{Coffee}/offers")).EnumerateArray()); // не отправлено — не видно
         await PostAsync(client, $"/companies/{Coffee}/offers/{id}/view", expected: HttpStatusCode.NotFound);

@@ -4,6 +4,7 @@ import { Typography } from '@alfalab/core-components/typography';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { offersApi, type Campaign, type FunnelRow, type ManagerOffer, type OfferCard, type OfferTrigger } from '../../shared/api/offers';
+import { INDUSTRY_LABEL } from '../../shared/domain/types';
 import { GatedButton } from '../../shared/access/Gated';
 import { usePolled } from '../../shared/ui/LoanBits';
 import { companyName } from '../../shared/domain/loans';
@@ -26,11 +27,12 @@ export function BackofficeOffers() {
   const [trigger, setTrigger] = useState('');
   const [product, setProduct] = useState('');
   const [status, setStatus] = useState('NEW');
+  const [industry, setIndustry] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [scan, setScan] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const rows = (data ?? []).filter((o) => (!trigger || o.trigger === trigger) && (!product || o.product === product) && (!status || o.status === status));
+  const rows = (data ?? []).filter((o) => (!industry || o.industry?.toLowerCase() === industry) && (!trigger || o.trigger === trigger) && (!product || o.product === product) && (!status || o.status === status));
   const runScan = async () => {
     setBusy(true);
     setNote(null);
@@ -76,6 +78,7 @@ export function BackofficeOffers() {
       )}
       <div className="row" style={{ margin: '12px 0' }}>
         <Select label="Повод" value={trigger} onChange={setTrigger} options={Object.entries(TRIGGER_LABEL)} />
+        <Select label="Отрасль" value={industry} onChange={setIndustry} options={Object.entries(INDUSTRY_LABEL)} />
         <Select label="Продукт" value={product} onChange={setProduct} options={PRODUCTS} />
         <Select label="Статус" value={status} onChange={setStatus} options={Object.entries(OFFER_STATUS).map(([k, v]) => [k, v.label])} />
       </div>

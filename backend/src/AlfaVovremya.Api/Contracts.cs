@@ -67,7 +67,7 @@ public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, stri
 }
 
 /// <summary>Условия контроферты для предпросмотра: те же поля, что в решении; пустое поле — по умолчанию.</summary>
-public sealed record DecisionPreviewRequest(decimal? Amount = null, int? TermMonths = null, decimal? Rate = null);
+public sealed record DecisionPreviewRequest(decimal? Amount = null, int? TermMonths = null, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Tranches = null);
 
 /// <summary>Inn — сбой только для этой компании; пусто — для всех.</summary>
 public sealed record FaultRequest(string Source, string Mode, string? Inn = null);
@@ -79,7 +79,7 @@ public sealed record DemoCompanyRequest(string Inn, string Template);
 /// POST /backoffice/applications/{id}/decision с теми же verdict, amount, termMonths и rate от другого сотрудника.
 /// Клиенту — без имени сотрудника и его комментария (ProposedBy и Comment пустые).
 /// </summary>
-public sealed record PendingDecisionDto(UnderwriterVerdict Verdict, decimal Amount, int TermMonths, decimal? Rate, string? Comment, string? ProposedBy, DateTimeOffset At);
+public sealed record PendingDecisionDto(UnderwriterVerdict Verdict, decimal Amount, int TermMonths, decimal? Rate, string? Comment, string? ProposedBy, DateTimeOffset At, IReadOnlyList<PlannedTranche>? Tranches = null);
 
 /// <summary>
 /// Паспорт решения. Бэк-офис видит оценку модели целиком; клиент — без внутренней оценки банка
@@ -226,7 +226,7 @@ public sealed record ApplicationDto(
         a.History.OrderBy(h => h.At).ToList(),
         a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
-        a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At) : null,
+        a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At, p.Terms?.Tranches) : null,
         a.InfoRequest,
         a.Channel,
         ApplicationAgentDto.From(a),

@@ -77,7 +77,7 @@ public class ClientDtoTests
         var app = await _service.SubmitAsync(SeedPersonas.Get("logistics").Inn,
             new SubmitApplicationCommand(ProductCode.Growth, 25_000_000, 36, "Открытие новой точки", false, false,
                 new ConsentSet(true, true, true), ApplicationSource.Manual, Tranches:
-                [new PlannedTranche(1, 12_000_000, 0, "Покупка"), new PlannedTranche(2, 13_000_000, 12, "Монтаж")]),
+                [new PlannedTranche(1, 12_000_000, 0, "Покупка", "Договор"), new PlannedTranche(2, 13_000_000, 12, "Монтаж", "Акт")]),
             "Клиент", null, CancellationToken.None);
         for (var i = 0; i < 10 && await _pipeline.AdvanceAsync(app.Id, CancellationToken.None) is StepResult.Advanced; i++) { }
         Assert.Equal(ApplicationStatus.CounterOffer, app.Status);

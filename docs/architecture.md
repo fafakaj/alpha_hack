@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->918<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->152<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->933<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->162<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -66,7 +66,7 @@
 | `ollama` | только `--profile ai`: базовый запуск не требует гигабайтов весов, ассистент работает на правилах |
 | `ollama-pull` | только `--profile ai`, одноразовый: скачивает модель в том `ollama` |
 
-Контейнеров — <!--f:containers-->16<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
+Контейнеров — <!--f:containers-->20<!--/f--> и ещё <!--f:containers_ai-->2<!--/f--> в профиле `ai`. Порты — только на `127.0.0.1`, у каждого сервиса `mem_limit` (стенд без ИИ — около 2 ГБ).
 
 ### Как идёт заявка (последовательность, как реализовано)
 
@@ -565,7 +565,7 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->125<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
+Методов — <!--f:api_methods-->126<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
@@ -620,6 +620,7 @@ erDiagram
 | POST | `/backoffice/feed/cards/{id}` | сотрудник банка | Включить или выключить карточку и задать базовый приоритет 0–100 (роль marketing) |
 | GET | `/backoffice/loans` | сотрудник банка | Портфель: сводка, корзины и миграция между ними, запросы клиентов, кредиты по фильтру (status; delay: NONE \| UP_TO30 \| UP_TO60 \| BEFORE_DEFAULT \| DEFAULT; signal) |
 | GET | `/backoffice/loans/{id}` | сотрудник банка | Карточка кредита: график, операции, сигналы, сверка остатков, запросы клиента |
+| POST | `/backoffice/loans/{id}/account-incomes` | сотрудник банка | Учесть проводку поступления на счёт компании и погасить задолженность по овердрафту. Остаток остаётся на счёте |
 | GET | `/backoffice/loans/{id}/documents/{documentId}` | сотрудник банка | Скачать документ транша |
 | GET | `/backoffice/loans/{id}/export` | сотрудник банка | График (kind=schedule) или операции (kind=operations) в CSV |
 | POST | `/backoffice/loans/{id}/operations/{oid}/reversal` | сотрудник банка | Сторно платежа новой операцией со ссылкой на прежнюю; причина обязательна |

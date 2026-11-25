@@ -245,6 +245,7 @@ export interface RecommendationResult {
 
 /** Условия андеррайтера: сумма, срок и ставка контроферты */
 export interface UnderwriterTerms {
+  tranches?: PlannedTranche[];
   amount?: number;
   termMonths?: number;
   rate?: number;
@@ -287,7 +288,7 @@ export interface ApplicationDto {
   history: Array<{ at: string; from?: AppStatus; to: AppStatus; actor: string; role?: string; note?: string }>;
   documents: Array<{ id: string; fileName: string; kind: string }>;
   checks?: SourceCheck[];
-  pendingDecision?: { verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
+  pendingDecision?: { tranches?: PlannedTranche[]; verdict: 'APPROVE' | 'COUNTER_OFFER'; amount: number; termMonths: number; rate?: number | null; comment?: string | null; proposedBy: string; at: string };
   infoRequest?: { what: string; byAnalyst: boolean; at: string } | null;
 }
 
@@ -635,8 +636,8 @@ export const api = {
   /** Вход в кабинет по паролю (демо-компании — DEMO_PASSWORD) */
   clientLogin,
   /** Новый кабинет: регистрация сразу входит. 409 — кабинет уже есть, 404 — компании нет в реестре */
-  clientRegister: async (inn: string, password: string) =>
-    saveClientToken(inn, await request<AccessToken>('POST', `/companies/${inn}/registration`, { password })),
+  clientRegister: async (inn: string, password: string, softBureau = false) =>
+    saveClientToken(inn, await request<AccessToken>('POST', `/companies/${inn}/registration`, { password, softBureau })),
 
   uploadStatement: async (inn: string, id: string, file: File) => {
     const form = new FormData();

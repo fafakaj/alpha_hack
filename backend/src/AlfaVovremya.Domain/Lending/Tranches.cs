@@ -28,14 +28,15 @@ public static class TranchePlan
         var min = Math.Max(catalog.MinAmount, amount * LendingPolicy.MinTrancheShare);
         if (ordered.FirstOrDefault(t => t.Amount < min) is { } small) throw new DomainException($"Транш {small.No}: не меньше {min:N0} ₽");
         if (ordered.Sum(t => t.Amount) != amount) throw new DomainException($"Сумма траншей — {ordered.Sum(t => t.Amount):N0} ₽, а сумма кредита — {amount:N0} ₽");
-        if (ordered.Any(t => string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 120 || t.Document.Length > 120)) throw new DomainException("У каждого транша — цель и документ, до 120 символов");
+        if (ordered.Any(t => string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 120 || string.IsNullOrWhiteSpace(t.Document) || t.Document.Length > 120)) throw new DomainException("У каждого транша — цель и документ, до 120 символов");
         return ordered;
     }
 
     /// <summary>Контроферта на меньшую сумму: доли прежние, остаток округления — в последнем.</summary>
     public static IReadOnlyList<PlannedTranche>? Scaled(IReadOnlyList<PlannedTranche>? plan, ProductCode product, decimal from, decimal to, int termMonths)
     {
-        if (plan is null || from == to) return plan;
+        if (plan is null || plan.Count == 0) return null;
+        if (from == to && plan[^1].Month < termMonths) return plan;
         var scaled = plan.Select(t => t with { Amount = Math.Floor(t.Amount * to / from / 100_000m) * 100_000m }).ToList();
         scaled[^1] = scaled[^1] with { Amount = to - scaled.SkipLast(1).Sum(t => t.Amount) };
         try
@@ -140,6 +141,13 @@ public static class TrancheAdvisor
     {
         decimal Part(decimal share) => Math.Floor(amount * share / 100_000m) * 100_000m;
         var (a, b) = (Part(0.45m), Part(0.30m));
+        var min = Math.Max(ProductCatalog.Get(product).MinAmount, amount * LendingPolicy.MinTrancheShare);
+        if (Math.Min(a, Math.Min(b, amount - a - b)) < min || termMonths <= 6)
+        {
+            var first = Math.Floor(amount / 2);
+            if (first < min || termMonths <= 1) return null;
+            return TranchePlan.Validated(product, amount, termMonths, [new(1, first, 0, purpose, "Договор"), new(2, amount - first, Math.Min(3, termMonths - 1), purpose, "Акт по этапу")]);
+        }
         try
         {
             return TranchePlan.Validated(product, amount, termMonths,

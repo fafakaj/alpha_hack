@@ -80,7 +80,7 @@ public static class OfferPolicy
 public sealed record OfferPriority(decimal Chance, decimal Value, decimal Urgency, decimal Total);
 
 /// <summary>Внутренняя оценка: только для модели и аудита, в ответы клиенту, агенту и менеджеру не попадает.</summary>
-public sealed record OfferInternal(double Pd, RiskClass Grade, double Dscr);
+public sealed record OfferInternal(double Pd, RiskClass Grade, double Dscr, string? Industry = null);
 
 /// <summary>Условия предложения, посчитанные тем же движком, что и заявка.</summary>
 public sealed record OfferTerms(ProductCode Product, decimal Amount, int TermMonths, decimal Rate, decimal MonthlyPayment, bool Collateral, Pledge? Pledge);
@@ -152,6 +152,7 @@ public sealed class BankOffer
     public string PolicyVersion { get; private set; }
     public string ModelVersion { get; private set; }
     public OfferInternal Internal { get; private set; }
+    public string? Industry => Internal.Industry;
     public uint Version { get; private set; }
 
     public bool IsOpen => Status is OfferStatus.New or OfferStatus.Sent or OfferStatus.Viewed;

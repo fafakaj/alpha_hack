@@ -19,6 +19,7 @@ export const PAYMENT_STATE: Record<PaymentState, { label: string; tone: StatusTo
 
 export const OPERATION_LABEL: Record<LoanOperationDto['kind'], string> = {
   DISBURSEMENT: 'Выдача',
+  ACCOUNT_INCOME: 'Поступление на счёт',
   ACCRUAL: 'Начислено по графику',
   PENALTY: 'Пени',
   PAYMENT: 'Платёж',
@@ -73,7 +74,9 @@ export const TRANCHE_STATUS: Record<TrancheStatus, { label: string; tone: Status
 };
 
 /** Почему план траншей сервер не примет; null — похоже на верный. Окончательно проверяет сервер */
-export function planProblem(plan: PlannedTranche[], amount: number, minTranche: number): string | null {
+export function planProblem(plan: PlannedTranche[], amount: number, minTranche: number, termMonths?: number): string | null {
+  if (plan.length < 2 || plan.length > 4) return "Укажите от двух до четырёх траншей";
+  if (plan.some((t, i) => t.no !== i + 1 || !Number.isInteger(t.month)) || plan[0].month !== 0) return "Проверьте номера и месяцы траншей";
   const small = plan.find((t) => t.amount < minTranche);
   if (small) return `Транш ${small.no}: не меньше ${formatMoney(minTranche)}`;
   const total = plan.reduce((sum, t) => sum + t.amount, 0);
@@ -83,7 +86,10 @@ export function planProblem(plan: PlannedTranche[], amount: number, minTranche: 
   if (noDate) return `Укажите, через сколько месяцев нужен транш ${noDate.no}`;
   if (plan.some((t, i) => i > 0 && t.month <= plan[i - 1].month)) return 'Каждый следующий транш — позже предыдущего';
   if (plan.some((t) => t.month > 12)) return 'Выбрать деньги нужно за 12 месяцев';
+  if (termMonths !== undefined && plan.some(t => t.month >= termMonths)) return 'Последний транш нужен раньше окончания кредита';
   if (plan.some((t) => !t.purpose.trim())) return 'У каждого транша должна быть цель';
+  const missing = plan.find(t => !t.document?.trim());
+  if (missing) return `Укажите документ для транша ${missing.no}`;
   return null;
 }
 

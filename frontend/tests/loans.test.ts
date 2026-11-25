@@ -31,7 +31,7 @@ describe('J3: журнал', () => {
 });
 
 describe('J2: план траншей', () => {
-  const t = (no: number, amount: number, month: number) => ({ no, amount, month, purpose: 'этап', document: '' });
+  const t = (no: number, amount: number, month: number) => ({ no, amount, month, purpose: 'этап', document: 'Акт' });
   it('сумма, порядок, минимум и срок выборки', () => {
     expect(planProblem([t(1, 20, 0), t(2, 10, 3)], 30, 5)).toBeNull();
     expect(planProblem([t(1, 20, 0), t(2, 10, 3)], 31, 5)).toContain('а кредит');
@@ -39,6 +39,7 @@ describe('J2: план траншей', () => {
     expect(planProblem([t(1, 20, 0), t(2, 10, 0)], 30, 5)).toContain('через сколько');
     expect(planProblem([t(1, 10, 0), t(2, 10, 3), t(3, 10, 3)], 30, 5)).toContain('позже');
     expect(planProblem([t(1, 20, 0), t(2, 10, 13)], 30, 5)).toContain('12 месяцев');
+    expect(planProblem([t(1, 20, 0), { ...t(2, 10, 3), document: ' ' }], 30, 5, 12)).toContain('документ');
     expect(planProblem([t(1, 20, 0), { ...t(2, 10, 3), purpose: ' ' }], 30, 5)).toContain('цель');
   });
 });

@@ -26,7 +26,12 @@ public enum LoanOperationKind
 
     /// <summary>Исправление ошибочного платежа: новая операция со ссылкой, прежняя не меняется.</summary>
     Reversal,
+
+    /// <summary>Валовая сумма банковского поступления. Зачтённая часть отдельно отражается операцией Payment.</summary>
+    AccountIncome,
 }
+
+public sealed record AccountIncomeResult(decimal Received, decimal Repaid, decimal Remaining);
 
 /// <summary>Кто сделал операцию: подпись, роль и внутренний ID — как в журнале заявки.</summary>
 public sealed record LoanActor(string Name, ActorRole Role, string? Id = null)
@@ -319,6 +324,30 @@ public sealed partial class Loan
         Log(operation);
         Refresh();
         return operation;
+    }
+
+    public AccountIncomeResult PostAccountIncome(string reference, decimal received, DateOnly bookedOn, LoanActor bank, DateTimeOffset now)
+    {
+        if (!IsRevolving) throw new DomainException("Автоматическое погашение с поступлений действует для овердрафта");
+        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 80 || reference != reference.Trim()) throw new DomainException("Укажите номер банковской проводки до 80 символов");
+        if (received <= 0 || received != LendingPolicy.Round(received)) throw new DomainException("Укажите положительную сумму с точностью до копейки");
+        var receiptKey = "income:" + reference;
+        var repaymentKey = "repay:" + reference;
+        if (_operations.FirstOrDefault(o => o.IdempotencyKey == receiptKey) is { } previous)
+        {
+            if (previous.Amount != received || previous.BusinessDate != bookedOn)
+                throw new DomainException("Для этой проводки уже учтены другая сумма или дата");
+            var paid = _operations.FirstOrDefault(o => o.IdempotencyKey == repaymentKey)?.Amount ?? 0m;
+            return new(received, paid, received - paid);
+        }
+        if (bookedOn < BusinessDate || bookedOn > BankDay.Of(now) || Status == LoanStatus.Closed)
+            throw new DomainException("Проверьте дату проводки и действующий лимит");
+        while (BusinessDate < bookedOn && ProcessDay(BusinessDate.AddDays(1), now)) { }
+        if (BusinessDate != bookedOn || Status == LoanStatus.Closed) throw new DomainException("Лимит закрыт на дату поступления");
+        var repaid = Math.Min(received, Math.Max(0m, Math.Min(MaxPayment, OverdraftDebt + FeeDue + PenaltyDue)));
+        Log(new LoanOperation(_operations.Count + 1, bookedOn, now, LoanOperationKind.AccountIncome, bank) { Amount = received, IdempotencyKey = receiptKey });
+        if (repaid > 0) Pay(repaid, bank, now, repaymentKey);
+        return new(received, repaid, received - repaid);
     }
 
     /// <summary>Сверка: остатки равны сумме операций. Пусто — сходится.</summary>

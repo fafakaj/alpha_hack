@@ -4,6 +4,7 @@ import { api, ApiError, DEMO_PASSWORD, type CompanyProfileDto } from '../../shar
 import { Logo } from '../../shared/ui/Brand';
 import { GatedNativeButton } from '../../shared/access/Gated';
 import { consentsReason, innReason, requiredText } from '../../shared/domain/reasons';
+import { offersApi } from '../../shared/api/offers';
 import { Consent } from '../../shared/ui/Consent';
 import { ArrowIcon, ShieldIcon } from '../../shared/ui/Icons';
 import { PERSONAS } from '../../shared/domain/personas';
@@ -39,13 +40,15 @@ export function Onboarding() {
   const [profile, setProfile] = useState<CompanyProfileDto | null>(null);
   const [name, setName] = useState('');
   const [role, setRole] = useState(ROLES[0]);
-  // Согласие на БКИ — при подключении: радар и калькулятор делают мягкий запрос в бюро ещё до заявки (218-ФЗ)
-  const [consent, setConsent] = useState({ pd: false, dbo: false, bki: false });
+  const [consent, setConsent] = useState({ pd: false, dbo: false });
   // Вход в кабинет найденной компании: пароль не храним, у демо-компаний — демо-пароль стенда
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+
+  const [softBureau, setSoftBureau] = useState(false);
+  const [initialBureau, setInitialBureau] = useState<boolean | null>(null);
 
   const searching = lookup !== 'idle';
 
@@ -65,6 +68,8 @@ export function Onboarding() {
     setError(null);
     setAuthError(null);
     setPersona(null);
+    setSoftBureau(false);
+    setInitialBureau(null);
     if (!isValidInn(clean)) {
       setError('Проверьте ИНН: 10 цифр для компании или 12 для ИП, контрольная сумма не сходится');
       return;
@@ -88,7 +93,7 @@ export function Onboarding() {
     setAuthError(null);
     setAuthBusy(true);
     try {
-      if (how === 'register') await api.clientRegister(found.company.inn, secret);
+      if (how === 'register') await api.clientRegister(found.company.inn, secret, softBureau);
       else await api.clientLogin(found.company.inn, secret);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
@@ -103,15 +108,32 @@ export function Onboarding() {
     setProfile(null);
     setLookup('loading');
     try {
-      setProfile(await api.companyProfile(found.company.inn));
+      const [company, preferences] = await Promise.all([api.companyProfile(found.company.inn), offersApi.preferences(found.company.inn).catch(() => null)]);
+      setProfile(company);
+      setInitialBureau(preferences?.softBureau ?? null);
+      setSoftBureau(preferences?.softBureau ?? false);
       setLookup('done');
     } catch {
       setLookup('failed'); // API недоступно — показываем данные из локального справочника
     }
   };
 
-  const finish = () => {
-    if (!persona) return;
+  const finish = async () => {
+    if (!persona || authBusy) return;
+    if (initialBureau !== null && softBureau !== initialBureau) {
+      setAuthBusy(true);
+      setAuthError(null);
+      try {
+        const current = await offersApi.preferences(persona.company.inn);
+        await offersApi.setPreferences(persona.company.inn, { ...current, softBureau });
+        setInitialBureau(softBureau);
+      } catch (e) {
+        setAuthError((e as Error).message);
+        return;
+      } finally {
+        setAuthBusy(false);
+      }
+    }
     login({ personaId: persona.id, userName: name.trim() || persona.user.name, role });
     setStep(3);
     window.setTimeout(() => navigate(typeof state?.returnTo === 'string' && state.returnTo.startsWith('/app/') ? state.returnTo : '/app/', { replace: true }), 1100);
@@ -181,6 +203,7 @@ export function Onboarding() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={authBusy}
                 />
+                {mode === 'register' && <Consent id="softBureau" checked={softBureau} onChange={setSoftBureau} />}
                 <GatedNativeButton className="btn red" disabled={authBusy} reason={mode === 'register' && password.length < 8 ? 'Пароль — не короче 8 символов' : password ? null : 'Введите пароль'}>
                   {mode === 'login' ? 'Войти' : 'Создать кабинет'} <ArrowIcon size={18} />
                 </GatedNativeButton>
@@ -301,7 +324,8 @@ export function Onboarding() {
             <h1>Последний шаг</h1>
             <Consent id="pd" checked={consent.pd} onChange={(pd) => setConsent({ ...consent, pd })} />
             <Consent id="dbo" checked={consent.dbo} onChange={(dbo) => setConsent({ ...consent, dbo })} />
-            <Consent id="bki" checked={consent.bki} onChange={(bki) => setConsent({ ...consent, bki })} />
+            {mode === 'login' && initialBureau !== null && <Consent id="softBureau" checked={softBureau} onChange={setSoftBureau} />}
+            {authError && <p className="ob-error" role="alert">{authError}</p>}
             <div className="security-note">
               <ShieldIcon size={20} />
               <span>
@@ -313,7 +337,7 @@ export function Onboarding() {
               <button className="btn ghost" onClick={() => setStep(1)}>
                 Назад
               </button>
-              <GatedNativeButton className="btn red" onClick={finish} reason={consentsReason([consent.pd, consent.dbo, consent.bki])}>
+              <GatedNativeButton className="btn red" onClick={finish} disabled={authBusy} reason={consentsReason([consent.pd, consent.dbo])}>
                 Открыть кабинет <ArrowIcon size={18} />
               </GatedNativeButton>
             </div>
