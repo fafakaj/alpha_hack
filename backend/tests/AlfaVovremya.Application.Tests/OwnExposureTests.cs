@@ -4,6 +4,7 @@ using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
@@ -23,8 +24,8 @@ public class OwnExposureTests
     public OwnExposureTests()
     {
         _gateway = new FakeBorrowerGateway(_clock);
-        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
-        _pipeline = new PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
+        _service = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock, loans: _repository.Loans);
+        _pipeline = new PipelineProcessor(_repository, _gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance, _repository.Loans);
     }
 
     private Task<LoanApplication> SubmitAsync(string persona, ProductCode product, decimal amount, int term, string? key = null) =>
@@ -52,6 +53,8 @@ public class OwnExposureTests
         return app;
     }
 
+    private IReadOnlyList<Loan> Loans(string inn) => _repository.Loans.ListByCompanyAsync(inn, CancellationToken.None).Result;
+
     [Fact]
     public async Task Second_application_for_the_same_product_is_refused_while_first_is_open()
     {
@@ -71,7 +74,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Disbursed_loan_is_counted_in_debt_service_of_the_next_decision()
     {
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var inn = SeedPersonas.Get("coffee").Inn;
         var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
         var before = await insights.SimulateAsync(inn, request, CancellationToken.None);
@@ -104,7 +107,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Disbursed_loan_shows_up_in_balance_and_forecast_payments()
     {
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var inn = SeedPersonas.Get("coffee").Inn;
         var before = (await insights.GetCashflowAsync(inn, CancellationToken.None)).Forecast;
 
@@ -113,7 +116,7 @@ public class OwnExposureTests
 
         // Деньги на счёте сразу, а через месяц — первый платёж в прогнозе
         Assert.Equal(before.History[^1].Balance + 800_000, after.History[^1].Balance);
-        Assert.Contains(after.Forecast, p => p.Outflows.Any(o => o.Name == $"Платёж по кредиту A-{loan.Number}" && o.Amount == loan.Decision!.Offer!.MonthlyPayment));
+        Assert.Contains(after.Forecast, p => p.Outflows.Any(o => o.Name == $"Платёж по кредиту К-{Assert.Single(Loans(inn)).Number}" && o.Amount == loan.Decision!.Offer!.MonthlyPayment));
     }
 
     [Fact]
@@ -121,7 +124,7 @@ public class OwnExposureTests
     {
         // В работе и после одобрения платёж по заявке один и тот же — по стрессовой ставке.
         // Иначе одобрение снижало бы нагрузку, и калькулятор сразу предлагал бы ещё кредит сверх порога DSCR
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var inn = SeedPersonas.Get("coffee").Inn;
         var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
 
@@ -137,7 +140,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Application_in_progress_for_another_product_is_counted_before_its_decision()
     {
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var inn = SeedPersonas.Get("coffee").Inn;
         var request = new LoanRequest(ProductCode.Growth, 1_500_000, 24, false, false);
         var alone = await insights.SimulateAsync(inn, request, CancellationToken.None);
@@ -169,7 +172,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Calculator_does_not_count_open_application_for_the_same_product()
     {
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var inn = SeedPersonas.Get("factory").Inn;
         var request = new LoanRequest(ProductCode.Secured, 55_000_000, 120, true, false, SeedPersonas.FactoryPledge);
         var before = await insights.SimulateAsync(inn, request, CancellationToken.None);
@@ -190,7 +193,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Two_parallel_applications_for_different_products_do_not_exceed_dscr_together()
     {
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var standalone = await insights.SimulateAsync(SeedPersonas.Get("coffee").Inn, new LoanRequest(ProductCode.Growth, 6_000_000, 36, false, false), CancellationToken.None);
 
         // Обе заявки поданы до решения по любой из них; конвейер решает «На развитие», пока экспресс ещё в работе
@@ -207,7 +210,7 @@ public class OwnExposureTests
     [Fact]
     public async Task Radar_does_not_offer_a_second_overdraft_and_reports_the_active_one()
     {
-        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository);
+        var insights = new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, loans: _repository.Loans);
         var inn = SeedPersonas.Get("coffee").Inn;
         Assert.NotNull((await insights.GetCashflowAsync(inn, CancellationToken.None)).Offer);
 
@@ -215,7 +218,7 @@ public class OwnExposureTests
         var insight = await insights.GetCashflowAsync(inn, CancellationToken.None);
 
         Assert.Null(insight.Offer);
-        Assert.Equal($"A-{overdraft.Number}", insight.ActiveOverdraft?.Number);
+        Assert.Equal($"К-{Assert.Single(Loans(inn), l => l.ApplicationId == overdraft.Id).Number}", insight.ActiveOverdraft?.Number);
     }
 
     [Fact]

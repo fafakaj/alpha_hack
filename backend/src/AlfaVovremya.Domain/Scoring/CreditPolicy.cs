@@ -54,7 +54,7 @@ public static class DebtCapacity
 /// </summary>
 public static class CreditPolicy
 {
-    public const string Version = "policy-2026.10.10";
+    public const string Version = "policy-2026.11.25";
 
     /// <summary>
     /// Минимальный DSCR одинаков для всех: залог и поручительство не добавляют бизнесу денег на платежи.

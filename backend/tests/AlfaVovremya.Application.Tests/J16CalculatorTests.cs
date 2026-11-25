@@ -28,9 +28,9 @@ public class J16CalculatorTests
     public J16CalculatorTests()
     {
         var gateway = new FakeBorrowerGateway(_clock);
-        _service = new LoanApplicationService(_repository, gateway, new DocumentPolicy(), _clock);
-        _pipeline = new PipelineProcessor(_repository, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
-        _insights = new CompanyInsightsService(gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, new SoftCheckCache(_clock));
+        _service = new LoanApplicationService(_repository, gateway, new DocumentPolicy(), _clock, loans: _repository.Loans);
+        _pipeline = new PipelineProcessor(_repository, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance, _repository.Loans);
+        _insights = new CompanyInsightsService(gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository, new SoftCheckCache(_clock), loans: _repository.Loans);
         _feed = new FeedService(_insights, _repository, new InMemoryFeedRepository(), _clock);
     }
 

@@ -113,6 +113,5 @@ public sealed record Decision(
     double? OfferPd = null,
     double? OfferDscr = null);
 
-/// <summary>Продукт нашего банка, уже одобренный или выданный клиенту: в бюро его ещё нет, но платить по нему придётся.</summary>
-/// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте.</summary>
-public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number, bool InProgress = false);
+/// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте. DaysPastDue — просрочка по выданному.</summary>
+public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number, bool InProgress = false, int DaysPastDue = 0);

@@ -1,5 +1,7 @@
+using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 
@@ -31,7 +33,8 @@ public sealed class LoanApplicationService(
     DocumentPolicy documentPolicy,
     TimeProvider clock,
     IDocumentStore? documentStore = null,
-    DecisionEngine? engine = null)
+    DecisionEngine? engine = null,
+    ILoanRepository? loans = null)
 {
     private readonly StatementParser _statementParser = new();
     private readonly DecisionEngine _engine = engine ?? new DecisionEngine();
@@ -57,7 +60,7 @@ public sealed class LoanApplicationService(
             ?? throw new NotFoundException($"Компания с ИНН {companyInn} не найдена в реестре");
 
         var company = await CloseExpiredOffersAsync(companyInn.Value, ct);
-        if (OwnExposures.Duplicate(company, command.Product) is { } duplicate)
+        if (OwnExposures.Duplicate(company, command.Product, await LoansAsync(companyInn.Value, ct)) is { } duplicate)
         {
             // Параллельный запрос с тем же ключом успел сохраниться между двумя проверками: это та же заявка, а не дубль
             if (idempotencyKey is not null && duplicate.IdempotencyKey == idempotencyKey) return (SameRequest(duplicate, command), true);
@@ -89,7 +92,7 @@ public sealed class LoanApplicationService(
             // Тот же ключ — отдаём ту же заявку, без ключа — объясняем, какая заявка уже открыта
             if (idempotencyKey is not null && await repository.FindByIdempotencyKeyAsync(companyInn.Value, idempotencyKey, ct) is { } same)
                 return (SameRequest(same, command), true);
-            if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product) is { } saved)
+            if (OwnExposures.Duplicate(await repository.ListByCompanyAsync(companyInn.Value, ct), command.Product, await LoansAsync(companyInn.Value, ct)) is { } saved)
                 throw DuplicateError(saved);
             throw new DomainException("Повторите запрос");
         }
@@ -116,7 +119,7 @@ public sealed class LoanApplicationService(
         var application = await GetOwnedAsync(inn, id, ct);
         if (application is { Channel: ApplicationChannel.Agent, SubmittedAt: not null } && application.DraftRevision == revision) return application;
         var company = await CloseExpiredOffersAsync(application.CompanyInn, ct);
-        if (OwnExposures.Duplicate(company.Where(a => a.Id != id), application.Product) is { } duplicate) throw DuplicateError(duplicate);
+        if (OwnExposures.Duplicate(company.Where(a => a.Id != id), application.Product, await LoansAsync(application.CompanyInn, ct)) is { } duplicate) throw DuplicateError(duplicate);
         application.ConfirmByClient(consents, revision, actor, clock.GetUtcNow());
         try
         {
@@ -233,7 +236,7 @@ public sealed class LoanApplicationService(
     /// <summary>Пересчёт движком на условиях аналитика: снимок заявки и обязательства клиента на сейчас.</summary>
     private async Task<(IReadOnlyList<BankExposure> Exposures, Func<LoanRequest, Decision> Reassess)> ReassessmentAsync(LoanApplication application, CancellationToken ct)
     {
-        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
+        var exposures = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct, loans);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         return (exposures, request => _engine.Decide(
             application.ScoringBorrower ?? throw new DomainException("Нет данных обогащения для пересчёта"), request, today, exposures));
@@ -261,7 +264,7 @@ public sealed class LoanApplicationService(
     /// </summary>
     public async Task<ClientDebt> ClientDebtAsync(LoanApplication application, CancellationToken ct)
     {
-        var bank = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct);
+        var bank = await OwnExposures.LoadAsync(repository, application.CompanyInn, application.Id, clock.GetUtcNow(), ct, loans);
         return new ClientDebt(application.Snapshot?.Bureau.TotalDebt ?? 0, bank.Sum(e => e.Amount), application.Amount);
     }
 
@@ -279,6 +282,8 @@ public sealed class LoanApplicationService(
         await repository.SaveChangesAsync(ct);
         return application;
     }
+
+    private async Task<IReadOnlyList<Loan>> LoansAsync(string inn, CancellationToken ct) => loans is null ? [] : await loans.ListByCompanyAsync(inn, ct);
 
     private async Task<LoanApplication> LoadAsync(Guid id, CancellationToken ct) =>
         await repository.FindAsync(id, ct) ?? throw new NotFoundException($"Заявка {id} не найдена");

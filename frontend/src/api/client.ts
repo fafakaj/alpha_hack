@@ -130,9 +130,10 @@ export function startClientSession(inn: string): void {
   if (DEMO_INNS.has(inn)) void clientToken(inn).catch(() => undefined);
 }
 
-async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, extraHeaders?: Record<string, string>, retried = false): Promise<T> {
   const headers: Record<string, string> = { 'X-Demo-User': encodeURIComponent(actorName), ...extraHeaders };
-  const bankCall = path.startsWith('/backoffice');
+  // Имитация времени по кредиту — демо-метод, но под токеном аналитика
+  const bankCall = path.startsWith('/backoffice') || path.startsWith('/demo/loans/');
   if (bankCall && bankToken) headers.Authorization = `Bearer ${bankToken}`;
   const inn = clientInn(path);
   if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;

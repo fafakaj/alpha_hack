@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
         services.AddScoped<IDocumentStore, EfDocumentStore>();
+        services.AddScoped<AlfaVovremya.Application.Lending.ILoanRepository, EfLoanRepository>();
         services.AddScoped<AlfaVovremya.Application.Agents.IAgentRepository, EfAgentRepository>();
         services.AddScoped<AlfaVovremya.Application.Notifications.INotificationRepository, EfNotificationRepository>();
         services.AddScoped<AlfaVovremya.Application.Feed.IFeedRepository, EfFeedRepository>();

@@ -316,6 +316,30 @@ folders = [
             req("Аналитик прочитал все", "POST", "/backoffice/notifications/read", tests=status_is(204)),
         ],
     },
+    {
+        "name": "7. Кредит после выдачи",
+        "item": [
+            req("Мои кредиты: овердрафт кофейни", "GET", f"/companies/{coffee}/loans", tests=status_is(200, [
+                "const l = pm.response.json()[0];",
+                "pm.test('Кредит создан при выдаче', () => pm.expect(l.number).to.match(/^К-/));",
+                "pm.collectionVariables.set('loan', l.id);",
+            ])),
+            req("Портфель банка: корзины просрочки", "GET", "/backoffice/loans", tests=status_is(200, [
+                "pm.test('Пять корзин', () => pm.expect(pm.response.json().buckets).to.have.lengthOf(5));",
+            ])),
+            req("Карточка кредита в банке: сверка сходится", "GET", "/backoffice/loans/{{loan}}", tests=status_is(200, [
+                "pm.test('Остатки равны операциям', () => pm.expect(pm.response.json().discrepancies).to.eql([]));",
+            ])),
+            req("Имитация без роли аналитика → 403", "POST", "/demo/loans/{{loan}}/advance", {"months": 1, "behaviour": "MISS"},
+                headers={"Authorization": "Bearer {{tokenCoffee}}"}, tests=status_is(403)),
+            req("Имитация: месяц без платежа", "POST", "/demo/loans/{{loan}}/advance", {"months": 1, "behaviour": "MISS"},
+                headers={"Authorization": "Bearer {{bankToken}}"}, tests=status_is(202)),
+            req("Кредит: график и операции", "GET", f"/companies/{coffee}/loans/{{{{loan}}}}", tests=status_is(200)),
+            req("Платёж без Idempotency-Key → 422", "POST", f"/companies/{coffee}/loans/{{{{loan}}}}/payments", {"amount": 100}, tests=status_is(422)),
+            req("Платёж", "POST", f"/companies/{coffee}/loans/{{{{loan}}}}/payments", {"amount": 100},
+                headers={"Idempotency-Key": "{{$guid}}"}, tests=status_is(200)),
+        ],
+    },
 ]
 
 collection = {

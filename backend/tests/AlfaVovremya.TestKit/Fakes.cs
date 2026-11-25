@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using AlfaVovremya.Application;
 using AlfaVovremya.Application.Agents;
+using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Borrowers;
+using AlfaVovremya.Domain.Lending;
 
 namespace AlfaVovremya.TestKit;
 
@@ -97,6 +99,8 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
 
     public int Saves { get; private set; }
 
+    public InMemoryLoanRepository Loans { get; } = new();
+
     public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(_items.FirstOrDefault(a => a.Id == id));
 
     public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) =>
@@ -122,7 +126,11 @@ public sealed class InMemoryApplicationRepository : ILoanApplicationRepository
     public Task SaveChangesAsync(CancellationToken ct)
     {
         Saves++;
-        foreach (var a in _items) a.ClearDomainEvents();
+        foreach (var a in _items)
+        {
+            if (a.DomainEvents.OfType<ApplicationStatusChanged>().FirstOrDefault(e => e.To == ApplicationStatus.Disbursed) is { } disbursed) Loans.Issue(a, disbursed.OccurredAt);
+            a.ClearDomainEvents();
+        }
         return Task.CompletedTask;
     }
 }
@@ -160,4 +168,28 @@ public sealed class InMemoryAgentRepository : IAgentRepository
         Task.FromResult<IReadOnlyList<AgentCommission>>([]);
 
     public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;
+}
+
+/// <summary>Кредиты в памяти: появляются при выдаче, как в AppDbContext.</summary>
+public sealed class InMemoryLoanRepository : ILoanRepository
+{
+    private readonly List<Loan> _items = [];
+
+    public void Issue(LoanApplication application, DateTimeOffset at)
+    {
+        if (_items.All(l => l.ApplicationId != application.Id) && Loan.For(application, at) is { } loan) _items.Add(loan);
+    }
+
+    public Task<Loan?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(_items.FirstOrDefault(l => l.Id == id));
+
+    public Task<IReadOnlyList<Loan>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Loan>>(_items.Where(l => l.CompanyInn == companyInn).ToList());
+
+    public Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, int limit, CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<IReadOnlyList<PortfolioCell>> PortfolioAsync(CancellationToken ct) => throw new NotSupportedException("Портфель — только на PostgreSQL");
+
+    public Task<bool> TrySaveAsync(CancellationToken ct) => Task.FromResult(true);
+
+    public Task QueueDaysAsync(Guid loanId, LoanDays days, CancellationToken ct) => Task.CompletedTask;
 }

@@ -135,7 +135,7 @@ def coffee():
     print(f"    {app['number']}: {[h['to'] for h in app['history']]}")
     # Одна правда после выдачи: радар не предлагает второй лимит, второй овердрафт не принимается
     _, cash = call("GET", f"/companies/{INN['coffee']}/cashflow")
-    assert cash.get("radarOffer") is None and cash["activeOverdraft"]["number"] == app["number"], cash.get("activeOverdraft")
+    assert cash.get("radarOffer") is None and cash["activeOverdraft"]["number"].startswith("К-"), cash.get("activeOverdraft")
     status, problem = call("POST", f"/companies/{INN['coffee']}/applications", {
         "product": "OVERDRAFT", "amount": offer["amount"], "termMonths": 12, "purpose": "Ещё лимит",
         "collateral": False, "umbrella": False, "consents": CONSENTS, "source": "MANUAL"})
@@ -344,6 +344,55 @@ def differences(live, saved, path="$"):
         yield f"{path}: API {json.dumps(live, ensure_ascii=False)[:60]} ≠ файл {json.dumps(saved, ensure_ascii=False)[:60]}"
 
 
+@scenario("Кредит после выдачи: месяц и платёж → пропуск и пени → стоп-фактор → погашение → портфель банка (имитация времени)")
+def loan_life():
+    inn = INN["coffee"]
+    app = wait_for(submit("coffee", "EXPRESS", 800_000, 24, "Кофемашина"), {"APPROVED", "COUNTER_OFFER"})
+    call("POST", path(app) + "/offer/accept")
+    call("POST", path(app) + "/sign")
+    wait_for(app, {"DISBURSED"})
+    def card():
+        _, mine = call("GET", f"/companies/{inn}/loans")
+        found = next(l for l in mine if l["applicationId"] == app["id"])
+        return call("GET", f"/companies/{inn}/loans/{found['id']}")[1]
+    loan = card()["loan"]
+    assert loan["status"] == "ACTIVE" and loan["principalOutstanding"] == app["decision"]["offer"]["amount"], loan
+    assert loan["nextStep"]["amount"] == app["decision"]["offer"]["monthlyPayment"], "платёж — как в оферте"
+    def advance(expect=202, headers=BANK, **body):
+        status, r = call("POST", f"/demo/loans/{loan['id']}/advance", body, headers)
+        assert status == expect, (status, r)
+        deadline = time.time() + 20
+        # Закрытый кредит дальше не идёт: его дата — день последнего платежа
+        while status == 202 and (now := card()["loan"])["businessDate"] < r["until"] and now["status"] != "CLOSED":
+            assert time.time() < deadline, "обработчик LoanDay не дошёл до даты"
+            time.sleep(0.3)
+    advance(expect=401, headers={}, months=1, behaviour="PAY")
+    advance(expect=403, headers={"Authorization": f"Bearer {client_token(inn)}"}, months=1, behaviour="PAY")
+    advance(months=1, behaviour="PAY")
+    assert card()["loan"]["paymentsPaid"] == 1, card()["loan"]
+    advance(months=1, behaviour="MISS")
+    advance(days=10, behaviour="MISS")
+    late = card()["loan"]
+    assert late["status"] == "OVERDUE" and late["daysPastDue"] == 10 and late["penaltyDue"] > 0, late
+    _, portfolio = call("GET", "/backoffice/loans?delay=UP_TO30", headers=BANK)
+    assert [l["id"] for l in portfolio["loans"]] == [loan["id"]], portfolio
+    _, sim = call("POST", f"/companies/{inn}/simulations", {"product": "GROWTH", "amount": 1_500_000, "termMonths": 24, "collateral": False, "umbrella": False})
+    assert any(loan["number"] in s for s in sim["stopFactors"]), sim["stopFactors"]
+    key = {"Idempotency-Key": str(uuid.uuid4())}
+    pay = f"/companies/{inn}/loans/{loan['id']}/payments"
+    status, paid = call("POST", pay, {"amount": late["dueNow"]}, key)
+    assert status == 200 and paid["loan"]["status"] == "ACTIVE" and paid["loan"]["dueNow"] == 0, (status, paid)
+    _, again = call("POST", pay, {"amount": late["dueNow"]}, key)
+    assert len(again["operations"]) == len(paid["operations"]), "повтор платежа списал деньги ещё раз"
+    status, _ = call("GET", f"/companies/{INN['retail']}/loans/{loan['id']}")
+    assert status == 404, f"чужой кредит: {status}"
+    _, bank = call("GET", f"/backoffice/loans/{loan['id']}", headers=BANK)
+    assert bank["discrepancies"] == [], bank["discrepancies"]
+    advance(months=24, behaviour="PAY")
+    assert card()["loan"]["status"] == "CLOSED", card()["loan"]
+    print(f"    {loan['number']}: просрочка {late['daysPastDue']} дн., пени {late['penaltyDue']} ₽, закрыт {card()['loan']['closedOn']}")
+
+
 @scenario("Агент: клиент отвечает на доступ, подтверждает свою редакцию заявки, отзывает доступ (действия агента — из демо-данных)")
 def agent_channel():
     # Вход агента — заглушка (задача A4): без токена 401, токеном клиента 403, вход 501
@@ -418,6 +467,6 @@ if __name__ == "__main__":
     reset, _ = call("POST", "/demo/reset")
     print("Данные демо-стенда сброшены" if reset == 204 else f"Сброс недоступен ({reset}) — сценарии идут по текущим данным")
     sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows по умолчанию cp1251
-    for run in (coffee, retail, recommendations, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, negatives, agent_channel, contract):
+    for run in (coffee, retail, recommendations, logistics_with_outage, construction, collateral_ltv, backoffice, four_eyes, negatives, loan_life, agent_channel, contract):
         run()
     print("Все сценарии пройдены")

@@ -211,9 +211,9 @@ public sealed partial class FeedService(
                 "В паспорте решения — причины и конкретный план, что сделать, чтобы получить одобрение.", null, new FeedAction("Открыть паспорт решения", to), why, 80),
             // У овердрафта графика нет: долг гасится поступлениями
             ApplicationStatus.Disbursed when app.Product == ProductCode.Overdraft => new FeedItem(id, FeedKind.Offer, $"{what}: лимит подключён",
-                "Когда на счёте не хватит денег на платёж, банк доплатит из лимита, долг погасится с ближайших поступлений.", null, new FeedAction("Подробнее", to), why, 60),
+                "Когда на счёте не хватит денег на платёж, банк доплатит из лимита, долг погасится с ближайших поступлений.", null, new FeedAction("Подробнее", "/app/loans"), why, 60),
             ApplicationStatus.Disbursed => new FeedItem(id, FeedKind.Offer, $"{what}: деньги на счёте",
-                "График платежей — в карточке кредита.", null, new FeedAction("График платежей", to), why, 60),
+                "График и платежи — в карточке кредита.", null, new FeedAction("График платежей", "/app/loans"), why, 60),
             ApplicationStatus.ManualReview => new FeedItem(id, FeedKind.Status, $"{what}: заявку смотрит кредитный аналитик",
                 $"Обычно это {ProductCatalog.Get(app.Product).ReviewTime}. Если понадобятся документы — попросим здесь.", null, new FeedAction("Статус", to), why, 70),
             _ => null,

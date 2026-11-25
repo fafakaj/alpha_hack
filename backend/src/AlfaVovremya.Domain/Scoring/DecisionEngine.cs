@@ -35,6 +35,15 @@ public sealed class CurrentOverdueRule : IStopRule
         ctx.Borrower.Bureau.OverdueNow ? "Есть текущая просроченная задолженность" : null;
 }
 
+/// <summary>Просрочка в нашем банке (J3-R16). В бюро она появится позже, поэтому смотрим на сам кредит.</summary>
+public sealed class BankOverdueRule : IStopRule
+{
+    public string? Check(ScoringContext ctx) =>
+        ctx.Exposures.MaxBy(e => e.DaysPastDue) is { DaysPastDue: > 0 } late
+            ? $"Просрочка по кредиту {late.Number} в нашем банке: {late.DaysPastDue} дн."
+            : null;
+}
+
 public sealed class TaxDebtRule : IStopRule
 {
     public string? Check(ScoringContext ctx) => ctx.Borrower.Flags.TaxDebt ? "Задолженность перед бюджетом" : null;
@@ -102,6 +111,7 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
         new BankruptcyRule(),
         new AccountsSuspendedRule(),
         new CurrentOverdueRule(),
+        new BankOverdueRule(),
         new TaxDebtRule(),
         new EnforcementDebtRule(),
         new MinBusinessAgeRule(),
@@ -460,6 +470,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
     {
         var ctx = asked.Context;
         var advice = new List<string>();
+        if (exposures.MaxBy(e => e.DaysPastDue) is { DaysPastDue: > 0 } late)
+            advice.Add($"Погасите просрочку по кредиту {late.Number} в разделе «Мои кредиты» — после этого заявку можно подать снова.");
         if (stopFactors.Any(s => s.StartsWith("Срок бизнеса", StringComparison.Ordinal)))
         {
             var wait = ctx.Product.MinBusinessAgeMonths - ctx.BusinessAgeMonths;

@@ -1,0 +1,72 @@
+import { Button } from '@alfalab/core-components/button';
+import { Typography } from '@alfalab/core-components/typography';
+import { Link, useNavigate } from 'react-router-dom';
+import { loansApi } from '../api/loans';
+import { LoanBadge, LoanProgress, usePolled } from '../components/LoanBits';
+import { Mascot } from '../components/Mascot';
+import { formatMoney } from '../domain/loans';
+import { formatRubShort } from '../domain/money';
+import { usePersona } from '../state/usePersona';
+
+/** «Мои кредиты»: что выдано, сколько осталось и что делать дальше */
+export function Loans() {
+  const { persona } = usePersona();
+  const inn = persona.company.inn;
+  const navigate = useNavigate();
+  const { data, error, reload } = usePolled(inn, () => loansApi.list(inn));
+
+  return (
+    <main className="page">
+      <div className="page-head">
+        <Typography.Title tag="h1" view="medium">
+          Мои кредиты
+        </Typography.Title>
+        <p>График, платежи и остаток — по данным банка.</p>
+      </div>
+      {error && !data && (
+        <div className="card" role="alert">
+          <p style={{ marginTop: 0 }}>Кредиты не загрузились: {error}</p>
+          <button type="button" className="link-btn" onClick={() => void reload()}>
+            Повторить
+          </button>
+        </div>
+      )}
+      {!data && !error && <p className="muted">Загружаем кредиты…</p>}
+      {data?.length === 0 && (
+        <div className="card apps-empty">
+          <Mascot pose="hello" height={130} />
+          <p className="muted">Действующих кредитов нет. Здесь появится график, как только деньги поступят на счёт.</p>
+          <Button view="accent" size={48} onClick={() => navigate('/app/products')}>
+            Подобрать кредит
+          </Button>
+        </div>
+      )}
+      <div className="stack">
+        {data?.map((loan) => (
+          <article key={loan.id} className={`card loan-card ${loan.daysPastDue > 0 ? 'late' : ''}`}>
+            <div className="row between">
+              <h2>
+                <Link to={`/app/loans/${loan.id}`}>
+                  {loan.productName} · {loan.number}
+                </Link>
+              </h2>
+              <LoanBadge status={loan.status} />
+            </div>
+            <dl className="loan-facts">
+              <div>
+                <dt>{loan.revolving ? 'Лимит' : 'Остаток долга'}</dt>
+                <dd>{loan.revolving ? formatRubShort(loan.approvedAmount) : formatMoney(loan.principalOutstanding)}</dd>
+              </div>
+              <div>
+                <dt>{loan.nextStep.title}</dt>
+                <dd>{loan.nextStep.amount ? formatMoney(loan.nextStep.amount) : '—'}</dd>
+              </div>
+            </dl>
+            <p className="small muted">{loan.nextStep.text}</p>
+            <LoanProgress loan={loan} />
+          </article>
+        ))}
+      </div>
+    </main>
+  );
+}

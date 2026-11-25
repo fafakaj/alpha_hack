@@ -153,6 +153,7 @@ public static class Endpoints
         api.MapClientSession();
         api.MapClientAgentApi();
         api.MapAgentApi();
+        api.MapLoanApi();
         api.MapFeedApi();
         api.MapMetricsApi();
         var backoffice = api.MapGroup("/backoffice").WithTags("Бэк-офис").RequiresAnalyst();
@@ -295,7 +296,7 @@ public static class Endpoints
     }
 
     /// <summary>Enum из query/формы: принимаем и "MANUAL_REVIEW" (как в JSON), и "ManualReview".</summary>
-    private static T? ParseEnum<T>(string? value) where T : struct, Enum =>
+    internal static T? ParseEnum<T>(string? value) where T : struct, Enum =>
         Enum.TryParse<T>(value?.Replace("_", ""), ignoreCase: true, out var parsed) ? parsed : null;
 
     /// <summary>

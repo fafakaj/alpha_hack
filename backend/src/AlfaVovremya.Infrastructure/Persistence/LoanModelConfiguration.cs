@@ -29,6 +29,8 @@ internal static class LoanModelConfiguration
             b.Property(l => l.Version).IsRowVersion();
             b.Ignore(l => l.CurrentSchedule);
             b.Ignore(l => l.NextPayment);
+            b.Ignore(l => l.IsRevolving);
+            b.Ignore(l => l.MaxPayment);
             b.HasIndex(l => l.ApplicationId).IsUnique(); // один кредит на заявку, что бы ни повторял конвейер
             b.HasIndex(l => l.CompanyInn);
             b.HasIndex(l => new { l.Status, l.DaysPastDue }); // портфель банка

@@ -1,4 +1,5 @@
 using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Lending;
 using System.Globalization;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
@@ -42,7 +43,8 @@ public sealed class ProductRecommender(
     DecisionEngine engine,
     TimeProvider clock,
     ILoanApplicationRepository? applications = null,
-    CashflowForecaster? forecaster = null)
+    CashflowForecaster? forecaster = null,
+    ILoanRepository? loans = null)
 {
     private readonly CashflowForecaster _forecaster = forecaster ?? new CashflowForecaster();
 
@@ -96,7 +98,7 @@ public sealed class ProductRecommender(
         var snapshot = await gateway.CollectAsync(registration.Inn, BureauRequestKind.Soft, ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
 
-        var exposures = applications is null ? [] : await OwnExposures.LoadAsync(applications, registration.Inn, null, clock.GetUtcNow(), ct);
+        var exposures = applications is null ? [] : await OwnExposures.LoadAsync(applications, registration.Inn, null, clock.GetUtcNow(), ct, loans);
         // «Не хватает на зарплату» без суммы — берём сумму радара: худшую точку прогноза с запасом, как в ленте
         if (need is { Purpose: LoanPurpose.CashGap, Amount: null }
             && _forecaster.Build(registration.Inn, registration.Industry, snapshot.Account, today).Gap is { Structural: false } gap)
