@@ -164,6 +164,7 @@ export interface LoanOperationDto {
 }
 
 export interface LoanDetailsDto {
+  planChange?: { id: string; plan: PlannedTranche[]; proposedAt: string; signedAt?: string };
   loan: LoanDto;
   schedule: Array<{ no: number; dueOn: string; total: number; principal: number; interest: number; fee: number; paid: number; state: PaymentState }>;
   operations: LoanOperationDto[];
@@ -233,6 +234,8 @@ export const loansApi = {
   cancelRestructuring: (inn: string, id: string, rid: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/restructurings/${rid}/cancel`),
   trancheChecks: (inn: string, id: string, no: number) => request<TrancheCheck[]>('GET', `${loanPath(inn, id)}/tranches/${no}/checks`),
   requestTranche: (inn: string, id: string, no: number) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/tranches/${no}/request`),
+  signPlan: (inn: string, id: string, proposal: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/plan-changes/${proposal}/sign`),
+  proposePlan: (id: string, plan: PlannedTranche[]) => request<BankLoanDto>('POST', `/backoffice/loans/${id}/plan-changes`, { plan }),
   cancelTranche: (inn: string, id: string, no: number) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/tranches/${no}/cancel`),
   uploadTrancheDocument: (inn: string, id: string, no: number, kind: 'BASIS' | 'USAGE_PROOF', file: File) => {
     const form = new FormData();

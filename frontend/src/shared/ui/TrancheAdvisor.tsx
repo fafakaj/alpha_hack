@@ -71,12 +71,12 @@ export function TrancheAdviceCard({ advice }: { advice: TrancheAdvice }) {
 }
 
 /** План траншей в заявке: клиент сам вводит этапы, система дат не придумывает */
-export function TranchePlanEditor({ plan, onChange, amount, purpose }: { plan: PlannedTranche[]; onChange: (plan: PlannedTranche[]) => void; amount: number; purpose: string }) {
+export function TranchePlanEditor({ plan, onChange, amount, purpose, locked }: { locked?: number[]; plan: PlannedTranche[]; onChange: (plan: PlannedTranche[]) => void; amount: number; purpose: string }) {
   const set = (no: number, patch: Partial<PlannedTranche>) => onChange(plan.map((t) => (t.no === no ? { ...t, ...patch } : t)));
   return (
     <div className="tranche-plan">
       {plan.map((t) => (
-        <fieldset key={t.no}>
+        <fieldset key={t.no} disabled={locked?.includes(t.no)}>
           <legend>Транш {t.no}</legend>
           <label className="loan-field">
             <span className="label">Сумма, ₽</span>
@@ -97,7 +97,7 @@ export function TranchePlanEditor({ plan, onChange, amount, purpose }: { plan: P
         </fieldset>
       ))}
       <div className="row">
-        {plan.length < 4 && (
+        {!locked && plan.length < 4 && (
           <Button
             view="secondary"
             size={40}
@@ -109,7 +109,7 @@ export function TranchePlanEditor({ plan, onChange, amount, purpose }: { plan: P
             Добавить транш
           </Button>
         )}
-        {plan.length > 2 && (
+        {!locked && plan.length > 2 && (
           <Button view="secondary" size={40} onClick={() => onChange(plan.slice(0, -1))}>
             Убрать последний
           </Button>

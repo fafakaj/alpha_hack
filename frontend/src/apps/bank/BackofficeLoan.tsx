@@ -2,7 +2,8 @@ import { Button } from '@alfalab/core-components/button';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { loansApi, type BankLoanDto, type Behaviour, type LoanDto, type LoanOperationDto } from '../../shared/api/loans';
+import { loansApi, type PlannedTranche, type BankLoanDto, type Behaviour, type LoanDto, type LoanOperationDto } from '../../shared/api/loans';
+import { TranchePlanEditor } from '../../shared/ui/TrancheAdvisor';
 import { GatedButton } from '../../shared/access/Gated';
 import { LoanBadge, LoanProgress, LoanTables, SignalList, usePolled } from '../../shared/ui/LoanBits';
 import { CheckList, TrancheBadge } from '../../shared/ui/LoanServicing';
@@ -217,7 +218,7 @@ function useDecision(onDone: (d: BankLoanDto) => void) {
       )}
     </>
   );
-  return { comment, busy, run, field, needComment: comment.trim() ? null : 'Напишите клиенту, в чём дело' };
+  return { comment, busy, run, field, error, needComment: comment.trim() ? null : 'Напишите клиенту, в чём дело' };
 }
 
 function RestructuringDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: BankLoanDto) => void }) {
@@ -268,14 +269,30 @@ function RestructuringDecision({ data, onDone }: { data: BankLoanDto; onDone: (d
 }
 
 function TrancheDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: BankLoanDto) => void }) {
-  const { comment, busy, run, field, needComment } = useDecision(onDone);
-  const { loan, tranches } = data.details;
+  const { comment, busy, run, field, error: planError, needComment } = useDecision(onDone);
+  const { loan, tranches, planChange } = data.details;
+  const [proposal, setProposal] = useState<PlannedTranche[] | null>(null);
+  const month = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  const existing = tranches.map(t => ({ no: t.no, amount: t.amount, month: month(t.plannedOn) - month(loan.openedOn), purpose: t.purpose, document: t.document }));
+  const locked = tranches.filter(t => t.status !== 'PLANNED').map(t => t.no);
   const [fileError, setFileError] = useState<string | null>(null);
   const asked = tranches.find((t) => t.status === 'REQUESTED');
   if (tranches.length === 0) return null;
   return (
     <section className="card loan-pay">
       <h3>Транши</h3>
+      {planChange && !planChange.signedAt && <p>Изменения ждут подписи клиента. Пока действует прежний план.</p>}
+      {!proposal && tranches.length > locked.length && <Button view="secondary" size={40} onClick={() => setProposal(planChange && !planChange.signedAt ? planChange.plan : existing)}>Изменить будущие этапы</Button>}
+      {proposal && <>
+        {planError && <p role="alert">{planError}</p>}
+        <TranchePlanEditor amount={loan.approvedAmount} purpose="" plan={proposal} onChange={setProposal} locked={locked} />
+        <Button size={40} loading={busy} onClick={() => void run(async () => {
+          const response = await loansApi.proposePlan(loan.id, proposal);
+          setProposal(null);
+          return response;
+        })}>Предложить клиенту на подпись</Button>
+        <Button size={40} view="secondary" onClick={() => setProposal(null)}>Отмена</Button>
+      </>}
       <ul className="loan-requests">
         {tranches.map((t) => (
           <li key={t.no}>

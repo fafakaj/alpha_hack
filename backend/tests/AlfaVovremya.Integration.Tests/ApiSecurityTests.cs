@@ -254,6 +254,20 @@ public class ApiSecurityTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task J7_R3_two_client_replicas_share_one_login_window()
+    {
+        var database = await ApiFactory.CreateDatabaseAsync(postgres);
+        var config = new Dictionary<string, string?> { ["RateLimits:LoginPerMinute"] = "2" };
+        await using var first = new ApiFactory(database, config);
+        await using var second = new ApiFactory(database, config);
+        using var left = first.CreateClient();
+        using var right = second.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(left, "192.0.2.1"));
+        Assert.Equal(HttpStatusCode.OK, await ReadProfileAsync(right, "192.0.2.1"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await ReadProfileAsync(left, "192.0.2.1"));
+    }
+
+    [Fact]
     public async Task Company_profile_reads_are_rate_limited_per_client_behind_trusted_proxy()
     {
         // nginx в сети compose: X-Forwarded-For — настоящий адрес клиента, у каждого клиента свой лимит

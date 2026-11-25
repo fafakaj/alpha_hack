@@ -148,14 +148,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("client", ctx => RateLimitPartition.GetFixedWindowLimiter(
         $"{ctx.Connection.RemoteIpAddress}|{ctx.Request.RouteValues["inn"]}",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = client, Window = TimeSpan.FromMinutes(1) }));
-    // Перебор паролей аналитика (RateLimits:LoginPerMinute)
-    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
-    // Перебор пароля кабинета компании: попытки считаются на адрес и ИНН — вход в разные кабинеты демо друг другу не мешает
-    o.AddPolicy("client-login", ctx => RateLimitPartition.GetFixedWindowLimiter(
-        $"{ctx.Connection.RemoteIpAddress}|{ctx.Request.RouteValues["inn"]}",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
+    // Все попытки входа учитывает LoginLimit в общей БД.
 });
 
 // За nginx: реальный IP клиента — из X-Forwarded-For (иначе rate limit считал бы всех одним клиентом).

@@ -21,7 +21,7 @@ public static class AgentEndpoints
     public static void MapAgentApi(this RouteGroupBuilder api)
     {
         api.MapPost("/agent/login", AgentAuth.Login)
-            .WithTags("Агент").AllowAnonymous().RequireRateLimiting("login")
+            .WithTags("Агент").AllowAnonymous().WithLoginLimit()
             .Produces<AccessTokenResponse>().Problems(400, 401, 429).WithSummary("Вход в кабинет агента");
 
         var agent = api.MapGroup("/agent").WithTags("Агент").RequireAuthorization(AgentAuth.Policy)

@@ -94,9 +94,11 @@
 | `POST /backoffice/feed/cards/{id}` |  |  |  |  |  | ✅ |
 | `GET /backoffice/loans/` |  |  |  | ✅ |  |  |
 | `GET /backoffice/loans/{id:guid}` |  |  |  | ✅ |  |  |
+| `POST /backoffice/loans/{id:guid}/account-incomes` |  |  |  | ✅ |  |  |
 | `GET /backoffice/loans/{id:guid}/documents/{documentId:guid}` |  |  |  | ✅ |  |  |
 | `GET /backoffice/loans/{id:guid}/export` |  |  |  | ✅ |  |  |
 | `POST /backoffice/loans/{id:guid}/operations/{oid:guid}/reversal` |  |  |  | ✅ |  |  |
+| `POST /backoffice/loans/{id:guid}/plan-changes` |  |  |  | ✅ |  |  |
 | `POST /backoffice/loans/{id:guid}/restructurings/{rid:guid}/decision` |  |  |  | ✅ |  |  |
 | `POST /backoffice/loans/{id:guid}/tranches/{no:int}/decision` |  |  |  | ✅ |  |  |
 | `POST /backoffice/login` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -167,6 +169,7 @@
 | `POST /companies/{inn}/loans/{id:guid}/early-repayment/quote` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/loans/{id:guid}/export` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/payments` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/loans/{id:guid}/plan-changes/{proposal:guid}/sign` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/restructurings` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/restructurings/preview` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/loans/{id:guid}/restructurings/{rid:guid}/cancel` |  | ✅ |  |  |  |  |

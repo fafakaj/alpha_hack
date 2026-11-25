@@ -68,7 +68,7 @@ public static class BackofficeAuth
                     BearerTokenDefaults.AuthenticationScheme);
                 return Results.SignIn(new ClaimsPrincipal(identity), authenticationScheme: BearerTokenDefaults.AuthenticationScheme);
             })
-            .RequireRateLimiting("login")
+            .WithLoginLimit()
             .AllowAnonymous()
             .Produces<AccessTokenResponse>()
             .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status401Unauthorized, StatusCodes.Status429TooManyRequests)

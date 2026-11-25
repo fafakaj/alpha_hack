@@ -225,6 +225,9 @@ public sealed class Tranche
     public DateOnly? DisbursedOn { get; internal set; }
     public string? Comment { get; internal set; }
 
+    internal void Change(PlannedTranche plan, DateOnly openedOn) =>
+        (Amount, PlannedOn, Purpose, Document) = (plan.Amount, openedOn.AddMonths(plan.Month), plan.Purpose, plan.Document);
+
     /// <summary>Ещё может быть выдан: держит лимит клиента и плату за невыбранное.</summary>
     public bool IsOpen => Status is TrancheStatus.Planned or TrancheStatus.Requested or TrancheStatus.NeedInfo or TrancheStatus.Approved;
 }

@@ -36,6 +36,27 @@ public class J02TrancheTests
         loan.ApproveTranche(no, Good, "Аналитик", "analyst", null, false, Now);
     }
 
+    [Fact]
+    public void J2_R12_client_signs_the_exact_amendment_before_the_plan_changes()
+    {
+        var loan = Issue();
+        var original = loan.FindTranche(2).PlannedOn;
+        var proposed = Plan.Select(t => t.No == 2 ? t with { Month = 4 } : t).ToArray();
+        loan.ProposePlan(proposed, "analyst", Now);
+        var first = loan.PlanChanges!.Items.Single().Id;
+        Assert.Equal(original, loan.FindTranche(2).PlannedOn);
+        proposed[1] = proposed[1] with { Month = 5 };
+        loan.ProposePlan(proposed, "analyst", Now);
+        Assert.Throws<StaleVersionException>(() => loan.SignPlan(first, "Клиент", Now));
+        var last = loan.PlanChanges.Items.Last().Id;
+        loan.SignPlan(last, "Клиент", Now);
+        loan.SignPlan(last, "Клиент", Now.AddMinutes(1));
+        Assert.Equal(loan.OpenedOn.AddMonths(5), loan.FindTranche(2).PlannedOn);
+        Assert.Equal(Now, loan.PlanChanges.Items.Last().SignedAt);
+        proposed[0] = proposed[0] with { Purpose = "Изменить выданный транш" };
+        Assert.Throws<DomainException>(() => loan.ProposePlan(proposed, "analyst", Now));
+    }
+
     // ---------- План ----------
 
     [Fact]

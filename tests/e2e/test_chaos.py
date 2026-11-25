@@ -4,13 +4,15 @@ import subprocess
 
 import pytest
 import requests
-from conftest import API, wait_until
+from conftest import API, BANK_WEB, WEB, wait_until
 
 pytestmark = pytest.mark.chaos
-PROJECT = os.environ.get("COMPOSE_PROJECT", "alfa-vovremya")
+PROJECT = os.environ.get("COMPOSE_PROJECT")
 
 
 def container(action, service):
+    if not PROJECT:
+        pytest.skip("Укажите COMPOSE_PROJECT изолированного тестового стенда")
     subprocess.run(["docker", action, f"{PROJECT}-{service}-1"], check=True, capture_output=True, timeout=60)
 
 
@@ -28,14 +30,19 @@ def test_worker_killed_during_pipeline_application_still_decided(coffee):
     assert coffee.wait(app, "APPROVED", timeout=120)["status"] == "APPROVED"
 
 
-def test_api_stopped_after_submit_worker_decides_without_it(coffee):
+def test_J7_R4_client_api_stopped_bank_and_worker_finish(coffee, analyst):
     app = coffee.submit("EXPRESS", 800_000, 24)
-    container("stop", "api")
+    bank_url = f"{BANK_WEB}/api/v1/backoffice/applications/{app['id']}"
+    auth = {"Authorization": f"Bearer {analyst.token}"}
+    container("stop", "api-client")
     try:
-        subprocess.run(["sleep", "12"], check=True)
+        assert requests.get(WEB + "/api/v1/products", timeout=8).status_code in (502, 503, 504)
+        card = wait_until(lambda: requests.get(bank_url, headers=auth, timeout=8).json(),
+                          lambda c: c.get("application", {}).get("status") == "APPROVED", "банк получил решение при остановленном клиентском API", 90)
+        assert card["application"]["id"] == app["id"]
     finally:
-        container("start", "api")
-    wait_until(ready, bool, "API поднялся", 90)
+        container("start", "api-client")
+    wait_until(lambda: requests.get(WEB + "/api/v1/products", timeout=8).status_code, lambda s: s == 200, "клиентский API поднялся", 90)
     assert coffee.application(app)["status"] == "APPROVED"
 
 

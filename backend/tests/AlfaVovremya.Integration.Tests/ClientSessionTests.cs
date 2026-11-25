@@ -162,7 +162,7 @@ public class ClientSessionTests(PostgresFixture postgres)
         var unlimited = api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith("/api/v1/", StringComparison.Ordinal) == true)
             .Where(e => e.Metadata.GetOrderedMetadata<IAuthorizeData>().All(a => a.Policy is null or "Client") || e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
-            .Where(e => e.Metadata.GetMetadata<EnableRateLimitingAttribute>() is null)
+            .Where(e => e.Metadata.GetMetadata<EnableRateLimitingAttribute>() is null && e.Metadata.GetMetadata<AlfaVovremya.Api.SharedLoginLimitMetadata>() is null)
             .Select(e => $"{e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.FirstOrDefault()} {e.RoutePattern.RawText}")
             .ToList();
         Assert.Empty(unlimited);

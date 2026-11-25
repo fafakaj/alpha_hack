@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AlfaVovremya.Api;
 
+public sealed record ChangePlanRequest(IReadOnlyList<PlannedTranche> Plan);
+public sealed record ClientPlanChange(Guid Id, IReadOnlyList<PlannedTranche> Plan, DateTimeOffset ProposedAt, DateTimeOffset? SignedAt);
 public sealed record LoanPaymentRequest(decimal Amount);
 public sealed record AccountIncomeRequest(string Inn, string Reference, decimal Amount, DateOnly BookedOn);
 
@@ -90,7 +92,7 @@ public sealed record LoanPaymentDto(int No, DateOnly DueOn, decimal Total, decim
 public sealed record LoanOperationDto(int No, DateOnly BusinessDate, DateTimeOffset At, LoanOperationKind Kind, decimal Amount, decimal Principal, decimal Interest, decimal Fee, decimal Penalty, string Actor, Guid Id, Guid? ReversalOf, string? Note, bool CanReverse = false);
 
 public sealed record LoanDetailsDto(LoanDto Loan, IReadOnlyList<LoanPaymentDto> Schedule, IReadOnlyList<LoanOperationDto> Operations, IReadOnlyList<AvailableAction> AvailableActions, decimal MaxPayment,
-    IReadOnlyList<RestructuringDto> Restructurings, IReadOnlyList<TrancheDto> Tranches, int MaxExtendMonths, DateOnly? DrawdownEnd)
+    IReadOnlyList<RestructuringDto> Restructurings, IReadOnlyList<TrancheDto> Tranches, int MaxExtendMonths, DateOnly? DrawdownEnd, ClientPlanChange? PlanChange = null)
 {
     public static LoanDetailsDto ForClient(Loan l) => new(
         LoanDto.From(l),
@@ -102,7 +104,8 @@ public sealed record LoanDetailsDto(LoanDto Loan, IReadOnlyList<LoanPaymentDto> 
         l.Restructurings.OrderByDescending(r => r.RequestedAt).Select(r => RestructuringDto.ForClient(l, r)).ToList(),
         l.Tranches.OrderBy(t => t.No).Select(t => TrancheDto.ForClient(l, t)).ToList(),
         l.Status == LoanStatus.Closed ? 0 : l.MaxExtendMonths,
-        l.Tranches.Count > 0 ? l.DrawdownEnd : null);
+        l.Tranches.Count > 0 ? l.DrawdownEnd : null,
+        l.PlanChanges?.Items.LastOrDefault() is { } change ? new(change.Id, change.Plan, change.ProposedAt, change.SignedAt) : null);
 }
 
 /// <summary>
@@ -218,6 +221,9 @@ public static class LoanEndpoints
         mine.MapPost("/{id:guid}/tranches/{no:int}/request", async (string inn, Guid id, int no, LoanService s, CancellationToken ct) => LoanDetailsDto.ForClient(await s.RequestTrancheAsync(inn, id, no, ct)))
             .Problems(NotFound, Conflict, Unavailable)
             .WithSummary("Запросить выдачу транша: все условия должны быть выполнены");
+        mine.MapPost("/{id:guid}/plan-changes/{proposal:guid}/sign", async (string inn, Guid id, Guid proposal, ClaimsPrincipal user, LoanService s, CancellationToken ct) =>
+                LoanDetailsDto.ForClient(await s.SignPlanAsync(inn, id, proposal, user.FindFirstValue(ClaimTypes.NameIdentifier)!, ct)))
+            .Problems(NotFound, Conflict, Unprocessable).WithSummary("Подписать указанную редакцию плана оставшихся траншей");
         mine.MapPost("/{id:guid}/tranches/{no:int}/cancel", async (string inn, Guid id, int no, LoanService s, CancellationToken ct) => LoanDetailsDto.ForClient(await s.CancelTrancheAsync(inn, id, no, ct)))
             .Problems(NotFound, Conflict)
             .WithSummary("Отказаться от невыданного транша: плата за него больше не начисляется");
@@ -248,6 +254,9 @@ public static class LoanEndpoints
         bank.MapGet("/{id:guid}/export", async (Guid id, string? kind, LoanService s, CancellationToken ct) => LoanCsv.File(await s.GetAsync(id, ct), kind))
             .Produces(StatusCodes.Status200OK, typeof(string), "text/csv").Problems(NotFound)
             .WithSummary("График (kind=schedule) или операции (kind=operations) в CSV");
+        bank.MapPost("/{id:guid}/plan-changes", (Guid id, ChangePlanRequest r, ClaimsPrincipal user, LoanService s, IConfiguration config, CancellationToken ct) =>
+                CardAsync(s.ProposePlanAsync(id, r.Plan, BackofficeAuth.Login(user), ct), s, config, ct))
+            .Problems(NotFound, Conflict, Unprocessable).WithSummary("Предложить клиенту изменение плана траншей по договору");
         bank.MapPost("/{id:guid}/account-incomes", (Guid id, AccountIncomeRequest r, ClaimsPrincipal user, LoanService s, CancellationToken ct) =>
                 s.PostAccountIncomeAsync(r.Inn, id, r.Reference, r.Amount, r.BookedOn, BackofficeAuth.Actor(user), BackofficeAuth.Login(user), ct))
             .Problems(NotFound, Conflict, Unprocessable)

@@ -321,6 +321,12 @@ export function TranchesPanel({ inn, details, onDone }: Props) {
   return (
     <section className="card loan-pay">
       <h3>Транши</h3>
+      {details.planChange && !details.planChange.signedAt && <section>
+        <h4>Банк предлагает изменить план</h4>
+        <p>Действующий план приведён ниже. После подписи будут действовать следующие этапы.</p>
+        <ol>{details.planChange.plan.map(t => <li key={t.no}>{formatMoney(t.amount)} · через {t.month} мес. после выдачи · {t.purpose} · {t.document}</li>)}</ol>
+        <Button loading={busy} onClick={() => void send(() => loansApi.signPlan(inn, loan.id, details.planChange!.id), 'Новый план подписан')}>Подписать новый план</Button>
+      </section>}
       <p className="small muted">
         Проценты — только с выданного, плата за невыбранное — 0,5% годовых. Выбрать деньги можно до {drawdownEnd && formatDay(drawdownEnd)}.
       </p>

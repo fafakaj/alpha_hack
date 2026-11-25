@@ -170,6 +170,51 @@ public sealed class J03ServicingApiTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task J2_R12_only_borrower_signs_analysts_amendment_and_new_dates_persist()
+    {
+        await using var api = await ApiAsync();
+        var inn = AlfaVovremya.TestKit.SeedPersonas.Get("factory").Inn;
+        PlannedTranche[] plan = [new(1, 10_000_000, 0, "Станки", "Договор"), new(2, 15_000_000, 3, "Монтаж", "Акт")];
+        var id = await LoanAsync(api, "factory", ProductCode.Secured, 25_000_000, 60, plan);
+        using var owner = await api.CreateClientForAsync(inn);
+        using var analyst = await StaffAsync(api);
+        using var stranger = await api.CreateClientForAsync(Coffee);
+        var path = $"/backoffice/loans/{id}/plan-changes";
+        plan[1] = plan[1] with { Month = 4 };
+        await PostAsync(owner, path, new { plan }, expected: HttpStatusCode.Forbidden);
+        var draft = (await PostAsync(analyst, path, new { plan })).GetProperty("details");
+        var before = draft.GetProperty("tranches")[1].GetProperty("plannedOn").GetDateTime();
+        var change = draft.GetProperty("planChange").GetProperty("id").GetGuid();
+        var sign = $"/companies/{inn}/loans/{id}/plan-changes/{change}/sign";
+        await PostAsync(stranger, sign, expected: HttpStatusCode.Forbidden);
+        await PostAsync(owner, sign);
+        await PostAsync(owner, sign);
+        var signed = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/companies/{inn}/loans/{id}", Ct);
+        Assert.Equal(before.AddMonths(1), signed.GetProperty("tranches")[1].GetProperty("plannedOn").GetDateTime());
+        Assert.NotEqual(JsonValueKind.Null, signed.GetProperty("planChange").GetProperty("signedAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task J3_R11_posted_income_is_visible_once_on_the_loan()
+    {
+        await using var api = await ApiAsync();
+        var id = await LoanAsync(api, "coffee", ProductCode.Overdraft, 500_000);
+        using var owner = await api.CreateClientForAsync(Coffee);
+        using var analyst = await StaffAsync(api);
+        var path = $"/backoffice/loans/{id}/account-incomes";
+        var body = new { inn = Coffee, reference = "clearing-12", amount = 90_000, bookedOn = BankDay.Of(api.Clock.GetUtcNow()) };
+        await PostAsync(owner, path, body, expected: HttpStatusCode.Forbidden);
+        await PostAsync(owner, $"/companies/{Coffee}/loans/{id}/draws", new { amount = 50_000 }, key: "draw-before-posting");
+        var first = await PostAsync(analyst, path, body);
+        var retry = await PostAsync(analyst, path, body);
+        Assert.Equal(50_000, first.GetProperty("repaid").GetDecimal());
+        Assert.Equal(40_000, retry.GetProperty("remaining").GetDecimal());
+        var details = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/companies/{Coffee}/loans/{id}", Ct);
+        Assert.Equal(0m, details.GetProperty("loan").GetProperty("overdraftDebt").GetDecimal());
+        Assert.Single(details.GetProperty("operations").EnumerateArray(), op => op.GetProperty("kind").GetString() == "ACCOUNT_INCOME");
+    }
+
+    [Fact]
     public async Task J2_acceptance_tranches_documents_decision_and_commission_per_tranche()
     {
         await using var api = await ApiAsync();

@@ -46,6 +46,7 @@ public sealed class OutboxCleaner(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM login_windows WHERE expires_at <= now()", ct);
         var retention = TimeSpan.FromDays(Math.Max(1, options.Value.OutboxRetentionDays));
         // DateTimeOffset.UtcNow в запросе → now() PostgreSQL
         return await db.Outbox

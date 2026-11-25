@@ -181,6 +181,12 @@ public sealed class LoanService(
         return await ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.RequestTranche(no, facts, clock.GetUtcNow()), ct);
     }
 
+    public Task<Loan> ProposePlanAsync(Guid id, IReadOnlyList<PlannedTranche> plan, string analyst, CancellationToken ct) =>
+        ChangeAsync(() => GetAsync(id, ct), l => l.ProposePlan(plan, analyst, clock.GetUtcNow()), ct);
+
+    public Task<Loan> SignPlanAsync(string inn, Guid id, Guid proposal, string client, CancellationToken ct) =>
+        ChangeAsync(() => GetOwnedAsync(inn, id, ct), l => l.SignPlan(proposal, client, clock.GetUtcNow()), ct);
+
     public Task<Loan> CancelTrancheAsync(string inn, Guid id, int no, CancellationToken ct) =>
         ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.CancelTranche(no, clock.GetUtcNow()), ct);
 

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Claims;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Common;
@@ -37,11 +36,10 @@ public static class ClientAuth
     /// <summary>
     /// Неверные пароли на ИНН — независимо от адреса: лимит запросов считает адрес и ИНН, а распределённый перебор
     /// приходит каждый раз с нового адреса. После MaxFailures за окно вход в этот кабинет закрыт до конца окна.
-    /// Счётчик в памяти экземпляра; при нескольких репликах — в Redis или на шлюзе.
+    /// Реплики разделяют одно окно в PostgreSQL.
     /// </summary>
     public const int MaxFailures = 20;
     private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
-    private static readonly ConcurrentDictionary<string, (int Count, DateTimeOffset Since)> Failures = new();
 
     /// <summary>ИНН из токена совпадает с ИНН в пути запроса.</summary>
     private sealed class SameCompany : AuthorizationHandler<SameCompany>, IAuthorizationRequirement
@@ -67,14 +65,13 @@ public static class ClientAuth
 
     public static void MapClientSession(this RouteGroupBuilder api)
     {
-        api.MapPost("/companies/{inn}/session", async (string inn, PasswordRequest r, AppDbContext db, CompanyInsightsService companies, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
+        api.MapPost("/companies/{inn}/session", async (string inn, PasswordRequest r, AppDbContext db, CompanyInsightsService companies, IConfiguration config, HttpContext http, CancellationToken ct) =>
             {
                 var company = new Inn(inn).Value;
                 var password = RequirePassword(r.Password);
-                var now = clock.GetUtcNow();
-                if (Failures.TryGetValue(company, out var failed) && now - failed.Since < FailureWindow && failed.Count >= MaxFailures)
-                    return Results.Problem("Слишком много неверных паролей для этого кабинета — вход закрыт на 15 минут",
-                        title: "Слишком много запросов", statusCode: StatusCodes.Status429TooManyRequests);
+                var account = "account:" + company;
+                if (!await LoginWindows.TryTakeAsync(db, account, MaxFailures, FailureWindow, ct))
+                    return LoginLimit.Rejected(http, (int)FailureWindow.TotalSeconds);
                 var credential = await db.ClientCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.Inn == company, ct);
                 var ok = credential is not null
                     ? Hasher.VerifyHashedPassword(company, credential.PasswordHash, password) != PasswordVerificationResult.Failed
@@ -83,14 +80,13 @@ public static class ClientAuth
                         : Hasher.VerifyHashedPassword(company, DummyHash, password) == PasswordVerificationResult.Success;
                 if (ok)
                 {
-                    Failures.TryRemove(company, out _);
+                    await LoginWindows.ClearAsync(db, account, ct);
                     return SignIn(company);
                 }
-                Failures.AddOrUpdate(company, (1, now), (_, f) => now - f.Since < FailureWindow ? (f.Count + 1, f.Since) : (1, now));
                 return Results.Problem(WrongPassword, statusCode: StatusCodes.Status401Unauthorized);
             })
             .WithTags("Компании")
-            .RequireRateLimiting("client-login")
+            .WithLoginLimit(company: true)
             .AllowAnonymous()
             .Produces<AccessTokenResponse>()
             .Problems(StatusCodes.Status401Unauthorized, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status429TooManyRequests)
@@ -129,7 +125,7 @@ public static class ClientAuth
                 return SignIn(company);
             })
             .WithTags("Компании")
-            .RequireRateLimiting("client-login")
+            .WithLoginLimit(company: true)
             .AllowAnonymous()
             .Produces<AccessTokenResponse>()
             .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status429TooManyRequests)

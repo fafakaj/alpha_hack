@@ -27,6 +27,7 @@ internal static class LoanModelConfiguration
             foreach (var money in new[] { nameof(Loan.ApprovedAmount), nameof(Loan.PrincipalOutstanding), nameof(Loan.InterestDue), nameof(Loan.FeeDue), nameof(Loan.PenaltyDue), nameof(Loan.AdvanceBalance), nameof(Loan.AccruedCarry) })
                 b.Property<decimal>(money).HasPrecision(18, 2);
             b.Property(l => l.Version).IsRowVersion();
+            AppDbContext.JsonColumn(b.Property(l => l.PlanChanges));
             b.Ignore(l => l.CurrentSchedule);
             b.Ignore(l => l.NextPayment);
             b.Ignore(l => l.IsRevolving);
