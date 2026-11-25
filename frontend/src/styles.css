@@ -8,7 +8,8 @@
 @import '@alfalab/core-components/vars/typography.css';
 @import '@alfalab/core-components/vars/common.css';
 
-:root {
+/* html:root, а не :root: стили компонентов подгружаются позже, вместе со страницей, и перебили бы цвета кабинета */
+html:root {
   --bg: var(--color-light-base-bg-alt-primary, #f2f3f5);
   --surface: var(--color-light-base-bg-primary, #fff);
   --text: var(--color-light-text-primary, rgba(3, 3, 6, 0.88));
@@ -922,4 +923,9 @@ html:root {
   .feed-card.radar::after {
     display: none;
   }
+}
+
+/* У серого бейджа своей переменной нет: он берёт общий вторичный цвет текста */
+html:root [class*='status__grey'] {
+  color: #565b66;
 }

@@ -76,6 +76,15 @@ class Assumptions:
     # Риск: cash-flow-скоринг и ранний сигнал
     cor_reduction: float = 0.003            # [гипотеза] −0,3 п.п. стоимости риска на портфеле канала
 
+    # Предложения банка (J1), оценка до пилота. В базовый NPV НЕ входит — отдельной строкой. После замера берём offer_clients и offer_application_lift
+    offer_clients_share: float = 0.10       # [гипотеза] доля активных клиентов, которым движок одобряет предложение за год (демо: 3 из 5 — не выборка)
+    offer_control_share: float = 0.10       # [прототип] контрольная группа: рассчитано, но не показано
+    offer_takeup: float = 0.04              # [гипотеза] доля показанных предложений, которые доходят до выдачи
+    offer_incrementality: float = 0.50      # [гипотеза] столько выдач не случилось бы без предложения — меряется контрольной группой
+    offer_manager_cost: float = 0.0005      # млн ₽ (500 ₽) [гипотеза] время менеджера на одно показанное предложение
+    offer_growth_share: float = 0.30        # [гипотеза] доля «Кредита на развитие» в выдачах по предложениям, остальное — экспресс
+    offer_growth_loan: float = 6.0          # млн ₽ [гипотеза] средняя сумма «Кредита на развитие» по предложению
+
     # Затраты на продукт
     build_cost: float = 60.0                # млн ₽ [гипотеза] год 1: 10 FTE × 6 млн ₽ (полная стоимость)
     run_team_cost: float = 30.0             # млн ₽/год [гипотеза] 5 FTE на развитие и сопровождение
@@ -166,6 +175,19 @@ def express_unit(a: Assumptions) -> Unit:
     )
 
 
+def growth_unit(a: Assumptions) -> Unit:
+    balance = a.offer_growth_loan * 0.55
+    return Unit(
+        "Кредит на развитие по предложению (1 кредит, год)",
+        income=balance * a.growth_rate,
+        funding=balance * a.ftp_rate,
+        risk=balance * a.growth_cor,
+        opex=a.auto_processing_cost / a.avg_term_years,
+        capital=balance * a.capital_ratio * a.cost_of_equity,
+        tax_rate=a.profit_tax,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Эффекты по годам
 # ---------------------------------------------------------------------------
@@ -237,6 +259,56 @@ def simulate(a: Assumptions) -> list[YearResult]:
         r.costs = ((a.build_cost if y == 0 else a.run_team_cost) + a.infra_cost) * (1 - a.profit_tax)
         results.append(r)
     return results
+
+
+@dataclass
+class OfferYear:
+    year: int
+    sent: float          # показано предложений
+    disbursed: float     # выдано по ним, всего
+    extra: float         # из них не случилось бы без предложения
+    margin: float        # маржа дополнительных кредитов, действующих в этом году
+    cost: float          # работа менеджеров после налога
+
+    @property
+    def net(self) -> float:
+        return self.margin - self.cost
+
+
+def offers(a: Assumptions) -> list[OfferYear]:
+    """Рычаг «предложения банка» (J1-R18). Отдельно от simulate(): базовый NPV он не меняет."""
+    unit = express_unit(a).margin * (1 - a.offer_growth_share) + growth_unit(a).margin * a.offer_growth_share
+    active, stock, years = a.sme_clients * a.active_rko_share, [], []
+    for y in range(a.years):
+        sent = active * a.rollout[min(y, len(a.rollout) - 1)] * a.offer_clients_share * (1 - a.offer_control_share)
+        disbursed = sent * a.offer_takeup
+        stock.append(disbursed * a.offer_incrementality)
+        years.append(OfferYear(y + 1, sent, disbursed, stock[-1], sum(stock[-int(a.avg_term_years):]) * unit, sent * a.offer_manager_cost * (1 - a.profit_tax)))
+    return years
+
+
+def offers_table(a: Assumptions) -> str:
+    res = offers(a)
+    rows = [
+        "| млн ₽ | " + " | ".join(f"Год {o.year}" for o in res) + " |",
+        "|---|" + "---:|" * len(res),
+        "| Показано предложений, шт. | " + " | ".join(fmt(o.sent, 0) for o in res) + " |",
+        "| Выдано по ним, шт. | " + " | ".join(fmt(o.disbursed, 0) for o in res) + " |",
+        "| Из них дополнительных, шт. | " + " | ".join(fmt(o.extra, 0) for o in res) + " |",
+        "| Маржа дополнительных кредитов | " + " | ".join(fmt(o.margin) for o in res) + " |",
+        "| Работа менеджеров | " + " | ".join(f"−{fmt(o.cost)}" for o in res) + " |",
+        "| **Чистый эффект** | " + " | ".join(f"**{fmt(o.net)}**" for o in res) + " |",
+    ]
+    return "\n".join(rows)
+
+
+def offers_breakeven(a: Assumptions) -> float:
+    """При какой доле «показано → выдано» предложения окупают работу менеджеров (NPV = 0)."""
+    low, high = 0.0, 1.0
+    for _ in range(60):
+        mid = (low + high) / 2
+        low, high = (mid, high) if npv([o.net for o in offers(replace(a, offer_takeup=mid))], a.discount_rate) < 0 else (low, mid)
+    return high
 
 
 def npv(values: list[float], rate: float) -> float:
@@ -402,6 +474,18 @@ def main() -> None:
     print("|" + "---|" * len(keys))
     for s in summaries:
         print("| " + " | ".join(str(s[k]).replace(".", ",") for k in keys) + " |")
+    print("\n## Предложения банка (J1): отдельный рычаг, в NPV выше не входит\n")
+    print(offers_table(base))
+    worse = replace(base, offer_takeup=0.02, offer_incrementality=0.3)
+    print(
+        f"\nNPV рычага — {fmt(npv([o.net for o in offers(base)], base.discount_rate))} млн ₽; при доле выдач 2% и дополнительности 30% — "
+        f"{fmt(npv([o.net for o in offers(worse)], base.discount_rate))}. Окупается с доли «показано → выдано» {fmt(offers_breakeven(base) * 100, 2)}%."
+    )
+    cheap = replace(base, offer_manager_cost=0.00005)
+    print(
+        f"Кампанией, без работы менеджера с каждым клиентом (50 ₽ на показ), — {fmt(npv([o.net for o in offers(cheap)], base.discount_rate))} млн ₽, "
+        f"окупается с {fmt(offers_breakeven(cheap) * 100, 2)}%. Вывод: показываем кампанией, менеджер работает только с крупными предложениями."
+    )
     print("\n## Чувствительность NPV (базовый сценарий)\n")
     print(sensitivity(base))
 

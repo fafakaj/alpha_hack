@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->942<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->168<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->102<!--/f--> тестов фронта (Vitest); <!--f:e2e-->102<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->947<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->173<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->102<!--/f--> тестов фронта (Vitest); <!--f:e2e-->111<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -702,7 +702,7 @@ erDiagram
 | POST | `/companies/{inn}/tranche-advice/impressions` | клиент, своя компания | Учесть видимый клиенту совет по траншам |
 | POST | `/demo/companies` | сотрудник банка | Добавить компанию по образцу демо-персоны (template: coffee \| logistics \| construction \| retail \| factory) |
 | POST | `/demo/faults` | сотрудник банка | Имитация сбоя внешнего источника (source: bki\|egrul\|pb\|girbo\|rko; mode: ok\|down\|slow) |
-| POST | `/demo/income` | сотрудник банка | Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть). Флаг Demo:AllowTimeTravel и роль аналитика |
+| POST | `/demo/income` | сотрудник банка | Поступления компании за 30 дней — доля от обычных (0,6 — упали на 40%; 1 — вернуть) и spent — сколько денег кредита потрачено на цель. Флаг Demo:AllowTimeTravel и роль аналитика |
 | POST | `/demo/loans/{id}/advance` | сотрудник банка | Имитация времени по кредиту: {days \| months, behaviour: PAY \| MISS \| PARTIAL}. Флаг Demo:AllowTimeTravel и роль аналитика; флаг выключен — 404 |
 | POST | `/demo/reset` | сотрудник банка | Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах |
 | GET | `/products` | без входа | Кредитные продукты для МСБ |
@@ -868,7 +868,7 @@ sequenceDiagram
 - **Интеграционные** (`AlfaVovremya.Integration.Tests`, Testcontainers, PostgreSQL 17): outbox в той же транзакции, аренда и два worker-а, xmin, гонки подач, dead letter → retry, миграции на старых данных, старт на пустой базе.
 - **Фронт** (`frontend/tests`, Vitest): правила калькулятора, причины недоступности.
 - **Документы** (`scripts/docs_check.py`, `scripts/docs_facts.py`): имена, пути, маршруты, статусы, таблицы, контейнеры, ссылки, команды и числа.
-- **Сквозные** (`tests/e2e`): <!--f:e2e-->102<!--/f--> тестовых функций против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
+- **Сквозные** (`tests/e2e`): <!--f:e2e-->111<!--/f--> тестовых функций против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
 - **Коллекция Postman** (`docs/api/`) — генерируется `scripts/make_postman.py`, проверки на каждый запрос.
 - **Нагрузочные** (`scripts/load_test.py`, только стандартная библиотека): 200 компаний подают заявки по 20 параллельно, результат — ниже.
 - **Не сделано:** архитектурные тесты границ модулей, проверки в браузере в CI (они делались вручную скриптами Playwright: `docs/jury/tools`).

@@ -1,0 +1,296 @@
+{
+ "screens": 32,
+ "critical": 0,
+ "serious": 0,
+ "moderate": 0,
+ "rows": [
+  {
+   "app": "лендинг",
+   "path": "/",
+   "login": null,
+   "width": 390,
+   "opened": "/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/start",
+   "login": null,
+   "width": 390,
+   "opened": "/app/start",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app",
+   "login": null,
+   "width": 390,
+   "opened": "/app/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/offers",
+   "login": null,
+   "width": 390,
+   "opened": "/app/offers",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/applications",
+   "login": null,
+   "width": 390,
+   "opened": "/app/applications",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/loans",
+   "login": null,
+   "width": 390,
+   "opened": "/app/loans",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/agents",
+   "login": null,
+   "width": 390,
+   "opened": "/app/agents",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/simulator",
+   "login": null,
+   "width": 390,
+   "opened": "/app/simulator",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/products",
+   "login": null,
+   "width": 390,
+   "opened": "/app/products",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/apply/express",
+   "login": null,
+   "width": 390,
+   "opened": "/app/apply/express",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice",
+   "login": null,
+   "width": 390,
+   "opened": "/backoffice/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice",
+   "login": "analyst",
+   "width": 390,
+   "opened": "/backoffice/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/metrics",
+   "login": "analyst",
+   "width": 390,
+   "opened": "/backoffice/metrics",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/loans",
+   "login": "analyst",
+   "width": 390,
+   "opened": "/backoffice/loans",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/offers",
+   "login": "manager",
+   "width": 390,
+   "opened": "/backoffice/offers",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/feed",
+   "login": "marketing",
+   "width": 390,
+   "opened": "/backoffice/feed",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "лендинг",
+   "path": "/",
+   "login": null,
+   "width": 1440,
+   "opened": "/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/start",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/start",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/offers",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/offers",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/applications",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/applications",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/loans",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/loans",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/agents",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/agents",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/simulator",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/simulator",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/products",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/products",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "клиент",
+   "path": "/app/apply/express",
+   "login": null,
+   "width": 1440,
+   "opened": "/app/apply/express",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice",
+   "login": null,
+   "width": 1440,
+   "opened": "/backoffice/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice",
+   "login": "analyst",
+   "width": 1440,
+   "opened": "/backoffice/",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/metrics",
+   "login": "analyst",
+   "width": 1440,
+   "opened": "/backoffice/metrics",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/loans",
+   "login": "analyst",
+   "width": 1440,
+   "opened": "/backoffice/loans",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/offers",
+   "login": "manager",
+   "width": 1440,
+   "opened": "/backoffice/offers",
+   "scroll": 0,
+   "violations": []
+  },
+  {
+   "app": "банк",
+   "path": "/backoffice/feed",
+   "login": "marketing",
+   "width": 1440,
+   "opened": "/backoffice/feed",
+   "scroll": 0,
+   "violations": []
+  }
+ ]
+}
