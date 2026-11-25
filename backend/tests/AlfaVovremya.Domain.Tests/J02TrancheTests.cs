@@ -118,6 +118,7 @@ public class J02TrancheTests
     [Fact]
     public void J2_schedule_of_the_plan_equals_the_schedule_the_loan_lives_by()
     {
+        // verifies: J2-R8
         var planned = TranchePlan.Schedule(Plan, 0.21m, 60, Today);
         var loan = Issue();
         foreach (var row in planned)

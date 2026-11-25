@@ -74,6 +74,7 @@ public class ClientDtoTests
     [Fact]
     public async Task Accepted_counteroffer_shows_the_scaled_tranches_and_fee_until_drawdown()
     {
+        // verifies: J2-R8
         var app = await _service.SubmitAsync(SeedPersonas.Get("logistics").Inn,
             new SubmitApplicationCommand(ProductCode.Growth, 25_000_000, 36, "Открытие новой точки", false, false,
                 new ConsentSet(true, true, true), ApplicationSource.Manual, Tranches:

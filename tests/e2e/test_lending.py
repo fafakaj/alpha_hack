@@ -34,7 +34,10 @@ def test_client_pays_twice_with_same_key_is_charged_once(coffee, loan):
 
 
 def test_client_opens_foreign_loan_is_404(coffee, loan, make):
+    # verifies: J14-R2
     other = make("coffee")
+    assert coffee.inn != other.inn
+    assert coffee.get(f"{coffee.base}/loans/{loan['id']}")["loan"]["id"] == loan["id"]
     other.get(f"{other.base}/loans/{loan['id']}", expect=404)
 
 

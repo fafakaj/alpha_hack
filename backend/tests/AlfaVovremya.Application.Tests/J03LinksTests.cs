@@ -61,6 +61,32 @@ public class J03LinksTests
     private async Task<IReadOnlyList<BankExposure>> ExposuresAsync() => await OwnExposures.LoadAsync(_repository, Inn, null, _clock.GetUtcNow(), Ct, _repository.Loans);
 
     [Fact]
+    public async Task J2_R9_exposure_reserves_undrawn_tranche_until_its_cancellation()
+    {
+        var inn = SeedPersonas.Get("logistics").Inn;
+        var app = await _service.SubmitAsync(inn,
+            new SubmitApplicationCommand(ProductCode.Growth, 25_000_000, 36, "Открытие новой точки", false, false,
+                new ConsentSet(true, true, true), ApplicationSource.Manual, Tranches:
+                [new PlannedTranche(1, 12_000_000, 0, "Покупка", "Договор"), new PlannedTranche(2, 13_000_000, 12, "Монтаж", "Акт")]),
+            "Клиент", null, Ct);
+        await RunAsync(app.Id);
+        await _service.AcceptOfferAsync(app.Id, "Клиент", Ct);
+        await _service.SignAsync(app.Id, "Клиент", Ct);
+        await RunAsync(app.Id);
+        var loan = Assert.Single(await _repository.Loans.ListByCompanyAsync(inn, Ct));
+        var now = _clock.GetUtcNow();
+        BankExposure Exposure() => Assert.Single(OwnExposures.From([app], now, loans: [loan]));
+        decimal StressedPayment(decimal amount) => CreditPolicy.DebtService(ProductCatalog.Get(app.Product), app.Request, amount, app.Decision!.Offer!.TermMonths);
+
+        Assert.True(loan.UndrawnAmount > 0);
+        Assert.Equal(loan.PrincipalOutstanding + loan.UndrawnAmount, loan.ApprovedAmount);
+        Assert.Equal((loan.ApprovedAmount, StressedPayment(loan.ApprovedAmount)), (Exposure().Amount, Exposure().MonthlyPayment));
+        loan.CancelTranche(2, now);
+        Assert.Equal(0, loan.UndrawnAmount);
+        Assert.Equal((loan.PrincipalOutstanding, StressedPayment(loan.PrincipalOutstanding)), (Exposure().Amount, Exposure().MonthlyPayment));
+    }
+
+    [Fact]
     // verifies: J3-R15
     public async Task R15_exposure_is_the_remaining_debt_and_closed_loan_is_none()
     {

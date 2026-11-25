@@ -34,6 +34,19 @@ it('J2-R20. Карточка сообщает о показе один раз, �
   expect(disconnect).toHaveBeenCalled();
 });
 
+it('J2-R11 J2-R8. Сравнение показывает проценты по каждому плану, плату и итоговую выгоду', () => {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  render(<TrancheAdviceCard inn="company" advice={advice} recordImpression={vi.fn().mockResolvedValue(undefined)} />);
+  for (const [label, amount] of [
+    ['Проценты одной суммой', '20 000 ₽'], ['Проценты частями', '15 000 ₽'],
+    ['Плата за невыбранное', '500 ₽'], ['Выгода частями', '4 500 ₽'],
+  ]) {
+    const value = screen.getByText(label).nextElementSibling;
+    expect(value?.tagName).toBe('DD');
+    expect(value?.textContent?.replace(/\s/g, ' ')).toBe(amount);
+  }
+});
+
 it('J2-R15. Клиент задаёт этапы вручную, первый месяц фиксирован', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
   function Editor() {
