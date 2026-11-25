@@ -244,6 +244,8 @@ export const loansApi = {
     return request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/tranches/${no}/documents`, form);
   },
   /** Совет «частями или одной суммой»; undefined — продукт только одной суммой */
+  recordTrancheImpression: (inn: string, impressionId: string) =>
+    request<void>('POST', `/companies/${inn}/tranche-advice/impressions`, { impressionId }),
   trancheAdvice: (inn: string, body: { product: string; amount: number; termMonths: number; purpose: string; rate?: number; plan?: PlannedTranche[]; needAllNow?: boolean }) =>
     request<TrancheAdvice | undefined>('POST', `/companies/${inn}/tranche-advice`, body),
   exportClient: (inn: string, id: string, kind: 'schedule' | 'operations') => requestBlob(`${loanPath(inn, id)}/export?kind=${kind}`),

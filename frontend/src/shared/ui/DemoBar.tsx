@@ -17,7 +17,7 @@ export function DemoBar({ bank = false, canControl = false }: { bank?: boolean; 
         Демо-настройки {open ? '▴' : '▾'}
       </button>
       <div id="demo-controls" className="demo-controls">
-        {!bank && store.session && (
+        {!bank && store.session && !store.session.registeredPersona && (
           // Нативный список: у Select из @alfalab 50.34 axe находит ошибки ARIA (combobox без имени, повтор id подписи)
           <label>
             Компания:{' '}

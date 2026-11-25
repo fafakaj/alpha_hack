@@ -232,6 +232,7 @@ public sealed partial class FeedService(
         {
             if (string.IsNullOrEmpty(e.CardId) || e.CardId.Length > FeedCard.MaxIdLength || !CardIdPattern().IsMatch(e.CardId))
                 throw new DomainException("Код карточки: латиница, цифры и дефис, до 80 символов");
+            if (e.Kind == FeedEventKind.TrancheAdviceShown) throw new DomainException("Показ совета регистрируется на экране траншей");
             if (e.Kind == FeedEventKind.Holdout)
                 throw new DomainException("Контрольную группу отмечает сервер: событие HOLDOUT от клиента не принимается");
             if (e.Kind == FeedEventKind.Start && !PilotMetricsService.StartCardIds.Contains(e.CardId))
@@ -248,6 +249,13 @@ public sealed partial class FeedService(
             accepted.Add(new FeedEvent(companyInn, e.CardId, e.Kind, e.Kind == FeedEventKind.Apply ? e.ApplicationId : null, now));
         }
         feed.AddEvents(accepted);
+        await feed.SaveChangesAsync(ct);
+    }
+
+    public async Task RecordTrancheImpressionAsync(string inn, Guid impressionId, CancellationToken ct)
+    {
+        if (impressionId == Guid.Empty) throw new DomainException("Укажите идентификатор показа совета");
+        feed.AddEvents([new FeedEvent(new Inn(inn).Value, impressionId.ToString("N"), FeedEventKind.TrancheAdviceShown, null, clock.GetUtcNow())]);
         await feed.SaveChangesAsync(ct);
     }
 

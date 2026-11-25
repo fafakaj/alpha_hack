@@ -16,9 +16,9 @@ import { sendFeedEvents } from '../../shared/domain/feed';
 import { CollateralFields, completePledge, pledgeFromParams, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { Consent } from '../../shared/ui/Consent';
 import { useSimulation } from '../../shared/state/useSimulation';
-import type { PlannedTranche } from '../../shared/api/loans';
-import { planProblem } from '../../shared/domain/loans';
-import { TrancheAdviceCard, TranchePlanEditor, adviceRecord, canSplit, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
+import type { PlannedTranche, TrancheAdviceRecord } from '../../shared/api/loans';
+import { adviceRecord, sameTranchePlan, planProblem } from '../../shared/domain/loans';
+import { TrancheAdviceCard, TranchePlanEditor, canSplit, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 
@@ -40,24 +40,28 @@ export function Apply() {
 
   const [step, setStep] = useState(0);
   // Поле может временно выходить за границы, пока клиент печатает: сумму нельзя подменять на каждой цифре
-  const [amountInput, setAmountInput] = useState<number | ''>(clamp(Number(params.get('amount')) || persona.demoRequest.amount, product.minAmount, product.maxAmount));
-  const [termInput, setTermInput] = useState<number | ''>(clamp(Number(params.get('term')) || persona.demoRequest.termMonths, product.minTerm, product.maxTerm));
+  const [amountInput, setAmountInput] = useState<number | ''>(clamp(Number(params.get('amount')) || (persona.demoRequest?.amount ?? product.minAmount), product.minAmount, product.maxAmount));
+  const [termInput, setTermInput] = useState<number | ''>(clamp(Number(params.get('term')) || (persona.demoRequest?.termMonths ?? product.minTerm), product.minTerm, product.maxTerm));
   const amount = validValue(amountInput, product.minAmount, product.maxAmount);
   const term = validValue(termInput, product.minTerm, product.maxTerm);
   const [purpose, setPurpose] = useState(
-    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
+    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : persona.demoRequest && product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
   );
   const [sending, setSending] = useState(false);
   const [umbrella] = useState(params.get('umbrella') === '1');
   const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
   // Заявку с залогом сервер не примет без вида и оценки залога (422)
-  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
+  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest?.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
   const pledgeMissing = collateral && !fullPledge;
   // Платёж считает сервер — тот же расчёт, что в калькуляторе; без полной оценки залога он его не примет
   const sim = useSimulation(persona.company.inn, { productId: product.id, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, step === 0 && !pledgeMissing);
   const top = sliderTop(product, sim.decision?.limit);
   // Транши: опция клиента. Совет считает сервер по ставке предварительного решения
+  const [suggestedPlan, setSuggestedPlan] = useState<PlannedTranche[]>([]);
+  const [changedPlan, setChangedPlan] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
+  const [confirmedAdvice, setConfirmedAdvice] = useState<TrancheAdviceRecord>();
   const [plan, setPlan] = useState<PlannedTranche[] | null>(null);
   const [needAllNow, setNeedAllNow] = useState(false);
   const minTranche = Math.max(product.minAmount, amount * 0.1);
@@ -67,6 +71,8 @@ export function Apply() {
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
 
+  const choice = adviceRecord(tranche.advice, plan, changedPlan, declineReason);
+  const missingReason = choice?.choice === 'DECLINED' && !choice.reason ? 'Укажите, почему выбираете другой вариант' : null;
   const c = persona.company;
   // У ИП реестр — ЕГРИП, номер — ОГРНИП, выручка — из декларации в ФНС (бухотчётность в ГИР БО ИП не сдают)
   const ip = c.form === 'ИП';
@@ -78,7 +84,7 @@ export function Apply() {
     ['Основной ОКВЭД', c.okved, registry],
     ['Дата регистрации', `${new Date(c.registeredAt).toLocaleDateString('ru-RU')} (${businessAgeMonths} мес.)`, registry],
     ['Регион', c.region, registry],
-    ['Выручка за прошлый год', c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', ip ? 'ФНС: декларация ИП' : 'ГИР БО (бухотчётность ФНС)'],
+    ['Выручка за прошлый год', c.revenueLastYear === undefined ? 'Нет данных' : c.revenueLastYear ? formatRubShort(c.revenueLastYear) : 'нет отчётности', ip ? 'ФНС: декларация ИП' : 'ГИР БО (бухотчётность ФНС)'],
     ['Сотрудников', String(c.employees), 'СФР / отчётность'],
     [
       'Средние поступления в месяц',
@@ -101,7 +107,7 @@ export function Apply() {
         umbrella,
         pledge: fullPledge,
         tranches: plan ?? undefined,
-        trancheAdvice: adviceRecord(tranche.advice, plan),
+        trancheAdvice: confirmedAdvice,
         offerId: params.get('offer') ?? undefined,
         source,
         consents: { creditBureau: consents.bki, personalData: consents.pd, taxData: consents.fns },
@@ -221,18 +227,26 @@ export function Apply() {
                 <fieldset className="loan-behaviour">
                   <legend className="label">Как получить деньги</legend>
                   <label className={plan ? '' : 'on'}>
-                    <input type="radio" name="tranches" checked={!plan} onChange={() => setPlan(null)} /> Одной суммой
+                    <input type="radio" name="tranches" checked={!plan} onChange={() => { setPlan(null); setChangedPlan(false); }} /> Одной суммой
                   </label>
                   <label className={plan ? 'on' : ''}>
-                    <input type="radio" name="tranches" checked={!!plan} disabled={!tranche.advice?.plan.length} onChange={() => tranche.advice?.plan.length && setPlan(tranche.advice.plan.map((t) => ({ ...t, month: 0 })))} /> Частями, под этапы
+                    <input type="radio" name="tranches" checked={!!plan} disabled={!tranche.advice?.plan.length} onChange={() => {
+                      if (!tranche.advice?.plan.length) return;
+                      setSuggestedPlan(tranche.advice.plan);
+                      setPlan(tranche.advice.plan.map(t => ({ ...t, month: 0 })));
+                      setChangedPlan(false);
+                    }} /> Частями, под этапы
                   </label>
                   <label className={needAllNow ? 'on' : ''}>
                     <input type="checkbox" checked={needAllNow} onChange={(e) => setNeedAllNow(e.target.checked)} /> Вся сумма нужна сразу
                   </label>
                 </fieldset>
-                {tranche.advice && <TrancheAdviceCard advice={tranche.advice} />}
+                {tranche.advice && <TrancheAdviceCard inn={persona.company.inn} advice={tranche.advice} />}
+                {choice?.choice === 'DECLINED' && (
+                  <label>Почему выбираете другой вариант<textarea maxLength={300} value={declineReason} onChange={e => setDeclineReason(e.target.value)} /></label>
+                )}
                 {tranche.error && <p className="small muted">{tranche.error}</p>}
-                {plan && <TranchePlanEditor plan={plan} onChange={setPlan} amount={amount} purpose={purpose} />}
+                {plan && <TranchePlanEditor plan={plan} onChange={next => { setPlan(next); setChangedPlan(!sameTranchePlan(next, suggestedPlan)); }} amount={amount} purpose={purpose} />}
               </div>
             )}
           </div>
@@ -276,7 +290,10 @@ export function Apply() {
             Назад
           </Button>
           {step < 2 ? (
-            <GatedButton view="accent" size={48} reason={step === 0 ? (pledgeReason(collateral, pledge) ?? badPlan) : null} onClick={() => setStep(step + 1)}>
+            <GatedButton view="accent" size={48} reason={step === 0 ? (pledgeReason(collateral, pledge) ?? badPlan ?? missingReason ?? (canSplit(product.id) && !tranche.fresh ? 'Рассчитываем совет по траншам' : null)) : null} onClick={() => {
+              if (step === 0) setConfirmedAdvice(choice);
+              setStep(step + 1);
+            }}>
               Далее
             </GatedButton>
           ) : (

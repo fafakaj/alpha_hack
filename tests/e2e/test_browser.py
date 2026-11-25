@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import BANK_WEB, PASSWORD, WEB
+from conftest import BANK_WEB, PASSWORD, WEB, new_inn
 
 pytestmark = pytest.mark.browser
 
@@ -28,10 +28,88 @@ def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):
     assert calls == []
 
 
+@pytest.mark.parametrize("individual", [False, True], ids=["company", "individual"])
+def test_new_client_registers_reloads_and_signs_in(page, individual):
+    # verifies: J16-R5
+    inn = new_inn(individual)
+    secret = "cabinet-" + inn
+    base = f"/api/v1/companies/{inn}"
+    requested = []
+    page.on("request", lambda r: requested.extend(re.findall(r"/companies/(\d+)", r.url)))
+
+    def identify():
+        page.goto(f"{WEB}/app/start")
+        page.get_by_label("ИНН компании или ИП").fill(inn)
+        page.get_by_role("button", name="Найти").click()
+
+    def finish(company_name):
+        page.get_by_role("heading", name=company_name, exact=True).wait_for()
+        page.get_by_role("button", name="Далее").click()
+        for label in page.locator(".consent label").all()[:2]:
+            label.click()
+        page.get_by_role("button", name="Открыть кабинет").click()
+        page.get_by_role("heading", name=company_name, exact=True, level=1).wait_for()
+
+    identify()
+    page.locator("#ob-password").fill(secret)
+    if individual:
+        page.locator(".consent label").click()
+    with page.expect_response(lambda r: r.url.endswith(base)) as profile, page.expect_response(
+        lambda r: r.url.endswith(base + "/registration")
+    ) as registered:
+        page.get_by_role("button", name="Создать кабинет").click()
+    assert registered.value.ok
+    registration = profile.value.json()["registration"]
+    assert registration["inn"] == inn
+    assert inn in registration["director"]
+    assert inn in registration["ogrn"]
+    name = registration["name"]
+    finish(name)
+    with page.expect_response(lambda r: r.url.endswith(base + "/applications")) as applications:
+        page.reload()
+    assert applications.value.json() == []
+    page.get_by_role("heading", name=name, level=1).wait_for()
+    page.get_by_role("button", name="Выйти").click()
+    identify()
+    page.get_by_role("button", name="Кабинет уже есть — войти").click()
+    page.locator("#ob-password").fill(secret)
+    with page.expect_response(lambda r: r.url.endswith(base + "/session")) as signed_in:
+        page.get_by_role("button", name="Войти", exact=True).click()
+    assert signed_in.value.ok
+    page.get_by_role("heading", name=name, exact=True).wait_for()
+    page.get_by_role("button", name="Далее").click()
+    assert page.locator(".consent input").last.is_checked() == individual
+    for label in page.locator(".consent label").all()[:2]:
+        label.click()
+    page.get_by_role("button", name="Открыть кабинет").click()
+    page.get_by_role("heading", name=name, level=1).wait_for()
+    assert set(requested) == {inn}
+
+
 def test_client_opens_calculator_sees_decision(page):
     as_persona(page)
     page.goto(f"{WEB}/app/simulator?product=express&amount=800000&term=24")
     page.get_by_text("Предварительно одобряем на этих условиях").wait_for()
+
+
+def test_visible_tranche_advice_is_recorded_and_shown_to_bank(page):
+    # verifies: J2-R20
+    as_persona(page, "factory", "Марина Ларина")
+    page.set_viewport_size({"width": 1280, "height": 600})
+    impressions = []
+    page.on("request", lambda r: impressions.append(r) if r.url.endswith("/tranche-advice/impressions") else None)
+    page.goto(f"{WEB}/app/simulator?product=secured&amount=45000000&term=60")
+    card = page.locator(".tranche-advice")
+    card.wait_for()
+    assert impressions == []
+    with page.expect_response(lambda r: r.url.endswith("/tranche-advice/impressions")) as shown:
+        card.scroll_into_view_if_needed()
+    assert shown.value.status == 204
+    assert impressions[0].post_data_json["impressionId"]
+    as_staff(page, "analyst")
+    page.goto(f"{BANK_WEB}/backoffice/metrics")
+    panel = page.get_by_role("region", name="Советы по траншам")
+    panel.get_by_text(re.compile(r"Показано на экранах клиента и агента: [1-9]")).wait_for()
 
 
 @pytest.mark.parametrize(("button", "expected"), [(r"^Оформить 1,2 млн", 1_200_000), (r"^Подать на 5 млн", 5_000_000)])

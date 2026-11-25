@@ -5,6 +5,7 @@ using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -58,6 +59,35 @@ public class PilotMetricsTests
 
     private void Event(string persona, string card, FeedEventKind kind, Guid? applicationId = null) =>
         _feed.AddEvents([new FeedEvent(Inn(persona), card, kind, applicationId, _clock.GetUtcNow())]);
+
+    [Fact]
+    public async Task J2_R20_Count_visible_advice_and_choices_on_submitted_applications()
+    {
+        var none = await _sut.CollectAsync(CancellationToken.None);
+        Assert.Null(none.TrancheAdvice.AverageBenefit);
+        Event("logistics", "first-impression", FeedEventKind.TrancheAdviceShown);
+        Event("logistics", "first-impression", FeedEventKind.TrancheAdviceShown);
+        Event("logistics", "second-impression", FeedEventKind.TrancheAdviceShown);
+        Event("coffee", "regular-card", FeedEventKind.Impression);
+        var author = new Author("Клиент", ActorRole.Client);
+        foreach (var (persona, choice, benefit, reason) in new (string, TrancheAdviceChoice, decimal, string?)[]
+        {
+            ("logistics", TrancheAdviceChoice.Applied, 120m, null), ("factory", TrancheAdviceChoice.Changed, 60m, null),
+            ("retail", TrancheAdviceChoice.Declined, 0m, "Оплата сразу"), ("coffee", TrancheAdviceChoice.Declined, 20m, null),
+        })
+        {
+            var app = await SubmitAsync(persona, ProductCode.Growth, 10_000_000m, 36, ApplicationSource.Manual);
+            app.RecordTrancheAdvice(new(TrancheAdvice.Parts, benefit, choice, reason), author, _clock.GetUtcNow());
+            await _applications.SaveChangesAsync(CancellationToken.None);
+        }
+        var metrics = await _sut.CollectAsync(CancellationToken.None);
+        var stats = metrics.TrancheAdvice;
+        Assert.Equal((2, 1, 1, 2, 50m), (stats.Shown, stats.Applied, stats.Changed, stats.Declined, stats.AverageBenefit));
+        Assert.Contains(new ReasonCount("Оплата сразу", 1), stats.DeclineReasons);
+        Assert.Contains(new ReasonCount("Причина не указана", 1), stats.DeclineReasons);
+        Assert.Equal(1, metrics.Feed.Shown);
+        Assert.Single(metrics.Feed.Cards);
+    }
 
     [Fact]
     public async Task Pilot_metrics_come_from_pipeline_and_feed_events()

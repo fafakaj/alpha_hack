@@ -8,7 +8,7 @@ import { offersApi } from '../../shared/api/offers';
 import { Consent } from '../../shared/ui/Consent';
 import { ArrowIcon, ShieldIcon } from '../../shared/ui/Icons';
 import { PERSONAS } from '../../shared/domain/personas';
-import type { Persona } from '../../shared/domain/types';
+import type { Industry, Persona } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 
 const K10 = [2, 4, 10, 3, 5, 9, 4, 6, 8];
@@ -36,6 +36,7 @@ export function Onboarding() {
   const [inn, setInn] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>('idle');
+  const [selectedInn, setSelectedInn] = useState<string | null>(null);
   const [persona, setPersona] = useState<Persona | null>(null);
   const [profile, setProfile] = useState<CompanyProfileDto | null>(null);
   const [name, setName] = useState('');
@@ -67,6 +68,9 @@ export function Onboarding() {
     setInn(clean);
     setError(null);
     setAuthError(null);
+    setSelectedInn(null);
+    setProfile(null);
+    setConsent({ pd: false, dbo: false });
     setPersona(null);
     setSoftBureau(false);
     setInitialBureau(null);
@@ -75,26 +79,22 @@ export function Onboarding() {
       return;
     }
     const found = PERSONAS.find((p) => p.company.inn === clean);
-    if (!found) {
-      setError('Не нашли компанию в реестре. В демо-версии доступны 5 синтетических компаний — выберите одну ниже');
-      return;
-    }
-    setPersona(found);
-    setName(found.user.name);
-    setRole(ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
-    setMode('login');
-    // Кнопка демо-компании входит сама: жюри ничего не вводит
-    if (demo) void enter(found, 'login', DEMO_PASSWORD);
+    setSelectedInn(clean);
+    setPersona(found ?? null);
+    setName(found?.user.name ?? '');
+    setRole(found && ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
+    setMode(found ? 'login' : 'register');
+    if (demo && found) void enter(clean, 'login', DEMO_PASSWORD);
     else setPassword('');
   };
 
   /** Вход или новый кабинет, затем — проверка источников и профиль компании уже с токеном кабинета */
-  const enter = async (found: Persona, how: 'login' | 'register', secret: string) => {
+  const enter = async (accountInn: string, how: 'login' | 'register', secret: string) => {
     setAuthError(null);
     setAuthBusy(true);
     try {
-      if (how === 'register') await api.clientRegister(found.company.inn, secret, softBureau);
-      else await api.clientLogin(found.company.inn, secret);
+      if (how === 'register') await api.clientRegister(accountInn, secret, softBureau);
+      else await api.clientLogin(accountInn, secret);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       if (status === 409) {
@@ -108,13 +108,28 @@ export function Onboarding() {
     setProfile(null);
     setLookup('loading');
     try {
-      const [company, preferences] = await Promise.all([api.companyProfile(found.company.inn), offersApi.preferences(found.company.inn).catch(() => null)]);
+      const [company, preferences] = await Promise.all([api.companyProfile(accountInn), offersApi.preferences(accountInn).catch(() => null)]);
+      const reg = company.registration;
+      if (reg.inn !== accountInn) throw new Error('В профиле указан другой ИНН. Повторите вход.');
+      if (!PERSONAS.some((p) => p.company.inn === accountInn)) {
+        setPersona({
+          id: accountInn, shortName: reg.name, story: '', user: { name: reg.director, role: ROLES[0] },
+          company: { ...reg, industry: reg.industry.toLowerCase() as Industry },
+          hasStatements: company.bankSeesTurnover,
+        });
+        setName(reg.director);
+      }
       setProfile(company);
       setInitialBureau(preferences?.softBureau ?? null);
       setSoftBureau(preferences?.softBureau ?? false);
       setLookup('done');
-    } catch {
-      setLookup('failed'); // API недоступно — показываем данные из локального справочника
+    } catch (e) {
+      if (PERSONAS.some((p) => p.company.inn === accountInn)) setLookup('failed');
+      else {
+        setLookup('idle');
+        setMode('login');
+        setAuthError(`Не удалось загрузить карточку компании. Повторите вход. ${(e as Error).message}`);
+      }
     }
   };
 
@@ -134,13 +149,14 @@ export function Onboarding() {
         setAuthBusy(false);
       }
     }
-    login({ personaId: persona.id, userName: name.trim() || persona.user.name, role });
+    login({ personaId: persona.id, registeredPersona: persona.id === selectedInn ? persona : undefined, userName: name.trim() || persona.user.name, role });
     setStep(3);
     window.setTimeout(() => navigate(typeof state?.returnTo === 'string' && state.returnTo.startsWith('/app/') ? state.returnTo : '/app/', { replace: true }), 1100);
   };
 
   const c = persona?.company;
   const reg = profile?.registration;
+  const accountLabel = persona ? `«${persona.shortName.replace(/«([^»]*)»/g, '„$1“')}»` : `по ИНН ${selectedInn}`;
 
   return (
     <div className="onboarding">
@@ -176,22 +192,25 @@ export function Onboarding() {
               </label>
               <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} aria-invalid={error ? true : undefined} value={inn} maxLength={12} onChange={(e) => {
                 setInn(e.target.value.replace(/\D/g, ''));
+                setSelectedInn(null);
                 setPersona(null);
-              }} disabled={searching} />
-              <GatedNativeButton className="btn red" disabled={searching} reason={innReason(inn)}>
+                setAuthError(null);
+                setError(null);
+              }} disabled={searching || authBusy} />
+              <GatedNativeButton className="btn red" disabled={searching || authBusy} reason={innReason(inn)}>
                 Найти <ArrowIcon size={18} />
               </GatedNativeButton>
             </form>
-            {persona && !searching && (
+            {selectedInn && !searching && (
               <form
                 className="inn-form"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void enter(persona, mode, password);
+                  void enter(selectedInn, mode, password);
                 }}
               >
                 <label htmlFor="ob-password" className="inn-label">
-                  {mode === 'login' ? `Пароль кабинета «${persona.shortName.replace(/«([^»]*)»/g, '„$1“')}»` : 'Придумайте пароль — от 8 символов'}
+                  {mode === 'login' ? `Пароль кабинета ${accountLabel}` : 'Придумайте пароль — от 8 символов'}
                 </label>
                 <input
                   id="ob-password"
@@ -210,13 +229,13 @@ export function Onboarding() {
                 <p className="small muted" id="ob-password-hint" style={{ margin: 0 }}>
                   {mode === 'login' ? (
                     <>
-                      Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}
-                      <button type="button" className="link-btn" onClick={() => setMode('register')}>
+                      {persona && <>Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}</>}
+                      <button type="button" disabled={authBusy} className="link-btn" onClick={() => setMode('register')}>
                         Кабинета ещё нет — создать
                       </button>
                     </>
                   ) : (
-                    <button type="button" className="link-btn" onClick={() => setMode('login')}>
+                    <button type="button" disabled={authBusy} className="link-btn" onClick={() => setMode('login')}>
                       Кабинет уже есть — войти
                     </button>
                   )}
@@ -256,7 +275,7 @@ export function Onboarding() {
               <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
                 {PERSONAS.map((p) => (
-                  <button key={p.id} type="button" onClick={() => find(p.company.inn, true)}>
+                  <button key={p.id} type="button" disabled={authBusy} onClick={() => find(p.company.inn, true)}>
                     {p.shortName}
                   </button>
                 ))}

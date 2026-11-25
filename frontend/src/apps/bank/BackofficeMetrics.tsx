@@ -147,6 +147,17 @@ export function BackofficeMetrics() {
         ))}
       </div>
 
+      <section className="card" aria-labelledby="tranche-metrics-title" style={{ marginTop: 20 }}>
+        <h3 id="tranche-metrics-title">Советы по траншам</h3>
+        <p>Показано на экранах клиента и агента: {m.trancheAdvice.shown}.</p>
+        <p>В поданных заявках: приняли — {m.trancheAdvice.applied}, изменили — {m.trancheAdvice.changed}, отклонили — {m.trancheAdvice.declined}.</p>
+        <p>Средняя расчётная выгода в заявках с советом: {m.trancheAdvice.averageBenefit == null ? 'нет данных' : formatRubShort(m.trancheAdvice.averageBenefit)}.</p>
+        {m.trancheAdvice.declineReasons.length > 0 && <>
+          <h4>Причины отклонения совета</h4>
+          <ul>{m.trancheAdvice.declineReasons.map(r => <li key={r.reason}>{r.reason} — {r.count}</li>)}</ul>
+        </>}
+      </section>
+
       <section className="card" aria-labelledby="funnel-title" style={{ marginTop: 20 }}>
         <h3 id="funnel-title">Воронка по каналам</h3>
         <p className="small muted" style={{ margin: '4px 0 12px' }}>

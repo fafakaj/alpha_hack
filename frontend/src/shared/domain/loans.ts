@@ -1,4 +1,4 @@
-import type { AvailableAction, Behaviour, LoanOperationDto, LoanStatus, PaymentState, PlannedTranche, TrancheStatus } from '../api/loans';
+import type { AvailableAction, Behaviour, LoanOperationDto, LoanStatus, PaymentState, PlannedTranche, TrancheAdvice, TrancheAdviceRecord, TrancheStatus } from '../api/loans';
 import { PERSONAS } from './personas';
 import type { StatusTone } from './status';
 
@@ -130,4 +130,20 @@ export function foldPenalties(operations: LoanOperationDto[]): OperationRow[] {
     } else rows.push({ ...o, from: o.businessDate, days: 1 });
   }
   return rows;
+}
+
+/** Сравниваем с показанным образцом после того, как пользователь сам укажет даты. */
+export function sameTranchePlan(plan: PlannedTranche[], suggested: PlannedTranche[]): boolean {
+  return plan.length === suggested.length && plan.every((row, index) => {
+    const other = suggested[index];
+    return row.no === other.no && row.amount === other.amount && row.month === other.month
+      && row.purpose.trim() === other.purpose.trim() && row.document.trim() === other.document.trim();
+  });
+}
+
+export function adviceRecord(advice: TrancheAdvice | undefined, plan: PlannedTranche[] | null, changed = false, reason = ''): TrancheAdviceRecord | undefined {
+  if (!advice) return undefined;
+  const followed = advice.advice === 'EITHER' || (advice.advice === 'PARTS') === (plan !== null);
+  const choice = followed ? (plan && changed ? 'CHANGED' : 'APPLIED') : 'DECLINED';
+  return { advice: advice.advice, benefit: advice.benefit, choice, reason: choice === 'DECLINED' ? reason.trim() || undefined : undefined };
 }

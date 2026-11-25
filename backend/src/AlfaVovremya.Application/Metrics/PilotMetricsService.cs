@@ -4,6 +4,7 @@ using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Domain.Products;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Scoring;
 
 namespace AlfaVovremya.Application.Metrics;
@@ -101,6 +102,9 @@ public sealed record ControlGroupStats(
     double? HoldoutRate,
     double? Uplift);
 
+public sealed record TrancheAdviceStats(int Shown, int Applied, int Changed, int Declined, decimal? AverageBenefit,
+    IReadOnlyList<ReasonCount> DeclineReasons);
+
 public sealed record PilotMetrics(
     DateTimeOffset GeneratedAt,
     int Applications,
@@ -112,7 +116,8 @@ public sealed record PilotMetrics(
     ModelStability Model,
     MoneyStats Money,
     ControlGroupStats ControlGroup,
-    AgentChannelStats AgentChannel);
+    AgentChannelStats AgentChannel,
+    TrancheAdviceStats TrancheAdvice);
 
 /// <summary>
 /// Метрики пилота для банка — только из данных конвейера и событий ленты, без хардкода.
@@ -173,7 +178,8 @@ public sealed class PilotMetricsService(
             Stability(apps, now, ScorecardModel.Embedded),
             Money(apps, await OverdraftForecastsAsync(apps, ct)),
             ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent),
-            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)));
+            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)),
+            TrancheAdviceOf(events, apps.Select(a => a.TrancheAdvice).OfType<TrancheAdviceRecord>()));
     }
 
     /// <summary>Статусы после того, как клиент принял оферту: «взял» кредит.</summary>
@@ -283,10 +289,21 @@ public sealed class PilotMetricsService(
         })];
     }
 
+    public static TrancheAdviceStats TrancheAdviceOf(IEnumerable<FeedEvent> events, IEnumerable<TrancheAdviceRecord> submitted)
+    {
+        var shown = events.Where(e => e.Kind == FeedEventKind.TrancheAdviceShown).DistinctBy(e => (e.CompanyInn, e.CardId)).Count();
+        var records = submitted.ToList();
+        var declined = records.Where(r => r.Choice == TrancheAdviceChoice.Declined).ToList();
+        var reasons = declined.GroupBy(r => string.IsNullOrWhiteSpace(r.Reason) ? "Причина не указана" : r.Reason.Trim())
+            .Select(g => new ReasonCount(g.Key, g.Count())).OrderByDescending(r => r.Count).ThenBy(r => r.Reason, StringComparer.Ordinal).ToList();
+        return new(shown, records.Count(r => r.Choice == TrancheAdviceChoice.Applied), records.Count(r => r.Choice == TrancheAdviceChoice.Changed),
+            declined.Count, records.Select(r => (decimal?)r.Benefit).Average(), reasons);
+    }
+
     public static FeedStats FeedStatsOf(IReadOnlyList<FeedEvent> events, IReadOnlyDictionary<string, string> titles)
     {
         // Начало заявки — событие воронки, а не карточки ленты
-        events = [.. events.Where(e => e.Kind != FeedEventKind.Start)];
+        events = [.. events.Where(e => e.Kind is not (FeedEventKind.Start or FeedEventKind.TrancheAdviceShown))];
         var shown = UniqueDaily(events, FeedEventKind.Impression, null);
         var clicked = UniqueDaily(events, FeedEventKind.Click, null);
         var cards = events

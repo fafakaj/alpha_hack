@@ -19,8 +19,8 @@ export interface Company {
   region: string;
   registeredAt: string; // ISO date
   director: string;
-  revenueLastYear: number;
-  revenuePrevYear: number;
+  revenueLastYear?: number;
+  revenuePrevYear?: number;
   employees: number;
 }
 
@@ -41,7 +41,7 @@ export interface Persona {
   /** Есть ли у банка выписка по счёту (клиент РКО) */
   hasStatements: boolean;
   /** Что персонаж обычно просит — для демо-кнопки */
-  demoRequest: { productId: ProductId; amount: number; termMonths: number; purpose: string; collateral?: boolean; pledge?: Pledge };
+  demoRequest?: { productId: ProductId; amount: number; termMonths: number; purpose: string; collateral?: boolean; pledge?: Pledge };
 }
 
 export type ProductId = 'overdraft' | 'express' | 'growth' | 'secured';
