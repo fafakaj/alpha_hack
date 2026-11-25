@@ -55,9 +55,13 @@ class Http:
             out = r.json() if r.text else None
         except ValueError:
             out = r.text
-        self.log.append({"method": method, "path": path, "body": body, "status": r.status_code, "requestId": request_id, "answer": out})
+        # Для входа и регистрации достаточно статуса и идентификатора запроса.
+        auth = path.endswith(("/login", "/registration", "/session"))
+        self.log.append({"method": method, "path": path, "body": None if auth else body,
+                         "status": r.status_code, "requestId": request_id, "answer": None if auth else out})
         if expect is not None:
-            assert r.status_code == expect, f"{method} {path}: {r.status_code}, ждали {expect}: {str(out)[:400]}"
+            details = "" if auth else str(out)[:400]
+            assert r.status_code == expect, f"{method} {path}: {r.status_code}, ждали {expect}: {details}"
         return out if expect is not None else (r.status_code, out)
 
     def get(self, path, expect=200, **kw):

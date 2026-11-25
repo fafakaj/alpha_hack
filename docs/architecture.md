@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->913<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->147<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->914<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->148<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->30<!--/f--> тестов фронта (Vitest); <!--f:e2e-->12<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -39,39 +39,11 @@
 
 - **Модульный монолит**: один деплой ядра. Внутри — слои с проверяемым направлением зависимостей и модули по папкам (2.1). Шаги заявки идут через outbox; остальные модули вызывают друг друга напрямую, поэтому вынос модуля в сервис потребует работы — честная оценка в J7.
 - **Гексагональная архитектура (ports & adapters)** на границе приложения: домен не знает о БД, HTTP и моках. Внешний мир подключается адаптерами.
-- **Отдельные процессы только там, где это оправдано**: моки внешних систем (имитируют чужие системы) и локальная LLM (другой рантайм и гигабайты весов, профиль `ai`).
+- Шлюзы отдают фронт независимо от .NET. API обслуживает команды, отдельный worker обрабатывает очередь, а migrator готовит базу при запуске. Внешние источники и локальная модель работают в своих контейнерах.
 
 ### Контейнеры (docker compose, как реализовано)
 
-```mermaid
-flowchart LR
-  subgraph Browser
-    WC[Кабинет клиента<br/>React + TS + @alfalab/core-components]
-    BO[Бэк-офис: андеррайтер, маркетинг<br/>тот же SPA, вход сотрудника]
-  end
-  GW[web: nginx-unprivileged<br/>статика SPA, прокси /api, X-Request-Id,<br/>заголовки безопасности]
-  subgraph Core["api: ASP.NET Core, модульный монолит"]
-    direction TB
-    EP[Api: Minimal API, роли, rate limit,<br/>problem+json, OpenAPI]
-    APP[Application: сервисы заявок, ленты,<br/>метрик, подбора, ассистента]
-    DOM[Domain: агрегат заявки + state machine,<br/>DecisionEngine, CreditPolicy, скоркарта]
-    INF[Infrastructure: EF Core, outbox,<br/>адаптеры]
-  end
-  WK[worker: тот же образ,<br/>OutboxWorker, OutboxCleaner]
-  MG[migrator: миграции<br/>и демо-данные, одноразовый]
-  MK[mock-external<br/>ЕГРЮЛ/ЕГРИП, ГИР БО, ФНС, ЕФРСБ, ФССП,<br/>БКИ, РКО + имитация сбоев]
-  AI[ollama, профиль ai<br/>Qwen3-4B-Instruct]
-  PG[(PostgreSQL 17<br/>заявки, outbox, документы,<br/>лента, ключи Data Protection)]
-  WC & BO --> GW --> EP
-  EP --> APP --> DOM
-  APP --> INF
-  INF --> PG
-  WK -- очередь outbox --> PG
-  WK -- HTTP + Polly --> MK
-  MG --> PG
-  INF -- HTTP + Polly: retry, timeout,<br/>circuit breaker --> MK
-  INF -. JSON-схема, при сбое — правила .-> AI
-```
+Шлюзы обслуживают статические файлы четырёх приложений. API принимает команды, worker обрабатывает очередь. Схема включает сети, хранилища, внешние источники и необязательные профили. [Диаграммы C4](c4.md)
 
 | Контейнер | Что внутри и зачем отдельно |
 |---|---|
@@ -141,15 +113,7 @@ sequenceDiagram
 | ML | Python 3.13, scikit-learn, scipy: WoE + логрегрессия, валидация на SBA | `ml/`, воспроизводится `ml/train.py` |
 | Тесты | xUnit v3, Testcontainers (PostgreSQL), WebApplicationFactory, Vitest, e2e-скрипт, коллекция Postman; Playwright — скриптами вручную | См. §6 |
 
-### Целевая архитектура пилота (ещё не сделано)
-
-| Что | Зачем |
-|---|---|
-| OIDC банка (Keycloak или корпоративный IdP) вместо пароля компании, step-up на подпись | Сейчас клиент входит по паролю компании: SMS кейс запрещает |
-| S3-совместимое хранилище документов, антивирус | Файлы растут, в БД им не место |
-| Kafka вместо outbox-очереди в PostgreSQL | Масштаб выше одного кластера БД |
-| OpenTelemetry, Grafana; алерты по метрикам `/metrics` (глубина outbox, dead letter) | Метрики уже есть, нет трассировки, дашбордов и алертов |
-| CI: gitleaks, SBOM (CycloneDX), браузерные проверки | Сейчас CI — сборка и тесты бэкенда с Testcontainers, тесты и сборка фронта, скоркарта, сверка документов, e2e на поднятом стенде, образы, Trivy |
+Проектные решения для банковского контура и условия перехода приведены в [целевой схеме C4](c4.md).
 
 ## 2. Доменная модель
 

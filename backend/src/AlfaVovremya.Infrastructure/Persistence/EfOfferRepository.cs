@@ -46,7 +46,10 @@ public sealed class EfOfferRepository(AppDbContext db) : IOfferRepository
             await db.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        // При пересчёте нескольких продуктов PostgreSQL может откатить одну из
+        // конкурирующих транзакций с 40P01. Npgsql оборачивает её на уровне стратегии EF.
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException ||
+            ex.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.DeadlockDetected })
         {
             db.ChangeTracker.Clear();
             return false;

@@ -1,7 +1,9 @@
 import json
+import re
+from pathlib import Path
 
 import pytest
-from conftest import BANK_WEB, WEB
+from conftest import BANK_WEB, PASSWORD, WEB
 
 pytestmark = pytest.mark.browser
 
@@ -32,11 +34,46 @@ def test_client_opens_calculator_sees_decision(page):
     page.get_by_text("Предварительно одобряем на этих условиях").wait_for()
 
 
-def test_client_opens_loans_and_offers_screens_load(page):
+@pytest.mark.parametrize(("button", "expected"), [(r"^Оформить 1,2 млн", 1_200_000), (r"^Подать на 5 млн", 5_000_000)])
+def test_client_submits_selected_calculator_amount(page, make, button, expected):
+    # verifies: J16-R2
+    company = make("factory")
+    # В демо-меню пять фиксированных профилей. Запросы ТехПрофиля направляем
+    # его персональной копии. Воспроизводим ответ калькулятора из J16:
+    # при смене ИНН меняется история оборотов и вместе с ней сумма предложения.
+    def use_copy(route):
+        url = route.request.url.replace("/companies/5260913900/", f"{company.base}/")
+        if url.endswith("/simulations") and route.request.post_data_json.get("amount") == 5_000_000:
+            route.fulfill(path=Path(__file__).parent / "fixtures/factory-overdraft-5m.json", content_type="application/json")
+        elif url.endswith("/session") and route.request.method == "POST":
+            route.continue_(url=url, post_data=json.dumps({"password": PASSWORD}))
+        else:
+            route.continue_(url=url)
+
+    page.route("**/companies/5260913900/**", use_copy)
+    as_persona(page, "factory", "Марина Ларина")
+    page.goto(f"{WEB}/app/simulator?product=overdraft&term=12")
+    amount = page.get_by_role("textbox", name="Сумма")
+    amount.fill("5000000")
+    amount.blur()
+    page.get_by_role("button", name=re.compile(button)).click()
+    form_amount = page.locator(".apply-fields").get_by_role("textbox", name="Сумма")
+    assert int("".join(form_amount.input_value().split())) == expected
+    for _ in range(2):
+        page.get_by_role("button", name="Далее", exact=True).click()
+    for consent in page.locator(".consent label").all():
+        consent.click()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/applications")) as posted:
+        page.get_by_role("button", name="Отправить заявку").click()
+    assert posted.value.status == 201
+    assert company.application(posted.value.json())["amount"] == expected
+
+
+@pytest.mark.parametrize(("path", "text"), [("/app/loans", "Мои кредиты"), ("/app/offers", "Получать предложения")])
+def test_client_opens_screen(page, path, text):
     as_persona(page)
-    for path, text in (("/app/loans", "Мои кредиты"), ("/app/offers", "Получать предложения")):
-        page.goto(WEB + path)
-        page.get_by_text(text).first.wait_for()
+    page.goto(WEB + path)
+    page.get_by_text(text).first.wait_for()
 
 
 def test_manager_opens_portfolio_sees_no_access(page):
@@ -51,6 +88,28 @@ def test_analyst_opens_portfolio_sees_buckets(page):
     page.get_by_role("heading", name="Очередь заявок").wait_for()
     page.goto(f"{BANK_WEB}/backoffice/loans")
     page.get_by_text("Миграция за 30 дней").wait_for()
+
+
+@pytest.mark.parametrize(("role", "may_edit"), [("analyst", False), ("marketing", True)])
+def test_feed_edit_controls_follow_role(page, role, may_edit):
+    # verifies: J5-R1
+    as_staff(page, role)
+    page.locator("nav a[href='/backoffice/feed']").first.wait_for()
+    page.goto(f"{BANK_WEB}/backoffice/feed")
+    card = page.get_by_role("region", name="Материалы ленты").get_by_role("article").first
+    card.wait_for()
+    assert card.locator("input[type=checkbox]").count() == int(may_edit)
+    assert card.get_by_role("textbox").count() == int(may_edit)
+
+
+@pytest.mark.parametrize(("role", "may_scan"), [("manager", True), ("marketing", False)])
+def test_only_manager_can_recalculate_offers_in_ui(page, role, may_scan):
+    # verifies: J5-R1
+    as_staff(page, role)
+    page.locator("nav a[href='/backoffice/offers']").first.wait_for()
+    page.goto(f"{BANK_WEB}/backoffice/offers")
+    page.get_by_role("heading", name="Возможности").wait_for()
+    assert page.get_by_role("button", name="Пересчитать").count() == int(may_scan)
 
 
 @pytest.mark.parametrize("path", ["/", "/app", "/app/loans", "/app/offers", "/app/simulator"])

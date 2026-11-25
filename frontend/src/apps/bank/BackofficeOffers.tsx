@@ -18,8 +18,6 @@ const PRODUCTS: Array<[string, string]> = [
   ['SECURED', 'Инвестиционный под залог'],
 ];
 
-const ACTION_NOTE: Record<string, string> = { true: '', false: 'Действие — для роли «Менеджер»' };
-
 /** «Возможности» менеджера: кому, что и почему предложить. Оценки риска здесь нет */
 export function BackofficeOffers() {
   const { bank } = useOutletContext<BankOutletContext>();
@@ -53,9 +51,11 @@ export function BackofficeOffers() {
           <Typography.Title tag="h1" view="medium">
             Возможности
           </Typography.Title>
-          <GatedButton view="accent" size={48} loading={busy} reason={manager ? null : ACTION_NOTE.false} onClick={() => void runScan()}>
-            Пересчитать
-          </GatedButton>
+          {manager && (
+            <Button view="accent" size={48} loading={busy} onClick={() => void runScan()}>
+              Пересчитать
+            </Button>
+          )}
         </div>
         <p>Предложения по приоритету: шанс одобрения × ценность клиенту × срочность. Доход банка в приоритет не входит.</p>
       </div>
@@ -173,7 +173,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
       })
       .catch((e: Error) => setProblem(e.message));
   const open = offer.status === 'NEW';
-  const reason = !manager ? ACTION_NOTE.false : offer.control ? 'Контрольная группа: не показываем' : open ? null : 'Уже отправлено или закрыто';
+  const reason = offer.control ? 'Контрольная группа: не показываем' : open ? null : 'Уже отправлено или закрыто';
   return (
     <section className="card loan-pay" aria-label="Карточка предложения">
       <div className="row between">
@@ -215,7 +215,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
           {problem}
         </p>
       )}
-      <div className="row">
+      {manager && <div className="row">
         <GatedButton view="accent" size={48} reason={reason} onClick={() => void run(offersApi.send(id))}>
           Показать клиенту
         </GatedButton>
@@ -227,11 +227,11 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
         <GatedButton view="secondary" size={48} reason={reason} onClick={() => void run(offersApi.postpone(id, 7))}>
           Отложить на неделю
         </GatedButton>
-        <GatedButton view="secondary" size={48} reason={!manager ? ACTION_NOTE.false : ['NEW', 'SENT', 'VIEWED'].includes(offer.status) ? null : 'Уже закрыто'} onClick={() => void run(offersApi.withdraw(id))}>
+        <GatedButton view="secondary" size={48} reason={['NEW', 'SENT', 'VIEWED'].includes(offer.status) ? null : 'Уже закрыто'} onClick={() => void run(offersApi.withdraw(id))}>
           Отозвать
         </GatedButton>
-      </div>
-      {data.agents.length === 0 && <p className="small muted">Передать агенту нельзя: действующего доступа к клиенту ни у кого нет.</p>}
+      </div>}
+      {manager && data.agents.length === 0 && <p className="small muted">Передать агенту нельзя: действующего доступа к клиенту ни у кого нет.</p>}
       {data.result && (
         <p>
           Заявка: {data.result.status}
@@ -314,15 +314,15 @@ function Campaigns({ canLaunch }: { canLaunch: boolean }) {
                   >
                     Кому уйдёт
                   </Button>
-                  <GatedButton view="secondary" size={40} reason={canLaunch ? null : 'Запускает роль «Маркетинг»'} onClick={() => void run(offersApi.launchCampaign(c.id))}>
+                  {canLaunch && <Button view="secondary" size={40} onClick={() => void run(offersApi.launchCampaign(c.id))}>
                     Запустить
-                  </GatedButton>
+                  </Button>}
                 </>
               )}
-              {c.status === 'RUNNING' && (
-                <GatedButton view="secondary" size={40} reason={canLaunch ? null : 'Останавливает роль «Маркетинг»'} onClick={() => void run(offersApi.stopCampaign(c.id))}>
+              {canLaunch && c.status === 'RUNNING' && (
+                <Button view="secondary" size={40} onClick={() => void run(offersApi.stopCampaign(c.id))}>
                   Остановить
-                </GatedButton>
+                </Button>
               )}
             </div>
           </li>
