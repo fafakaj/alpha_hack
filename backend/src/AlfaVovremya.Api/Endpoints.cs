@@ -13,6 +13,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using AlfaVovremya.Application.Offers;
+
 namespace AlfaVovremya.Api;
 
 public static class Endpoints
@@ -293,13 +295,16 @@ public static class Endpoints
             .Produces(NotFound)
             .WithTags("Демо").WithSummary("Сбросить демо-данные: заявка завода в очереди, доступы и заявки демо-агентов на разных этапах");
 
-        api.MapPost("/demo/companies", async (DemoCompanyRequest r, IHttpClientFactory http, IConfiguration config, CancellationToken ct) =>
+        api.MapPost("/demo/companies", async (DemoCompanyRequest r, IHttpClientFactory http, IConfiguration config, IOfferRepository offers, CancellationToken ct) =>
             {
                 // Компания теста: своя у каждого, поэтому тесты не зависят друг от друга. Только на демо-стенде, как сброс
                 if (!config.GetValue("Demo:AllowReset", false)) return Results.NotFound();
                 var baseUrl = (config["External:BaseUrl"] ?? "http://localhost:5080/").TrimEnd('/');
-                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/companies", new { inn = new Inn(r.Inn).Value, r.Template }, ct);
-                return response.IsSuccessStatusCode ? Results.NoContent() : Results.NotFound();
+                var inn = new Inn(r.Inn).Value;
+                using var response = await http.CreateClient().PostAsJsonAsync($"{baseUrl}/admin/companies", new { inn, r.Template }, ct);
+                if (!response.IsSuccessStatusCode) return Results.NotFound();
+                await offers.QueueScanAsync(inn, ct);
+                return Results.NoContent();
             })
             .RequiresAnalyst()
             .RequireRateLimiting("reads")

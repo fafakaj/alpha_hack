@@ -75,6 +75,7 @@ public class J03LinksTests
     }
 
     [Fact]
+    // verifies: J16-R4
     public async Task R15_new_overdraft_is_allowed_only_after_the_previous_one_is_closed()
     {
         var loan = await DisburseAsync(ProductCode.Overdraft, 450_000, 12);
@@ -88,6 +89,7 @@ public class J03LinksTests
     }
 
     [Fact]
+    // verifies: J3-R16
     public async Task R16_overdue_refuses_new_application_and_offers_until_it_is_paid()
     {
         var loan = await DisburseAsync(ProductCode.Express, 800_000, 24);
@@ -106,6 +108,7 @@ public class J03LinksTests
     }
 
     [Fact]
+    // verifies: J3-R17
     public async Task R17_forecast_follows_the_loan_through_time()
     {
         var loan = await DisburseAsync(ProductCode.Express, 800_000, 24);
@@ -129,6 +132,7 @@ public class J03LinksTests
     }
 
     [Fact]
+    // verifies: J3-R17
     public async Task R17_paid_money_leaves_the_account_once()
     {
         var before = (await _insights.GetCashflowAsync(Inn, Ct)).Forecast;

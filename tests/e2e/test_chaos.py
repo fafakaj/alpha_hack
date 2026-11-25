@@ -46,6 +46,7 @@ def test_J7_R4_client_api_stopped_bank_and_worker_finish(coffee, analyst):
     assert coffee.application(app)["status"] == "APPROVED"
 
 
+# verifies: J10-R7 J15-R5
 def test_storage_stopped_upload_is_503_and_application_unchanged(make):
     c = make("retail")
     app = c.submit("EXPRESS", 1_000_000, 24)

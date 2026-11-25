@@ -30,6 +30,7 @@ def test_client_repeats_key_with_other_amount_is_refused(coffee):
     coffee.submit("EXPRESS", 900_000, 24, key=key, expect=422)
 
 
+# verifies: J16-R4
 def test_client_asks_second_overdraft_while_first_is_active_is_refused(coffee):
     coffee.issued("OVERDRAFT", 200_000, 12)
     problem = coffee.submit("OVERDRAFT", 200_000, 12, expect=422)
@@ -68,12 +69,15 @@ def test_client_asks_for_tender_guarantee_is_told_there_is_no_product(make):
     assert "гарантия" in c.post(f"{c.base}/recommendations", {"text": "нужно обеспечение контракта по 44-ФЗ"})["nothingFits"]
 
 
+# verifies: J14-R3
 def test_client_applies_while_bureau_down_waits_and_gets_decision_after(make, analyst):
     c = make("logistics")
     analyst.post("/demo/faults", {"source": "bki", "mode": "DOWN", "inn": c.inn})
-    app = c.submit("GROWTH", 25_000_000, 36, "Покупка транспорта")
-    wait_until(lambda: c.application(app), lambda a: a["status"] == "ENRICHMENT" and a["enrichmentAttempts"] >= 1, "повтор запроса в БКИ")
-    analyst.post("/demo/faults", {"source": "bki", "mode": "OK", "inn": c.inn})
+    try:
+        app = c.submit("GROWTH", 25_000_000, 36, "Покупка транспорта")
+        wait_until(lambda: c.application(app), lambda a: a["status"] == "ENRICHMENT" and a["enrichmentAttempts"] >= 1, "повтор запроса в БКИ")
+    finally:
+        analyst.post("/demo/faults", {"source": "bki", "mode": "OK", "inn": c.inn})
     decided = c.wait(app, "COUNTER_OFFER", timeout=90)
     assert decided["decision"]["alternatives"]
     assert not {"score", "pd", "riskClass"} & set(decided["decision"])  # клиенту — без внутренней оценки

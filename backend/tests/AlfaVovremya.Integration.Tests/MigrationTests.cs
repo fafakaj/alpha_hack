@@ -45,6 +45,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J15-R5
     public async Task Agent_channel_migration_keeps_applications_of_previous_version()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -85,6 +86,7 @@ public sealed class MigrationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J17-R1 J18-R4
     public async Task Agent_cabinet_keeps_existing_results_and_transfers_pending_revision_work()
     {
         var ct = TestContext.Current.CancellationToken;

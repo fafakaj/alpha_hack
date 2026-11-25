@@ -78,6 +78,7 @@ public sealed class J03ServicingApiTests(PostgresFixture postgres)
 
     /// <summary>Приёмка J3: платёж → падение поступлений → сигнал до даты → пропуск → просрочка → новый график → досрочное → закрыт.</summary>
     [Fact]
+    // verifies: J3-R21
     public async Task J3_acceptance_story_end_to_end()
     {
         await using var api = await ApiAsync();

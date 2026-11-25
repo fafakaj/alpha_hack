@@ -81,10 +81,11 @@ public sealed class J01OfferTests(PostgresFixture postgres)
             var threshold = loan.TermEnd.AddDays(-OfferPolicy.LimitExpiringDays);
             LoanSimulation.Run(loan, threshold.AddDays(-1), PaymentBehaviour.Pay, api.Clock.GetUtcNow());
             await db.SaveChangesAsync(Ct);
-            var previous = await db.Outbox.CountAsync(m => m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan, Ct);
+            var previous = await db.Outbox.CountAsync(m => m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan && m.Step == Coffee, Ct);
+            Assert.True(previous >= 1, "Получение свежего снимка при рассмотрении должно инициировать скан предложений");
             LoanSimulation.Run(loan, threshold, PaymentBehaviour.Pay, api.Clock.GetUtcNow());
             await db.SaveChangesAsync(Ct);
-            Assert.Equal(previous + 1, await db.Outbox.CountAsync(m => m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan, Ct));
+            Assert.Equal(previous + 1, await db.Outbox.CountAsync(m => m.Kind == AlfaVovremya.Application.Pipeline.OutboxKind.OfferScan && m.Step == Coffee, Ct));
         }
         await PostAsync(manager, "/backoffice/offers/scan", new { inn = Coffee });
         var invitation = await FirstAsync(manager, Coffee, "OVERDRAFT");
@@ -277,6 +278,7 @@ public sealed class J01OfferTests(PostgresFixture postgres)
     }
 
     [Fact]
+    // verifies: J3-R16
     public async Task J1_R5_overdue_blocks_offers()
     {
         await using var api = await ApiAsync();

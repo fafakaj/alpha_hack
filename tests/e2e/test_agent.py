@@ -65,6 +65,7 @@ def test_client_revokes_access_to_existing_draft(agent, coffee, active_draft, ma
 
 
 @pytest.mark.journey
+# verifies: J14-R1
 def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_draft):
     # verifies: J14-R6
     draft, path = active_draft

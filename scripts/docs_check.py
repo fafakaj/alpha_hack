@@ -174,6 +174,7 @@ def slug(title: str) -> str:
     return re.sub(r"\s", "-", re.sub(r"[^\w\s-]", "", title))
 
 
+# verifies: J13-R1
 def check_links(repo: Repo, report: Report):
     for doc in (f for f in repo.files if f.endswith(".md")):
         text = repo.read(doc)
@@ -325,6 +326,7 @@ def services(repo: Repo) -> set[str]:
     return set(re.findall(r"^  ([\w-]+):\s*$", body.group(1), re.M)) if body else set()
 
 
+# verifies: J9-R5
 def check_containers(repo: Repo, report: Report):
     doc = "docs/architecture.md"
     if not repo.has(doc) or not repo.has("docker-compose.yml"):
@@ -397,6 +399,7 @@ def check_numbers(repo: Repo, report: Report):
 CHECKS = [check_numbers, check_names, check_files, check_links, check_routes, check_postman, check_statuses, check_tables, check_containers, check_commands]
 
 
+# verifies: J6-R4
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))

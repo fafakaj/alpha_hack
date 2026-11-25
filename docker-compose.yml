@@ -325,7 +325,9 @@ services:
     user: "0"
     command: ["-config.file=/etc/tempo.yml"]
     volumes: ["./deploy/obs/tempo.yml:/etc/tempo.yml:ro", "tempo:/var/tempo"]
-    mem_limit: 384m
+    environment:
+      GOMEMLIMIT: 768MiB
+    mem_limit: 1g
   loki:
     networks: [data]
     image: grafana/loki:3.5.3

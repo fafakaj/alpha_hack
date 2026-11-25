@@ -276,6 +276,7 @@ def quantile(samples, q):
     return round(sorted(samples)[math.ceil(len(samples) * q) - 1], 3) if samples else None
 
 
+# verifies: J15-R6
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rules-url", required=True)

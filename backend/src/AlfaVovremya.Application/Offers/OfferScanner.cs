@@ -91,7 +91,7 @@ public sealed class OfferScanner(
                 skipped.Add(new(product.Code, Refusal(product, snapshot, exposures, pledge, today)));
                 continue;
             }
-            var (trigger, reasons, eventOn) = TriggerFor(product, history, ownLoans, snapshot, forecast.Gap, today);
+            var (trigger, reasons, eventOn) = TriggerFor(product, history, ownLoans, snapshot, forecast.Gap, today, exposures, withBureau);
             if (renewal is not null)
             {
                 trigger = OfferTrigger.LimitExpiring;
@@ -177,12 +177,13 @@ public sealed class OfferScanner(
         return decision.StopFactors.Count > 0 ? decision.StopFactors[0] : decision.LimitReason is { } limit ? $"Лимит меньше минимума продукта: {limit.Text}" : "Движок не одобрит и минимальную сумму";
     }
 
-    private static (OfferTrigger, List<string>, DateOnly?) TriggerFor(CreditProduct product, IReadOnlyList<LoanApplication> history, IReadOnlyList<Loan> ownLoans, EnrichmentSnapshot snapshot, CashGap? gap, DateOnly today)
+    private (OfferTrigger, List<string>, DateOnly?) TriggerFor(CreditProduct product, IReadOnlyList<LoanApplication> history, IReadOnlyList<Loan> ownLoans, EnrichmentSnapshot snapshot, CashGap? gap, DateOnly today, IReadOnlyList<BankExposure> exposures, bool withBureau)
     {
         if (product.IsRevolving && gap is { Structural: false, DaysAhead: <= OfferPolicy.GapHorizonDays })
             return (OfferTrigger.CashGap, [$"По прогнозу {gap.Date:dd.MM.yyyy} может не хватить {Text(gap.Amount)}"], gap.Date);
-        if (history.Where(a => a.Product == product.Code).MaxBy(a => a.CreatedAt) is { Status: ApplicationStatus.Rejected } rejected)
-            return (OfferTrigger.RejectionLifted, [$"В прошлый раз отказали (A-{rejected.Number}), сейчас данные позволяют"], null);
+        if (withBureau && history.Where(a => a.Product == product.Code).MaxBy(a => a.CreatedAt) is { Status: ApplicationStatus.Rejected, Decision.DecidedBy: DecisionMaker.Auto } rejected
+            && engine.Decide(snapshot, rejected.Request, today, exposures) is { Outcome: Outcome.Approved, Offer: { } reconsidered } && reconsidered.Amount == rejected.Amount)
+            return (OfferTrigger.RejectionLifted, [$"Банк повторно проверил исходные условия заявки A-{rejected.Number}: причина автоматического отказа устранена"], null);
         if (!product.IsRevolving && ownLoans.Where(l => !l.IsRevolving && l.Status == LoanStatus.Closed).MaxBy(l => l.ClosedOn) is { } closed)
             return (OfferTrigger.LoanClosed, [$"Вы закрыли кредит К-{closed.Number}"], null);
         if (!product.IsRevolving && ownLoans.FirstOrDefault(l => !l.IsRevolving && l.Status != LoanStatus.Closed && l.PrincipalOutstanding <= l.ApprovedAmount / 2) is { } half)

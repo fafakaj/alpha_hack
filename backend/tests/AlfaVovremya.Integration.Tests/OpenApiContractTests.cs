@@ -9,6 +9,7 @@ public sealed class OpenApiContractTests(PostgresFixture postgres)
     [Theory]
     [InlineData("v1", "openapi.json", "3.1")]
     [InlineData("v1-3.0", "openapi-3.0.json", "3.0")]
+    // verifies: J6-R4 J6-R5
     public async Task J6_openapi_file_in_docs_equals_the_live_contract(string document, string file, string version)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
@@ -25,6 +26,7 @@ public sealed class OpenApiContractTests(PostgresFixture postgres)
 
     /// <summary>Обе версии описывают одни и те же методы: 3.0 — формат, а не урезанный контракт.</summary>
     [Fact]
+    // verifies: J6-R5
     public async Task J6_both_versions_describe_the_same_methods()
     {
         static IEnumerable<string> Methods(JsonNode doc) =>

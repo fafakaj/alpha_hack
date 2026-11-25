@@ -35,6 +35,7 @@ public class J03LoanTests
     [InlineData(333_333.33, 0.225, 7)]
     [InlineData(45_000_000, 0.21, 96)]
     [InlineData(300_000, 0.4, 36)]
+    // verifies: J3-R5
     public void Schedule_repays_exactly_what_was_issued_and_matches_the_offer(decimal amount, decimal rate, int months)
     {
         var rows = AnnuitySchedule.Build(amount, rate, months, new DateOnly(2026, 11, 24));
@@ -82,6 +83,7 @@ public class J03LoanTests
     }
 
     [Fact]
+    // verifies: J3-R6
     public void Payment_order_is_overdue_interest_overdue_principal_current_then_penalty()
     {
         var loan = Open();
@@ -104,6 +106,7 @@ public class J03LoanTests
     }
 
     [Fact]
+    // verifies: J3-R6
     public void Advance_waits_for_the_due_date_and_covers_it()
     {
         var loan = Open();
@@ -143,6 +146,7 @@ public class J03LoanTests
     // ---------- Просрочка ----------
 
     [Fact]
+    // verifies: J3-R8
     public void Missed_payment_becomes_overdue_next_day_and_default_on_day_90()
     {
         var loan = Open();
@@ -163,6 +167,7 @@ public class J03LoanTests
     }
 
     [Fact]
+    // verifies: J3-R7
     public void Penalty_is_daily_on_overdue_sum_without_compounding()
     {
         var loan = Open();

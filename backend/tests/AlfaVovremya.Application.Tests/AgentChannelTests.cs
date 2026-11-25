@@ -69,6 +69,7 @@ public class AgentChannelTests
     // ---------- Доступ ----------
 
     [Fact]
+    // verifies: J8-R4
     public async Task Agent_without_pending_revoked_or_expired_access_sees_not_found()
     {
         await Assert.ThrowsAsync<NotFoundException>(() => _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct)); // без доступа
@@ -111,6 +112,7 @@ public class AgentChannelTests
     }
 
     [Fact]
+    // verifies: J8-R4
     public async Task Agent_does_not_see_other_agents_and_clients_own_applications()
     {
         await GrantAsync(Agent, "coffee");
@@ -125,6 +127,7 @@ public class AgentChannelTests
     }
 
     [Fact]
+    // verifies: J8-R4
     public async Task Agent_cannot_reach_application_through_another_client()
     {
         await GrantAsync(Agent, "coffee");
