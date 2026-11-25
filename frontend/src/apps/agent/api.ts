@@ -76,6 +76,7 @@ export type AssignedOffer = ClientOffer & {
   collateralValue?: number;
 };
 export interface Check {
+  retryPending?: boolean;
   gate: string;
   status: string;
   message: string;

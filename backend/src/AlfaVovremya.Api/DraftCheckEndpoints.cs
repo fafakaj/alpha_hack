@@ -32,7 +32,7 @@ public static class DraftCheckEndpoints
             var draft = await loans.GetOwnedAsync(inn, id, ct);
             if (draft.Channel != ApplicationChannel.Agent) throw new NotFoundException("Заявка агента не найдена");
             var checks = await store.ReadAsync(draft, ct);
-            var completed = DraftGates.Types.Keys.All(code => checks.Items.Any(c => c.Gate == code &&
+            var completed = DraftGates.Types.Keys.All(code => checks.Items.Any(c => c.Gate == code && !c.RetryPending &&
                 c.Status is CheckStatus.Passed or CheckStatus.Warning or CheckStatus.Failed));
             var summary = !completed ? "Для этой редакции нет завершённой проверки"
                 : checks.Items.Any(c => c.Status == CheckStatus.Failed)

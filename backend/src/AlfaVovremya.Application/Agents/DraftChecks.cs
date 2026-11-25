@@ -17,6 +17,8 @@ public sealed class DraftCheck
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
     public int Attempt { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool RetryPending { get; set; }
     public uint Version { get; set; }
 }
 
@@ -28,7 +30,7 @@ public sealed record DraftCheckList(int Revision, IReadOnlyList<DraftCheck> Item
         get
         {
             var versions = Items.OrderBy(c => c.Gate, StringComparer.Ordinal)
-                .Select(c => FormattableString.Invariant($"{c.Id:N}/{c.Version}/{c.Status}/{c.Attempt}"));
+                .Select(c => FormattableString.Invariant($"{c.Id:N}/{c.Version}/{c.Status}/{c.Attempt}/{c.RetryPending}"));
             var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join("|", versions));
             return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         }
@@ -57,7 +59,7 @@ public static class DraftCheckPolicy
     {
         var byCode = list.Items.ToDictionary(c => c.Gate);
         if (DraftGates.Types.Keys.Any(code => !byCode.ContainsKey(code)) ||
-            list.Items.Any(c => c.Status is CheckStatus.Running or CheckStatus.Queued or CheckStatus.Superseded))
+            list.Items.Any(c => c.RetryPending || c.Status is CheckStatus.Running or CheckStatus.Queued or CheckStatus.Superseded))
             throw new DraftChecksPendingException();
 
         var blocked = list.Items.Where(c => c.Status == CheckStatus.Blocked).Select(c => c.Message).ToArray();

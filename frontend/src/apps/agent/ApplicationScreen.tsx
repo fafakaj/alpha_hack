@@ -454,9 +454,9 @@ function Details({
     !checks ||
     checks.revision !== app.agent.revision ||
     !checks.items.length ||
-    checks.items.some((c) => ['QUEUED', 'RUNNING'].includes(c.status));
+    checks.items.some((c) => c.retryPending || ['QUEUED', 'RUNNING'].includes(c.status));
   const blocked = !!checks?.items.some((c) => c.status === 'BLOCKED');
-  const warning = !!checks?.items.some((c) => ['WARNING', 'FAILED'].includes(c.status));
+  const warning = !!checks?.items.some((c) => !c.retryPending && ['WARNING', 'FAILED'].includes(c.status));
   const hasUpload = canUpload && (isDraft || app.status === 'NEED_INFO');
   return (
     <>

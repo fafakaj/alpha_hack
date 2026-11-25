@@ -29,6 +29,14 @@ public class DraftCheckPolicyTests
     public void Agent_cannot_override_a_block() =>
         Assert.Contains("Нужен документ", Assert.Throws<DraftChecksBlockedException>(() => DraftCheckPolicy.Validate(Results(CheckStatus.Blocked), true)).Messages);
 
+    [Fact]
+    public void Failure_with_an_outstanding_retry_cannot_be_acknowledged()
+    {
+        var results = Results(CheckStatus.Failed);
+        results.Items.First(c => c.Status == CheckStatus.Failed).RetryPending = true;
+        Assert.Throws<DraftChecksPendingException>(() => DraftCheckPolicy.Validate(results, true));
+    }
+
     [Theory]
     [InlineData(CheckStatus.Warning)]
     [InlineData(CheckStatus.Failed)]

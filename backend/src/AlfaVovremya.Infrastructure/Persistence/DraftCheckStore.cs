@@ -64,8 +64,22 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
         }
     }
 
-    public async Task<DraftCheckList> ReadAsync(LoanApplication draft, CancellationToken ct) =>
-        new(draft.DraftRevision, await Rows(draft).AsNoTracking().OrderBy(c => c.Gate).ToListAsync(ct));
+    public async Task<DraftCheckList> ReadAsync(LoanApplication draft, CancellationToken ct)
+    {
+        var rows = await Rows(draft).AsNoTracking().OrderBy(c => c.Gate).ToListAsync(ct);
+        await MarkPendingRetriesAsync(rows, ct);
+        return new(draft.DraftRevision, rows);
+    }
+
+    private async Task MarkPendingRetriesAsync(List<DraftCheck> rows, CancellationToken ct)
+    {
+        var failed = rows.Where(row => row.Status == CheckStatus.Failed).ToList();
+        if (failed.Count == 0) return;
+        var ids = failed.Select(row => row.Id).ToArray();
+        var pending = await db.Outbox.Where(message => message.Kind == OutboxKind.DraftCheck &&
+            message.ProcessedAt == null && ids.Contains(message.SubjectId)).Select(message => message.SubjectId).ToListAsync(ct);
+        foreach (var row in failed) row.RetryPending = pending.Contains(row.Id);
+    }
 
     public Task<DraftCheckList> PrepareSendAsync(LoanApplication draft, CancellationToken ct) =>
         RefreshAsync(draft, retry: false, ct);
@@ -84,7 +98,8 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
             .Where(e => e.State == EntityState.Unchanged && e.Entity.ApplicationId == draft.Id).ToList())
             entry.State = EntityState.Detached;
         var rows = await Rows(draft).ToListAsync(ct);
-        var queue = rows.Where(c =>
+        await MarkPendingRetriesAsync(rows, ct);
+        var queue = rows.Where(c => !c.RetryPending &&
             c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded) &&
             (c.FinishedAt < now.AddDays(-1) || retry && c.Status is (CheckStatus.Warning or CheckStatus.Blocked or CheckStatus.Failed)))
             .ToList();

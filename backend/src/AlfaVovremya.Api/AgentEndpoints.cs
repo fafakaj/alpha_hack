@@ -125,8 +125,11 @@ public static class AgentEndpoints
                 new ViewedDraftChecks(expectedRevision, checkToken)))).WithSummary("Отправить просмотренную редакцию с результатами последней проверки");
         app.MapPost("/cancel", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             ApplicationDto.ForAgent(await drafts.DeleteAsync(AgentAuth.Current(http), inn, id, ct))).WithSummary("Отменить свой черновик");
-        app.MapGet("/hint", (string inn, Guid id, HttpContext http, AgentCopilot copilot, CancellationToken ct) =>
-            AiReplyStream.RespondAsync<AiPoints>(http, preview => copilot.HintAsync(AgentAuth.Current(http), inn, id, ct, preview), ct))
+        app.MapGet("/hint", (string inn, Guid id, HttpContext http, AgentCopilot copilot, IConfiguration config, CancellationToken ct) =>
+        {
+            AlfaVovremya.Domain.Autonomy.AutonomyPolicy.Ensure(ActorRole.Agent, "Hint", config.GetValue("Ai:MaxAutonomy", 3));
+            return AiReplyStream.RespondAsync<AiPoints>(http, preview => copilot.HintAsync(AgentAuth.Current(http), inn, id, ct, preview), ct);
+        })
             .Produces<AiPoints>(200, "application/json", AiReplyStream.MediaType)
             .RequireRateLimiting("assistant").WithSummary("Что подготовить по заявке");
 
