@@ -1,4 +1,5 @@
-import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite';
+import type { PreviewServer, ViteDevServer } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // Без @types/node: конфиг читается Node, но типы проекта — браузерные
@@ -24,6 +25,13 @@ function serveAppEntry(server: ViteDevServer | PreviewServer) {
 }
 
 export default defineConfig({
+  test: {
+    coverage: {
+      provider: 'v8',
+      include: ['src/shared/**/*.{ts,tsx}'],
+      reporter: ['text-summary', 'json-summary', 'lcov'],
+    },
+  },
   plugins: [react(), {
     name: 'app-entries',
     configureServer: serveAppEntry,
