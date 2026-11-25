@@ -6,7 +6,7 @@
 python3 -m venv .venv && .venv/bin/pip install -r tests/e2e/requirements.txt && .venv/bin/playwright install chromium
 DEMO_ALLOW_RESET=true DEMO_ALLOW_TIME_TRAVEL=true RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 .venv/bin/pytest tests/e2e -n 4 -m "not chaos"        # случайный порядок, четыре потока
-.venv/bin/pytest tests/e2e -m chaos                    # останавливает контейнеры стенда
+COMPOSE_PROJECT=alfa-e2e .venv/bin/pytest tests/e2e -m chaos  # останавливает контейнеры выбранного стенда
 ```
 
 `API_URL`, `WEB_URL` — другой адрес; `COMPOSE_PROJECT` — проект для `chaos`. Лимиты подачи и входа для прогона выше: все потоки идут с одного адреса. При падении рядом с отчётом — `artifacts/`: запросы теста с `X-Request-Id` (по нему находятся логи и трасса), снимок и трасса браузера.

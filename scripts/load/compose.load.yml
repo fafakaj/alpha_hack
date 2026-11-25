@@ -3,7 +3,6 @@
 # демо-пауза 1200 мс включается LOAD_STEP_DELAY_MS=1200.
 # Подсеть — своя (COMPOSE_SUBNET=172.31.252.0/24, см. scripts/load_test.py): у демо-стенда 172.31.250.0/24,
 # две compose-сети с одной подсетью docker не создаёт. Адрес nginx тоже свой (WEB_PROXY_IP).
-# Скрипт ходит в API напрямую и подставляет X-Forwarded-For каждому клиенту, поэтому здесь API верит всей подсети стенда.
 services:
   mock-external:
     volumes:
@@ -11,7 +10,13 @@ services:
   worker:
     environment:
       Pipeline__StepDelayMs: ${LOAD_STEP_DELAY_MS:-0}
+  api-client:
+    environment:
+      RateLimits__SubmissionsPerMinute: ${LOAD_SUBMISSIONS_PER_MINUTE:-3000}
+  api-bank:
+    environment:
+      Demo__AllowReset: "true"
   api:
     environment:
       Demo__AllowReset: "true"
-      ForwardedHeaders__KnownNetworks__2: ${COMPOSE_SUBNET:-172.31.250.0/24}
+      RateLimits__SubmissionsPerMinute: ${LOAD_SUBMISSIONS_PER_MINUTE:-3000}

@@ -9,16 +9,11 @@
   python scripts/load_test.py seed                      # scripts/load/personas.load.json: 5 демо-персон + 200 клонов
   COMPOSE_SUBNET=172.31.252.0/24 WEB_PROXY_IP=172.31.252.250 BANK_SUBNET=172.31.248.0/24 BANK_PROXY_IP=172.31.248.250 BANK_LOCAL_CIDR=172.31.248.1/32 BANK_PORT=3101 WEB_PORT=3100 API_PORT=8100 \
     docker compose -p alfa-c3 -f docker-compose.yml -f scripts/load/compose.load.yml up -d --build
-  python scripts/load_test.py run http://127.0.0.1:8100 --reset [--count 200] [--parallel 20]
+  python scripts/load_test.py run http://127.0.0.1:3100 --bank-url http://127.0.0.1:3101 --reset [--count 200] [--parallel 20]
   docker compose -p alfa-c3 down -v
 
-Rate limit: отправка заявок — 20 в минуту с одного IP. 200 разных компаний — это 200 разных клиентов, поэтому
-скрипт идёт в API напрямую и передаёт каждому клиенту свой X-Forwarded-For. Если лимит всё же сработал (429),
-скрипт ждёт Retry-After и повторяет.
-
-Доверенные прокси. Обычный стенд верит X-Forwarded-For только от nginx (WEB_PROXY_IP), нагрузочный — ещё и от своей
-подсети (scripts/load/compose.load.yml): запрос с хоста на порт API (только 127.0.0.1) приходит с адреса шлюза этой
-сети. Подсеть у нагрузочного стенда своя: compose-сеть с явной подсетью не создаётся, если такая уже есть у демо-стенда.
+Измеряем через два шлюза. Адрес отправителя назначает nginx. HTTP 429 и время ожидания входят в результат.
+Для замера пропускной способности с одной машины лимит отправок на тестовом API задаёт LOAD_SUBMISSIONS_PER_MINUTE.
 """
 
 import argparse
@@ -89,19 +84,19 @@ def seed(args):
 
 
 class Api:
-    def __init__(self, base):
+    def __init__(self, base, bank_url=None):
         self.base = base.rstrip("/") + "/api/v1"
+        self.bank_base = (bank_url or base).rstrip("/") + "/api/v1"
         self.rate_limited = 0
         self.lock = threading.Lock()
         self.tokens = {}  # токен кабинета по ИНН: POST /companies/{inn}/session с паролем демо-компаний
         self.password = os.environ.get("CLIENT_DEMO_PASSWORD", "alfa-demo")
 
-    def token(self, inn, headers):
+    def token(self, inn):
         with self.lock:
             if inn in self.tokens:
                 return self.tokens[inn]
-        forwarded = {k: v for k, v in (headers or {}).items() if k == "X-Forwarded-For"}
-        status, body, _ = self.call("POST", f"/companies/{inn}/session", {"password": self.password}, headers=forwarded)
+        status, body, _ = self.call("POST", f"/companies/{inn}/session", {"password": self.password})
         assert status == 200, (inn, status, body)
         with self.lock:
             self.tokens[inn] = body["accessToken"]
@@ -111,10 +106,11 @@ class Api:
         # Методы кабинета компании — с токеном её сессии
         company = re.match(r"/companies/(\d+)(/|$)", path)
         if company and not path.endswith("/session") and "Authorization" not in (headers or {}):
-            headers = {**(headers or {}), "Authorization": f"Bearer {self.token(company.group(1), headers)}"}
+            headers = {**(headers or {}), "Authorization": f"Bearer {self.token(company.group(1))}"}
         data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
         while True:
-            req = urllib.request.Request(self.base + path, data=data, method=method)
+            base = self.bank_base if path.startswith(("/backoffice/", "/demo/")) else self.base
+            req = urllib.request.Request(base + path, data=data, method=method)
             if data is not None:
                 req.add_header("Content-Type", content_type)
             for k, v in (headers or {}).items():
@@ -135,8 +131,7 @@ class Api:
 
 
 def client_headers(i, key=None):
-    # Свой «клиент» на компанию: адрес 10.77.x.y (см. docstring про rate limit)
-    headers = {"X-Forwarded-For": f"10.77.{i // 250}.{i % 250 + 1}", "X-Demo-User": urllib.parse.quote("Нагрузка")}
+    headers = {"X-Demo-User": urllib.parse.quote("Нагрузка")}
     if key:
         headers["Idempotency-Key"] = key
     return headers
@@ -161,7 +156,7 @@ def submit(api, i, template, inn):
 
 def statement_upload(api, item):
     inn = item["inn"]
-    headers = {**client_headers(item["i"]), "Authorization": "Bearer " + api.token(inn, client_headers(item["i"]))}
+    headers = {**client_headers(item["i"]), "Authorization": "Bearer " + api.token(inn)}
     request = urllib.request.Request(f"{api.base}/companies/{inn}/demo-statement", headers=headers)
     with urllib.request.urlopen(request, timeout=60) as resp:
         statement = resp.read()
@@ -224,7 +219,7 @@ def percentile(values, p):
 
 
 def run(args):
-    api = Api(args.base)
+    api = Api(args.base, args.bank_url)
     token = api.call("POST", "/backoffice/login", {"login": args.login, "password": args.password})[1]["accessToken"]
     if args.reset:
         status, _, _ = api.call("POST", "/demo/reset", headers={"Authorization": f"Bearer {token}"})
@@ -290,6 +285,7 @@ def main():
     s.add_argument("--count", type=int, default=200)
     r = sub.add_parser("run", help="нагрузочный прогон против API")
     r.add_argument("base", nargs="?", default="http://127.0.0.1:8100")
+    r.add_argument("--bank-url", help="банковский шлюз для входа аналитика и измерения очереди")
     r.add_argument("--count", type=int, default=200)
     r.add_argument("--parallel", type=int, default=20)
     r.add_argument("--timeout", type=int, default=600, help="сколько секунд ждать, пока все заявки выйдут из конвейера")

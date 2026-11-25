@@ -337,6 +337,8 @@ services:
   alloy:
     networks: [data]
     image: grafana/alloy:v1.10.2
+    environment:
+      ALFA_OBS_PROJECT: ${COMPOSE_PROJECT_NAME:-alfa-vovremya}
     profiles: ["obs"]
     command: ["run", "--storage.path=/tmp/alloy", "/etc/alloy/config.alloy"]
     volumes: ["./deploy/obs/alloy.alloy:/etc/alloy/config.alloy:ro", "/var/run/docker.sock:/var/run/docker.sock:ro"]
