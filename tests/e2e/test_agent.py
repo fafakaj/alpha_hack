@@ -74,14 +74,18 @@ def test_client_revokes_access_to_existing_draft(agent, coffee, active_draft, ma
 
 @pytest.mark.journey
 # verifies: J14-R1
-def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_draft):
+def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_draft, analyst):
     # verifies: J14-R6
     draft, path = active_draft
     sent = send_checked(agent, draft, path)
     submitted = coffee.post(f"{coffee.base}/applications/{draft['id']}/confirm",
                             {"revision": sent["agent"]["revision"], "consents": CONSENTS})
-    assert coffee.decided(submitted)["status"] in {"APPROVED", "COUNTER_OFFER"}
-    coffee.accept_and_sign(submitted)
+    decided = coffee.decided(submitted)
+    assert decided["status"] in {"APPROVED", "COUNTER_OFFER"}
+    bank_card = analyst.get(f"/backoffice/applications/{draft['id']}")["application"]
+    issued = coffee.accept_and_sign(submitted)
+    for step in (sent, submitted, decided, bank_card, issued, agent.get(path)):
+        assert (step["id"], step["number"], step["companyInn"]) == (draft["id"], draft["number"], coffee.inn)
     commissions = [c for c in agent.get("/agent/commissions") if c["applicationId"] == draft["id"]]
     assert len(commissions) == 1 and commissions[0]["amount"] > 0
 
