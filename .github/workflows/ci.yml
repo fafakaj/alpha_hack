@@ -235,6 +235,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Локальные метрики и доставка оповещения
+        run: |
+          container=$(docker create prom/prometheus:v3.5.0)
+          docker cp "$container:/bin/prometheus" "$RUNNER_TEMP/prometheus"
+          docker rm "$container"
+          PROMETHEUS="$RUNNER_TEMP/prometheus" python -m unittest scripts.test_observability
       - name: Один процесс готовит базу
         run: python -m unittest scripts.test_compose_migrator
       - name: docker compose build
