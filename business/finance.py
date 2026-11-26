@@ -14,7 +14,10 @@ import random
 import sys
 from dataclasses import dataclass, replace
 
-from model import Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
+if __package__:
+    from .model import Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
+else:
+    from model import Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
 
 SEED = 20261124
 WEIGHTS = {"Пессимистичный": 0.25, "Базовый": 0.50, "Оптимистичный": 0.25}  # [гипотеза]
