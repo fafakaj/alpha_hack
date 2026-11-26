@@ -26,6 +26,8 @@ python scripts/docs_check.py
 Сквозные тесты создают синтетические компании и заявки. Запускайте их на отдельном стенде с включённым созданием тестовых компаний и перемоткой бизнес-даты. Переключатель `DEMO_ALLOW_RESET` также разрешает подготовку компаний. Сами изолированные тесты не делают глобальный сброс. Команды настройки Python и браузера приведены в [инструкции E2E](../tests/e2e/README.md).
 
 ```bash
+export COMPOSE_PROJECT_NAME=alfa-e2e
+export COMPOSE_PROJECT="$COMPOSE_PROJECT_NAME"
 DEMO_ALLOW_RESET=true DEMO_ALLOW_TIME_TRAVEL=true RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 .venv/bin/pytest tests/e2e/test_agent.py -n 2
 .venv/bin/pytest tests/e2e/test_browser.py -k selected_calculator
