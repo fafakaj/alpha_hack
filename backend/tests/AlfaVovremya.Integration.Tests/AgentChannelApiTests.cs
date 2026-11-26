@@ -523,6 +523,15 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         using var http = await AgentClientAsync(api, "sokolova");
         var rows = (await JsonAsync(await http.GetAsync("/api/v1/agent/clients", Ct))).EnumerateArray().ToList();
         string? Name(string inn) => rows.Single(r => r.GetProperty("companyInn").GetString() == inn).TryGetProperty("companyName", out var n) ? n.GetString() : null;
+        var coffee = rows.Single(r => r.GetProperty("companyInn").GetString() == Coffee);
+        Assert.Equal("Кофейня «Зерно»", coffee.GetProperty("companyShortName").GetString());
+        Assert.Equal("ИП Смирнова Анна Викторовна", Name(Coffee));
+        using var client = await api.CreateClientForAsync(Coffee);
+        var mandateId = coffee.GetProperty("id").GetGuid();
+        await CallAsync(client, "POST", $"/api/v1/companies/{Coffee}/mandates/{mandateId}/revoke");
+        var refreshed = await JsonAsync(await http.GetAsync("/api/v1/agent/clients", Ct));
+        var revoked = refreshed.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == mandateId);
+        Assert.False(revoked.TryGetProperty("companyShortName", out var shortName) && shortName.GetString() != null);
         Assert.Equal("ООО «ВолгаТрансЛогистик»", Name(Logistics));
         Assert.Null(Name(SeedPersonas.Get("construction").Inn)); // запрос ждёт ответа клиента
     }

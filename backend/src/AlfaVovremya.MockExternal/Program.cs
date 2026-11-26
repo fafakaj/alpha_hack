@@ -46,6 +46,7 @@ app.MapGet("/egrul/{inn}", (string inn, PersonaStore store) => store.Find(inn) i
         p.Company.Inn,
         p.Company.Ogrn,
         p.Company.Name,
+        p.ShortName,
         p.Company.Form,
         p.Company.Okved,
         Industry = p.Company.Industry.ToUpperInvariant(),

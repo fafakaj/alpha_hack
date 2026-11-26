@@ -19,6 +19,7 @@ export interface Mandate {
   id: string;
   companyInn: string;
   companyName?: string;
+  companyShortName?: string;
   status: MandateStatus;
   validUntil: string;
   renewal?: { id: string; proposedUntil: string };
@@ -26,7 +27,8 @@ export interface Mandate {
 }
 /** Название клиента, пока доступ действует; нет названия — ИНН */
 export function clientName(clients: Mandate[], inn: string): string {
-  return clients.find((c) => c.companyInn === inn && c.companyName)?.companyName ?? `ИНН ${inn}`;
+  const row = clients.find(c => c.companyInn === inn && c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS'));
+  return row?.companyShortName || row?.companyName || `ИНН ${inn}`;
 }
 /** «Кофейня «Зерно» · ИНН 165…» — название вместе с ИНН, чтобы не спутать однофамильцев */
 export function clientLabel(clients: Mandate[], inn: string): string {

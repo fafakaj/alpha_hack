@@ -12873,6 +12873,12 @@
               "null",
               "string"
             ]
+          },
+          "companyShortName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -14992,6 +14998,12 @@
           },
           "status": {
             "$ref": "#/components/schemas/RegistryStatus"
+          },
+          "shortName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

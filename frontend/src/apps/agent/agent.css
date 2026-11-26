@@ -120,7 +120,8 @@
   background: #f2f2f4;
   color: #222329;
 }
-.agent-shell button:disabled {
+.agent-shell button:disabled,
+.agent-shell button[aria-disabled=true] {
   opacity: 0.55;
   cursor: default;
 }

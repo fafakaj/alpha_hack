@@ -24,6 +24,7 @@ import { AgentError, appPath, appUrl, call, clientLabel, clientName, type Applic
 import { HintPanel } from './HintPanel';
 import type { Portfolio } from './main';
 import { ProposalForm } from './Proposal';
+import { ClientProfileCard } from './ClientProfileCard';
 import { ActionLog } from './ActionLog';
 import type { Mandate } from './api';
 
@@ -44,6 +45,7 @@ export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): voi
   if (offerId && !offer) return <p>Предложение уже недоступно. <Link to={`/agent/clients/${inn}`}>Вернуться к клиенту</Link></p>;
   return (
     <>
+      {mandate.rights.includes('VIEW_APPLICATIONS') && <ClientProfileCard key={inn} inn={inn} />}
       {!offer && <ProposalForm key={'ai-' + inn} inn={inn} refresh={refresh} />}
       <Editor key={`${inn}-${offerId ?? ''}`} inn={inn} client={clientLabel(data.clients, inn)} offer={offer} refresh={refresh} />
     </>
@@ -479,6 +481,10 @@ function Details({
     checks.items.some((c) => c.isStale || c.retryPending || ['QUEUED', 'RUNNING'].includes(c.status));
   const blocked = !!checks?.items.some((c) => c.status === 'BLOCKED');
   const warning = !!checks?.items.some((c) => !c.retryPending && ['WARNING', 'FAILED'].includes(c.status));
+  const sendReason = busy ? 'Дождитесь завершения операции.'
+    : blocked ? 'Исправьте блокирующие замечания.'
+    : pending ? 'Отправка откроется после проверки текущей редакции.'
+    : warning && !ack ? 'Для отправки подтвердите предупреждения.' : '';
   const hasUpload = canUpload && (isDraft || app.status === 'NEED_INFO');
   return (
     <>
@@ -510,6 +516,8 @@ function Details({
         <HintPanel key={`${path}:${app.agent.revision}:${app.status}`} path={path} />
       </section>
       {canPrepare && edit && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
+        <>
+        <ClientProfileCard key={inn} inn={inn} />
         <Editor
           key={edit.agent.revision}
           inn={inn}
@@ -529,6 +537,7 @@ function Details({
             setChecks(undefined);
           }}
         />
+        </>
       )}
       {isDraft && (
         <section className="card">
@@ -592,8 +601,9 @@ function Details({
                 </label>
               )}
               <button
-                disabled={busy || pending || blocked || (warning && !ack)}
-                onClick={() =>
+                aria-disabled={!!sendReason}
+                aria-describedby="agent-send-help"
+                onClick={() => !sendReason &&
                   void mutate(async () => {
                     if (!checks) return;
                     try {
@@ -610,14 +620,8 @@ function Details({
               >
                 Отправить клиенту
               </button>
-              <p className="muted">
-                {blocked
-                  ? 'Исправьте блокирующие замечания.'
-                  : pending
-                    ? 'Отправка откроется после проверки текущей редакции.'
-                    : warning && !ack
-                      ? 'Для отправки подтвердите предупреждения.'
-                      : 'Клиент проверит условия и даст согласия в своём кабинете.'}
+              <p id="agent-send-help" className="muted">
+                {sendReason || 'Клиент проверит условия и даст согласия в своём кабинете.'}
               </p>
               <button
                 className="subtle"
@@ -649,7 +653,7 @@ function Details({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!file) return;
+              if (busy || !file) return;
               const form = new FormData();
               form.append('file', file);
               form.append('kind', kind);
@@ -680,7 +684,9 @@ function Details({
                 onChange={(e) => setFile(e.target.files?.[0])}
               />
             </label>
-            <button disabled={busy || !file}>Загрузить</button>
+            <button aria-disabled={busy || !file} aria-describedby={busy || !file ? 'agent-upload-help' : undefined}
+              onClick={e => { if (busy || !file) e.preventDefault(); }}>Загрузить</button>
+            {(busy || !file) && <p id="agent-upload-help" className="muted">{busy ? 'Дождитесь завершения операции.' : 'Выберите файл для загрузки.'}</p>}
           </form>
         )}
       </section>

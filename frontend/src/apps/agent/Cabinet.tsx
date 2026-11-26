@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatDate, formatMoment, formatPercent, formatRub } from '../../shared/domain/money';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
-import { appUrl, call, clientLabel, clientName, rights, type Application, type ClientProfile, type Mandate, type MandateStatus, type Right } from './api';
+import { appUrl, call, clientLabel, clientName, rights, type Application, type Mandate, type MandateStatus, type Right } from './api';
 import type { Portfolio } from './main';
+import { ClientProfileCard } from './ClientProfileCard';
 import { ActionLog } from './ActionLog';
 import type { AssignedOffer } from './api';
 
@@ -68,7 +69,7 @@ export function Home({ data }: { data: Portfolio }) {
   const visible = apps.filter(
     (a) =>
       (!who || who === a.nextStep.turn) &&
-      `${a.number} ${clientLabel(data.clients, a.companyInn)} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
+      `${a.number} ${clientLabel(data.clients, a.companyInn)} ${data.clients.find(c => c.companyInn === a.companyInn && c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS'))?.companyName ?? ''} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
   return (
     <>
@@ -131,44 +132,6 @@ export function Home({ data }: { data: Portfolio }) {
     </>
   );
 }
-function Profile({ inn }: { inn: string }) {
-  const [profile, setProfile] = useState<ClientProfile>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setProfile(undefined);
-    setError('');
-    call<ClientProfile>(`/clients/${encodeURIComponent(inn)}`)
-      .then((result) => {
-        if (active) setProfile(result);
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [inn, attempt]);
-  if (error)
-    return (
-      <p role="alert">
-        {error} <button onClick={() => setAttempt((n) => n + 1)}>Повторить</button>
-      </p>
-    );
-  if (!profile) return <p role="status">Загружаем реквизиты…</p>;
-  return (
-    <section className="card">
-      <h2>{profile.name}</h2>
-      <p>
-        {profile.form} · {profile.region}
-      </p>
-      <p>
-        ИНН {profile.inn} · ОГРН {profile.ogrn} · ОКВЭД {profile.okved}
-      </p>
-    </section>
-  );
-}
 function RequestRenewal({ mandate, refresh }: { mandate: Mandate; refresh: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -206,7 +169,7 @@ export function Clients({ data, refresh }: Props) {
       {inn && <BankOffers offers={data.offers.filter(o=>o.companyInn===inn)} clients={data.clients}/>}
       {inn && <Link to="/agent/clients">Все клиенты</Link>}
       {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS')) && (
-        <Profile key={inn} inn={inn} />
+        <ClientProfileCard key={inn} inn={inn} />
       )}
       <section className="card">
         <h2>Доступы</h2>

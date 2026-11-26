@@ -52,9 +52,13 @@ public static class AgentEndpoints
             var now = clock.GetUtcNow();
             var list = await mandates.ListByAgentAsync(AgentAuth.Current(http), ct);
             // Название видно там же, где карточка клиента: доступ действует и даёт просмотр заявок
-            return await Task.WhenAll(list.Select(async m => AgentMandateRow.From(m, now,
-                MandateDto.From(m, now) is { Status: MandateStatus.Active } dto && dto.Rights.Contains(MandateRights.ViewApplications)
-                    ? await NameAsync(gateway, cache, m.CompanyInn, ct) : null)));
+            return await Task.WhenAll(list.Select(async m =>
+            {
+                var dto = MandateDto.From(m, now);
+                var names = dto.Status == MandateStatus.Active && dto.Rights.Contains(MandateRights.ViewApplications)
+                    ? await NameAsync(gateway, cache, m.CompanyInn, ct) : null;
+                return AgentMandateRow.From(m, now, names?.Full, names?.Short);
+            }));
         })
             .WithSummary("Клиенты и состояние доступа");
 
@@ -176,17 +180,19 @@ public static class AgentEndpoints
         agent.MapAgentAutonomy();
     }
 
+    private sealed record CompanyNames(string Full, string? Short);
+
     /// <summary>Название из реестра, в памяти — полчаса. Реестр молчит — список откроется с одним ИНН.</summary>
-    private static async Task<string?> NameAsync(IBorrowerDataGateway gateway, IMemoryCache cache, string inn, CancellationToken ct)
+    private static async Task<CompanyNames?> NameAsync(IBorrowerDataGateway gateway, IMemoryCache cache, string inn, CancellationToken ct)
     {
         var key = $"agent-client-name:{inn}";
-        if (cache.TryGetValue(key, out string? known)) return known;
+        if (cache.TryGetValue(key, out CompanyNames? known)) return known;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromSeconds(2));
         try
         {
             if (await gateway.FindRegistrationAsync(inn, limit.Token) is not { } company) return null;
-            return cache.Set(key, company.Name, TimeSpan.FromMinutes(30));
+            return cache.Set(key, new CompanyNames(company.Name, company.ShortName), TimeSpan.FromMinutes(30));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is ExternalSourceUnavailableException or OperationCanceledException)
         {

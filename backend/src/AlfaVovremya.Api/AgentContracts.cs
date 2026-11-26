@@ -33,13 +33,13 @@ public sealed record AgentCommissionDto(Guid Id, Guid ApplicationId, decimal Amo
 public sealed record AgentMandateRow(Guid Id, string CompanyInn, string AgentName, string AgentOrganization,
     MandateStatus Status, IReadOnlyList<MandateRights> Rights, int TermDays, DateTimeOffset RequestedAt,
     DateTimeOffset? ConfirmedAt, DateTimeOffset ValidUntil, DateTimeOffset? ClosedAt, string? DecidedBy,
-    bool AgentReceivesCommission, MandateRenewal? Renewal = null, string? CompanyName = null)
+    bool AgentReceivesCommission, MandateRenewal? Renewal = null, string? CompanyName = null, string? CompanyShortName = null)
 {
-    public static AgentMandateRow From(AgentMandate mandate, DateTimeOffset now, string? companyName = null)
+    public static AgentMandateRow From(AgentMandate mandate, DateTimeOffset now, string? companyName = null, string? companyShortName = null)
     {
         var dto = MandateDto.From(mandate, now);
         return new(mandate.Id, mandate.CompanyInn, dto.AgentName, dto.AgentOrganization, dto.Status, dto.Rights,
             dto.TermDays, dto.RequestedAt, dto.ConfirmedAt, dto.ValidUntil, dto.ClosedAt, dto.DecidedBy,
-            dto.AgentReceivesCommission, dto.Renewal, companyName);
+            dto.AgentReceivesCommission, dto.Renewal, companyName, companyShortName);
     }
 }

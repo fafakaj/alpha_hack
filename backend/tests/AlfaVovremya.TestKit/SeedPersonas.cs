@@ -31,7 +31,7 @@ public static class SeedPersonas
             p.Company.Inn, p.Company.Ogrn, p.Company.Name, p.Company.Form, p.Company.Okved,
             Enum.Parse<Industry>(p.Company.Industry, ignoreCase: true), p.Company.Region,
             DateOnly.Parse(p.Company.RegisteredAt), p.Company.Director, p.Company.Employees,
-            p.Flags.Status == "ACTIVE" ? RegistryStatus.Active : RegistryStatus.Liquidating),
+            p.Flags.Status == "ACTIVE" ? RegistryStatus.Active : RegistryStatus.Liquidating, p.ShortName),
         new RiskFlags(p.Flags.MassAddress, p.Flags.TaxDebt, p.Flags.Bankrupt, p.Flags.AccountsSuspended, p.Flags.EnforcementDebt),
         new FinancialStatements(p.Company.RevenueLastYear, p.Company.RevenuePrevYear, p.Company.VatPayer),
         new BureauReport(p.Bureau.Loans.Select(l => new BureauLoan(l.Bank, l.Balance, l.MonthlyPayment, l.FloatingRate)).ToList(), p.Bureau.OverdueNow, p.Bureau.Overdue30Last12m, p.Bureau.Inquiries30d),
@@ -40,7 +40,7 @@ public static class SeedPersonas
             p.Cash.Recurring.Select(r => new RecurringPayment(r.Name, r.Amount, r.DayOfMonth, r.Months)).ToList(),
             p.Cash.Noise, p.HasStatements));
 
-    private sealed record PersonaJson(string Id, UserJson User, CompanyJson Company, BureauJson Bureau, FlagsJson Flags, CashJson Cash, bool HasStatements);
+    private sealed record PersonaJson(string Id, string ShortName, UserJson User, CompanyJson Company, BureauJson Bureau, FlagsJson Flags, CashJson Cash, bool HasStatements);
     private sealed record UserJson(string Name, string Role);
     private sealed record CompanyJson(string Inn, string Ogrn, string Name, string Form, string Okved, string Industry, string Region, string RegisteredAt, string Director, decimal RevenueLastYear, decimal RevenuePrevYear, int Employees, bool VatPayer = false);
     private sealed record BureauJson(List<LoanJson> Loans, bool OverdueNow, int Overdue30Last12m, int Inquiries30d);

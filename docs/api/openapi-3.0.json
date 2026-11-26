@@ -12992,6 +12992,10 @@
           "companyName": {
             "type": "string",
             "nullable": true
+          },
+          "companyShortName": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -15442,6 +15446,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/RegistryStatus"
+          },
+          "shortName": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

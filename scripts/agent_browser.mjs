@@ -12,7 +12,8 @@ const bankBase = (process.env.BANK_URL || 'http://localhost:3001').replace(/\/$/
 const dir = process.env.SCREEN_DIR || (await mkdtemp(join(tmpdir(), 'alfa-agent-browser-')));
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({
-  headless: true,
+  headless: process.env.HEADED !== 'true',
+  args: ['--force-renderer-accessibility', ...(process.env.HEADED === 'true' && process.platform === 'linux' ? ['--ozone-platform=x11'] : [])],
   ...(process.env.CHROMIUM_BIN ? { executablePath: process.env.CHROMIUM_BIN } : {}),
 });
 const contexts = [];
@@ -57,6 +58,14 @@ async function fits(page) {
   const size = await page.evaluate(() => ({ layout: document.documentElement.scrollWidth, viewport: innerWidth }));
   assert(size.layout <= size.viewport + 1, `Горизонтальная прокрутка ${size.layout}px при ${size.viewport}px`);
 }
+async function checkAgentScreen(page, name) {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await fits(page);
+    await shot(page, name + '-' + width);
+  }
+}
+
 async function post(page, endsWith, trigger) {
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(endsWith)),
@@ -147,7 +156,12 @@ try {
     pending.getByRole('button', { name: 'Подтвердить доступ' }).click(),
   );
   await agent.goto(`${base}/agent/clients/${inn}`);
+  await agent.getByText(/Регион: Казань/).waitFor();
+  await checkAgentScreen(agent, 'client-profile');
   await agent.getByRole('link', { name: 'Новая заявка' }).click();
+  await agent.getByText(/Регион: Казань/).waitFor();
+  await agent.getByText(/ОКВЭД 56\.10/).waitFor();
+  await checkAgentScreen(agent, 'draft-editor');
   const proposalPanel = agent
     .locator('section.card')
     .filter({ has: agent.getByRole('heading', { name: 'Подготовить условия с ассистентом' }) });
@@ -183,7 +197,24 @@ try {
   await agent.waitForURL(draftUrl);
   const docsGate = agent.locator('li').filter({ has: agent.getByText('Комплект документов', { exact: true }) });
   await docsGate.getByText(/Предупреждение/).waitFor();
+  await checkAgentScreen(agent, 'draft-before-upload');
   const fileField = agent.locator('#agent-upload input[type=file]');
+  const upload = agent.locator('#agent-upload').getByRole('button', { name: 'Загрузить', exact: true });
+  await agent.bringToFront();
+  await fileField.focus();
+  await agent.keyboard.press('Tab');
+  assert(await upload.evaluate(el => el === document.activeElement));
+  assert(await upload.isDisabled());
+  assert.match(await upload.getAttribute('aria-describedby'), /agent-upload-help/);
+  const send = agent.getByRole('button', { name: 'Отправить клиенту', exact: true });
+  await agent.getByRole('checkbox', { name: 'Я ознакомился с предупреждениями' }).focus();
+  await agent.keyboard.press('Tab');
+  assert(await send.evaluate(el => el === document.activeElement));
+  assert(await send.isDisabled());
+  assert.match(await send.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).innerText), /подтвердите предупреждения/);
+  await send.press('Enter');
+  await agent.waitForURL(draftUrl);
+
   await fileField.setInputFiles({ name: 'invoice.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 invoice') });
   await post(agent, `/applications/${draft.id}/documents`, () =>
     agent.locator('#agent-upload').getByRole('button', { name: 'Загрузить', exact: true }).click(),
