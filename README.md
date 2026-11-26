@@ -59,6 +59,21 @@
 docker compose up --build
 ```
 
+### Запуск по таймеру
+
+Начните с отдельного клона и пустой базы. Запишите SHA (`git rev-parse HEAD`), версию Docker и наличие образов в кэше. В одном окне Bash выполните:
+
+```bash
+start=$SECONDS
+docker compose up -d --build --wait && {
+  echo 'Откройте http://localhost:3000/app/start, выберите кофейню «Зерно» и войдите.'
+  read -r -p 'Когда откроется кабинет, нажмите Enter: '
+  echo "От запуска до первого входа: $((SECONDS - start)) с"
+}
+```
+
+Запишите время и шаг, на котором потребовалась помощь. Для автоматической проверки запустите `python scripts/readme_run.py` на готовом стенде. [Сценарии по ролям](docs/testing.md) · [Результаты J13](docs/jury/J13.md)
+
 Для остановки:
 
 ```bash
