@@ -1,6 +1,11 @@
 using AlfaVovremya.Application;
 using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Applications;
+using AlfaVovremya.Application.Lending;
+using AlfaVovremya.Application.Pipeline;
+using AlfaVovremya.Domain.Lending;
+using AlfaVovremya.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Products;
@@ -15,6 +20,9 @@ namespace AlfaVovremya.Api;
 public sealed class DemoData(
     AlfaVovremya.Infrastructure.Pipeline.DemoDraftChecks checks,
     LoanApplicationService loans,
+    PipelineProcessor pipeline,
+    LoanService servicing,
+    AppDbContext db,
     AgentMandateService mandates,
     AgentDraftService drafts,
     IAgentRepository agents,
@@ -70,6 +78,38 @@ public sealed class DemoData(
             await mandates.ConfirmAsync(CoffeeInn, denied.Id, anna, ct);
             await mandates.RevokeAsync(CoffeeInn, denied.Id, anna, ct);
         }
+        await SeedPaidCommissionAsync(anna, ct);
+    }
+
+    private async Task SeedPaidCommissionAsync(string client, CancellationToken ct)
+    {
+        const string key = "demo-paid-coffee";
+        var app = await SentOnceAsync(Sokolova, CoffeeInn, client,
+            new DraftTerms(ProductCode.Express, 300_000, 24, "Закупка оборудования", false, false), key, ct)
+            ?? await applications.FindByIdempotencyKeyAsync(CoffeeInn, $"{Sokolova.Id}:{key}", ct);
+        if (app is null) return;
+        if (app.Status == ApplicationStatus.AwaitingClient)
+        {
+            // При сбросе worker уже работает. Он увидит сообщения outbox только после выдачи.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await loans.ConfirmDraftAsync(CoffeeInn, app.Id, AllConsents, app.DraftRevision, client, ct);
+            while (app.IsInPipeline)
+            {
+                var result = await pipeline.AdvanceAsync(app.Id, ct, app.Status);
+                if (result is StepResult.RetryLater or StepResult.Skipped)
+                    throw new InvalidOperationException("Не удалось подготовить демо-выдачу кофейни");
+            }
+            await loans.AcceptOfferAsync(app.Id, client, ct);
+            await loans.SignAsync(app.Id, client, ct);
+            await pipeline.AdvanceAsync(app.Id, ct, ApplicationStatus.Signing);
+            await transaction.CommitAsync(ct);
+        }
+        // В демо видна комиссия за прошлый кредит. Его долг не влияет на новый показ.
+        if (app.Status != ApplicationStatus.Disbursed) return;
+        var loan = (await servicing.ListByCompanyAsync(CoffeeInn, ct)).Single(l => l.ApplicationId == app.Id);
+        if (loan.Status == LoanStatus.Closed) return;
+        var quote = await servicing.QuoteEarlyAsync(CoffeeInn, loan.Id, null, EarlyRepaymentMode.ShorterTerm, ct);
+        await servicing.RepayEarlyAsync(CoffeeInn, loan.Id, null, EarlyRepaymentMode.ShorterTerm, quote.Total, client, key, ct);
     }
 
     private async Task GrantAsync(AgentRef agent, string inn, string client, CancellationToken ct)

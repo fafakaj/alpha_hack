@@ -706,6 +706,20 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         await using var api = await ApiAsync(new Dictionary<string, string?> { ["Demo:AllowReset"] = "true" });
         using var http = await StaffClientAsync(api, "analyst");
         Assert.Equal(HttpStatusCode.NoContent, await CallAsync(http, "POST", "/api/v1/demo/reset"));
+        using var agent = await AgentClientAsync(api, "sokolova");
+        async Task<Guid> CommissionAsync()
+        {
+            var data = await JsonAsync(await agent.GetAsync("/api/v1/agent/commissions", Ct));
+            var row = Assert.Single(data.EnumerateArray());
+            Assert.Equal(1, row.GetProperty("trancheNo").GetInt32());
+            Assert.Equal(300_000m, row.GetProperty("baseAmount").GetDecimal());
+            Assert.Equal(1_500m, row.GetProperty("amount").GetDecimal());
+            var id = row.GetProperty("applicationId").GetGuid();
+            var application = await JsonAsync(await agent.GetAsync($"/api/v1/agent/clients/{Coffee}/applications/{id}", Ct));
+            Assert.Equal("DISBURSED", application.GetProperty("status").GetString());
+            return row.GetProperty("id").GetGuid();
+        }
+        var originalCommission = await CommissionAsync();
         var before = await SnapshotAsync(api);
         Assert.Contains((Logistics, ApplicationStatus.AwaitingClient), before.Applications);
         Assert.Contains((Logistics, ApplicationStatus.Draft), before.Applications);
@@ -717,6 +731,8 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         await InScopeAsync(api, async s => { await s.GetRequiredService<DemoData>().SeedAsync(Ct); return 0; }); // перезапуск API
         Assert.Equal(before.Applications, (await SnapshotAsync(api)).Applications);
 
+        Assert.Equal(originalCommission, await CommissionAsync());
+
         // На демо клиент отозвал доступ и отклонил заявку: перезапуск ничего не возвращает и не падает
         using var client = await api.CreateClientForAsync(Logistics);
         var mandate = (await JsonAsync(await client.GetAsync($"/api/v1/companies/{Logistics}/mandates", Ct)))[0].GetProperty("id").GetGuid();
@@ -726,6 +742,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NoContent, await CallAsync(http, "POST", "/api/v1/demo/reset"));
         Assert.Equal(before.Applications, (await SnapshotAsync(api)).Applications);
+        Assert.NotEqual(originalCommission, await CommissionAsync());
     }
 
     private static Task<(List<(string, ApplicationStatus)> Applications, List<MandateStatus> Mandates)> SnapshotAsync(ApiFactory api) => InScopeAsync(api, async s =>
