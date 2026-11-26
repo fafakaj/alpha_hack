@@ -15,13 +15,13 @@ import sys
 from dataclasses import dataclass, replace
 
 if __package__:
-    from .model import Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
+    from .model import agent_commission, Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
 else:
-    from model import Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
+    from model import agent_commission, Assumptions, SCENARIOS, express_unit, fmt, npv, overdraft_unit, simulate
 
 SEED = 20261124
 WEIGHTS = {"Пессимистичный": 0.25, "Базовый": 0.50, "Оптимистичный": 0.25}  # [гипотеза]
-AGENT_FEE, AGENT_SHARE = 0.005, 0.20     # ставка — из прототипа; доля кредитов через агентов — [гипотеза]
+AGENT_SHARE = 0.20     # ставка — из прототипа; доля кредитов через агентов — [гипотеза]
 MARKETING = (2.0, 8.0, 0.0)              # docs/marketing-campaign.md, до налога [гипотеза]
 PASS_THROUGH = 0.7                       # [гипотеза] какая часть изменения фондирования переходит в ставку клиента
 
@@ -116,7 +116,7 @@ def project(a: Assumptions, f: Fixes = Fixes()) -> list[Year]:
         r.risk_saving = (alive * ex_bal + limits * od_bal) * a.cor_reduction
         r.team = (a.build_cost if y == 0 else a.run_team_cost) + a.infra_cost
         if f.agents:
-            r.selling += cohorts[-1] * AGENT_SHARE * a.avg_loan * AGENT_FEE
+            r.selling += cohorts[-1] * AGENT_SHARE * agent_commission(a.avg_loan)
         if f.marketing:
             r.selling += MARKETING[y]
         out.append(r)

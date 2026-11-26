@@ -2,7 +2,39 @@ import unittest
 from dataclasses import replace
 
 from business.finance import AUDIT, project, value
-from business.model import Assumptions, SCENARIOS, express_unit, simulate
+from business.model import AgentChannel, Assumptions, SCENARIOS, agent_channel, agent_commission, express_unit, npv, simulate
+
+
+class AgentModelTests(unittest.TestCase):
+    def test_commission_uses_cumulative_disbursement_per_application(self):
+        self.assertEqual(agent_commission(.000001), .00000001)  # полкопейки округляется вверх
+        self.assertEqual(2 * agent_commission(20), .2)          # две отдельные заявки
+        first = agent_commission(20)
+        second = agent_commission(40) - first
+        self.assertAlmostEqual(second, .05)
+        self.assertEqual(first + second, .15)
+        self.assertEqual(agent_commission(60), .15)
+
+    def test_fee_is_paid_on_all_issues_even_without_incremental_sales(self):
+        a = Assumptions(years=1, rollout=(1,))
+        channel = AgentChannel(active_agents=1, applications_per_agent=4, issued_share=.5,
+                               disbursed_amount=40, incrementality=0)
+        zero = agent_channel(a, channel)
+        negative = agent_channel(a, replace(channel, incrementality=-.5))
+        for rows in (zero, negative):
+            self.assertEqual([r.commission for r in rows], [.3, 0, 0])
+            self.assertEqual([r.issued for r in rows], [2, 0, 0])
+        self.assertEqual((zero[0].additional, negative[0].additional), (0, -1))
+        unit = express_unit(replace(a, avg_loan=40, avg_term_years=2))
+        self.assertAlmostEqual(sum(r.net for r in negative) - sum(r.net for r in zero), -2 * unit.margin)
+
+    def test_standalone_channel_is_independent_of_bank_offer_and_organic_volumes(self):
+        base = Assumptions()
+        rows = agent_channel(base)
+        self.assertEqual(rows, agent_channel(replace(base, online_applications=0, offer_clients=100_000,
+                                                     offer_application_lift=.3)))
+        self.assertEqual(sum(r.issued for r in rows), 960)
+        self.assertAlmostEqual(npv([r.net for r in rows], base.discount_rate), -1.16790125, places=6)
 
 
 class ReportingModelTests(unittest.TestCase):

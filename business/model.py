@@ -14,6 +14,7 @@ import argparse
 import csv
 import sys
 from dataclasses import dataclass, field, replace
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -311,6 +312,94 @@ def offers_breakeven(a: Assumptions) -> float:
     return high
 
 
+@dataclass(frozen=True)
+class AgentChannel:
+    """Гипотезы отдельной когорты экспресс-кредитов. Деньги в млн ₽."""
+    active_agents: int = 100
+    applications_per_agent: float = 24
+    issued_share: float = .25
+    incrementality: float = .60
+    disbursed_amount: float = 1.59
+    term_years: int = 2
+    agent_cac: float = .010
+    application_cost: float = .0001
+
+
+def agent_commission(disbursed: float) -> float:
+    """Комиссия на одну заявку по нарастающей фактической выдаче, в млн ₽."""
+    if disbursed < 0:
+        raise ValueError("Выданная сумма должна быть неотрицательной")
+    fee = (Decimal(str(disbursed)) * Decimal("0.005")).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
+    return float(min(Decimal("0.150"), fee))
+
+
+@dataclass(frozen=True)
+class AgentYear:
+    active: float
+    recruited: float
+    applications: float
+    issued: float
+    additional: float
+    commission: float
+    acquisition: float
+    contribution: float
+    net: float
+
+
+def agent_channel(a: Assumptions, channel: AgentChannel = AgentChannel()) -> list[AgentYear]:
+    if not -1 <= channel.incrementality <= 1 or not 0 <= channel.issued_share <= 1:
+        raise ValueError("Доля выдач должна быть от 0 до 1, дополнительность от −1 до 1")
+    if channel.term_years < 1 or min(channel.active_agents, channel.applications_per_agent, channel.disbursed_amount,
+                                     channel.agent_cac, channel.application_cost) < 0:
+        raise ValueError("Срок должен быть положительным, объёмы и затраты неотрицательными")
+    unit = express_unit(replace(a, avg_loan=channel.disbursed_amount, avg_term_years=channel.term_years)).margin
+    weights = [.5] + [1.] * (channel.term_years - 1) + [.5]
+    previous = 0.
+    rows = []
+    cohorts = []
+    for year in range(a.years + channel.term_years):
+        coverage = a.rollout[min(year, len(a.rollout) - 1)] if year < a.years else 0.
+        active = channel.active_agents * coverage
+        recruited = max(0., active - previous)
+        previous = active
+        applications = active * channel.applications_per_agent
+        issued = applications * channel.issued_share
+        additional = issued * channel.incrementality
+        cohorts.append(additional)
+        margin = unit * sum(count * weight for count, weight in zip(reversed(cohorts), weights))
+        commission = issued * agent_commission(channel.disbursed_amount)
+        variable_cost = applications * channel.application_cost
+        recruiting_cost = recruited * channel.agent_cac
+        contribution = margin - (commission + variable_cost) * (1 - a.profit_tax)
+        net = contribution - recruiting_cost * (1 - a.profit_tax)
+        rows.append(AgentYear(active, recruited, applications, issued, additional, commission,
+                              variable_cost + recruiting_cost, contribution, net))
+    return rows
+
+
+def agent_report(a: Assumptions, channel: AgentChannel = AgentChannel()) -> str:
+    rows = agent_channel(a, channel)
+    applications = sum(r.applications for r in rows)
+    issued = sum(r.issued for r in rows)
+    active_years = sum(r.active for r in rows)
+    def per(total: float, count: float, factor: float = 1.) -> str:
+        return fmt(factor * total / count, 2) if count else "—"
+    cumulative = 0.
+    payback = "за горизонт расчёта не достигнута"
+    for i, row in enumerate(rows, 1):
+        cumulative += row.net
+        if cumulative >= 0 and (row.net > 0 or cumulative > 0):
+            payback = f"год {i}"
+            break
+    return "\n".join([
+        "## Агентский канал (отдельная когорта экспресс-кредитов)",
+        f"CAC агента: {fmt(channel.agent_cac * 1e6, 0)} ₽; CAC заявки: {per(sum(r.acquisition for r in rows), applications, 1e6)} ₽.",
+        f"Выдач на активного агента в год: {per(issued, active_years)}; комиссия/выдача: {per(sum(r.commission for r in rows), issued, 1e6)} ₽.",
+        f"Вклад до затрат на привлечение агента на одну выдачу: {per(sum(r.contribution for r in rows), issued, 1e6)} ₽.",
+        f"NPV канала: {fmt(npv([r.net for r in rows], a.discount_rate), 3)} млн ₽. Окупаемость: {payback}.",
+    ])
+
+
 def npv(values: list[float], rate: float) -> float:
     return sum(v / (1 + rate) ** (i + 1) for i, v in enumerate(values))
 
@@ -488,6 +577,7 @@ def main() -> None:
     )
     print("\n## Чувствительность NPV (базовый сценарий)\n")
     print(sensitivity(base))
+    print(agent_report(base))
 
     if args.csv:
         args.csv.mkdir(parents=True, exist_ok=True)
