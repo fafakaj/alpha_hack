@@ -147,6 +147,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/agent-browser" --no-save --no-audit --no-fund playwright@1.64.1 axe-core@4.14.1
           "$RUNNER_TEMP/agent-browser/node_modules/.bin/playwright" install --with-deps chromium
+          npm ci --prefix frontend
+          (cd frontend && NODE_PATH="$RUNNER_TEMP/agent-browser/node_modules" node scripts/check-demo-profiles.mjs)
           NODE_PATH="$RUNNER_TEMP/agent-browser/node_modules" AXE_PATH="$RUNNER_TEMP/agent-browser/node_modules/axe-core/axe.min.js" node scripts/agent_browser.mjs
       - if: always()
         run: docker compose down -v
