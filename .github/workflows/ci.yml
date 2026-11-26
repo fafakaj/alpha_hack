@@ -233,6 +233,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Один процесс готовит базу
+        run: python -m unittest scripts.test_compose_migrator
       - name: docker compose build
         run: docker compose build
 
