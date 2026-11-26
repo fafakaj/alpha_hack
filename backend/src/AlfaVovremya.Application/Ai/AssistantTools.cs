@@ -196,6 +196,14 @@ public sealed class ApplicationsTool(LoanApplicationService applications) : IAss
     public async Task<ToolResult> ExecuteAsync(AssistantContext ctx, JsonElement args, CancellationToken ct)
     {
         var list = await applications.ListByCompanyAsync(ctx.Inn, ct);
+        if (ToolJson.Bool(args, "trancheAdvice"))
+        {
+            var number = ToolJson.Str(args, "number");
+            var matches = list.Where(a => number is null ? a.TrancheAdvice is not null : a.Number.ToString() == number)
+                .Take(2).ToList();
+            var explanation = matches.Count == 1 ? TrancheExplanation.For(matches[0]) : null;
+            return new ToolResult(ToolJson.Serialize(new { explanation, ambiguous = matches.Count > 1 }), Label);
+        }
         var json = ToolJson.Serialize(list.Take(5).Select(a => new
         {
             number = $"A-{a.Number}",

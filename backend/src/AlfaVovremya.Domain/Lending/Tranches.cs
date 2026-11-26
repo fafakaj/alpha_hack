@@ -80,8 +80,11 @@ public enum TrancheAdvice
     Either,
 }
 
+/// <summary>Исходные условия для повторного расчёта совета.</summary>
+public sealed record TrancheAdviceInputs(decimal Rate, DateOnly Date, bool NeedAllNow, IReadOnlyList<PlannedTranche>? Plan);
+
 /// <summary>Совет «частями или одной суммой» и числа, на которых он держится. IsExample — дат клиент не вводил, план показан для примера.</summary>
-public sealed record TrancheAdviceResult(TrancheAdvice Advice, IReadOnlyList<PlannedTranche> Plan, bool IsExample, decimal InterestSingle, decimal InterestParts, decimal UndrawnFee, decimal Benefit, IReadOnlyList<string> Reasons);
+public sealed record TrancheAdviceResult(TrancheAdvice Advice, IReadOnlyList<PlannedTranche> Plan, bool IsExample, decimal InterestSingle, decimal InterestParts, decimal UndrawnFee, decimal Benefit, IReadOnlyList<string> Reasons, TrancheAdviceInputs? Inputs = null);
 
 public enum TrancheAdviceChoice
 {
@@ -91,7 +94,7 @@ public enum TrancheAdviceChoice
 }
 
 /// <summary>Что показали и что сделали с советом — для метрик и журнала.</summary>
-public sealed record TrancheAdviceRecord(TrancheAdvice Advice, decimal Benefit, TrancheAdviceChoice Choice, string? Reason = null)
+public sealed record TrancheAdviceRecord(TrancheAdvice Advice, decimal Benefit, TrancheAdviceChoice Choice, string? Reason = null, TrancheAdviceInputs? Inputs = null)
 {
     public string AdviceText => Advice switch { TrancheAdvice.Parts => "частями", TrancheAdvice.Single => "одной суммой", _ => "без разницы" };
     public string ChoiceText => Choice switch { TrancheAdviceChoice.Applied => "применён", TrancheAdviceChoice.Changed => "план изменён", _ => "отклонён" };

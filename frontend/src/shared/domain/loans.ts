@@ -145,5 +145,5 @@ export function adviceRecord(advice: TrancheAdvice | undefined, plan: PlannedTra
   if (!advice) return undefined;
   const followed = advice.advice === 'EITHER' || (advice.advice === 'PARTS') === (plan !== null);
   const choice = followed ? (plan && changed ? 'CHANGED' : 'APPLIED') : 'DECLINED';
-  return { advice: advice.advice, benefit: advice.benefit, choice, reason: choice === 'DECLINED' ? reason.trim() || undefined : undefined };
+  return { advice: advice.advice, benefit: advice.benefit, ...(advice.inputs && { inputs: advice.inputs }), choice, reason: choice === 'DECLINED' ? reason.trim() || undefined : undefined };
 }

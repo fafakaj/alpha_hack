@@ -22068,6 +22068,19 @@
           "choiceText": {
             "type": "string",
             "nullable": true
+          },
+          "inputs": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/TrancheAdviceInputs"
+              }
+            ]
           }
         }
       },
@@ -22221,6 +22234,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "inputs": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/TrancheAdviceInputs"
+              }
+            ]
           }
         }
       },
@@ -23010,6 +23036,43 @@
           "impressionId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TrancheAdviceInputs": {
+        "required": [
+          "rate",
+          "date",
+          "needAllNow",
+          "plan"
+        ],
+        "type": "object",
+        "properties": {
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "double"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "needAllNow": {
+            "type": "boolean"
+          },
+          "plan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedTranche"
+            },
+            "nullable": true
           }
         }
       }

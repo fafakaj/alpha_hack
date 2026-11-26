@@ -4,6 +4,7 @@ using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
@@ -84,6 +85,34 @@ public class AiTests
     }
 
     private static string Inn(string persona) => SeedPersonas.Get(persona).Inn;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task J2_R19_client_hears_only_reproducible_tranche_advice(bool forged)
+    {
+        const string purpose = "Расширение производства";
+        var inputs = new TrancheAdviceInputs(.275m, DateOnly.FromDateTime(_clock.GetUtcNow().AddDays(-1).DateTime), false, null);
+        var result = TrancheAdvisor.Advise(ProductCode.Growth, 10_000_000, 36, inputs.Rate, purpose, inputs.Date)!;
+        var command = new SubmitApplicationCommand(ProductCode.Growth, 10_000_000, 36, purpose, false, false,
+            new ConsentSet(true, true, true), ApplicationSource.Manual,
+            TrancheAdvice: new(result.Advice, forged ? result.Benefit + 1 : result.Benefit, TrancheAdviceChoice.Applied, Inputs: inputs));
+        var app = await _applications.SubmitAsync(Inn("coffee"), command, "Клиент", null, CancellationToken.None);
+        var llm = new ScriptedLlm(ScriptedLlm.Say("Получите весь кредит одной суммой за 99 ₽."));
+        var reply = await Assistant(llm).AskAsync(Inn("coffee"), $"Как брать транши по A-{app.Number}?", [], CancellationToken.None);
+        Assert.Equal("rules", reply.Mode);
+        if (forged)
+        {
+            Assert.Contains("расчёта траншей нет", reply.Text);
+            Assert.Empty(llm.Requests);
+        }
+        else
+        {
+            Assert.Contains("получать деньги частями", reply.Text);
+            Assert.Contains($"{result.Benefit:N2}", reply.Text);
+            Assert.Single(llm.Requests);
+        }
+    }
 
     [Fact]
     public async Task Rules_mode_answers_cash_gap_question_with_radar_offer()

@@ -130,6 +130,7 @@ export interface PlannedTranche {
   document: string;
 }
 export interface TrancheAdvice {
+  inputs?: { rate: number; date: string; needAllNow: boolean; plan?: PlannedTranche[] | null };
   advice: 'PARTS' | 'SINGLE' | 'EITHER';
   plan: PlannedTranche[];
   isExample: boolean;
@@ -140,6 +141,7 @@ export interface TrancheAdvice {
   reasons: string[];
 }
 export interface TrancheAdviceRecord {
+  inputs?: TrancheAdvice['inputs'];
   advice: TrancheAdvice['advice'];
   benefit: number;
   choice: 'APPLIED' | 'CHANGED' | 'DECLINED';

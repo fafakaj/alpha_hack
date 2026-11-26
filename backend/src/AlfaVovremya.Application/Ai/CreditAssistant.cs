@@ -62,6 +62,13 @@ public sealed partial class CreditAssistant(
         if (preview is not null && runs.Count > 0)
             await preview(new AssistantReply(ComposeWithRules(question, runs), "rules", null, steps.ToArray(), Distinct(actions)));
 
+        if (TrancheExplanation.Mentions(question))
+        {
+            // Уточнение номера или отсутствие расчёта не требуют обращения к модели.
+            if (runs.FirstOrDefault()?.Result is not { ValueKind: JsonValueKind.Object } data
+                || !data.TryGetProperty("explanation", out var explanation) || explanation.ValueKind != JsonValueKind.String)
+                return new AssistantReply(ComposeWithRules(question, runs), "rules", null, steps, Distinct(actions));
+        }
         if (await llm.IsAvailableAsync(ct))
         {
             try
@@ -83,6 +90,11 @@ public sealed partial class CreditAssistant(
     private static List<PlannedCall> Plan(string question)
     {
         var q = question.ToLowerInvariant();
+        if (TrancheExplanation.Mentions(q))
+        {
+            var match = Regex.Match(q, @"\b[aа]-(\d+)\b");
+            return [new(ApplicationsTool.ToolName, new { trancheAdvice = true, number = match.Success ? match.Groups[1].Value : null })];
+        }
         if (Has(q, "предложен", "предложить", "можете предложи", "для меня одобр")) return [new(OffersTool.ToolName, new { })];
         if (Has(q, "заявк", "заявок", "статус", "рассмотрен", "рассматрива", "одобрил", "где мо")) return [new("get_my_applications", new { })];
         if (Has(q, "почему", "отказ", "причин")) return [new("get_my_applications", new { })];
@@ -181,7 +193,8 @@ public sealed partial class CreditAssistant(
         var text = LlmText.Clean(response.Content);
         if (text.Length == 0) throw new LlmUnavailableException("Пустой ответ модели");
         // Модель потеряла или исказила цифры либо добавила своё — показываем проверенный черновик, а не убедительную ошибку
-        if (!FactGuard.KeepsNumbers(draft, text))
+        if (!FactGuard.KeepsNumbers(draft, text)
+            || (TrancheExplanation.Mentions(question) || TrancheExplanation.Mentions(text)) && !TrancheExplanation.Preserves(draft, text))
         {
             metrics.Blocked([AnswerViolation.UnknownNumber]);
             logger.LogWarning("Ответ LLM не прошёл проверку фактов, используем черновик правил");
@@ -214,7 +227,7 @@ public sealed partial class CreditAssistant(
                 var text = LlmText.Clean(response.Content);
                 if (text.Length == 0) throw new LlmUnavailableException("Пустой ответ модели");
                 // Черновика правил здесь нет — сверяем с результатами инструментов, которые модель вызвала сама
-                if (!PassesGates(text, FactsFrom(ctx, runs)))
+                if (TrancheExplanation.Mentions(text) || !PassesGates(text, FactsFrom(ctx, runs)))
                     return new AssistantReply(ComposeWithRules(question, runs), "rules", null, steps, Distinct(actions));
                 return new AssistantReply(text, "llm", llm.Model, steps, Distinct(actions));
             }
@@ -268,6 +281,9 @@ public sealed partial class CreditAssistant(
 
         switch (run.Name)
         {
+            case ApplicationsTool.ToolName when run.Result.ValueKind == JsonValueKind.Object && run.Result.TryGetProperty("explanation", out var explanation):
+                return explanation.GetString() ?? (run.Result.GetProperty("ambiguous").GetBoolean()
+                    ? "Укажите номер заявки, чтобы открыть её расчёт." : "По этой заявке подтверждённого расчёта траншей нет.");
             case "get_my_applications" when Has(q, "почему", "отказ", "причин"):
             {
                 var withDecision = run.Result.EnumerateArray().FirstOrDefault(a => a.TryGetProperty("decision", out var d) && d.ValueKind == JsonValueKind.Object);

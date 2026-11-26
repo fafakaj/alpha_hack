@@ -9,6 +9,7 @@ using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
 using AlfaVovremya.TestKit;
@@ -359,6 +360,32 @@ public class AgentChannelTests
 
     private AgentCopilot Copilot(ILlmClient llm) => new(_drafts,
         new CompanyInsightsService(_gateway, new CashflowForecaster(), new DecisionEngine(), _clock, _repository), llm, _clock, NullLogger<AgentCopilot>.Instance);
+
+    [Fact]
+    public async Task J2_R19_agent_cannot_reverse_the_tranche_recommendation_or_invent_one()
+    {
+        await GrantAsync(Agent, "coffee");
+        var inn = Inn("coffee");
+        var terms = new DraftTerms(ProductCode.Growth, 10_000_000, 36, "Расширение производства", false, false);
+        var result = TrancheAdvisor.Advise(terms.Product, terms.Amount, terms.TermMonths, ProductCatalog.Get(terms.Product).BaseRate,
+            terms.Purpose, DateOnly.FromDateTime(_clock.GetUtcNow().DateTime))!;
+        var recorded = new TrancheAdviceRecord(result.Advice, result.Benefit, TrancheAdviceChoice.Applied);
+        var draft = await _drafts.CreateAsync(Agent, inn, terms with { TrancheAdvice = recorded }, null, Ct);
+        var rules = (await Copilot(new DisabledLlmClient()).HintAsync(Agent, inn, draft.Id, Ct)).Points;
+        Assert.Contains(rules, p => p.Contains("получать деньги частями") && p.Contains($"{result.Benefit:N2}"));
+        var verified = string.Join('\n', rules.Select(p => "- " + p.Replace("Совет по заявке ", "Рекомендация по заявке ")));
+        Assert.Equal("llm", (await Copilot(new ScriptedLlm(ScriptedLlm.Say(verified))).HintAsync(Agent, inn, draft.Id, Ct)).Mode);
+        var altered = string.Join('\n', rules.Select(p => "- " + p.Replace("получать деньги частями", "получить деньги одной суммой")));
+        var reply = await Copilot(new ScriptedLlm(ScriptedLlm.Say(altered))).HintAsync(Agent, inn, draft.Id, Ct);
+        Assert.Equal("rules", reply.Mode);
+        Assert.Equal(rules, reply.Points);
+
+        var express = await _drafts.CreateAsync(Agent, inn, Express, null, Ct);
+        var plain = (await Copilot(new DisabledLlmClient()).HintAsync(Agent, inn, express.Id, Ct)).Points;
+        var invented = string.Join('\n', plain.Select(p => "- " + p + " Получайте кредит несколькими платежами."));
+        var guarded = await Copilot(new ScriptedLlm(ScriptedLlm.Say(invented))).HintAsync(Agent, inn, express.Id, Ct);
+        Assert.Equal(plain, guarded.Points);
+    }
 
     [Fact]
     public async Task Hint_works_without_llm_and_respects_access()

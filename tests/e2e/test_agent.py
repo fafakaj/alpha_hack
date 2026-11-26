@@ -90,6 +90,45 @@ def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_
     assert len(commissions) == 1 and commissions[0]["amount"] > 0
 
 
+@pytest.mark.browser
+@pytest.mark.parametrize("model", ["loading", "slow", "offline", "oom"])
+def test_agent_can_send_while_hint_is_unavailable(page, agent, coffee, active_draft, model):
+    # verifies: J8-R9
+    draft, path = active_draft
+    completed_checks(agent, path, draft["agent"]["revision"])
+    page.goto(WEB + "/agent/")
+    page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
+    slow_requests = []
+    errors = {"loading": "Модель загружается", "oom": "Модели не хватило памяти", "offline": "Нет связи с сервером."}
+
+    def simulate_hint(route):
+        if model == "slow":
+            slow_requests.append(route)  # Оставляем запрос открытым во время отправки заявки.
+        elif model == "offline":
+            route.abort("failed")
+        else:
+            route.fulfill(status=503, json={"detail": errors[model]})
+
+    page.route("**/hint", simulate_hint)
+    page.goto(WEB + path)
+    with page.expect_request("**/hint"):
+        page.get_by_role("button", name="Что подготовить").click()
+    if model == "slow":
+        expect(page.get_by_role("button", name="Остановить подсказку")).to_be_visible()
+    else:
+        expect(page.get_by_text(errors[model], exact=False)).to_be_visible()
+    page.get_by_role("checkbox", name="Я ознакомился с предупреждениями").check()
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and response.url.split("?")[0].endswith(path + "/send")) as sent:
+        page.get_by_role("button", name="Отправить клиенту", exact=True).click()
+    assert sent.value.ok
+    received = coffee.application(draft)
+    assert (received["id"], received["status"]) == (draft["id"], "AWAITING_CLIENT")
+    submitted = coffee.post(f"{coffee.base}/applications/{draft['id']}/confirm",
+                            {"revision": received["agent"]["revision"], "consents": CONSENTS})
+    assert (submitted["id"], submitted["status"]) == (draft["id"], "SUBMITTED")
+
+
 def test_agent_sees_only_status_before_and_after_loan_closure(agent, coffee, active_draft):
     # verifies: J3-R20
     draft, path = active_draft

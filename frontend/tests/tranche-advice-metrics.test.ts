@@ -16,6 +16,13 @@ describe('J2-R20. Исход совета при подаче', () => {
     const entered = plan.map(row => ({ ...row }));
     expect(adviceRecord(advice, entered, !sameTranchePlan(entered, plan))?.choice).toBe('APPLIED');
   });
+  it('J2-R19. Сохраняет условия расчёта, даже если клиент изменил план', () => {
+    const inputs = { rate: 0.17, date: '2026-11-25', needAllNow: false, plan };
+    const edited = [plan[0], { ...plan[1], month: 4 }];
+    const record = adviceRecord({ ...advice, inputs }, edited, true);
+    expect(record?.inputs).toEqual(inputs);
+    expect(record?.choice).toBe('CHANGED');
+  });
   it('учитывает изменение даты отдельно от принятия', () => {
     const edited = [plan[0], { ...plan[1], month: 4 }];
     expect(adviceRecord(advice, edited, !sameTranchePlan(edited, plan))?.choice).toBe('CHANGED');

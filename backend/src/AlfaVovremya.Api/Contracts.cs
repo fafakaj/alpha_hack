@@ -36,9 +36,10 @@ public sealed record TrancheAdviceRequest(ProductCode Product, decimal Amount, i
         var product = ProductCatalog.Get(Product);
         product.EnsureTermsAllowed(Amount, TermMonths);
         if (Rate is < 0.01m or > 1m) throw new DomainException("Ставка — от 1% до 100%");
-        var advice = TrancheAdvisor.Advise(Product, Amount, TermMonths, Rate ?? product.BaseRate, (Purpose ?? "").Trim(),
-            DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Plan, NeedAllNow);
-        return advice is null ? Results.NoContent() : Results.Ok(advice);
+        var inputs = new TrancheAdviceInputs(Rate ?? product.BaseRate, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), NeedAllNow, Plan);
+        var advice = TrancheAdvisor.Advise(Product, Amount, TermMonths, inputs.Rate, (Purpose ?? "").Trim(),
+            inputs.Date, inputs.Plan, inputs.NeedAllNow);
+        return advice is null ? Results.NoContent() : Results.Ok(advice with { Inputs = inputs });
     }
 }
 

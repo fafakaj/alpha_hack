@@ -45,7 +45,9 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
                     .ToList();
                 var source = string.Join('\n', rules);
                 // Пункты не потеряны, цифры не потеряны и не выдуманы — иначе показываем проверенные правила
-                if (points.Count == rules.Count && FactGuard.KeepsNumbers(source, text) && FactGuard.KeepsNumbers(text, source))
+                if (points.Count == rules.Count && FactGuard.KeepsNumbers(source, text) && FactGuard.KeepsNumbers(text, source)
+                    && points.Zip(rules).All(pair => !TrancheExplanation.Mentions(pair.First) && !TrancheExplanation.Mentions(pair.Second)
+                        || TrancheExplanation.Preserves(pair.Second, pair.First)))
                     return new AiPoints(points, "llm", llm.Model);
                 logger.LogWarning("Подсказка агенту не прошла проверку фактов, используем правила");
             }
@@ -61,6 +63,7 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
     {
         var step = NextSteps.For(a, ActorRole.Agent, clock.GetUtcNow());
         var points = new List<string> { $"{step.Title}: {step.Hint}" };
+        if (TrancheExplanation.For(a) is { } explanation) points.Add(explanation);
         if (StatusTransitions.NotSent.Contains(a.Status))
         {
             var product = ProductCatalog.Get(a.Product);
