@@ -54,54 +54,7 @@ a {
   color: inherit;
 }
 
-/* ---------- Демо-панель ---------- */
-.demo-bar {
-  background: #121213;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 13px;
-  padding: 8px 24px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  align-items: center;
-}
-.demo-bar b {
-  color: #fff;
-}
-.demo-bar select,
-.demo-bar button {
-  font: inherit;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.demo-bar select option {
-  color: #000;
-}
-.demo-bar .seg {
-  display: inline-flex;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-.demo-bar .seg button {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.demo-bar .seg button.on {
-  background: #fff;
-  color: #121213;
-}
-.demo-bar .warn {
-  color: #ffbf70;
-}
-.demo-bar .spacer {
-  flex: 1;
-}
+
 
 /* ---------- Шапка ---------- */
 .header {
@@ -805,9 +758,6 @@ textarea.uw-comment {
   }
   .page {
     padding: 20px 16px 48px;
-  }
-  .demo-bar {
-    padding: 8px 16px;
   }
   .prefilled {
     grid-template-columns: 1fr;

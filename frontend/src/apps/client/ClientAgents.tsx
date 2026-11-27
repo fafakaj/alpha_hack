@@ -6,8 +6,10 @@ import { formatDate, formatRub } from '../../shared/domain/money';
 import type { LoanApplication } from '../../shared/domain/types';
 import { usePersona } from '../../shared/state/usePersona';
 import { useStore } from '../../shared/state/store';
+import { GatedNativeButton } from '../../shared/access/Gated';
 import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
 import { EmptyState, SkeletonRows } from '../../shared/ui/Loading';
+import { productById } from '../../shared/domain/products';
 
 interface Mandate {
   id: string;
@@ -52,71 +54,111 @@ export function ClientAgents() {
     }
   }
   return (
-    <main className="page stack">
+    <main className="page stack agents-page">
       <h1>Агенты</h1>
-      <section className="card stack">
-        <h2>Заявки на подтверждение</h2>
+      <section className="card agents-card">
+        <header className="agents-head">
+          <h2>Заявки на подтверждение</h2>
+          {awaiting.length > 0 && <span className="notif-count">{awaiting.length}</span>}
+        </header>
+        <p className="agents-lead">Агент подготовил заявку. В банк она уйдёт только после вашей проверки и согласий.</p>
         {awaiting.length ? (
-          awaiting.map((a) => (
-            <Link key={a.id} to={'/app/applications/' + a.id}>
-              {a.number} · {formatRub(a.amount)} · {a.agent?.name}
-            </Link>
-          ))
+          <ul className="agents-apps">
+            {awaiting.map((a) => (
+              <li key={a.id}>
+                <Link to={'/app/applications/' + a.id} className="agents-app">
+                  <span className="notif-icon application" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5m-5 4h5" />
+                    </svg>
+                  </span>
+                  <span className="agents-app-main">
+                    <b>{productById(a.productId).name} · {a.number}</b>
+                    <small>{a.agent ? 'Подготовил ' + a.agent.name + (a.agent.organization ? ', ' + a.agent.organization : '') : 'Подготовил агент'}</small>
+                  </span>
+                  <span className="agents-app-sum">{formatRub(a.amount)}</span>
+                  <span className="agents-app-go">Проверить</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         ) : (
           <EmptyState compact><p>Заявок на подтверждение пока нет.</p></EmptyState>
         )}
       </section>
-      <section className="card stack">
-        <h2>Доступ к вашей компании</h2>
-        <p>Агент получает вознаграждение от банка. Вы сами даёте согласия и подписываете оферту.</p>
+      <section className="card agents-card">
+        <header className="agents-head">
+          <h2>Доступ к вашей компании</h2>
+        </header>
+        <p className="agents-lead">Агент получает вознаграждение от банка. Вы сами даёте согласия и подписываете оферту.</p>
         {(error || mandates.error) && (
-          <p role="alert">
-            {error || mandates.error} <button onClick={mandates.refresh}>Обновить</button>
+          <p role="alert" className="notif-error">
+            {error || mandates.error}{' '}
+            <button type="button" className="notif-btn" onClick={mandates.refresh}>Обновить</button>
           </p>
         )}
         {!mandates.data && !mandates.error && <SkeletonRows rows={2} label="Загружаем доступы…" />}
         {mandates.data?.length === 0 && <EmptyState compact><p>Запросов доступа пока нет.</p></EmptyState>}
         {mandates.data?.map((m) => (
-          <article key={m.id} className="stack">
-            <h3>
-              {m.agentName} · {m.agentOrganization}
-            </h3>
-            <p>
-              {statuses[m.status]} ·{' '}
-              {m.status === 'PENDING' ? 'срок после подтверждения: ' + m.termDays + ' дн.' : 'до ' + formatDate(m.validUntil)}
-            </p>
-            <p>Права агента: {m.rights.map((r) => rights[r] ?? r).join(', ')}.</p>
+          <article key={m.id} className="mandate">
+            <div className="mandate-who">
+              <span className="mandate-avatar" aria-hidden="true">{initials(m.agentName)}</span>
+              <div>
+                <h3>{m.agentName}</h3>
+                <span className="mandate-org">{m.agentOrganization}</span>
+              </div>
+              <span className={`mandate-status ${m.status.toLowerCase()}`}>{statuses[m.status] ?? m.status}</span>
+            </div>
+            <dl className="mandate-facts">
+              <div>
+                <dt>{m.status === 'PENDING' ? 'Срок после подтверждения' : 'Действует до'}</dt>
+                <dd>{m.status === 'PENDING' ? m.termDays + ' дн.' : formatDate(m.validUntil)}</dd>
+              </div>
+              <div>
+                <dt>Права агента</dt>
+                <dd className="mandate-rights">
+                  {m.rights.map((r) => (
+                    <span key={r}>{rights[r] ?? r}</span>
+                  ))}
+                </dd>
+              </div>
+            </dl>
             {m.renewal && (
-              <div className="stack">
+              <div className="mandate-renewal">
                 <p>Агент просит продлить доступ до {formatDate(m.renewal.proposedUntil)} с теми же правами.</p>
-                <div className="row">
-                  <button disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: true })}>
+                <div className="mandate-actions">
+                  <button type="button" className="btn-main" disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: true })}>
                     Подтвердить продление
                   </button>
-                  <button disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: false })}>
+                  <button type="button" className="btn-soft" disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: false })}>
                     Отклонить продление
                   </button>
                 </div>
               </div>
             )}
-            <div className="row">
-              {m.status === 'PENDING' && (
-                <button disabled={busy} onClick={() => void respond(m.id, 'confirm')}>
-                  Подтвердить доступ
-                </button>
-              )}
-              {['ACTIVE', 'PENDING'].includes(m.status) && (
-                <button disabled={busy} onClick={() => void respond(m.id, 'revoke')}>
+            {['ACTIVE', 'PENDING'].includes(m.status) && (
+              <div className="mandate-actions">
+                {m.status === 'PENDING' && (
+                  <button type="button" className="btn-main" disabled={busy} onClick={() => void respond(m.id, 'confirm')}>
+                    Подтвердить доступ
+                  </button>
+                )}
+                <button type="button" className={m.status === 'ACTIVE' ? 'btn-danger' : 'btn-soft'} disabled={busy} onClick={() => void respond(m.id, 'revoke')}>
                   {m.status === 'ACTIVE' ? 'Отозвать доступ' : 'Отклонить запрос'}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </article>
         ))}
       </section>
       <Notifications base={base} />
     </main>
   );
+}
+
+/** Инициалы агента для аватара: «Ирина Соколова» → ИС */
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }
 
 const consents = [
@@ -155,42 +197,57 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
     }
   }
   return (
-    <section className="card stack">
+    <section className="card stack agent-review">
       <h2>Проверьте заявку перед отправкой</h2>
-      <p>
+      <p className="agent-review-who">
         {a.agent?.name} · {a.agent?.organization}. Агент получает вознаграждение от банка.
       </p>
-      <p>
-        Редакция {a.agent?.revision}. Сумма {formatRub(a.amount)}, срок {a.termMonths} мес. Цель: {a.purpose}.
-      </p>
-      {checks.data && <p>{checks.data.summary}</p>}
+      <dl className="agent-review-terms">
+        <div><dt>Сумма</dt><dd>{formatRub(a.amount)}</dd></div>
+        <div><dt>Срок</dt><dd>{a.termMonths} мес.</dd></div>
+        <div><dt>Цель</dt><dd>{a.purpose}</dd></div>
+        <div><dt>Редакция</dt><dd>{a.agent?.revision}</dd></div>
+      </dl>
+      {checks.data && <p className="agent-review-checks">{checks.data.summary}</p>}
       <AgentPlanSummary plan={a.tranches} advice={a.trancheAdvice}/>
       {a.events
         .filter((e) => e.role === 'AGENT' && e.note?.startsWith(`Изменения: редакция ${a.agent?.revision},`))
         .map((e, i) => (
           <p key={i}>{e.note}</p>
         ))}
-      <fieldset>
+      <fieldset className="agent-review-consents">
         <legend>Ваши согласия</legend>
         {consents.map(([key, label]) => (
-          <label key={key} style={{ display: 'block' }}>
-            <input type="checkbox" checked={!!signed[key]} onChange={(e) => setSigned({ ...signed, [key]: e.target.checked })} />{' '}
+          <label key={key}>
+            <input type="checkbox" checked={!!signed[key]} onChange={(e) => setSigned({ ...signed, [key]: e.target.checked })} />
             {label}
           </label>
         ))}
       </fieldset>
-      <button disabled={busy || !consents.every(([key]) => signed[key])} onClick={() => void act('confirm')}>
+      <GatedNativeButton
+        type="button"
+        className="btn-main"
+        disabled={busy}
+        reason={consents.every(([key]) => signed[key]) ? null : 'Отметьте все согласия, чтобы отправить заявку в банк'}
+        onClick={() => void act('confirm')}
+      >
         {a.tranches?.length ? 'Подтвердить план и отправить в банк' : 'Подтвердить и отправить в банк'}
-      </button>
-      <label>
+      </GatedNativeButton>
+      <label className="agent-review-comment">
         Что исправить агенту
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={300} />
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={300} placeholder="Например: срок 36 месяцев вместо 24" />
       </label>
-      <div className="row">
-        <button disabled={busy || !comment.trim()} onClick={() => void act('return')}>
+      <div className="row agent-review-actions">
+        <GatedNativeButton
+          type="button"
+          className="btn-soft"
+          disabled={busy}
+          reason={comment.trim() ? null : 'Напишите, что исправить, и агент получит заявку обратно'}
+          onClick={() => void act('return')}
+        >
           Вернуть агенту
-        </button>
-        <button disabled={busy} onClick={() => void act('cancel')}>
+        </GatedNativeButton>
+        <button type="button" className="btn-danger" disabled={busy} onClick={() => void act('cancel')}>
           Отклонить заявку
         </button>
       </div>

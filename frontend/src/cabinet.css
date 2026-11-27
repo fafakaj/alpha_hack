@@ -10,42 +10,18 @@
 body {
   background: #f4f5f7;
 }
-.demo-bar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  padding: 7px 20px;
-  font-size: 12.5px;
-}
-.api-dot::before {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: 6px;
-  background: #9a9ba1;
-}
-.api-dot.ok::before {
-  background: #0cc44d;
-}
-.api-dot.bad {
-  color: #ffbf70;
-}
-.api-dot.bad::before {
-  background: #ef3124;
-}
+
 
 /* ---------- Каркас ---------- */
 .shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  min-height: calc(100vh - 38px);
+  min-height: calc(100vh - var(--demo-h, 0px));
 }
 .sidebar {
   position: sticky;
-  top: 38px;
-  height: calc(100vh - 38px);
+  top: var(--demo-h, 0px);
+  height: calc(100vh - var(--demo-h, 0px));
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -312,6 +288,8 @@ body {
 }
 
 /* ---------- Ассистент ---------- */
+/* Кнопка ассистента — круглая мордочка в правом нижнем углу, не заходит в меню.
+   Подпись «Спросить Альфакота» выезжает при наведении и при фокусе с клавиатуры */
 .assistant-fab {
   position: fixed;
   right: 28px;
@@ -319,27 +297,50 @@ body {
   z-index: 40;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 22px;
+  padding: 5px;
   border: 0;
   border-radius: 999px;
   background: #0b0b0c;
   color: #fff;
   font: inherit;
+  font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(11, 11, 12, 0.18);
+  box-shadow:
+    0 10px 28px rgba(11, 11, 12, 0.22),
+    0 0 0 4px rgba(255, 255, 255, 0.9);
   transition:
     transform 0.25s,
-    opacity 0.25s;
+    opacity 0.25s,
+    background 0.2s,
+    padding 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
   animation: fabIn 0.6s 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 .assistant-fab .mascot-face {
-  margin: -8px 0 -8px -10px;
+  width: 50px !important;
+  height: 50px !important;
 }
-.assistant-fab:hover {
-  background: #2a2a2d;
-  transform: translateY(-3px);
+.assistant-fab span {
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    max-width 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.2s,
+    margin 0.3s;
+}
+.assistant-fab:hover,
+.assistant-fab:focus-visible {
+  background: #1d1d20;
+  padding-right: 20px;
+  transform: translateY(-2px);
+}
+.assistant-fab:hover span,
+.assistant-fab:focus-visible span {
+  max-width: 220px;
+  opacity: 1;
+  margin-left: 12px;
 }
 .assistant-fab.hidden {
   opacity: 0;
@@ -2064,23 +2065,6 @@ body {
 .content .page {
   padding-bottom: 112px;
 }
-/* На десктопе кнопка ассистента стоит в боковом меню над профилем и не ложится на правую колонку при прокрутке.
-   На низком окне места в меню нет — кнопка остаётся плавающей справа */
-@media (min-width: 901px) and (min-height: 540px) {
-  .assistant-fab {
-    left: 18px;
-    right: auto;
-    bottom: 120px;
-    width: 224px;
-    justify-content: center;
-    padding: 14px 12px;
-    font-size: 15px;
-    white-space: nowrap;
-  }
-  .content .page {
-    padding-bottom: 48px;
-  }
-}
 @media (max-width: 900px) {
   /* На телефоне меню — строка иконок с короткими подписями. minmax(0, …): колонка не растёт по содержимому шире экрана */
   .shell {
@@ -2112,52 +2096,16 @@ body {
   .assistant-fab {
     right: 16px;
     bottom: 16px;
-    padding: 14px;
+  }
+  .assistant-fab .mascot-face {
+    width: 44px !important;
+    height: 44px !important;
   }
   .assistant-fab span {
     display: none;
   }
   .content .page {
     padding-bottom: 96px;
-  }
-}
-/* Группа настроек демо-панели: на широком экране — часть строки панели */
-.demo-controls {
-  display: contents;
-}
-.demo-toggle {
-  display: none;
-}
-@media (max-width: 640px) {
-  /* Демо-панель на телефоне свёрнута в строку высотой до 48px: «Демо-настройки ▾» и статус API */
-  .demo-bar {
-    gap: 8px 12px;
-    min-height: 0;
-  }
-  .demo-bar > b,
-  .demo-bar .demo-reset {
-    display: none;
-  }
-  .demo-bar .demo-toggle {
-    display: inline-block;
-  }
-  .demo-controls {
-    display: none;
-  }
-  .demo-bar.open .demo-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 14px;
-    align-items: center;
-    flex-basis: 100%;
-    order: 3;
-  }
-  .demo-bar.open .demo-reset {
-    display: inline-block;
-    order: 4;
-  }
-  .demo-bar select {
-    max-width: 200px;
   }
 }
 .collateral-fields {
@@ -2399,3 +2347,800 @@ body {
   line-height: 1.35;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
 }
+
+/* ---------- Демо-панель ----------
+   Светлая полупрозрачная полоса в цветах кабинета: метка «Демо», плашка компании с буквой-аватаром,
+   переключатель «Кабинет клиента / Бэк-офис» с белым ползунком и статус API с мягкой пульсацией */
+body:has(.demo-bar) {
+  --demo-h: 52px;
+}
+.demo-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  height: var(--demo-h, 52px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  border-bottom: 1px solid rgba(11, 11, 12, 0.07);
+  color: #3c3c43;
+  font-size: 13px;
+}
+.demo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 999px;
+  background: #fff0ee;
+  color: #c8251a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.demo-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef3124;
+  box-shadow: 0 0 0 3px rgba(239, 49, 36, 0.18);
+}
+.demo-controls {
+  display: contents;
+}
+.demo-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  opacity: 0.5;
+  transition: transform 0.25s;
+}
+.demo-company {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 14px 0 5px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #0b0b0c;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.demo-company:hover {
+  background: #e8e9ec;
+}
+.demo-company:focus-within {
+  box-shadow: 0 0 0 2px #0b0b0c;
+}
+.demo-avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #ff8a80, #ef3124);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.demo-company-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Нативный список растянут поверх плашки и прозрачен: выбор и чтение экранным диктором остаются штатными */
+.demo-company select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.demo-bar .seg {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 999px;
+  background: #f2f3f5;
+}
+.demo-bar .seg button {
+  position: relative;
+  z-index: 1;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6c72;
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.demo-bar .seg button:hover,
+.demo-bar .seg button.on {
+  color: #0b0b0c;
+}
+.demo-bar .seg button.on {
+  font-weight: 600;
+}
+.demo-bar .seg button:focus-visible {
+  outline: 2px solid #0b0b0c;
+  outline-offset: -2px;
+}
+.seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(11, 11, 12, 0.08),
+    0 3px 10px rgba(11, 11, 12, 0.08);
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.seg.bank .seg-thumb {
+  transform: translateX(100%);
+}
+/* Подпись переключателя @alfalab — размером со всю панель */
+.demo-bar .demo-switch,
+.demo-bar .demo-switch * {
+  font-size: 13px !important;
+  line-height: 18px !important;
+}
+.demo-bar .warn {
+  color: #a35c00;
+}
+.demo-bar .spacer {
+  flex: 1;
+}
+.api-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #3c3c43;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.api-dot::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9a9ba1;
+}
+.api-dot.ok {
+  background: #e8f8ee;
+  color: #0a6e2e;
+}
+.api-dot.ok::before {
+  background: #0cc44d;
+  animation: apiPulse 2.4s ease-out infinite;
+}
+.api-dot.bad {
+  background: #fff0ee;
+  color: #c2261c;
+}
+.api-dot.bad::before {
+  background: #ef3124;
+}
+@keyframes apiPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(12, 196, 77, 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgba(12, 196, 77, 0);
+  }
+}
+.demo-reset {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6c72;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.demo-reset:hover {
+  background: #f2f3f5;
+  color: #0b0b0c;
+}
+.demo-toggle {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .api-dot.ok::before {
+    animation: none;
+  }
+  .seg-thumb {
+    transition: none;
+  }
+}
+/* На телефоне панель свёрнута: метка, кнопка «Настройки» и статус API; остальное раскрывается по нажатию */
+@media (max-width: 640px) {
+  .demo-bar {
+    height: auto;
+    min-height: 52px;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 9px 14px;
+  }
+  .demo-bar .demo-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #f2f3f5;
+    color: #0b0b0c;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .demo-bar.open .demo-toggle .demo-chevron {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .demo-controls,
+  .demo-bar .demo-reset {
+    display: none;
+  }
+  .demo-bar.open .demo-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    flex-basis: 100%;
+    order: 3;
+    padding-bottom: 4px;
+  }
+  .demo-bar.open .demo-reset {
+    display: inline-block;
+    order: 4;
+  }
+  .demo-company-name {
+    max-width: 200px;
+  }
+}
+
+/* ---------- Кнопки карточек: главная, мягкая, опасная ---------- */
+.btn-main,
+.btn-soft,
+.btn-danger,
+.notif-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.15s;
+}
+.btn-main {
+  background: #ef3124;
+  color: #fff;
+}
+.btn-main:hover {
+  background: #d72a1e;
+}
+.btn-soft,
+.notif-btn {
+  background: #f2f3f5;
+  color: #0b0b0c;
+}
+.btn-soft:hover,
+.notif-btn:hover {
+  background: #e6e7ea;
+}
+.btn-danger {
+  background: #fff0ee;
+  color: #c2261c;
+}
+.btn-danger:hover {
+  background: #ffe1dd;
+}
+.btn-main:active,
+.btn-soft:active,
+.btn-danger:active,
+.notif-btn:active {
+  transform: scale(0.98);
+}
+.btn-main:disabled,
+.btn-soft:disabled,
+.btn-danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+.btn-main:focus-visible,
+.btn-soft:focus-visible,
+.btn-danger:focus-visible,
+.notif-btn:focus-visible,
+.notif-read:focus-visible,
+.notif-link:focus-visible,
+.agents-app:focus-visible {
+  outline: 2px solid #0b0b0c;
+  outline-offset: 2px;
+}
+.notif-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+/* ---------- Уведомления ---------- */
+.notif-card,
+.agents-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.notif-head,
+.agents-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+.notif-head h2,
+.agents-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 22px;
+}
+.notif-count {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #ef3124;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.notif-count.zero {
+  background: #f2f3f5;
+  color: #6b6c72;
+}
+.notif-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #fff0ee;
+  color: #c2261c;
+}
+.notif-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+.notif {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 12px;
+  border-radius: 16px;
+  transition: background 0.2s;
+}
+.notif + .notif::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 66px;
+  right: 12px;
+  border-top: 1px solid #eceef1;
+}
+.notif:hover {
+  background: #f7f8fa;
+}
+.notif:hover::before,
+.notif:hover + .notif::before {
+  border-color: transparent;
+}
+.notif-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #f2f3f5;
+  color: #3c3c43;
+}
+.notif-icon.agent {
+  background: #eef3ff;
+  color: #2f5bd3;
+}
+.notif-icon.signal {
+  background: #fff4e5;
+  color: #b25e00;
+}
+.notif-icon.payment {
+  background: #fff0ee;
+  color: #d42a1f;
+}
+.notif-icon.application {
+  background: #eaf7ef;
+  color: #0a7a33;
+}
+/* Новое уведомление — красная точка на иконке */
+.notif.unread .notif-icon::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ef3124;
+  box-shadow: 0 0 0 2px #fff;
+}
+.notif-top {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.notif-top b {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0b0b0c;
+}
+.notif-top time {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  color: #8a8b91;
+}
+.notif-body p {
+  margin: 4px 0 0;
+  color: #3c3c43;
+  line-height: 1.45;
+}
+.notif.read .notif-top b,
+.notif.read .notif-body p {
+  color: #6b6c72;
+}
+.notif.read .notif-top b {
+  font-weight: 500;
+}
+.notif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 10px;
+}
+.notif-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #0b0b0c;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.notif-link::after {
+  content: '→';
+  transition: transform 0.2s;
+}
+.notif-link:hover::after {
+  transform: translateX(3px);
+}
+.notif-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin: -6px -10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6b6c72;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.notif-read:hover {
+  background: #f2f3f5;
+  color: #0b0b0c;
+}
+
+/* ---------- Страница «Агенты» ---------- */
+.agents-lead {
+  margin: -6px 0 2px;
+  color: #6b6c72;
+}
+.agents-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agents-app {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #eceef1;
+  border-radius: 16px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+.agents-app:hover {
+  border-color: transparent;
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-1px);
+}
+.agents-app-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.agents-app-main b {
+  font-weight: 600;
+  color: #0b0b0c;
+}
+.agents-app-main small {
+  color: #6b6c72;
+  font-size: 13px;
+}
+.agents-app-sum {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0b0b0c;
+  white-space: nowrap;
+}
+.agents-app-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0b0b0c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.agents-app-go::after {
+  content: '→';
+}
+.mandate {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #eceef1;
+  border-radius: 18px;
+}
+.mandate-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mandate-who h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.mandate-org {
+  color: #6b6c72;
+  font-size: 14px;
+}
+.mandate-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #3b3b40, #0b0b0c);
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.mandate-status {
+  margin-left: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #6b6c72;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mandate-status.active {
+  background: #e8f8ee;
+  color: #0a6e2e;
+}
+.mandate-status.pending {
+  background: #fff4e5;
+  color: #9a5200;
+}
+.mandate-facts {
+  display: grid;
+  grid-template-columns: minmax(160px, auto) minmax(0, 1fr);
+  gap: 12px 32px;
+  margin: 0;
+}
+.mandate-facts dt {
+  margin-bottom: 6px;
+  color: #8a8b91;
+  font-size: 13px;
+}
+.mandate-facts dd {
+  margin: 0;
+  font-weight: 600;
+  color: #0b0b0c;
+}
+.mandate-rights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mandate-rights span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  font-size: 13px;
+  font-weight: 500;
+}
+.mandate-rights span::before {
+  content: '✓';
+  color: #0a7a33;
+  font-weight: 700;
+}
+.mandate-renewal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fff8ec;
+}
+.mandate-renewal p {
+  margin: 0;
+}
+.mandate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .agents-app {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .agents-app-sum {
+    grid-column: 2;
+  }
+  .agents-app-go {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .mandate-facts {
+    grid-template-columns: 1fr;
+  }
+  .mandate-who {
+    flex-wrap: wrap;
+  }
+  .mandate-status {
+    margin-left: 62px;
+  }
+  .notif-top {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .notif-top time {
+    margin-left: 0;
+  }
+  .notif-head h2,
+  .agents-head h2 {
+    font-size: 19px;
+  }
+}
+
+/* ---------- Клиент проверяет заявку агента ---------- */
+.agent-review { gap: 14px; }
+.agent-review h2 { margin: 0; }
+.agent-review p { margin: 0; }
+.agent-review-who { color: var(--text-2); }
+.agent-review-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.agent-review-terms div {
+  background: var(--bg, #f3f4f5);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+.agent-review-terms dt { font-size: 13px; color: var(--text-3); }
+.agent-review-terms dd { margin: 2px 0 0; font-weight: 600; }
+.agent-review-checks { font-size: 14px; color: var(--text-2); }
+.agent-review-consents {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 16px 12px;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.agent-review-consents legend { font-weight: 600; padding: 0 6px; }
+.agent-review-consents label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.agent-review-consents input { width: 18px; height: 18px; accent-color: var(--accent); }
+.agent-review-comment { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.agent-review-comment textarea {
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  min-height: 72px;
+  resize: vertical;
+}
+.agent-review-actions { align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }

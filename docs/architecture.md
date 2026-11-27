@@ -17,9 +17,9 @@
 | Конвейер | Transactional outbox в Postgres; worker берёт сообщения в аренду (`LockedUntil`, `FOR UPDATE SKIP LOCKED`), шаги идут параллельно вне транзакции, результат — короткая транзакция с xmin; повтор с backoff, кэш частичного снимка (повтор зовёт только упавшие источники), dead letter → «Требуют внимания» и перезапуск аналитиком; идемпотентные шаги | `Infrastructure/Pipeline` |
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
-| Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», содержимое документов с SHA-256 | `Infrastructure/Persistence` |
-| Тесты | <!--f:tests-->950<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->173<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->107<!--/f--> тестов фронта (Vitest); <!--f:e2e-->112<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
-| Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, объектное хранилище для файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
+| Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», SHA-256 документов; сами файлы и архив снимков лежат в S3-совместимом хранилище (SeaweedFS) | `Infrastructure/Persistence`, `Infrastructure/Documents` |
+| Тесты | <!--f:tests-->950<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->173<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->109<!--/f--> тестов фронта (Vitest); <!--f:e2e-->112<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, антивирусная проверка файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
 
@@ -111,11 +111,11 @@ sequenceDiagram
 | Сборка и lock | `packages.lock.json` (NuGet, `RestoreLockedMode`), `package-lock.json`, `requirements.txt` | Требование кейса о фиксации версий |
 | Frontend | **React 18 + TypeScript + Vite + `@alfalab/core-components`** (MIT) | Нативный вид продукта Альфы, см. §7 |
 | БД | PostgreSQL <!--f:postgres-->17.11<!--/f--> | JSONB для снимков ответов внешних источников, `SKIP LOCKED` для очереди |
-| Файлы | В PostgreSQL (`document_contents`, SHA-256) | Один сервис данных на демо; в пилоте — S3-совместимое хранилище |
-| Auth | Бэк-офис: вход сотрудника, bearer-токен Data Protection, роли `underwriter`, `marketing`. Кабинет: пароль компании → токен роли `client` с ИНН | Кейс запрещает SMS; подробно — §3 |
+| Файлы | S3-совместимое хранилище SeaweedFS (Apache-2.0), в PostgreSQL метаданные и SHA-256; если `Documents:Store` не `s3` (так в тестах), файлы пишутся в `document_contents` | База не растёт от файлов (J10), бакет закрыт снаружи |
+| Auth | Бэк-офис: вход сотрудника, bearer-токен Data Protection, роли `underwriter`, `manager`, `marketing`. Агент: свой вход и токен роли `agent`. Кабинет: пароль компании → токен роли `client` с ИНН | Кейс запрещает SMS; подробно — §3 |
 | ИИ | Ollama + Qwen3-4B-Instruct (Apache 2.0), ответ по JSON-схеме; без модели — правила | Только open-weights (ограничение кейса) |
 | ML | Python 3.13, scikit-learn, scipy: WoE + логрегрессия, валидация на SBA | `ml/`, воспроизводится `ml/train.py` |
-| Тесты | xUnit v3, Testcontainers (PostgreSQL), WebApplicationFactory, Vitest, e2e-скрипт, коллекция Postman; Playwright — скриптами вручную | См. §6 |
+| Тесты | xUnit v3, Testcontainers (PostgreSQL), WebApplicationFactory, Vitest, pytest + Playwright для e2e (изолированные компании, четыре потока, chaos), коллекция Postman | См. §6 |
 
 Проектные решения для банковского контура и условия перехода приведены в [целевой схеме C4](c4.md).
 
