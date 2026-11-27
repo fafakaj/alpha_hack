@@ -8,6 +8,7 @@ import { LoanBadge, LoanProgress, LoanTables, SignalList, usePolled } from '../.
 import { actionOf, formatDay, formatMoney, parseMoney, paymentProblem } from '../../shared/domain/loans';
 import { formatPercent, formatRub, monthsWord } from '../../shared/domain/money';
 import { usePersona } from '../../shared/state/usePersona';
+import { PageLoader } from '../../shared/ui/Loading';
 
 export function LoanPage() {
   const { id = '' } = useParams();
@@ -16,11 +17,12 @@ export function LoanPage() {
   const inn = persona.company.inn;
   const { data, error, set } = usePolled(`${inn}/${id}`, () => loansApi.get(inn, id));
 
+  if (!data && !error) return <PageLoader title="Загружаем кредит…" />;
   if (!data)
     return (
       <main className="page">
-        <div className="card" role={error ? 'alert' : undefined}>
-          <p style={{ marginTop: 0 }}>{error ?? 'Загружаем кредит…'}</p>
+        <div className="card" role="alert">
+          <p style={{ marginTop: 0 }}>{error}</p>
           <Link className="link" to="/app/loans">
             Мои кредиты
           </Link>

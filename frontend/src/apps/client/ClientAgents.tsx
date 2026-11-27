@@ -7,6 +7,7 @@ import type { LoanApplication } from '../../shared/domain/types';
 import { usePersona } from '../../shared/state/usePersona';
 import { useStore } from '../../shared/state/store';
 import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
+import { EmptyState, SkeletonRows } from '../../shared/ui/Loading';
 
 interface Mandate {
   id: string;
@@ -62,7 +63,7 @@ export function ClientAgents() {
             </Link>
           ))
         ) : (
-          <p>Заявок на подтверждение пока нет.</p>
+          <EmptyState compact><p>Заявок на подтверждение пока нет.</p></EmptyState>
         )}
       </section>
       <section className="card stack">
@@ -73,8 +74,8 @@ export function ClientAgents() {
             {error || mandates.error} <button onClick={mandates.refresh}>Обновить</button>
           </p>
         )}
-        {!mandates.data && !mandates.error && <p role="status">Загружаем доступы…</p>}
-        {mandates.data?.length === 0 && <p>Запросов доступа пока нет.</p>}
+        {!mandates.data && !mandates.error && <SkeletonRows rows={2} label="Загружаем доступы…" />}
+        {mandates.data?.length === 0 && <EmptyState compact><p>Запросов доступа пока нет.</p></EmptyState>}
         {mandates.data?.map((m) => (
           <article key={m.id} className="stack">
             <h3>

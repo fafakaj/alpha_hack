@@ -5,6 +5,7 @@ import { loansApi } from '../../shared/api/loans';
 import { LoanBadge, usePolled } from '../../shared/ui/LoanBits';
 import { SIGNAL_LABEL, companyName, formatDay, formatMoney } from '../../shared/domain/loans';
 import { formatPercent, formatRubShort } from '../../shared/domain/money';
+import { SkeletonRows } from '../../shared/ui/Loading';
 
 /** Портфель банка: объём, корзины просрочки, кредиты по выбранной корзине */
 export function BackofficeLoans() {
@@ -22,7 +23,7 @@ export function BackofficeLoans() {
       </div>
       {!data && (
         <div className="card" role={error ? 'alert' : undefined}>
-          <p style={{ marginTop: 0 }}>{error ? `Портфель не загрузился: ${error}` : 'Загружаем портфель…'}</p>
+          {error ? <p style={{ marginTop: 0 }}>Портфель не загрузился: {error}</p> : <SkeletonRows rows={4} label="Загружаем портфель…" />}
           {error && (
             <button type="button" className="link-btn" onClick={() => void reload()}>
               Повторить

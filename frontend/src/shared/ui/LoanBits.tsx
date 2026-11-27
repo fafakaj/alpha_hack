@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { loansApi, type LoanDetailsDto, type LoanDto, type LoanOperationDto, type LoanStatus, type PaymentState, type SignalDto } from '../api/loans';
 import { LOAN_STATUS, OPERATION_LABEL, PAYMENT_STATE, SIGNAL_LABEL, foldPenalties, formatDay, formatMoney, saveBlob } from '../domain/loans';
+import { InlineLoader } from './Loading';
 
 export function LoanBadge({ status }: { status: LoanStatus }) {
   return (
@@ -220,7 +221,7 @@ export function LoanOfApplication({ applicationId, inn }: { applicationId: strin
   const { data, error } = usePolled(`${inn}/${applicationId}`, () => loansApi.list(inn));
   const loan = data?.find((l) => l.applicationId === applicationId);
   if (error && !data) return <p className="small muted">График сейчас не загрузился: {error}</p>;
-  if (!data) return <p className="muted">Загружаем график…</p>;
+  if (!data) return <InlineLoader title="Загружаем график…" cat={false} />;
   if (!loan) return <p className="muted">Кредит по этой заявке ещё не создан.</p>;
   return (
     <>

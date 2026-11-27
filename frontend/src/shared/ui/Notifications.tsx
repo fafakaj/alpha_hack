@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { request } from '../api/client';
 import { formatDate } from '../domain/money';
+import { EmptyState, SkeletonRows } from './Loading';
 
 export function useInbox<T>(path: string) {
   const [version, setVersion] = useState(0);
@@ -54,9 +55,9 @@ export function Notifications({ base }: { base: string }) {
           {inbox.error || error} <button onClick={inbox.refresh}>Обновить</button>
         </p>
       )}
-      {!inbox.data && !inbox.error && <p role="status">Загружаем уведомления…</p>}
+      {!inbox.data && !inbox.error && <SkeletonRows rows={3} label="Загружаем уведомления…" />}
       {inbox.data?.unread ? <button onClick={() => void read()}>Прочитать все</button> : null}
-      {inbox.data?.items.length === 0 && <p>Уведомлений пока нет.</p>}
+      {inbox.data?.items.length === 0 && <EmptyState compact><p>Уведомлений пока нет.</p></EmptyState>}
       {inbox.data?.items.map((n) => (
         <article key={n.id}>
           <b>{n.title}</b> · {formatDate(n.createdAt)}

@@ -12,6 +12,7 @@ import { companyName } from '../../shared/domain/loans';
 import { OFFER_STATUS, TRIGGER_LABEL, formatUntil, share } from '../../shared/domain/offers';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import type { BankOutletContext } from './bankContext';
+import { EmptyState, InlineLoader, SkeletonRows } from '../../shared/ui/Loading';
 
 const PRODUCTS: Array<[string, string]> = [
   ['OVERDRAFT', 'Овердрафт'],
@@ -83,8 +84,14 @@ export function BackofficeOffers() {
         <Select label="Продукт" value={product} onChange={setProduct} options={PRODUCTS} />
         <Select label="Статус" value={status} onChange={setStatus} options={Object.entries(OFFER_STATUS).map(([k, v]) => [k, v.label])} />
       </div>
-      {!data && <div className="card">{error ? `Не загрузилось: ${error}` : 'Загружаем…'}</div>}
-      {data && rows.length === 0 && <div className="card muted">По этому фильтру предложений нет. Нажмите «Пересчитать» или снимите фильтр.</div>}
+      {!data && <div className="card">{error ? `Не загрузилось: ${error}` : <SkeletonRows rows={4} label="Загружаем…" />}</div>}
+      {data && rows.length === 0 && (
+        <div className="card">
+          <EmptyState compact>
+            <p>По этому фильтру предложений нет. Нажмите «Пересчитать» или снимите фильтр.</p>
+          </EmptyState>
+        </div>
+      )}
       {rows.length > 0 && (
         <section className="card table-scroll" tabIndex={0} role="region" aria-label="Предложения">
           <table className="table">
@@ -166,7 +173,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boolean; onChanged: () => void; close: () => void }) {
   const { data, error, reload } = usePolled<OfferCard>(id, () => offersApi.card(id), 10_000);
   const [problem, setProblem] = useState<string | null>(null);
-  if (!data) return <div className="card">{error ?? 'Загружаем карточку…'}</div>;
+  if (!data) return <div className="card">{error ?? <InlineLoader title="Загружаем карточку…" />}</div>;
   const { offer } = data;
   const run = (call: Promise<unknown>) =>
     call

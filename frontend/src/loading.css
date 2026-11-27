@@ -1,0 +1,315 @@
+/* Индикаторы ожидания: полоса, компактный кот, этапы, каркас строк, пустое состояние.
+   Движение — только transform и opacity. При prefers-reduced-motion всё неподвижно: полоса стоит, кот — статичный кадр. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Полоса ---------- */
+.pbar {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(11, 11, 12, 0.07);
+}
+.pbar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d42a1e, #ef3124 60%, #ff6a5c);
+  transform-origin: 0 50%;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Блик бежит по заполненной части — видно, что процесс жив */
+.pbar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-100%);
+  animation: pbarGlint 1.6s ease-in-out infinite;
+}
+.pbar.indeterminate .pbar-fill {
+  right: auto;
+  width: 38%;
+  animation: pbarRun 1.3s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.pbar.indeterminate .pbar-fill::after {
+  display: none;
+}
+@keyframes pbarRun {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(270%);
+  }
+}
+@keyframes pbarGlint {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- Компактный кот внутри карточки ---------- */
+.inline-loader {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0;
+  animation: ilIn 0.35s ease both;
+}
+.il-cat {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: end center;
+  width: 64px;
+  height: 60px;
+  /* Кот появляется, только если ждать дольше четверти секунды: быстрый ответ не мигает картинкой */
+  animation: ilIn 0.35s 0.25s ease both;
+}
+.il-cat::before {
+  content: '';
+  position: absolute;
+  inset: 4px 2px 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(239, 49, 36, 0.16), transparent 68%);
+}
+.il-cat img {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: auto;
+  transform-origin: 50% 100%;
+  animation: ilCat 2.4s ease-in-out infinite;
+}
+.il-body {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 360px;
+}
+.il-title {
+  color: var(--text-2, rgba(4, 4, 21, 0.68));
+  font-size: 15px;
+}
+@keyframes ilIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes ilCat {
+  0%,
+  100% {
+    transform: rotate(-3deg) translateY(0);
+  }
+  50% {
+    transform: rotate(3deg) translateY(-3px);
+  }
+}
+
+/* Загрузчик на тёмном фоне (меню кабинета агента, тёмные блоки) */
+.dark .pbar,
+.pbar.on-dark {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- Этапы долгого процесса ---------- */
+.step-progress {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fff, #fbfbfc);
+  box-shadow: inset 0 0 0 1px rgba(11, 11, 12, 0.06);
+  animation: ilIn 0.4s ease both;
+}
+.sp-cat {
+  flex: none;
+}
+.sp-cat img {
+  transform-origin: 50% 100%;
+  animation: ilCat 2.6s ease-in-out infinite;
+}
+.sp-body {
+  flex: 1;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.sp-title {
+  font-size: 15px;
+}
+.sp-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--text-3, rgba(4, 4, 21, 0.64));
+}
+.sp-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sp-steps i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #d9dbe0;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  color: #fff;
+}
+.sp-steps li.ok {
+  color: var(--text, rgba(3, 3, 6, 0.88));
+}
+.sp-steps li.ok i {
+  background: #0cc44d;
+  border-color: #0cc44d;
+  animation: spPop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.sp-steps li.run {
+  color: var(--text, rgba(3, 3, 6, 0.88));
+  font-weight: 600;
+}
+.sp-steps li.run i {
+  border-color: var(--accent, #ef3124);
+  border-top-color: transparent;
+  animation: spSpin 0.8s linear infinite;
+}
+.step-progress.done .pbar-fill::after {
+  display: none;
+}
+@keyframes spPop {
+  from {
+    transform: scale(0.3);
+  }
+}
+@keyframes spSpin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---------- Каркас строк ---------- */
+.skeleton-rows {
+  display: grid;
+  gap: 14px;
+  padding: 6px 0;
+}
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  animation: skPulse 1.4s ease-in-out infinite;
+}
+.sk-row i {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eceef1;
+}
+.sk-row > span {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+.sk-row b {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: #eceef1;
+}
+.sk-row b + b {
+  width: 55%;
+}
+@keyframes skPulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ---------- Пустое состояние ---------- */
+.empty-state {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 4px;
+  animation: ilIn 0.45s ease both;
+}
+.empty-state.compact {
+  gap: 14px;
+  padding: 8px 0;
+}
+.es-cat {
+  flex: none;
+}
+.es-body {
+  display: grid;
+  gap: 10px;
+  color: var(--text-2, rgba(4, 4, 21, 0.68));
+  line-height: 1.5;
+}
+.es-body p {
+  margin: 0;
+}
+.es-action {
+  margin-top: 2px;
+}
+@media (max-width: 560px) {
+  .empty-state:not(.compact) {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+/* ---------- Загрузка страницы: полоса под котом ---------- */
+.ml-text .pbar {
+  width: 200px;
+  margin: 10px auto 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pbar-fill,
+  .pbar-fill::after,
+  .inline-loader,
+  .il-cat,
+  .il-cat img,
+  .step-progress,
+  .sp-cat img,
+  .sp-steps i,
+  .sk-row,
+  .empty-state {
+    animation: none !important;
+    transition: none !important;
+  }
+  .pbar-fill::after {
+    display: none;
+  }
+  /* Бегущая полоса замирает на трети — видно, что идёт работа, без движения */
+  .pbar.indeterminate .pbar-fill {
+    transform: translateX(60%);
+  }
+}

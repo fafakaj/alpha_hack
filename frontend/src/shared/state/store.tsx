@@ -14,6 +14,8 @@ export interface Session {
 }
 
 const SESSION_KEY = 'alfa-vovremya-session';
+/** Первый вход после онбординга: главная кабинета встречает клиента Альфакотом */
+export const WELCOME_KEY = 'alfa-vovremya-welcome';
 const IN_FLIGHT = new Set(['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING', 'SIGNING']);
 
 interface Store {

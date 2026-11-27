@@ -9,16 +9,18 @@ import { LoanBadge, LoanProgress, LoanTables, SignalList, usePolled } from '../.
 import { CheckList, TrancheBadge } from '../../shared/ui/LoanServicing';
 import { BEHAVIOUR_LABEL, OPERATION_LABEL, SIGNAL_LABEL, actionOf, companyName, saveBlob, formatDay, formatMoney } from '../../shared/domain/loans';
 import { formatPercent, formatRub, monthsWord } from '../../shared/domain/money';
+import { PageLoader } from '../../shared/ui/Loading';
 
 export function BackofficeLoan() {
   const { id = '' } = useParams();
   const { data, error, reload, set } = usePolled(id, () => loansApi.bankLoan(id));
   const [reversing, setReversing] = useState<LoanOperationDto | null>(null);
+  if (!data && !error) return <PageLoader title="Загружаем кредит…" />;
   if (!data)
     return (
       <main className="page">
-        <div className="card" role={error ? 'alert' : undefined}>
-          <p style={{ marginTop: 0 }}>{error ?? 'Загружаем кредит…'}</p>
+        <div className="card" role="alert">
+          <p style={{ marginTop: 0 }}>{error}</p>
           <Link className="link" to="/backoffice/loans">
             Портфель
           </Link>

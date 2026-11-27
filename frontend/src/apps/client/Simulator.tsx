@@ -22,6 +22,7 @@ import type { Alternative, Decision, ProductId } from '../../shared/domain/types
 import { useBankCashflow, usePersona } from '../../shared/state/usePersona';
 import { useSimulation } from '../../shared/state/useSimulation';
 import { TrancheAdviceCard, canSplit, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
+import { InlineLoader } from '../../shared/ui/Loading';
 
 const SHORT_NAME: Record<ProductId, string> = {
   overdraft: 'Овердрафт',
@@ -206,9 +207,13 @@ export function Simulator() {
 
         <aside className={`card calc-summary ${fresh ? '' : 'stale'}`} aria-live="polite">
           {!decision ? (
-            <p className="muted" role={rejected ? 'alert' : undefined}>
-              {rejected ?? (offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…')}
-            </p>
+            rejected || offline ? (
+              <p className="muted" role={rejected ? 'alert' : undefined}>
+                {rejected ?? 'Нет связи с сервером банка — решение посчитать нельзя.'}
+              </p>
+            ) : (
+              <InlineLoader title="Считаем решение…" />
+            )
           ) : (
             <>
               {decision.needsStatement && (

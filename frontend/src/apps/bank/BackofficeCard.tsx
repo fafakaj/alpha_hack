@@ -18,6 +18,7 @@ import { STATUS_LABEL } from '../../shared/domain/status';
 import { COLLATERAL_LABEL, type Decision, type LoanApplication, type Pledge } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 import type { BankOutletContext } from './bankContext';
+import { EmptyState, InlineLoader, PageLoader } from '../../shared/ui/Loading';
 
 /** Сводка для аналитика: локальная LLM по снимку данных (или правила). Решение остаётся за человеком */
 function Copilot({ applicationId, version }: { applicationId: string; version: number }) {
@@ -153,7 +154,7 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
             лимит политики {formatRubShort(p.limit)} · ставка от {formatRate(p.minRate)} до {formatRate(p.maxRate)}
           </>
         ) : (
-          'Считаем условия…'
+          <InlineLoader title="Считаем условия…" cat={false} />
         )}
         {p?.offer?.revolving && <OverdraftCost cost={p.offer.revolving} />}
       </div>
@@ -236,11 +237,12 @@ export function BackofficeCard() {
     };
   }, [id, hasSnapshot]);
   if (!app) {
+    if (store.online === null) return <PageLoader title="Загружаем заявку…" />;
     return (
       <main className="page">
-        <p>
-          {store.online === null ? 'Загружаем заявку…' : 'Заявка не найдена: её нет или клиент её ещё не подтвердил.'} <Link to="/backoffice">К очереди</Link>
-        </p>
+        <EmptyState action={<Link to="/backoffice">К очереди</Link>}>
+          <p>Заявка не найдена: её нет или клиент её ещё не подтвердил.</p>
+        </EmptyState>
       </main>
     );
   }

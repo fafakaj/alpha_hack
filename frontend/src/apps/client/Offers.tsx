@@ -8,6 +8,7 @@ import { usePolled } from '../../shared/ui/LoanBits';
 import { DISMISS_REASONS, applyUrl, formatUntil } from '../../shared/domain/offers';
 import { formatPercent, formatRub, formatRubShort, monthsWord } from '../../shared/domain/money';
 import { usePersona } from '../../shared/state/usePersona';
+import { InlineLoader } from '../../shared/ui/Loading';
 
 /** Предложение банка: сумма, ставка, платёж, почему сейчас, до какого числа */
 export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; inn: string; onChange: () => void }) {
@@ -153,7 +154,7 @@ export function Offers() {
             />
           </>
         ) : (
-          <p className="muted">{prefError ?? 'Загружаем настройки…'}</p>
+          prefError ? <p className="muted">{prefError}</p> : <InlineLoader title="Загружаем настройки…" cat={false} />
         )}
         {prefs && prefError && (
           <p className="loan-bad" role="alert">

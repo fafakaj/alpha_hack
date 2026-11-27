@@ -8,6 +8,7 @@ import { ClientProfileCard } from './ClientProfileCard';
 import { ActionLog } from './ActionLog';
 import { Mascot } from '../../shared/ui/Mascot';
 import type { AssignedOffer } from './api';
+import { EmptyState } from '../../shared/ui/Loading';
 
 function BankOffers({offers, clients}: {offers: AssignedOffer[]; clients: Mandate[]}) {
   if (!offers.length) return null;
@@ -120,7 +121,7 @@ export function Home({ data }: { data: Portfolio }) {
             ))}
           </ul>
         ) : (
-          <p>Сейчас задач нет.</p>
+          <EmptyState compact><p>Сейчас задач нет.</p></EmptyState>
         )}
       </section>
       <BankOffers offers={data.offers} clients={data.clients} />
@@ -208,7 +209,7 @@ export function Clients({ data, refresh }: Props) {
             ))}
           </ul>
         ) : (
-          <p>Доступов пока нет.</p>
+          <EmptyState compact><p>Доступов пока нет.</p></EmptyState>
         )}
       </section>
       {inn && (
@@ -318,7 +319,7 @@ export function Commissions({ data }: { data: Portfolio }) {
             })}
           </ul>
         ) : (
-          <p>Начислений пока нет.</p>
+          <EmptyState compact><p>Начислений пока нет.</p></EmptyState>
         )}
       </section>
       <section className="card">
@@ -396,7 +397,7 @@ export function Notifications({ data, refresh }: Props) {
             })}
           </ul>
         ) : (
-          <p>Новых уведомлений пока нет.</p>
+          <EmptyState compact><p>Новых уведомлений пока нет.</p></EmptyState>
         )}
       </section>
     </>

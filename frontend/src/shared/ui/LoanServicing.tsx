@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { loansApi, type EarlyMode, type EarlyQuote, type LoanDetailsDto, type RestructuringPreview, type TrancheCheck, type TrancheDto } from '../api/loans';
 import { TRANCHE_STATUS, actionOf, formatDay, formatMoney, parseMoney } from '../domain/loans';
 import { GatedButton } from '../access/Gated';
+import { InlineLoader } from './Loading';
 
 interface Props {
   inn: string;
@@ -382,7 +383,7 @@ export function TranchesPanel({ inn, details, onDone }: Props) {
       {next && (
         <>
           <h4>Транш {next.no}: {formatMoney(next.amount)}</h4>
-          {checks ? <CheckList checks={checks} /> : <p className="muted">{error ?? 'Проверяем условия…'}</p>}
+          {checks ? <CheckList checks={checks} /> : error ? <p className="muted">{error}</p> : <InlineLoader title="Проверяем условия…" />}
           <div className="row">
             {previous && <FileButton label={`Траты транша ${previous.no}`} onFile={(f) => void send(() => loansApi.uploadTrancheDocument(inn, loan.id, previous.no, 'USAGE_PROOF', f), 'Документ загружен')} />}
             <FileButton label={`Основание: ${next.document || 'договор или счёт'}`} onFile={(f) => void send(() => loansApi.uploadTrancheDocument(inn, loan.id, next.no, 'BASIS', f), 'Документ загружен')} />

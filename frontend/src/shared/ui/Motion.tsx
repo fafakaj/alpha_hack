@@ -2,8 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Появление блока при прокрутке (класс .in), с учётом prefers-reduced-motion */
-export function Reveal({ children, delay = 0, className = '', as: Tag = 'div' }: { children: ReactNode; delay?: number; className?: string; as?: 'div' | 'section' | 'li' }) {
+/**
+ * Появление блока при прокрутке (класс .in), с учётом prefers-reduced-motion.
+ * from — откуда выезжает блок: снизу (по умолчанию), слева, справа или вырастает из центра
+ */
+export function Reveal({ children, delay = 0, className = '', as: Tag = 'div', from = 'up' }: { children: ReactNode; delay?: number; className?: string; as?: 'div' | 'section' | 'li' | 'ol'; from?: 'up' | 'left' | 'right' | 'zoom' }) {
   const ref = useRef<HTMLElement | null>(null);
   const [shown, setShown] = useState(reducedMotion());
   useEffect(() => {
@@ -21,7 +24,7 @@ export function Reveal({ children, delay = 0, className = '', as: Tag = 'div' }:
     return () => observer.disconnect();
   }, [shown]);
   return (
-    <Tag ref={ref as never} className={`reveal ${shown ? 'in' : ''} ${className}`} style={{ transitionDelay: `${delay}ms` }}>
+    <Tag ref={ref as never} className={`reveal ${from === 'up' ? '' : `from-${from}`} ${shown ? 'in' : ''} ${className}`} style={{ transitionDelay: `${delay}ms` }}>
       {children}
     </Tag>
   );

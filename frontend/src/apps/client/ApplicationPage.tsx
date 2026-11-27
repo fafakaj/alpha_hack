@@ -21,17 +21,19 @@ import { formatMoney } from '../../shared/domain/loans';
 import type { LoanApplication, Offer, OfferSchedule } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 import { useBankCashflow } from '../../shared/state/usePersona';
+import { EmptyState, PageLoader } from '../../shared/ui/Loading';
 
 export function ApplicationPage() {
   const { id } = useParams();
   const store = useStore();
   const app = store.applications.find((a) => a.id === id);
   if (!app) {
+    if (store.online === null) return <PageLoader title="Загружаем заявку…" />;
     return (
       <main className="page">
-        <p>
-          {store.online === null ? 'Загружаем заявку…' : 'Заявка не найдена.'} <Link to="/app/applications">К списку заявок</Link>
-        </p>
+        <EmptyState action={<Link to="/app/applications">К списку заявок</Link>}>
+          <p>Заявка не найдена.</p>
+        </EmptyState>
       </main>
     );
   }

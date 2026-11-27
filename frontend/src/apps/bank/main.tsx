@@ -6,6 +6,7 @@ import { StoreProvider } from '../../shared/state/store';
 import '../../styles.css';
 import '../../cabinet.css';
 import '../../loans.css';
+import '../../motion.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

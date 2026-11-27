@@ -7,6 +7,7 @@ import { Mascot } from '../../shared/ui/Mascot';
 import { formatMoney } from '../../shared/domain/loans';
 import { formatRubShort } from '../../shared/domain/money';
 import { usePersona } from '../../shared/state/usePersona';
+import { SkeletonRows } from '../../shared/ui/Loading';
 
 /** «Мои кредиты»: что выдано, сколько осталось и что делать дальше */
 export function Loans() {
@@ -31,7 +32,11 @@ export function Loans() {
           </button>
         </div>
       )}
-      {!data && !error && <p className="muted">Загружаем кредиты…</p>}
+      {!data && !error && (
+        <div className="card">
+          <SkeletonRows rows={3} label="Загружаем кредиты…" />
+        </div>
+      )}
       {data?.length === 0 && (
         <div className="card apps-empty">
           <Mascot pose="hello" height={130} />

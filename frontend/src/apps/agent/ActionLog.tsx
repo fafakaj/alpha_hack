@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDate } from '../../shared/domain/money';
 import { appPath, appUrl, call, type Application } from './api';
+import { EmptyState, SkeletonRows } from '../../shared/ui/Loading';
 
 type Tool = 'CREATE_DRAFT' | 'RETRY_CHECKS' | 'REQUEST_DOCUMENT';
 const statusLabel = {
@@ -111,8 +112,8 @@ export function ActionLog({
           {error} <button onClick={() => setEpoch((n) => n + 1)}>Повторить</button>
         </p>
       )}
-      {!records && !error && <p role="status">Загружаем журнал…</p>}
-      {records && !shown.length && <p>Предложений пока нет.</p>}
+      {!records && !error && <SkeletonRows rows={3} label="Загружаем журнал…" />}
+      {records && !shown.length && <EmptyState compact><p>Предложений пока нет.</p></EmptyState>}
       {shown.length > 0 && (
         <ul className="agent-list">
           {shown.map((r) => (

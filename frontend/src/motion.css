@@ -1,0 +1,683 @@
+/* =====================================================================
+   Движение и удобство кабинетов: онбординг, переходы страниц, фокус, таблицы, пустые состояния.
+   Поверх cabinet.css. Анимации — только transform и opacity; входные анимации с fill-mode backwards,
+   чтобы после них у блока не оставалось transform (иначе ломаются fixed-подсказки внутри).
+   При prefers-reduced-motion всё отключает общее правило cabinet.css и блок в конце файла.
+   ===================================================================== */
+
+/* ---------- Онбординг: фон ---------- */
+.onboarding {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+/* Мягкое красное свечение за карточкой — дышит, не мешает тексту */
+.onboarding::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 40px;
+  width: min(900px, 140vw);
+  aspect-ratio: 1.4;
+  margin-left: calc(min(900px, 140vw) / -2);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(239, 49, 36, 0.11), rgba(239, 49, 36, 0.04) 55%, transparent);
+  animation: obGlow 9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes obGlow {
+  from {
+    opacity: 0.7;
+    transform: translateY(0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(24px) scale(1.04);
+  }
+}
+
+/* ---------- Онбординг: шаги сверху ---------- */
+.ob-progress span {
+  position: relative;
+}
+/* Перемычка перед шагом: серая дорожка, поверх неё заливка, когда шаг начат */
+.ob-progress span:not(:first-child)::before {
+  content: '';
+  width: 28px;
+  height: 2px;
+  border-radius: 2px;
+  background: #dcdee3;
+}
+.ob-progress span:not(:first-child)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 28px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 2px;
+  background: #0cc44d;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ob-progress span.on::after {
+  background: var(--accent);
+}
+.ob-progress span.on::after,
+.ob-progress span.done::after {
+  transform: scaleX(1);
+}
+.ob-progress i {
+  position: relative;
+  transition: transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.ob-progress .on i {
+  transform: scale(1.08);
+}
+/* Текущий шаг «дышит» красным кольцом */
+.ob-progress .on i::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid rgba(239, 49, 36, 0.5);
+  animation: obRing 1.9s ease-out infinite;
+}
+.ob-progress .done i {
+  animation: obPop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes obRing {
+  from {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes obPop {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+/* ---------- Онбординг: смена шагов ---------- */
+.ob-card {
+  position: relative;
+}
+/* Голографическая кромка сверху карточки и блик, который по ней пробегает */
+.ob-card::before {
+  content: '';
+  position: absolute;
+  left: 32px;
+  right: 32px;
+  top: 0;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--holo);
+  opacity: 0.85;
+}
+.ob-card::after {
+  content: '';
+  position: absolute;
+  left: 32px;
+  top: 0;
+  width: calc((100% - 64px) * 0.25);
+  height: 3px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+  animation: obEdge 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes obEdge {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  55% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(300%);
+  }
+}
+.ob-card.fwd {
+  animation: obInFwd 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.ob-card.back {
+  animation: obInBack 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+/* Содержимое карточки догоняет её лесенкой */
+.ob-card.fwd > *,
+.ob-card.back > * {
+  animation: obChild 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.ob-card > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.ob-card > :nth-child(3) {
+  animation-delay: 110ms;
+}
+.ob-card > :nth-child(4) {
+  animation-delay: 160ms;
+}
+.ob-card > :nth-child(5) {
+  animation-delay: 210ms;
+}
+.ob-card > :nth-child(n + 6) {
+  animation-delay: 260ms;
+}
+@keyframes obInFwd {
+  from {
+    opacity: 0;
+    transform: translateX(44px) scale(0.985);
+  }
+}
+@keyframes obInBack {
+  from {
+    opacity: 0;
+    transform: translateX(-44px) scale(0.985);
+  }
+}
+@keyframes obChild {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ---------- Онбординг: поля и кнопки ---------- */
+.inn-form input:focus,
+.ob-field input:focus {
+  box-shadow: 0 0 0 4px rgba(239, 49, 36, 0.14);
+}
+.inn-form input[aria-invalid='true'] {
+  animation: obShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes obShake {
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+.ob-card .btn {
+  transition:
+    background 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.ob-card .btn svg {
+  transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.ob-card .btn.red:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(212, 42, 30, 0.28);
+}
+.ob-card .btn.red:hover:not(:disabled) svg {
+  transform: translateX(3px);
+}
+.ob-card .btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.ob-card .btn.ghost:hover {
+  background: #e8e9ec;
+}
+
+/* ---------- Онбординг: чипы демо-компаний и ролей ---------- */
+.demo-inns button,
+.role-grid button {
+  position: relative;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s cubic-bezier(0.2, 1.4, 0.4, 1),
+    box-shadow 0.2s;
+}
+.demo-inns button {
+  animation: obChip 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+.demo-inns button:hover:not(:disabled),
+.role-grid button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(239, 49, 36, 0.14);
+}
+.demo-inns button:active:not(:disabled),
+.role-grid button:active {
+  transform: scale(0.95);
+}
+/* У чипов all: unset — фокус возвращаем явно */
+.demo-inns button:focus-visible,
+.role-grid button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.demo-inns button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.demo-inns button.busy {
+  opacity: 1;
+  padding-left: 36px;
+  background: #fff1f0;
+  color: var(--accent-text);
+}
+.demo-inns button.busy::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -9px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+.role-grid button.on {
+  animation: obPop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes obChip {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+}
+
+/* ---------- Онбординг: поиск по ИНН ---------- */
+.ob-lookup {
+  margin-top: 24px;
+  animation: obChild 0.4s ease backwards;
+}
+.ob-lookup-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ob-lookup-cat {
+  flex: none;
+  width: 70px;
+  height: auto;
+  transform-origin: 50% 100%;
+  animation: ilCat 2.4s ease-in-out infinite;
+}
+.ob-lookup-head .pbar {
+  flex: 1;
+}
+.pbar.grow .pbar-fill {
+  animation: obGrow 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.ob-lookup .checks {
+  margin-top: 14px;
+}
+.found {
+  animation: obChild 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.found-badge {
+  animation: obPop 0.4s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+}
+@keyframes obGrow {
+  from {
+    transform: scaleX(0.04);
+  }
+}
+
+/* ---------- Онбординг: «Готово» ---------- */
+.done-stage {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  height: 150px;
+  margin-bottom: 8px;
+}
+.done-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240px;
+  height: 240px;
+  margin: -120px 0 0 -120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(12, 196, 77, 0.2), rgba(239, 49, 36, 0.06) 50%, transparent 68%);
+  animation: obBurst 1s ease-out backwards;
+}
+.ob-card.done .done-check {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  left: calc(50% + 30px);
+  width: 52px;
+  height: 52px;
+  margin: 0;
+  font-size: 26px;
+  box-shadow: 0 0 0 6px #fff;
+}
+.done-cat {
+  position: relative;
+  z-index: 1;
+}
+.done-cat img {
+  transform-origin: 50% 100%;
+  animation: alfakotIn 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+.done-bar {
+  max-width: 260px;
+  margin: 18px auto 0;
+}
+@keyframes obBurst {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* ---------- Первый вход в кабинет ---------- */
+.home-hero.welcome .hh-main {
+  animation: welcomeIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.home-hero.welcome .hh-radar {
+  animation:
+    welcomeIn 0.7s 0.12s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+    holoShift 6s linear infinite;
+}
+.hh-main {
+  position: relative;
+}
+.welcome-cat {
+  position: absolute;
+  right: 22px;
+  bottom: 0;
+  pointer-events: none;
+  animation: welcomeCat 4.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes welcomeIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+@keyframes welcomeCat {
+  0% {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  12%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+@media (max-width: 900px) {
+  .welcome-cat {
+    display: none;
+  }
+}
+
+/* ---------- Страницы: ритм и переходы ---------- */
+/* Блоки страницы появляются лесенкой — глаз читает сверху вниз */
+.content .page > :is(h1, .page-head, section, article, .card, .grid-2, form, .bo-queue-kpis, .bo-kpis, .agent-kpis, .agent-hero) {
+  animation: pageChild 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.content .page > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.content .page > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.content .page > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.content .page > :nth-child(5) {
+  animation-delay: 160ms;
+}
+.content .page > :nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+@keyframes pageChild {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* Смена экрана внутри одного каркаса (кабинет агента) */
+.route-in {
+  animation: pageIn 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.page-head h1,
+.content .page > h1 {
+  letter-spacing: -0.015em;
+}
+.page-head p {
+  max-width: 760px;
+  line-height: 1.5;
+}
+
+/* Плитки с цифрами: цифры одним шрифтом по ширине, плитки чуть поднимаются при наведении */
+.kpi {
+  font-variant-numeric: tabular-nums;
+}
+.bo-queue-kpis .card,
+.bo-kpis .card {
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s;
+}
+.bo-queue-kpis .card:hover,
+.bo-kpis .card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+.bo-queue-kpis .card:nth-child(2) {
+  animation-delay: 50ms;
+}
+.bo-queue-kpis .card:nth-child(3) {
+  animation-delay: 100ms;
+}
+.bo-queue-kpis .card:nth-child(4) {
+  animation-delay: 150ms;
+}
+.bo-queue-kpis .card,
+.bo-kpis > * {
+  animation: pageChild 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* ---------- Таблицы и списки ---------- */
+.table tbody tr {
+  transition: background 0.15s;
+}
+.table tbody tr:hover > td,
+.table tbody tr:hover > th {
+  background: #f7f8fa;
+}
+.table tbody tr:focus-within > td,
+.table tbody tr:focus-within > th {
+  background: #f3f4f7;
+}
+.table td {
+  font-variant-numeric: tabular-nums;
+}
+.table th {
+  white-space: nowrap;
+}
+.table tbody tr:last-child > td,
+.table tbody tr:last-child > th {
+  border-bottom: 0;
+}
+/* Ссылка-номер в первой колонке не переносится по дефису */
+.table td:first-child a {
+  white-space: nowrap;
+}
+
+/* Обычные выпадающие списки в бэк-офисе — в форме полей кабинета */
+.page select:not([class]) {
+  min-height: 36px;
+  padding: 6px 32px 6px 12px;
+  border: 1px solid #d9dbe0;
+  border-radius: 10px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23565b66' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  appearance: none;
+  cursor: pointer;
+}
+.page select:not([class]):hover {
+  border-color: #b9bcc4;
+}
+
+/* ---------- Меню ---------- */
+.sidebar nav a svg {
+  transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.sidebar nav a:hover svg {
+  transform: scale(1.08);
+}
+/* Активный пункт отмечен красной полосой у края: видно, где вы, даже без цвета фона */
+.shell:not(.agent) .sidebar nav a {
+  position: relative;
+}
+.shell:not(.agent) .sidebar nav a::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  transform: scaleY(0);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shell:not(.agent) .sidebar nav a.active::before {
+  transform: scaleY(1);
+}
+/* На тёмном меню тёмная рамка фокуса не видна */
+.sidebar.dark :focus-visible {
+  outline-color: #fff;
+}
+
+/* ---------- Кнопки: отклик на нажатие ---------- */
+/* Только у своих кнопок: у кнопок дизайн-системы своё нажатое состояние */
+.btn:active,
+.agent-shell button.primary:not(:disabled):active,
+.agent-shell button.subtle:not(:disabled):active,
+.suggestions button:active,
+.bubble-actions button:active {
+  transform: scale(0.97);
+}
+.btn-spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+
+/* ---------- Трекер заявки: общий ход и кот у текущего этапа ---------- */
+.lt-overall {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.lt-overall span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.lt-cat {
+  float: right;
+  margin: -6px 0 0 10px;
+}
+.lt-cat img {
+  transform-origin: 50% 100%;
+  animation: ilCat 2.6s ease-in-out infinite;
+}
+
+/* ---------- Ассистент: ход ответа ---------- */
+.bubble.typing .step-progress {
+  flex-basis: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: none;
+}
+.bubble.typing .sp-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.bubble.typing .sp-body {
+  gap: 8px;
+}
+.bubble.typing .sp-steps {
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.bubble.typing > button {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 1px solid #d9dbe0;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.15s;
+}
+.bubble.typing > button:hover {
+  border-color: var(--accent);
+}
+.bubble.typing > button:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 900px) {
+  .shell:not(.agent) .sidebar nav a::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding::before,
+  .ob-card::after,
+  .ob-progress .on i::after {
+    animation: none !important;
+    display: none;
+  }
+  .btn:active,
+  .agent-shell button:active,
+  .suggestions button:active,
+  .bubble-actions button:active {
+    transform: none;
+  }
+}

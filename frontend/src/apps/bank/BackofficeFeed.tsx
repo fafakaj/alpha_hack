@@ -7,6 +7,7 @@ import { api, type FeedCardDto } from '../../shared/api/client';
 import { INDUSTRY_LABEL, type Industry } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 import type { BankOutletContext } from './bankContext';
+import { SkeletonRows } from '../../shared/ui/Loading';
 
 const KIND_LABEL: Record<FeedCardDto['kind'], string> = {
   RADAR: 'Радар',
@@ -134,7 +135,11 @@ export function BackofficeFeed() {
       </section>
 
       <section className="stack" style={{ marginTop: 20 }} aria-label="Материалы ленты">
-        {cards === null && !error && <div className="card muted">Загружаем материалы…</div>}
+        {cards === null && !error && (
+          <div className="card">
+            <SkeletonRows rows={3} label="Загружаем материалы…" />
+          </div>
+        )}
         {sorted.map((c) => (
           <article key={c.id} className={`card bo-feed-card ${c.enabled ? '' : 'off'}`}>
             <div className="bo-feed-main">

@@ -4,7 +4,8 @@ import { TRACKER_STAGES, stageOf } from '../domain/status';
 import { productById } from '../domain/products';
 import type { AppStatus, LoanApplication } from '../domain/types';
 import { Confetti } from './Confetti';
-import { MascotJump } from './Mascot';
+import { Mascot, MascotJump } from './Mascot';
+import { ProgressBar } from './Loading';
 
 const STEP_MS = 700;
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -48,8 +49,16 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
     if (!finished) sawProgress.current = true;
   }, [finished, catchingUp]);
 
+  const total = TRACKER_STAGES.length;
+  const allDone = finished && !catchingUp;
   return (
     <div className="live-tracker" ref={rail.ref}>
+      {shown >= 0 && app.status !== 'CANCELLED' && (
+        <div className="lt-overall" aria-hidden="true">
+          <span>{allDone ? 'Все этапы пройдены' : `Этап ${Math.min(total, shown + 1)} из ${total}`}</span>
+          <ProgressBar value={allDone ? 1 : (shown + 0.5) / total} />
+        </div>
+      )}
       <div className="lt-rail" aria-hidden style={{ top: rail.top, height: rail.height }}>
         <div className="lt-fill" style={{ height: rail.fill }} />
         {!finished && shown >= 0 && app.status !== 'REJECTED' && <div className="lt-packet" style={{ top: rail.fill }} />}
@@ -77,6 +86,7 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
             <li key={s.key} className={`lt-step ${state} ${warn ? 'warn' : ''} ${bad ? 'bad' : ''}`} aria-current={isCurrent ? 'step' : undefined}>
               <span className={`lt-dot ${working ? 'working' : ''}`}>{done ? <Check /> : bad ? '×' : i + 1}</span>
               <div className="lt-body">
+                {working && !warn && <Mascot pose="wait" height={52} className="lt-cat" />}
                 <div className="lt-title">{s.title}</div>
                 {(isCurrent || done) && <div className="lt-hint">{hint}</div>}
                 {s.key === 'enrich' && (done || isCurrent) && app.checks.length > 0 && <SourceChecks app={app} />}

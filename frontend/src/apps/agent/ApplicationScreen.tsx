@@ -27,6 +27,8 @@ import { ProposalForm } from './Proposal';
 import { ClientProfileCard } from './ClientProfileCard';
 import { ActionLog } from './ActionLog';
 import type { Mandate } from './api';
+import { EmptyState, InlineLoader, StepProgress } from '../../shared/ui/Loading';
+import { MascotLoader } from '../../shared/ui/MascotLoader';
 
 export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): void }) {
   const { inn = '' } = useParams();
@@ -158,7 +160,7 @@ function Editor({
         Не удалось загрузить продукты. <button onClick={catalog.retry}>Повторить</button>
       </p>
     );
-  if (!catalog.ready) return <p role="status">Загружаем продукты…</p>;
+  if (!catalog.ready) return <InlineLoader title="Загружаем продукты…" />;
   return (
     <form
       className="card"
@@ -299,7 +301,7 @@ function Editor({
               <TrancheAdviceCard inn={inn} recordImpression={recordAgentImpression} advice={tranche.advice} />
             </div>
           )}
-          {!tranche.fresh && <p role="status">Рассчитываем условия выдачи…</p>}
+          {!tranche.fresh && <InlineLoader title="Рассчитываем условия выдачи…" cat={false} />}
           {(planError || tranche.error) && <p role="alert">{planError || tranche.error}</p>}
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!plan} onChange={()=>{setPlan(null);setChangedPlan(false);}}/>Одной суммой</label>
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!!plan} onChange={()=>{
@@ -315,7 +317,10 @@ function Editor({
           {plan && <TranchePlanEditor plan={plan} onChange={next=>{setPlan(next);setChangedPlan(!sameTranchePlan(next, suggestedPlan));}} amount={Number(amount)} purpose={purpose}/>}
           {chosenAdvice?.choice==='DECLINED' && <label>Почему клиенту подходит другой вариант<textarea required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
         </fieldset>}
-        <button type="submit">{busy ? 'Подождите…' : 'Сохранить черновик'}</button>
+        <button type="submit" aria-busy={busy}>
+          {busy && <span className="btn-spin" aria-hidden="true" />}
+          {busy ? 'Подождите…' : 'Сохранить черновик'}
+        </button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -469,10 +474,12 @@ function Details({
     setEdit(undefined);
   }
   if (!app)
-    return (
-      <p role={error ? 'alert' : 'status'}>
-        {error || 'Загружаем заявку…'} {error && <button onClick={() => reload((v) => v + 1)}>Повторить</button>}
+    return error ? (
+      <p role="alert">
+        {error} <button onClick={() => reload((v) => v + 1)}>Повторить</button>
       </p>
+    ) : (
+      <MascotLoader title="Загружаем заявку…" />
     );
   const pending =
     !checks ||
@@ -543,6 +550,13 @@ function Details({
         <section className="card">
           <h2>Проверки черновика</h2>
           <p>Редакция {app.agent.revision}</p>
+          {pending && !!checks?.items.length && (
+            <StepProgress
+              title="Идут проверки черновика"
+              steps={checks.items.map((c) => gates[c.gate] ?? c.gate)}
+              states={checks.items.map((c) => (c.isStale || c.retryPending ? 'wait' : c.status === 'RUNNING' ? 'run' : c.status === 'QUEUED' ? 'wait' : 'ok'))}
+            />
+          )}
           {checks?.items.length ? (
             <ul className="agent-list">
               {checks.items.map((c) => (
@@ -569,7 +583,7 @@ function Details({
               ))}
             </ul>
           ) : (
-            <p>Ожидаем проверки…</p>
+            <InlineLoader title="Ожидаем проверки…" />
           )}
           {!!checks?.previous?.length && (
             <details>
@@ -647,7 +661,7 @@ function Details({
             ))}
           </ul>
         ) : (
-          <p>Документов пока нет.</p>
+          <EmptyState compact><p>Документов пока нет.</p></EmptyState>
         )}
         {hasUpload && (
           <form

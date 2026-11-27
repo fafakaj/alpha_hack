@@ -3,6 +3,7 @@ import { Logo } from '../../shared/ui/Brand';
 import { api } from '../../shared/api/client';
 import { NoAccess } from '../../shared/access/Gated';
 import { BanknotesMIcon } from '@alfalab/icons-glyph/BanknotesMIcon';
+import { BellMIcon } from '@alfalab/icons-glyph/BellMIcon';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
@@ -54,7 +55,10 @@ function BankLayout() {
               </NavLink>
             )}
             {signedIn && bank.isUnderwriter && (
-              <NavLink to="/backoffice/notifications"><NavLabel full="Уведомления" short="Уведомления" /></NavLink>
+              <NavLink to="/backoffice/notifications">
+                <BellMIcon aria-hidden={true} />
+                <NavLabel full="Уведомления" short="Уведомления" />
+              </NavLink>
             )}
             {signedIn && bank.isUnderwriter && (
               <NavLink to="/backoffice/loans">

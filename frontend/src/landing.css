@@ -985,3 +985,427 @@
     translate: none;
   }
 }
+
+/* =====================================================================
+   Движение 2.0: направленные появления, блики за курсором, «живой» Альфакот, красное свечение на тёмном.
+   Только transform и opacity. Блики — полупрозрачный слой с pointer-events: none, контраст текста не меняется.
+   ===================================================================== */
+
+/* ---------- Появление при прокрутке: направления ---------- */
+.reveal.from-left {
+  transform: translateX(-36px);
+}
+.reveal.from-right {
+  transform: translateX(36px);
+}
+.reveal.from-zoom {
+  transform: translateY(24px) scale(0.94);
+}
+.reveal.in.from-left,
+.reveal.in.from-right,
+.reveal.in.from-zoom {
+  transform: none;
+}
+/* Сетка шагов — сама не двигается, только рисует линию между карточками */
+.steps-line.reveal {
+  opacity: 1;
+  transform: none;
+}
+.steps-line::before {
+  content: '';
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: -18px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--red), #ff8a80 60%, rgba(239, 49, 36, 0.1));
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 1.4s 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.steps-line.in::before {
+  transform: scaleX(1);
+}
+.steps-line li {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    background 0.3s;
+}
+.steps-line li:hover {
+  background: #eceef1;
+}
+.steps-line .num {
+  display: inline-block;
+}
+.steps-line li.in .num {
+  animation: numPop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) backwards;
+  animation-delay: inherit;
+}
+@keyframes numPop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* ---------- Блик за курсором ---------- */
+.tile::before,
+.persona::before,
+.steps-line li::before,
+.stage::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  width: 320px;
+  height: 320px;
+  margin: -160px 0 0 -160px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 196, 230, 0.32), rgba(158, 240, 255, 0.18) 35%, rgba(201, 184, 255, 0.08) 55%, transparent 70%);
+  transform: translate(var(--px, -400px), var(--py, -400px));
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.tile {
+  isolation: isolate;
+}
+.tile:hover::before,
+.persona:hover::before,
+.steps-line li:hover::before,
+.stage:hover::before {
+  opacity: 1;
+}
+/* На красной и чёрной плитке блик белее — радужный там теряется */
+.red-tile::before,
+.dark-tile::before,
+.stage::before {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), rgba(255, 196, 230, 0.1) 40%, transparent 70%);
+}
+/* Голографическая кромка у плиток при наведении */
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--holo);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.tile:hover::after {
+  opacity: 1;
+}
+.tile {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s;
+}
+.tile:hover {
+  box-shadow: 0 24px 60px rgba(11, 11, 12, 0.1);
+}
+
+/* ---------- Карточка героя: блик за курсором ---------- */
+.hc-glare {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 70%;
+  aspect-ratio: 1;
+  margin: -35% 0 0 -35%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 196, 230, 0.22), rgba(158, 240, 255, 0.12) 40%, transparent 68%);
+  transform: translate(calc(var(--mx) * 90%), calc(var(--my) * 90%));
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.hero-card > :not(.hc-glare) {
+  position: relative;
+}
+
+/* ---------- Кнопки ---------- */
+.btn svg {
+  transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.btn:hover svg {
+  transform: translateX(4px);
+}
+.btn:active {
+  transform: scale(0.97) !important;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+/* Главная кнопка героя мягко «дышит»: тёплый свет поднимается снизу внутри кнопки */
+.hero-cta .btn.red.big::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(120% 90% at 50% 130%, rgba(255, 150, 130, 0.6), transparent 62%);
+  animation: ctaBreath 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes ctaBreath {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(20%);
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Навигация ---------- */
+.l-nav::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgba(11, 11, 12, 0.08);
+  box-shadow: 0 6px 18px rgba(11, 11, 12, 0.08);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.l-nav.scrolled::after {
+  opacity: 1;
+}
+.l-nav nav a {
+  position: relative;
+}
+.l-nav nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.l-nav nav a:hover::after,
+.l-nav nav a:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* ---------- Живой Альфакот ---------- */
+.cat-stage {
+  position: relative;
+  display: inline-block;
+}
+.cat-tile .mascot {
+  transform: rotate(calc(var(--rx, 0) * 10deg)) translateY(0);
+  transform-origin: 50% 100%;
+  transition: transform 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+/* Наводишь — кот подпрыгивает и поворачивается к курсору */
+.cat-tile:hover .mascot {
+  transform: rotate(calc(var(--rx, 0) * 12deg)) translateY(-10px) scale(1.04);
+}
+.cat-bubble {
+  position: absolute;
+  left: calc(100% - 8px);
+  top: 6px;
+  z-index: 2;
+  width: max-content;
+  max-width: 180px;
+  padding: 8px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  box-shadow: 0 10px 28px rgba(11, 11, 12, 0.12);
+  transform-origin: 0 100%;
+  animation: bubble 7s 2s ease-in-out infinite;
+  opacity: 0;
+}
+.cat-tile:hover .cat-bubble {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+@keyframes bubble {
+  0%,
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6) translateY(6px);
+  }
+  66%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Тёмная секция: красное свечение и сетка ---------- */
+.l-dark {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.l-dark > .l-section {
+  position: relative;
+  z-index: 1;
+}
+.l-dark-glow {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: -10%;
+  width: 1100px;
+  height: 900px;
+  margin-left: -550px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(239, 49, 36, 0.32), rgba(239, 49, 36, 0.1) 50%, transparent);
+  animation: darkGlow 11s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.l-dark-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000, transparent 70%);
+  mask-image: radial-gradient(ellipse at 50% 30%, #000, transparent 70%);
+  pointer-events: none;
+}
+/* Голографическая полоса по верхней кромке тёмной секции */
+.l-dark::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 10%;
+  right: 10%;
+  top: 0;
+  height: 2px;
+  background: var(--holo);
+  opacity: 0.7;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+}
+@keyframes darkGlow {
+  from {
+    opacity: 0.65;
+    transform: translate(-12%, 0) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(12%, 8%) scale(1.08);
+  }
+}
+.stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stage:hover {
+  transform: translateY(-3px);
+}
+
+/* ---------- Бегущая строка: стоит, пока на ней курсор ---------- */
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* ---------- Персоны ---------- */
+.persona {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.persona .go svg {
+  transition: transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.persona:hover .go svg {
+  transform: translateX(4px);
+}
+
+/* ---------- Подвал: Альфакот выглядывает из-за края ---------- */
+.l-foot {
+  position: relative;
+}
+.foot-cat {
+  position: absolute;
+  right: 64px;
+  bottom: calc(100% - 2px);
+  line-height: 0;
+  pointer-events: none;
+}
+.foot-cat.reveal {
+  transform: translateY(60%);
+  opacity: 1;
+  transition: transform 0.9s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.foot-cat.reveal.in {
+  transform: none;
+}
+@media (max-width: 560px) {
+  /* Столбики радара на узком экране — под текстом, а не поверх него */
+  .mini-bars {
+    position: static;
+    margin-top: 22px;
+    height: 90px;
+  }
+  .foot-cat {
+    right: 20px;
+  }
+  .cat-bubble {
+    left: auto;
+    right: -12px;
+    top: -34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal.from-left,
+  .reveal.from-right,
+  .reveal.from-zoom,
+  .foot-cat.reveal,
+  .steps-line::before {
+    transform: none !important;
+  }
+  .hc-glare,
+  .tile::before,
+  .persona::before,
+  .steps-line li::before,
+  .stage::before,
+  .l-dark-glow {
+    transform: none !important;
+  }
+  .tile::before,
+  .persona::before,
+  .steps-line li::before,
+  .stage::before,
+  .hero-cta .btn.red.big::before {
+    display: none;
+  }
+  .cat-bubble {
+    opacity: 1;
+  }
+}

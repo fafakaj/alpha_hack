@@ -35,6 +35,7 @@ function HeroChart() {
   return (
     <div className="hero-visual" aria-hidden="true" ref={ref}>
       <div className="hero-card">
+        <span className="hc-glare" />
         <div className="hc-head">
           <span>Остаток на счёте · демо</span>
           <b>{formatRubShort(story.balanceToday)}</b>
@@ -93,13 +94,15 @@ function HeroChart() {
   );
 }
 
-/** Красная полоска прогресса прокрутки над страницей */
+/** Красная полоска прогресса прокрутки над страницей; заодно шапка получает тень, когда страницу прокрутили */
 function ScrollProgress() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const nav = document.querySelector('.l-nav');
     const onScroll = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
       ref.current?.style.setProperty('transform', `scaleX(${max > 0 ? window.scrollY / max : 0})`);
+      nav?.classList.toggle('scrolled', window.scrollY > 8);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -129,6 +132,37 @@ function Pipeline() {
   );
 }
 
+/** Карточки, по которым за курсором бежит голографический блик */
+const GLOW = '.tile, .persona, .steps-line li, .stage';
+
+/**
+ * Блик за курсором: один обработчик на весь лендинг пишет координаты в CSS-переменные карточки под курсором.
+ * Двигается только псевдоэлемент через transform; на сенсорных экранах и при сниженной анимации — выключено
+ */
+function usePointerGlow() {
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.matchMedia('(pointer: fine)').matches) return;
+    let frame = 0;
+    const onMove = (e: PointerEvent) => {
+      const card = (e.target as Element | null)?.closest?.<HTMLElement>(GLOW);
+      if (!card) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty('--px', `${e.clientX - r.left}px`);
+        card.style.setProperty('--py', `${e.clientY - r.top}px`);
+        card.style.setProperty('--rx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
+        card.style.setProperty('--ry', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
+      });
+    };
+    document.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      document.removeEventListener('pointermove', onMove);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+}
+
 const INTRO_KEY = 'alfa-vovremya-intro-seen';
 
 /** Вступление показываем один раз за сессию браузера; /?intro — показать снова (например, перед демо) */
@@ -154,6 +188,7 @@ function useIntro(): [boolean, () => void] {
 
 export function Landing() {
   const [intro, closeIntro] = useIntro();
+  usePointerGlow();
 
   return (
     <div className="landing">
@@ -235,7 +270,7 @@ export function Landing() {
             От потребности до денег — <em>без длинной анкеты</em>: данные о бизнесе банк берёт сам
           </h2>
         </Reveal>
-        <ol className="steps-line">
+        <Reveal as="ol" className="steps-line">
           {[
             ['Радар замечает', 'По выписке и регулярным платежам строим прогноз остатка на 60 дней и видим провал заранее.'],
             ['Банк предлагает', 'В персональной ленте — овердрафт ровно на разрыв, уже рассчитанный для вашего бизнеса.'],
@@ -248,7 +283,7 @@ export function Landing() {
               <p>{text}</p>
             </Reveal>
           ))}
-        </ol>
+        </Reveal>
       </section>
 
       <section className="l-section" id="features">
@@ -256,7 +291,7 @@ export function Landing() {
           <h2>Всё, что нужно предпринимателю, — в одном кабинете</h2>
         </Reveal>
         <div className="bento">
-          <Reveal className="tile wide red-tile">
+          <Reveal className="tile wide red-tile" from="zoom">
             <PulseIcon size={28} />
             <h3>Радар денежного потока</h3>
             <p>Прогноз по сезонности, дню недели и платёжному календарю. Предложение появляется в ленте до того, как деньги закончились.</p>
@@ -266,7 +301,7 @@ export function Landing() {
               ))}
             </div>
           </Reveal>
-          <Reveal className="tile" delay={100}>
+          <Reveal className="tile" delay={100} from="zoom">
             <SlidersIcon size={28} />
             <h3>Симулятор «а что если»</h3>
             <p>Двигайте сумму и срок — исход, лимит и платёж меняются сразу. Тот же движок, что решает по заявке.</p>
@@ -274,7 +309,7 @@ export function Landing() {
               <span />
             </div>
           </Reveal>
-          <Reveal className="tile" delay={150}>
+          <Reveal className="tile" delay={150} from="zoom">
             <DocIcon size={28} />
             <h3>Паспорт решения</h3>
             <p>Почему одобрили или отказали — человеческим языком, с конкретным планом, что сделать.</p>
@@ -284,12 +319,15 @@ export function Landing() {
               <span className="plus">+ 3 года бизнесу</span>
             </div>
           </Reveal>
-          <Reveal className="tile cat-tile" delay={200}>
-            <Mascot pose="hello" height={150} />
+          <Reveal className="tile cat-tile" delay={200} from="zoom">
+            <span className="cat-stage" aria-hidden="true">
+              <span className="cat-bubble">Мур! Спросите про деньги бизнеса</span>
+              <Mascot pose="hello" height={150} />
+            </span>
             <h3>Альфакот, ИИ‑ассистент</h3>
             <p>Локальная модель с открытыми весами отвечает от лица Альфакота по данным кабинета и предлагает действия. Ничего не отправляет без вас.</p>
           </Reveal>
-          <Reveal className="tile dark-tile" delay={250}>
+          <Reveal className="tile dark-tile" delay={250} from="zoom">
             <ShieldIcon size={28} />
             <h3>Трекер заявки «как у доставки»</h3>
             <p>Видно, на каком этапе заявка и что нужно от вас. Если бюро кредитных историй не отвечает — заявка ждёт и продолжается сама.</p>
@@ -305,6 +343,8 @@ export function Landing() {
       </section>
 
       <section className="l-dark" id="bank">
+        <span className="l-dark-glow" aria-hidden="true" />
+        <span className="l-dark-grid" aria-hidden="true" />
         <div className="l-section">
           <Reveal>
             <span className="eyebrow light">Для банка</span>
@@ -351,25 +391,25 @@ export function Landing() {
           <h2>Почему это важно сейчас</h2>
         </Reveal>
         <div className="market">
-          <Reveal>
+          <Reveal from="left">
             <b>
               <CountUp to={6.6} decimals={1} /> млн
             </b>
             <span>субъектов МСП в реестре, +3,5% за год</span>
           </Reveal>
-          <Reveal delay={100}>
+          <Reveal from="left" delay={100}>
             <b>
               <CountUp to={48} />%
             </b>
             <span>малых бизнесов получали отказ или невыгодные условия</span>
           </Reveal>
-          <Reveal delay={200}>
+          <Reveal from="left" delay={200}>
             <b>
               <CountUp to={1.59} decimals={2} /> млн ₽
             </b>
             <span>средняя запрашиваемая сумма — массовый сегмент для автоматики</span>
           </Reveal>
-          <Reveal delay={300}>
+          <Reveal from="left" delay={300}>
             <b>
               <CountUp to={14} />%
             </b>
@@ -400,6 +440,9 @@ export function Landing() {
       </section>}
 
       <footer className="l-foot">
+        <Reveal className="foot-cat" from="up">
+          <Mascot pose="hello" height={96} />
+        </Reveal>
         <Logo />
         <span>Прототип для Альфа Хак 2026. Все данные синтетические. Не является продуктом АО «Альфа-Банк».</span>
       </footer>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import '../../mascot.css';
+import '../../loading.css';
 
 const PHRASES = ['Считаю лапками…', 'Сверяю остатки…', 'Почти вовремя…'];
 /** Короткая загрузка не мигает котом: показываем его, только если ждём дольше */
@@ -35,6 +36,9 @@ export function MascotLoader({ title }: { title: string }) {
         <b>{title}</b>
         <span className="ml-phrase" key={phrase} aria-hidden="true">
           {PHRASES[phrase % PHRASES.length]}
+        </span>
+        <span className="pbar indeterminate" aria-hidden="true">
+          <span className="pbar-fill" />
         </span>
       </span>
     </div>

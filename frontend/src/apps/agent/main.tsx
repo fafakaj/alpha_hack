@@ -24,6 +24,7 @@ import { MascotLoader } from '../../shared/ui/MascotLoader';
 import '../../styles.css';
 import '../../cabinet.css';
 import '../../loans.css';
+import '../../motion.css';
 import './agent.css';
 
 const Home = lazy(() => import('./Cabinet').then(module => ({ default: module.Home })));
@@ -95,7 +96,8 @@ function Login({ onLogin }: { onLogin(): void }) {
             <input name="password" type="password" required autoComplete="current-password" />
           </label>
           {error && <p role="alert">{error}</p>}
-          <button type="submit" className="primary wide" disabled={busy}>
+          <button type="submit" className="primary wide" disabled={busy} aria-busy={busy}>
+            {busy && <span className="btn-spin" aria-hidden="true" />}
             {busy ? 'Входим…' : 'Войти'}
           </button>
           <p className="agent-demo-hint">
@@ -219,7 +221,8 @@ function Cabinet() {
           ) : !data ? (
             <MascotLoader title="Загружаем кабинет…" />
           ) : (
-            <Routes>
+            <div key={pathname} className="route-in">
+              <Routes>
               <Route path="/agent" element={<Home data={data} />} />
               <Route path="/agent/clients" element={<Clients data={data} refresh={refresh} />} />
               <Route path="/agent/clients/:inn" element={<Clients data={data} refresh={refresh} />} />
@@ -241,6 +244,7 @@ function Cabinet() {
               />
               <Route path="*" element={<Navigate to="/agent/" replace />} />
             </Routes>
+            </div>
           )}
         </main>
       </div>

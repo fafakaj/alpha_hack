@@ -6,6 +6,7 @@ import { AnimatedNumber } from '../../shared/ui/Motion';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../../shared/domain/money';
 import type { BankOutletContext } from './bankContext';
+import { PageLoader } from '../../shared/ui/Loading';
 
 /** 8 с · 12 мин · 3 ч 20 мин */
 function formatDuration(seconds: number | undefined): string {
@@ -104,12 +105,14 @@ export function BackofficeMetrics() {
   }, []);
 
   if (!m)
-    return (
+    return error ? (
       <main className="page">
         <div className="card muted" role="status">
-          {error ?? 'Считаем метрики пилота…'}
+          {error}
         </div>
       </main>
+    ) : (
+      <PageLoader title="Считаем метрики пилота…" />
     );
 
   const d = m.decisions;

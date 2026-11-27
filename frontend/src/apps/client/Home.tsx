@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBankCashflow, usePersona } from '../../shared/state/usePersona';
 import { BubbleMIcon } from '@alfalab/icons-glyph/BubbleMIcon';
@@ -18,7 +19,8 @@ import { useFeed, type FeedItem } from '../../shared/domain/feed';
 import { formatDate, formatRubShort } from '../../shared/domain/money';
 import { productById } from '../../shared/domain/products';
 import { INDUSTRY_LABEL } from '../../shared/domain/types';
-import { useStore } from '../../shared/state/store';
+import { WELCOME_KEY, useStore } from '../../shared/state/store';
+import { Mascot } from '../../shared/ui/Mascot';
 import { HomeOffer } from './Offers';
 
 const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
@@ -62,11 +64,27 @@ export function Home() {
           ? 'structural'
           : 'alert';
   const feedRef = useFlip<HTMLElement>([persona.id, items.map((f) => f.id).join()]);
+  // Первый вход сразу после онбординга: шапка собирается чуть торжественнее, Альфакот машет лапой
+  const [welcome] = useState(() => {
+    try {
+      return sessionStorage.getItem(WELCOME_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(WELCOME_KEY);
+    } catch {
+      // приватный режим
+    }
+  }, []);
 
   return (
     <main className="page">
-      <section className="home-hero" key={persona.id}>
+      <section className={`home-hero ${welcome ? 'welcome' : ''}`} key={persona.id}>
         <div className="hh-main">
+          {welcome && <Mascot pose="hello" height={120} className="welcome-cat" />}
           <span className="hh-hello">Добрый день, {greeting}</span>
           <h1>{persona.company.name}</h1>
           <p>

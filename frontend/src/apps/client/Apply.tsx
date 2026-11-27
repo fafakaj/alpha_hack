@@ -19,6 +19,7 @@ import { useSimulation } from '../../shared/state/useSimulation';
 import type { PlannedTranche, TrancheAdviceRecord } from '../../shared/api/loans';
 import { adviceRecord, sameTranchePlan, planProblem } from '../../shared/domain/loans';
 import { TrancheAdviceCard, TranchePlanEditor, canSplit, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
+import { InlineLoader } from '../../shared/ui/Loading';
 
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 
@@ -312,7 +313,7 @@ function ApplyEstimate({ sim, amount, term, pledgeMissing }: { sim: ReturnType<t
   if (pledgeMissing) return <p className="small muted">Укажите вид и оценку залога — посчитаем платёж.</p>;
   if (sim.rejected) return <p className="small muted">{sim.rejected}</p>;
   if (sim.offline) return <p className="small muted">Платёж сейчас не посчитать — нет связи с сервером банка. Заявку можно отправить.</p>;
-  if (!sim.fresh || !sim.decision) return <p className="small muted">Считаем платёж…</p>;
+  if (!sim.fresh || !sim.decision) return <InlineLoader title="Считаем платёж…" cat={false} />;
   const d = sim.decision;
   if (!d.offer) return <p className="small muted">{d.needsStatement ? 'Платёж посчитаем по выписке.' : 'На этих условиях предложения нет — подробности в калькуляторе.'}</p>;
   const same = d.offer.amount === amount && d.offer.termMonths === term;

@@ -5,6 +5,7 @@ import { usePersona } from '../state/usePersona';
 import { useStore } from '../state/store';
 import { CloseIcon, SendIcon } from './Icons';
 import { Mascot, MascotFace } from './Mascot';
+import { StepProgress, useTickingStep } from './Loading';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -33,6 +34,10 @@ export function AssistantPanel() {
   const fabRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   const current = useRef<AbortController>();
+  // Ход ответа: шаги идут по таймеру, а первый кусок ответа сразу переводит на «Формулирую»
+  const ticking = useTickingStep(3, 1800, busy);
+  const partial = busy && messages[messages.length - 1]?.role === 'assistant';
+  const aiStep = partial ? 2 : ticking;
 
   // Новая компания — новый разговор
   useEffect(() => {
@@ -154,6 +159,7 @@ export function AssistantPanel() {
               <span />
               <span />
               <em>{aiModel ? 'Думаю — это может занять до 30 секунд' : 'Смотрю данные…'}</em>
+              <StepProgress quiet cat={false} title="Ход ответа" steps={['Вопрос принят', 'Смотрю данные кабинета', 'Формулирую ответ']} active={aiStep} />
               <button type="button" onClick={() => current.current?.abort()}>Остановить</button>
             </div>
           )}

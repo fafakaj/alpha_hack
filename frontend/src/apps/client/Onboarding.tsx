@@ -9,7 +9,9 @@ import { Consent } from '../../shared/ui/Consent';
 import { ArrowIcon, ShieldIcon } from '../../shared/ui/Icons';
 import { PERSONAS } from '../../shared/domain/personas';
 import type { Industry, Persona } from '../../shared/domain/types';
-import { useStore } from '../../shared/state/store';
+import { WELCOME_KEY, useStore } from '../../shared/state/store';
+import { ProgressBar } from '../../shared/ui/Loading';
+import { Mascot } from '../../shared/ui/Mascot';
 
 const K10 = [2, 4, 10, 3, 5, 9, 4, 6, 8];
 const K11 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
@@ -32,7 +34,15 @@ export function Onboarding() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const { login } = useStore();
-  const [step, setStep] = useState(0);
+  const [step, setStepRaw] = useState(0);
+  // Направление перехода: вперёд карточка въезжает справа, назад — слева
+  const [dir, setDir] = useState<'fwd' | 'back'>('fwd');
+  const setStep = (next: number) => {
+    setDir(next >= step ? 'fwd' : 'back');
+    setStepRaw(next);
+  };
+  // Какую демо-компанию нажали: на её чипе — индикатор входа
+  const [pressed, setPressed] = useState<string | null>(null);
   const [inn, setInn] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>('idle');
@@ -52,6 +62,12 @@ export function Onboarding() {
   const [initialBureau, setInitialBureau] = useState<boolean | null>(null);
 
   const searching = lookup !== 'idle';
+
+  // Кот на экране «Готово» показывается секунду — грузим кадр заранее, пока человек ставит согласия
+  useEffect(() => {
+    if (step !== 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    new Image().src = '/mascot/alfakot-hello-wave.webp';
+  }, [step]);
 
   // Ответ профиля пришёл — даём увидеть галочки и переходим к карточке компании
   useEffect(() => {
@@ -84,6 +100,7 @@ export function Onboarding() {
     setName(found?.user.name ?? '');
     setRole(found && ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
     setMode(found ? 'login' : 'register');
+    setPressed(demo && found ? clean : null);
     if (demo && found) void enter(clean, 'login', DEMO_PASSWORD);
     else setPassword('');
   };
@@ -149,6 +166,11 @@ export function Onboarding() {
         setAuthBusy(false);
       }
     }
+    try {
+      sessionStorage.setItem(WELCOME_KEY, '1');
+    } catch {
+      // приватный режим — приветствие просто не покажем
+    }
     login({ personaId: persona.id, registeredPersona: persona.id === selectedInn ? persona : undefined, userName: name.trim() || persona.user.name, role });
     setStep(3);
     window.setTimeout(() => navigate(typeof state?.returnTo === 'string' && state.returnTo.startsWith('/app/') ? state.returnTo : '/app/', { replace: true }), 1100);
@@ -169,7 +191,7 @@ export function Onboarding() {
       <main className="ob-main">
         <div className="ob-progress">
           {['Компания', 'Кто вы', 'Согласия'].map((s, i) => (
-            <span key={s} className={i < step ? 'done' : i === step ? 'on' : ''}>
+            <span key={s} className={i < step ? 'done' : i === step ? 'on' : ''} aria-current={i === step ? 'step' : undefined}>
               <i>{i < step ? '✓' : i + 1}</i>
               {s}
             </span>
@@ -177,7 +199,7 @@ export function Onboarding() {
         </div>
 
         {step === 0 && (
-          <section className="ob-card">
+          <section className={`ob-card ${dir}`}>
             <h1>Подключите бизнес за минуту</h1>
             <p className="muted">Введите ИНН — остальное мы найдём сами в открытых источниках. Без визитов и бумажных анкет.</p>
             <form
@@ -253,6 +275,11 @@ export function Onboarding() {
               </p>
             )}
             {searching ? (
+              <div className="ob-lookup">
+              <div className="ob-lookup-head" aria-hidden="true">
+                <img className="ob-lookup-cat" src="/mascot/alfakot-wait-still.webp" alt="" width={70} height={61} draggable={false} />
+                <ProgressBar value={lookup === 'loading' ? 0.62 : 1} className={lookup === 'loading' ? 'grow' : ''} />
+              </div>
               <ul className="checks" aria-live="polite">
                 <li className={lookup === 'loading' ? 'run' : lookup === 'done' ? 'ok' : 'fail'}>
                   <span>{lookup === 'done' ? '✓' : lookup === 'failed' ? '!' : ''}</span>
@@ -271,11 +298,20 @@ export function Onboarding() {
                   заявке — с вашего согласия
                 </li>
               </ul>
+              </div>
             ) : (
               <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
-                {PERSONAS.map((p) => (
-                  <button key={p.id} type="button" disabled={authBusy} onClick={() => find(p.company.inn, true)}>
+                {PERSONAS.map((p, i) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    disabled={authBusy}
+                    aria-busy={authBusy && pressed === p.company.inn ? true : undefined}
+                    className={authBusy && pressed === p.company.inn ? 'busy' : ''}
+                    style={{ animationDelay: `${120 + i * 60}ms` }}
+                    onClick={() => find(p.company.inn, true)}
+                  >
                     {p.shortName}
                   </button>
                 ))}
@@ -285,7 +321,7 @@ export function Onboarding() {
         )}
 
         {step === 1 && persona && c && (
-          <section className="ob-card">
+          <section className={`ob-card ${dir}`}>
             <div className="found">
               <span className="found-badge">✓ Нашли в {c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
               <h2>
@@ -339,7 +375,7 @@ export function Onboarding() {
         )}
 
         {step === 2 && (
-          <section className="ob-card">
+          <section className={`ob-card ${dir}`}>
             <h1>Последний шаг</h1>
             <Consent id="pd" checked={consent.pd} onChange={(pd) => setConsent({ ...consent, pd })} />
             <Consent id="dbo" checked={consent.dbo} onChange={(dbo) => setConsent({ ...consent, dbo })} />
@@ -364,10 +400,17 @@ export function Onboarding() {
         )}
 
         {step === 3 && (
-          <section className="ob-card done">
-            <div className="done-check">✓</div>
+          <section className="ob-card done fwd" aria-busy="true">
+            <div className="done-stage">
+              <span className="done-burst" aria-hidden="true" />
+              <div className="done-check">✓</div>
+              <Mascot pose="hello" height={120} className="done-cat" />
+            </div>
             <h1>Готово, {name.split(' ')[0]}!</h1>
-            <p className="muted">Собираем ленту и прогноз по счёту…</p>
+            <p className="muted" role="status">
+              Собираем ленту и прогноз по счёту…
+            </p>
+            <ProgressBar className="done-bar" />
           </section>
         )}
       </main>

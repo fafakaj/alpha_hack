@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, type ClientProfile } from './api';
+import { InlineLoader } from '../../shared/ui/Loading';
 
 export function ClientProfileCard({ inn }: { inn: string }) {
   const [profile, setProfile] = useState<ClientProfile>();
@@ -26,7 +27,12 @@ export function ClientProfileCard({ inn }: { inn: string }) {
         {error} <button onClick={() => setAttempt((n) => n + 1)}>Повторить</button>
       </p>
     );
-  if (!profile) return <p role="status">Загружаем реквизиты…</p>;
+  if (!profile)
+    return (
+      <section className="card">
+        <InlineLoader title="Загружаем реквизиты…" />
+      </section>
+    );
   return (
     <section className="card">
       <h2>{profile.name}</h2>
