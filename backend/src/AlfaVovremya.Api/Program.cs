@@ -196,7 +196,8 @@ app.UseRateLimiter();
 if (surfaces.Api)
 {
     app.MapOpenApi("/openapi/{documentName}.json");
-    app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API").AddDocument("v1"));
+    app.MapApiDocsBrand();
+    app.MapScalarApiReference("/docs", o => o.WithTitle("Альфа Вовремя API").AddDocument("v1").WithAlfaBrand());
     app.MapApi(surfaces);
 }
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

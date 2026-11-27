@@ -1,17 +1,256 @@
+/* =====================================================================
+   Кабинет агента — в стилистике бэк-офиса и кабинета клиента:
+   тёмное боковое меню, белые карточки на сером фоне, красный — главные действия,
+   голографическая кромка на ключевых блоках и Альфакот.
+   Каркас (.shell, .sidebar, .content .page) — из cabinet.css.
+   ===================================================================== */
+
+/* ---------- Каркас: демо-панели у агента нет, меню на всю высоту ---------- */
+.shell.agent {
+  min-height: 100vh;
+}
+.shell.agent .sidebar {
+  top: 0;
+  height: 100vh;
+}
+.shell.agent > .skip-link {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 50;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff;
+  color: #0b0b0c;
+  clip-path: inset(50%);
+}
+.shell.agent > .skip-link:focus {
+  clip-path: none;
+}
+.shell.agent .sidebar nav a {
+  position: relative;
+}
+.shell.agent .sidebar nav a.active::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.agent-badge {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #d42a1e;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 18px;
+}
+.agent-avatar.agent-avatar {
+  background: linear-gradient(135deg, #ef3124, #a91d14);
+  color: #fff;
+}
+.agent-logout.agent-logout {
+  color: rgba(255, 255, 255, 0.65);
+}
+.agent-logout.agent-logout:hover {
+  color: #fff;
+}
+/* Подсказка Альфакота в меню — тёмная карточка с радужной кромкой */
+.agent-cat-tip {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#18181a, #18181a) padding-box,
+    var(--holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+  animation: holoShift 8s linear infinite;
+}
+.agent-cat-tip b {
+  display: block;
+  font-size: 13px;
+  color: #fff;
+}
+.agent-cat-tip small {
+  display: block;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* ---------- Голография: переливающаяся кромка и блик, как на лендинге ---------- */
+.agent-holo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    var(--holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+  animation: holoShift 6s linear infinite;
+}
+.agent-holo::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(201, 184, 255, 0.2), rgba(255, 196, 230, 0.24), rgba(158, 240, 255, 0.2), transparent);
+  animation: holoSweep 7s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.agent-holo > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Содержимое страниц ---------- */
 .agent-shell {
-  --color-light-text-secondary: #53545d;
-  width: min(1100px, 100%);
-  margin-inline: auto;
-  padding: 0 clamp(16px, 4vw, 52px) 60px;
-  color: #1d1d1f;
-  box-sizing: border-box;
+  color: var(--text);
 }
-.agent-shell * {
-  box-sizing: border-box;
+.content .page.agent-shell {
+  max-width: 1120px;
 }
+.agent-shell h1 {
+  margin: 4px 0 20px;
+  font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.agent-shell h2 {
+  margin: 0 0 14px;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.agent-shell a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(11, 11, 12, 0.3);
+  text-underline-offset: 3px;
+}
+.agent-shell a:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
+}
+.agent-eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.agent-shell section.card,
+.agent-shell form.card {
+  margin-block: 18px;
+  padding: clamp(18px, 3vw, 28px);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.agent-shell section.card.agent-holo,
+.agent-shell form.card.agent-holo {
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    var(--holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+}
+
+/* Приветствие: чёрный блок с красным свечением, сеткой и котом */
+.agent-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 190px;
+  margin-bottom: 18px;
+  padding: 28px 28px 0 32px;
+  border-radius: var(--radius);
+  color: #fff;
+}
+.agent-hero.agent-holo {
+  background:
+    radial-gradient(120% 140% at 85% 110%, rgba(239, 49, 36, 0.55), transparent 55%) padding-box,
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) padding-box,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) padding-box,
+    linear-gradient(#0b0b0c, #0b0b0c) padding-box,
+    var(--holo) border-box;
+  background-size: 100% 100%, 32px 32px, 32px 32px, 100% 100%, 200% 100%;
+}
+.agent-hero > div {
+  align-self: center;
+  padding-bottom: 28px;
+  max-width: 620px;
+}
+.agent-hero .agent-eyebrow {
+  color: rgba(255, 255, 255, 0.72);
+}
+.agent-hero h1 {
+  margin: 0 0 10px;
+  color: #fff;
+}
+.agent-hero-text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.86);
+}
+.agent-hero-cat {
+  flex: none;
+  filter: drop-shadow(0 10px 30px rgba(239, 49, 36, 0.45));
+}
+
+/* Показатели — белые плитки с радужной полоской сверху */
+.agent-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin-bottom: 4px;
+}
+.agent-kpis > div {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 6px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.agent-kpis > div::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--holo);
+  background-size: 200% 100%;
+  animation: holoShift 6s linear infinite;
+}
+.agent-kpis small {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.agent-kpis strong {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Строки, списки */
 .agent-head,
 .agent-row,
-.agent-kpis,
 .agent-nav,
 .agent-list li {
   display: flex;
@@ -19,54 +258,69 @@
   flex-wrap: wrap;
   align-items: center;
 }
-.agent-head {
-  padding-block: 20px 12px;
+.agent-row {
+  gap: 14px;
+  align-items: flex-end;
 }
-.agent-head > div {
-  display: grid;
-  gap: 4px;
+.agent-row > label {
+  flex: 1 1 200px;
 }
-.agent-head > a,
-.agent-head > button {
-  margin-left: auto;
+.agent-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
-.agent-shell a {
-  color: #202126;
+.agent-list li {
+  justify-content: space-between;
+  margin-inline: -12px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  transition: background 0.15s;
+}
+.agent-list li:not(:has(input, select, textarea)):hover {
+  background: #f6f7f8;
+}
+.agent-list li:last-child {
+  border-bottom: 0;
+}
+.agent-list li > div:last-child:not(:first-child) {
+  text-align: right;
+}
+.agent-list li a {
+  font-weight: 600;
+  text-decoration: none;
+}
+.agent-list li a:hover {
   text-decoration: underline;
-  text-underline-offset: 3px;
 }
-.agent-shell header a {
-  font-weight: 750;
+.agent-list li > a {
+  flex: none;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #fdebe9;
+  color: #a91d14;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s;
 }
-.agent-nav {
-  gap: 8px 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #ddd;
-  margin-bottom: 24px;
+.agent-list li > a:hover {
+  background: #fad6d2;
+  color: #8f170f;
+  text-decoration: none;
 }
-.agent-nav a {
-  padding-block: 8px;
+.agent-list p {
+  margin: 6px 0 0;
 }
-.agent-nav a.active {
-  color: #ae271a;
-  font-weight: 700;
+.agent-shell small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 0.85rem;
 }
-.agent-shell h1 {
-  font-size: clamp(1.75rem, 4vw, 2.7rem);
-  margin: 24px 0 18px;
-}
-.agent-shell h2 {
-  margin: 0 0 12px;
-  font-size: 1.35rem;
-}
-.agent-shell section.card,
-.agent-shell form.card {
-  padding: clamp(16px, 3vw, 28px);
-  margin-block: 16px;
-  border-radius: 18px;
-  background: #fff;
-  border: 1px solid #e3e3e6;
-}
+
+/* ---------- Поля и кнопки ---------- */
 .agent-shell fieldset {
   min-width: 0;
   border: 0;
@@ -77,125 +331,312 @@
   display: grid;
   gap: 6px;
   margin: 12px 0;
-  font-weight: 560;
+  font-size: 14px;
+  font-weight: 600;
 }
 .agent-shell input:not([type='checkbox']):not([type='radio']),
 .agent-shell select,
 .agent-shell textarea {
   display: block;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
-  width: 100%;
-  padding: 10px;
+  min-height: 48px;
+  padding: 12px 14px;
   border: 1px solid #939499;
-  border-radius: 8px;
-  font: inherit;
-  background: #fff;
+  border-radius: 12px;
+  background: #f4f5f7;
   color: #161619;
+  font: inherit;
+  font-weight: 400;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.agent-shell input:not([type='checkbox']):not([type='radio']):hover,
+.agent-shell select:hover,
+.agent-shell textarea:hover {
+  border-color: #5c5d66;
+}
+.agent-shell input:not([type='checkbox']):not([type='radio']):focus,
+.agent-shell select:focus,
+.agent-shell textarea:focus {
+  border-color: #0b0b0c;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(239, 49, 36, 0.16);
+  outline: none;
 }
 .agent-shell textarea {
-  min-height: 72px;
+  min-height: 84px;
 }
 .agent-shell label.agent-check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-weight: 400;
 }
 .agent-check input {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+  accent-color: #d42a1e;
 }
 .agent-shell button {
-  padding: 9px 14px;
-  border-radius: 8px;
-  background: #222329;
-  color: #fff;
+  min-height: 44px;
+  margin: 4px 8px 4px 0;
+  padding: 10px 18px;
   border: 1px solid transparent;
+  border-radius: 12px;
+  background: #0b0b0c;
+  color: #fff;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
-  margin: 4px 6px 4px 0;
+  transition:
+    background 0.15s,
+    transform 0.1s;
+}
+.agent-shell button:hover {
+  background: #2a2a2d;
+}
+.agent-shell button:active {
+  transform: translateY(1px);
+}
+.agent-shell button.primary,
+.agent-shell button[type='submit'] {
+  background: var(--button-accent-base-bg-color, #d42a1e);
+}
+.agent-shell button.primary:hover,
+.agent-shell button[type='submit']:hover {
+  background: var(--button-accent-hover-bg-color, #c2241a);
 }
 .agent-shell button.subtle {
-  background: #f2f2f4;
-  color: #222329;
+  background: #eceef1;
+  color: #0b0b0c;
+}
+.agent-shell button.subtle:hover {
+  background: #e0e2e6;
+}
+.agent-shell button.wide {
+  width: 100%;
+  min-height: 52px;
+  margin: 8px 0 0;
 }
 .agent-shell button:disabled,
-.agent-shell button[aria-disabled=true] {
+.agent-shell button[aria-disabled='true'] {
   opacity: 0.55;
   cursor: default;
+  transform: none;
 }
 .agent-shell :focus-visible {
-  outline: 2px solid #245ed0;
+  outline: 2px solid #0b0b0c;
   outline-offset: 3px;
-}
-.agent-row > label {
-  flex: 1 1 180px;
-}
-.agent-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.agent-list li {
-  justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px solid #eee;
-  overflow-wrap: anywhere;
-}
-.agent-list li:last-child {
-  border-bottom: 0;
-}
-.agent-shell small {
-  display: block;
-  color: #565862;
-  font-size: 0.875rem;
-}
-.agent-kpis {
-  align-items: stretch;
-}
-.agent-kpis div {
-  background: #f2f3f5;
-  padding: 14px 18px;
-  border-radius: 12px;
-  flex: 1 1 145px;
-}
-.agent-kpis strong {
-  font-size: 1.4rem;
 }
 .agent-alert,
 .agent-shell [role='alert'] {
-  color: #902519;
-  padding: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
   background: #fff1ef;
-  border-radius: 8px;
+  color: #902519;
 }
+
+/* ---------- Вход: слева чёрный блок с котом, справа форма ---------- */
 .agent-login {
-  max-width: 520px;
-  padding-top: 10vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  min-height: 100vh;
 }
-.agent-shell .skip-link {
+.agent-login-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding: 36px clamp(24px, 5vw, 64px) 0;
+  background: #0b0b0c;
+  color: #fff;
+}
+.agent-login-grid {
   position: absolute;
-  clip-path: inset(50%);
+  inset: 0;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  mask-image: radial-gradient(70% 60% at 50% 60%, #000, transparent);
+  pointer-events: none;
 }
-.agent-shell .skip-link:focus {
-  position: static;
-  clip-path: none;
+.agent-login-glow {
+  position: absolute;
+  left: 50%;
+  bottom: -30%;
+  width: 120%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(239, 49, 36, 0.5), transparent);
+  animation: agentGlow 6s ease-in-out infinite;
+  pointer-events: none;
+}
+.agent-login-hero > :not(span) {
+  position: relative;
+  z-index: 1;
+}
+.agent-login-copy {
+  max-width: 480px;
+  margin-top: auto;
+}
+.agent-login-copy .agent-eyebrow {
+  color: rgba(255, 255, 255, 0.72);
+}
+.agent-login-title {
+  margin: 0 0 14px;
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, #fff 30%, #ffc4e6 55%, #c9b8ff 70%, #9ef0ff 85%, #fff);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: holoShift 10s linear infinite;
+}
+.agent-login-copy > p:not([class]) {
+  margin: 0 0 18px;
+  font-size: 17px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.82);
+}
+.agent-login-points {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-login-points li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.86);
+}
+.agent-login-points li::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px rgba(239, 49, 36, 0.9);
+}
+.agent-login-cat {
+  align-self: center;
+  margin-top: 8px;
+  filter: drop-shadow(0 16px 40px rgba(239, 49, 36, 0.5));
+}
+.agent-login-side {
+  display: grid;
+  place-items: center;
+  padding: 40px clamp(16px, 4vw, 56px);
+}
+.agent-login-side form.card {
+  width: min(440px, 100%);
+  margin: 0;
+  padding: 36px 32px 30px;
+}
+.agent-login-side h1 {
+  margin: 0 0 8px;
+}
+.agent-demo-hint {
+  margin: 18px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+@keyframes agentGlow {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: translateX(-50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+
+/* ---------- Телефон ---------- */
+@media (max-width: 900px) {
+  .shell.agent .sidebar {
+    position: static;
+    height: auto;
+  }
+  .agent-cat-tip {
+    display: none;
+  }
+  .agent-badge {
+    position: absolute;
+    top: 2px;
+    right: calc(50% - 22px);
+    min-width: 18px;
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .shell.agent .sidebar nav a.active::before {
+    display: none;
+  }
+  .agent-hero {
+    padding: 22px 20px 0;
+  }
+  .agent-hero-cat img {
+    width: 88px;
+    height: auto;
+  }
+  .agent-login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agent-login-hero {
+    gap: 20px;
+    padding-top: 24px;
+  }
+  .agent-login-points {
+    display: none;
+  }
+  .agent-login-cat img {
+    width: 120px;
+    height: auto;
+  }
 }
 @media (max-width: 600px) {
-  .agent-head {
-    align-items: flex-start;
-  }
-  .agent-kpis {
-    gap: 8px;
-  }
-  .agent-nav {
-    gap: 2px 12px;
-  }
   .agent-list li {
     align-items: flex-start;
   }
-  .agent-login {
-    padding-top: 4vh;
+  .agent-list li > div:last-child:not(:first-child) {
+    text-align: left;
+  }
+  .agent-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .agent-hero > div {
+    padding-bottom: 0;
+  }
+  .agent-hero-cat {
+    align-self: flex-end;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-holo,
+  .agent-holo::after,
+  .agent-cat-tip,
+  .agent-kpis > div::before,
+  .agent-login-glow,
+  .agent-login-title {
+    animation: none;
+  }
+  .agent-holo::after {
+    display: none;
   }
 }

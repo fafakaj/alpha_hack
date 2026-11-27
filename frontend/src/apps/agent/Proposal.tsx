@@ -68,7 +68,7 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
             {proposal.purpose} · {proposal.product} · {formatRub(proposal.amount)} · {proposal.termMonths} мес.
           </p>
           <p>{proposal.explanation}</p>
-          <button disabled={busy} onClick={() => void run('confirm')}>
+          <button className="primary" disabled={busy} onClick={() => void run('confirm')}>
             Подтвердить и создать черновик
           </button>
           <button disabled={busy} className="subtle" onClick={() => void run('reject')}>

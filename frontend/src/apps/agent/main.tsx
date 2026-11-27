@@ -13,7 +13,16 @@ import {
   type Notes,
   type Task,
 } from './api';
+import { BellMIcon } from '@alfalab/icons-glyph/BellMIcon';
+import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
+import { UsersMIcon } from '@alfalab/icons-glyph/UsersMIcon';
+import { WalletLineMIcon } from '@alfalab/icons-glyph/WalletLineMIcon';
+import { Logo } from '../../shared/ui/Brand';
+import { NavLabel } from '../../shared/ui/LayoutParts';
+import { Mascot, MascotFace } from '../../shared/ui/Mascot';
+import { MascotLoader } from '../../shared/ui/MascotLoader';
 import '../../styles.css';
+import '../../cabinet.css';
 import '../../loans.css';
 import './agent.css';
 
@@ -37,42 +46,63 @@ function Login({ onLogin }: { onLogin(): void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
-    <main className="agent-shell agent-login">
-      <a href="/">Альфа Вовремя</a>
-      <form
-        className="card"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const fields = new FormData(e.currentTarget);
-          setBusy(true);
-          setError('');
-          try {
-            const data = await call<{ accessToken: string }>('/login', 'POST', {
-              login: fields.get('login'),
-              password: fields.get('password'),
-            });
-            saveToken(data.accessToken);
-            onLogin();
-          } catch (err) {
-            setError((err as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <h1>Вход для агента</h1>
-        <label>
-          Логин
-          <input name="login" required autoComplete="username" autoFocus />
-        </label>
-        <label>
-          Пароль
-          <input name="password" type="password" required autoComplete="current-password" />
-        </label>
-        <p className="muted">Демо: sokolova или demin, пароль alfa-demo.</p>
-        {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
-      </form>
+    <main className="agent-login">
+      <section className="agent-login-hero">
+        <span className="agent-login-grid" aria-hidden="true" />
+        <span className="agent-login-glow" aria-hidden="true" />
+        <Logo to="/" inverted subtitle="для агентов и брокеров" />
+        <div className="agent-login-copy">
+          <p className="agent-eyebrow">Партнёрская программа МСБ</p>
+          <p className="agent-login-title">Кабинет кредитного агента</p>
+          <p>Готовьте заявки клиентов, следите, чей ход, и получайте вознаграждение после выдачи.</p>
+          <ul className="agent-login-points">
+            <li>Доступ к клиенту — только с его согласия</li>
+            <li>Заявка уходит в банк после подтверждения клиентом</li>
+            <li>Вознаграждение видно сразу после выдачи</li>
+          </ul>
+        </div>
+        <Mascot pose="hello" height={240} className="agent-login-cat" />
+      </section>
+      <div className="agent-shell agent-login-side">
+        <form
+          className="card agent-holo"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const fields = new FormData(e.currentTarget);
+            setBusy(true);
+            setError('');
+            try {
+              const data = await call<{ accessToken: string }>('/login', 'POST', {
+                login: fields.get('login'),
+                password: fields.get('password'),
+              });
+              saveToken(data.accessToken);
+              onLogin();
+            } catch (err) {
+              setError((err as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h1>Вход для агента</h1>
+          <label>
+            Логин
+            <input name="login" required autoComplete="username" autoFocus />
+          </label>
+          <label>
+            Пароль
+            <input name="password" type="password" required autoComplete="current-password" />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" className="primary wide" disabled={busy}>
+            {busy ? 'Входим…' : 'Войти'}
+          </button>
+          <p className="agent-demo-hint">
+            Демо-стенд: логин <b>sokolova</b> или <b>demin</b>, пароль <b>alfa-demo</b>.
+          </p>
+        </form>
+      </div>
     </main>
   );
 }
@@ -128,71 +158,99 @@ function Cabinet() {
     };
   }, [token, pathname, version, refresh]);
   if (!token) return <Login onLogin={() => setToken(getToken())} />;
+  const unread = data?.notifications.unread ?? 0;
+  const initial = data?.me.name.replace(/^[^А-ЯA-Z]*/, '').slice(0, 1) || 'А';
   return (
-    <div className="agent-shell">
+    <div className="shell agent">
       <a className="skip-link" href="#agent-content">
         К содержимому
       </a>
-      <header className="agent-head">
-        <div>
-          <a href="/">Альфа Вовремя</a>
-          <strong>Кабинет агента</strong>
-        </div>
-        <span>
-          {data?.me.name}
-          <small>{data?.me.organization}</small>
-        </span>
-        <button className="subtle" onClick={signOut}>
-          Выйти
-        </button>
-      </header>
-      <nav className="agent-nav" aria-label="Кабинет агента">
-        <NavLink end to="/agent/">
-          Задачи и заявки
-        </NavLink>
-        <NavLink to="/agent/clients">Клиенты</NavLink>
-        <NavLink to="/agent/commissions">Вознаграждение</NavLink>
-        <NavLink to="/agent/notifications">Уведомления {data?.notifications.unread || ''}</NavLink>
-      </nav>
-      <main id="agent-content">
-        {error ? (
-          <div role="alert">
-            {error} <button onClick={refresh}>Повторить</button>
+      <aside className="sidebar dark">
+        <Logo to="/agent/" inverted subtitle="кабинет агента" />
+        <nav aria-label="Кабинет агента">
+          <NavLink end to="/agent/">
+            <BriefcaseMIcon aria-hidden={true} />
+            <NavLabel full="Задачи и заявки" short="Заявки" />
+          </NavLink>
+          <NavLink to="/agent/clients">
+            <UsersMIcon aria-hidden={true} />
+            <NavLabel full="Клиенты" short="Клиенты" />
+          </NavLink>
+          <NavLink to="/agent/commissions">
+            <WalletLineMIcon aria-hidden={true} />
+            <NavLabel full="Вознаграждение" short="Доход" />
+          </NavLink>
+          <NavLink to="/agent/notifications">
+            <BellMIcon aria-hidden={true} />
+            <NavLabel full="Уведомления" short="Уведомл." />
+            {unread > 0 && <span className="agent-badge">{unread}</span>}
+          </NavLink>
+        </nav>
+        <div className="sidebar-foot">
+          {data && (
+            <div className="agent-cat-tip">
+              <MascotFace size={40} />
+              <span>
+                <b>Альфакот на связи</b>
+                <small>
+                  {data.tasks.length ? `Задач для вас: ${data.tasks.length}` : 'Задач нет — можно выдохнуть'}
+                </small>
+              </span>
+            </div>
+          )}
+          <div className="who">
+            <span className="avatar agent-avatar">{initial}</span>
+            <span>
+              <b>{data?.me.name}</b>
+              <small>{data?.me.organization}</small>
+            </span>
           </div>
-        ) : !data ? (
-          <p role="status">Загружаем кабинет…</p>
-        ) : (
-          <Routes>
-            <Route path="/agent" element={<Home data={data} />} />
-            <Route path="/agent/clients" element={<Clients data={data} refresh={refresh} />} />
-            <Route path="/agent/clients/:inn" element={<Clients data={data} refresh={refresh} />} />
-            <Route path="/agent/clients/:inn/new" element={<DraftEditor data={data} refresh={refresh} />} />
-            <Route
-              path="/agent/clients/:inn/applications/:id"
-              element={<ApplicationScreen clients={data.clients} refresh={refresh} />}
-            />
-            <Route path="/agent/commissions" element={<Commissions data={data} />} />
-            <Route path="/agent/notifications" element={<Notifications data={data} refresh={refresh} />} />
-            <Route
-              path="/agent/*"
-              element={
-                <>
-                  <h1>Страница не найдена</h1>
-                  <Link to="/agent/">К заявкам</Link>
-                </>
-              }
-            />
-            <Route path="*" element={<Navigate to="/agent/" replace />} />
-          </Routes>
-        )}
-      </main>
+          <button type="button" className="link-btn agent-logout" onClick={signOut}>
+            Выйти
+          </button>
+        </div>
+      </aside>
+      <div className="content">
+        <main id="agent-content" className="page agent-shell">
+          {error ? (
+            <div role="alert">
+              {error} <button onClick={refresh}>Повторить</button>
+            </div>
+          ) : !data ? (
+            <MascotLoader title="Загружаем кабинет…" />
+          ) : (
+            <Routes>
+              <Route path="/agent" element={<Home data={data} />} />
+              <Route path="/agent/clients" element={<Clients data={data} refresh={refresh} />} />
+              <Route path="/agent/clients/:inn" element={<Clients data={data} refresh={refresh} />} />
+              <Route path="/agent/clients/:inn/new" element={<DraftEditor data={data} refresh={refresh} />} />
+              <Route
+                path="/agent/clients/:inn/applications/:id"
+                element={<ApplicationScreen clients={data.clients} refresh={refresh} />}
+              />
+              <Route path="/agent/commissions" element={<Commissions data={data} />} />
+              <Route path="/agent/notifications" element={<Notifications data={data} refresh={refresh} />} />
+              <Route
+                path="/agent/*"
+                element={
+                  <>
+                    <h1>Страница не найдена</h1>
+                    <Link to="/agent/">К заявкам</Link>
+                  </>
+                }
+              />
+              <Route path="*" element={<Navigate to="/agent/" replace />} />
+            </Routes>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <Suspense fallback={<p role="status">Загрузка…</p>}><Cabinet /></Suspense>
+      <Suspense fallback={<MascotLoader title="Загрузка…" />}><Cabinet /></Suspense>
     </BrowserRouter>
   </StrictMode>,
 );

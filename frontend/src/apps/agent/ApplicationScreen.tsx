@@ -600,7 +600,7 @@ function Details({
                   Я ознакомился с предупреждениями
                 </label>
               )}
-              <button
+              <button className="primary"
                 aria-disabled={!!sendReason}
                 aria-describedby="agent-send-help"
                 onClick={() => !sendReason &&
@@ -684,7 +684,7 @@ function Details({
                 onChange={(e) => setFile(e.target.files?.[0])}
               />
             </label>
-            <button aria-disabled={busy || !file} aria-describedby={busy || !file ? 'agent-upload-help' : undefined}
+            <button className="primary" aria-disabled={busy || !file} aria-describedby={busy || !file ? 'agent-upload-help' : undefined}
               onClick={e => { if (busy || !file) e.preventDefault(); }}>Загрузить</button>
             {(busy || !file) && <p id="agent-upload-help" className="muted">{busy ? 'Дождитесь завершения операции.' : 'Выберите файл для загрузки.'}</p>}
           </form>

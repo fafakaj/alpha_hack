@@ -131,7 +131,7 @@ export function ActionLog({
               </div>
               {r.status === 'PROPOSED' && (
                 <div className="row">
-                  <button disabled={busy} onClick={() => void decide(r, 'confirm')}>
+                  <button className="primary" disabled={busy} onClick={() => void decide(r, 'confirm')}>
                     Подтвердить действие
                   </button>
                   <button className="subtle" disabled={busy} onClick={() => void decide(r, 'reject')}>

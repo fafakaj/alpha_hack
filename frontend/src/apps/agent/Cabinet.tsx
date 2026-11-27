@@ -6,6 +6,7 @@ import { appUrl, call, clientLabel, clientName, rights, type Application, type M
 import type { Portfolio } from './main';
 import { ClientProfileCard } from './ClientProfileCard';
 import { ActionLog } from './ActionLog';
+import { Mascot } from '../../shared/ui/Mascot';
 import type { AssignedOffer } from './api';
 
 function BankOffers({offers, clients}: {offers: AssignedOffer[]; clients: Mandate[]}) {
@@ -71,9 +72,24 @@ export function Home({ data }: { data: Portfolio }) {
       (!who || who === a.nextStep.turn) &&
       `${a.number} ${clientLabel(data.clients, a.companyInn)} ${data.clients.find(c => c.companyInn === a.companyInn && c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS'))?.companyName ?? ''} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
   );
+  const firstName = data.me.name.split(' ')[0];
+  const hour = new Date().getHours();
+  const hello = hour < 6 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
   return (
     <>
-      <h1>Задачи и заявки</h1>
+      <section className="agent-hero agent-holo">
+        <div>
+          <p className="agent-eyebrow">{data.me.organization}</p>
+          <h1>Задачи и заявки</h1>
+          <p className="agent-hero-text">
+            {hello}, {firstName}!{' '}
+            {data.tasks.length
+              ? `Ваших действий ждут заявки: ${data.tasks.length}. Начните с тех, что ждут дольше.`
+              : 'Сейчас всё на стороне клиентов и банка — новые задачи появятся здесь.'}
+          </p>
+        </div>
+        <Mascot pose={data.tasks.length ? 'wait' : 'hello'} height={150} className="agent-hero-cat" />
+      </section>
       <div className="agent-kpis">
         {[
           ['В работе', apps.filter((a) => !closed.includes(a.status)).length],
@@ -259,7 +275,7 @@ export function Clients({ data, refresh }: Props) {
             </label>
           ))}
         </fieldset>
-        <button disabled={busy}>Отправить запрос</button>
+        <button className="primary" disabled={busy}>Отправить запрос</button>
         {msg && <p role="status">{msg}</p>}
       </form>
     </>

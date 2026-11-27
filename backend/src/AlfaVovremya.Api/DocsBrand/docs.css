@@ -1,0 +1,228 @@
+/* Документация API в стилистике кабинетов «Альфа Вовремя»:
+   чёрная шапка со знаком и Альфакотом, тёмное меню слева, белые карточки, красный — акцент, радужная кромка. */
+:root {
+  --scalar-custom-header-height: 72px;
+  --av-holo: linear-gradient(115deg, #9ef0ff 0%, #c9b8ff 22%, #ffc4e6 42%, #fff1a8 60%, #b6ffd6 78%, #9ef0ff 100%);
+  --av-red: #ef3124;
+  --av-red-text: #c8251a;
+  --av-black: #0b0b0c;
+}
+@keyframes avHolo {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+@keyframes avWave {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* ---------- Тема Scalar ---------- */
+.light-mode,
+.dark-mode {
+  --scalar-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --scalar-font-code: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  --scalar-radius: 10px;
+  --scalar-radius-lg: 16px;
+  --scalar-radius-xl: 20px;
+  --scalar-color-1: rgba(3, 3, 6, 0.88);
+  --scalar-color-2: rgba(4, 4, 21, 0.68);
+  --scalar-color-3: rgba(4, 4, 21, 0.6);
+  --scalar-color-accent: var(--av-red-text);
+  --scalar-background-1: #ffffff;
+  --scalar-background-2: #f4f5f7;
+  --scalar-background-3: #eceef1;
+  --scalar-background-accent: rgba(239, 49, 36, 0.08);
+  --scalar-border-color: #e7e8eb;
+  --scalar-color-green: #0a782c;
+  --scalar-color-red: #c8251a;
+  --scalar-color-yellow: #9a560c;
+  --scalar-color-blue: #2363c8;
+  --scalar-color-orange: #b4590b;
+  --scalar-color-purple: #6653ca;
+  --scalar-button-1: var(--av-black);
+  --scalar-button-1-color: #fff;
+  --scalar-button-1-hover: #2a2a2d;
+}
+/* Меню слева — чёрное, как в бэк-офисе */
+.light-mode .t-doc__sidebar,
+.dark-mode .t-doc__sidebar,
+.light-mode,
+.dark-mode {
+  --scalar-sidebar-background-1: var(--av-black);
+  --scalar-sidebar-color-1: #ffffff;
+  --scalar-sidebar-color-2: rgba(255, 255, 255, 0.66);
+  --scalar-sidebar-border-color: rgba(255, 255, 255, 0.08);
+  --scalar-sidebar-item-hover-background: rgba(255, 255, 255, 0.08);
+  --scalar-sidebar-item-hover-color: #ffffff;
+  --scalar-sidebar-item-active-background: rgba(239, 49, 36, 0.22);
+  --scalar-sidebar-color-active: #ffffff;
+  --scalar-sidebar-indent-border: rgba(255, 255, 255, 0.14);
+  --scalar-sidebar-indent-border-hover: rgba(255, 255, 255, 0.3);
+  --scalar-sidebar-indent-border-active: var(--av-red);
+  --scalar-sidebar-search-background: rgba(255, 255, 255, 0.08);
+  --scalar-sidebar-search-border-color: rgba(255, 255, 255, 0.14);
+  --scalar-sidebar-search-color: rgba(255, 255, 255, 0.72);
+}
+.t-doc__sidebar {
+  background: var(--av-black);
+}
+
+/* Заголовки — плотные, как в кабинетах */
+.section-header,
+.section-header-label,
+h1.section-header {
+  letter-spacing: -0.01em;
+}
+.introduction-section h1,
+.section-container .section-header-wrapper h1 {
+  font-weight: 800;
+}
+a,
+.markdown a {
+  text-decoration-color: rgba(200, 37, 26, 0.4);
+}
+
+/* Карточки справа (сервер, авторизация, примеры) — белые со скруглением и мягкой тенью */
+.scalar-card,
+.introduction-card-item,
+.examples .scalar-card {
+  border-radius: 16px !important;
+  box-shadow: 0 1px 2px rgba(11, 11, 12, 0.04), 0 8px 28px rgba(11, 11, 12, 0.06);
+}
+/* Радужная кромка у блока «Сервер / Авторизация / Клиенты» */
+.introduction-card {
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    var(--av-holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+  animation: avHolo 6s linear infinite;
+  overflow: hidden;
+}
+
+/* Кнопки отправки запроса — красные, как главные действия в кабинетах */
+.show-api-client-button,
+button.show-api-client-button {
+  background: #d42a1e !important;
+  color: #fff !important;
+  border-radius: 10px !important;
+}
+.show-api-client-button:hover {
+  background: #c2241a !important;
+}
+
+/* ---------- Шапка ---------- */
+.av-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: var(--scalar-custom-header-height);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 24px;
+  background:
+    radial-gradient(60% 180% at 92% 120%, rgba(239, 49, 36, 0.45), transparent 60%),
+    var(--av-black);
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.av-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--av-holo);
+  background-size: 200% 100%;
+  animation: avHolo 6s linear infinite;
+}
+.av-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.av-brand svg {
+  width: 32px;
+  height: 32px;
+  color: #fff;
+}
+.av-brand b {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+}
+.av-brand small {
+  display: block;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.av-chips {
+  display: flex;
+  gap: 8px;
+}
+.av-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+}
+.av-chip.holo {
+  border-color: transparent;
+  background:
+    linear-gradient(#1b1b1d, #1b1b1d) padding-box,
+    var(--av-holo) border-box;
+  background-size: 100% 100%, 200% 100%;
+  animation: avHolo 6s linear infinite;
+}
+.av-cat {
+  margin-left: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 100%;
+}
+.av-bubble {
+  align-self: center;
+  max-width: 300px;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.86);
+}
+.av-cat img {
+  display: block;
+  height: 64px;
+  width: auto;
+  margin-bottom: -2px;
+  filter: drop-shadow(0 6px 18px rgba(239, 49, 36, 0.55));
+  animation: avWave 3s ease-in-out infinite;
+}
+@media (max-width: 1000px) {
+  .av-chips,
+  .av-bubble {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .av-header::after,
+  .av-chip.holo,
+  .introduction-card,
+  .av-cat img {
+    animation: none;
+  }
+}
