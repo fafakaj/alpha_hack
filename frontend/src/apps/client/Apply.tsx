@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCompanyProfile, usePersona } from '../../shared/state/usePersona';
 import { OverdraftCost } from '../../shared/ui/OverdraftCost';
-import { clamp, counterOfferHint, sliderStep, sliderTop, validValue } from '../../shared/domain/calculator';
+import { amountPinned, clamp, counterOfferHint, sliderStep, sliderTop, validValue } from '../../shared/domain/calculator';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { consentsReason, pledgeReason } from '../../shared/domain/reasons';
 import { productById } from '../../shared/domain/products';
@@ -58,6 +58,11 @@ export function Apply() {
   // Платёж считает сервер — тот же расчёт, что в калькуляторе; без полной оценки залога он его не примет
   const sim = useSimulation(persona.company.inn, { productId: product.id, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, step === 0 && !pledgeMissing);
   const top = sliderTop(product, sim.decision?.limit);
+  // Лимит клиента не выше минимума продукта: сумма одна, ползунок по шкале продукта не менял бы платёж
+  const pinned = amountPinned(product, sim.decision);
+  useEffect(() => {
+    if (pinned && amountInput !== product.minAmount) setAmountInput(product.minAmount);
+  }, [pinned, amountInput, product.minAmount]);
   // Транши: опция клиента. Совет считает сервер по ставке предварительного решения
   const [suggestedPlan, setSuggestedPlan] = useState<PlannedTranche[]>([]);
   const [changedPlan, setChangedPlan] = useState(false);
@@ -156,24 +161,32 @@ export function Apply() {
         {step === 0 && (
           <div>
             <div className="apply-fields">
-              <LabeledSlider
-                block
-                size={56}
-                label="Сумма"
-                valueText={formatRub(amount)}
-                value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
-                sliderValue={Math.min(amount, top)}
-                min={product.minAmount}
-                max={top}
-                step={sliderStep(top)}
-                rightAddons="₽"
-                steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
-                onBlur={() => setAmountInput(amount)}
-                onChange={(_, { value }) => {
-                  setAmountInput(value);
-                  setTyped((t) => Math.max(t, 1));
-                }}
-              />
+              {pinned ? (
+                <div className="calc-fixed">
+                  <span>Сумма</span>
+                  <b>{formatRub(product.minAmount)}</b>
+                  <small>Больше на этих условиях банк не даст — это минимум продукта. Можно изменить срок или выбрать другой продукт.</small>
+                </div>
+              ) : (
+                <LabeledSlider
+                  block
+                  size={56}
+                  label="Сумма"
+                  valueText={formatRub(amount)}
+                  value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
+                  sliderValue={Math.min(amount, top)}
+                  min={product.minAmount}
+                  max={top}
+                  step={sliderStep(top)}
+                  rightAddons="₽"
+                  steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
+                  onBlur={() => setAmountInput(amount)}
+                  onChange={(_, { value }) => {
+                    setAmountInput(value);
+                    setTyped((t) => Math.max(t, 1));
+                  }}
+                />
+              )}
               {product.minTerm === product.maxTerm ? (
                 <div className="calc-fixed">
                   <span>Срок лимита</span>

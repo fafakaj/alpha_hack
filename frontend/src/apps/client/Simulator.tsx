@@ -15,7 +15,7 @@ import { IconTile, type GlyphIcon } from '../../shared/ui/Glyph';
 import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { AnimatedNumber } from '../../shared/ui/Motion';
 import { OverdraftCost, overdraftCostLine } from '../../shared/ui/OverdraftCost';
-import { applyChoices, clamp, counterOfferHint, draftFor, sliderStep, sliderTop, validValue, type Draft } from '../../shared/domain/calculator';
+import { amountPinned, applyChoices, clamp, counterOfferHint, draftFor, sliderStep, sliderTop, validValue, type Draft } from '../../shared/domain/calculator';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { allProducts, productById } from '../../shared/domain/products';
 import type { Alternative, Decision, ProductId } from '../../shared/domain/types';
@@ -102,6 +102,11 @@ export function Simulator() {
   const top = sliderTop(product, decisionProduct === productId ? decision?.limit : undefined);
   const tranche = useTrancheAdvice(persona.company.inn, productId, amount, term, persona.demoRequest?.productId === productId ? persona.demoRequest.purpose : product.purposes[0], decision?.offer?.rate, null);
   const fixedTerm = product.minTerm === product.maxTerm;
+  // Лимит клиента не выше минимума продукта: сумма одна, ползунок по шкале продукта не менял бы итог
+  const pinned = decisionProduct === productId && amountPinned(product, decision);
+  useEffect(() => {
+    if (pinned && amountInput !== product.minAmount) setDraft({ amount: product.minAmount });
+  }, [pinned, amountInput, productId]);
 
   return (
     <main className="page calc-page">
@@ -131,22 +136,33 @@ export function Simulator() {
           </div>
           <p className="calc-tagline">{product.tagline}</p>
 
-          <LabeledSlider
-            block
-            size={56}
-            label="Сумма"
-            valueText={formatRub(amount)}
-            value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
-            sliderValue={Math.min(amount, top)}
-            min={product.minAmount}
-            max={top}
-            step={sliderStep(top)}
-            rightAddons="₽"
-            steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
-            onChange={(_, { value }) => setAmountInput(value)}
-            onBlur={() => setAmountInput(amount)}
-          />
-          {top < product.maxAmount && (
+          {pinned ? (
+            <div className="calc-fixed">
+              <span>Сумма</span>
+              <b>{formatRub(product.minAmount)}</b>
+              <small>
+                Больше на этих условиях банк не даст{decision?.limitReason ? ` — сумму ограничивает ${decision.limitReason.text}` : ''}. Это минимум продукта: попробуйте другой
+                срок или продукт.
+              </small>
+            </div>
+          ) : (
+            <LabeledSlider
+              block
+              size={56}
+              label="Сумма"
+              valueText={formatRub(amount)}
+              value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
+              sliderValue={Math.min(amount, top)}
+              min={product.minAmount}
+              max={top}
+              step={sliderStep(top)}
+              rightAddons="₽"
+              steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
+              onChange={(_, { value }) => setAmountInput(value)}
+              onBlur={() => setAmountInput(amount)}
+            />
+          )}
+          {!pinned && top < product.maxAmount && (
             <p className="calc-limit-note">
               Вам доступно до {formatRubShort(top)}. Максимум продукта — {formatRubShort(product.maxAmount)}: сумму больше лимита можно ввести в поле, банк ответит, что
               предложит.

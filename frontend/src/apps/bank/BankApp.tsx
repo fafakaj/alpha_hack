@@ -46,7 +46,8 @@ function BankLayout() {
       {import.meta.env.VITE_DEMO === 'true' && <DemoBar bank canControl={bank.isUnderwriter && import.meta.env.VITE_DEMO_CONTROLS === 'true'} />}
       <div className="shell bank">
         <aside className="sidebar dark">
-          <Logo to="/backoffice/" inverted subtitle="бэк-офис банка" />
+          {/* Логотип ведёт на рабочий экран роли: очередь заявок открыта только аналитику */}
+          <Logo to={!signedIn || bank.isUnderwriter ? '/backoffice/' : bank.isManager ? '/backoffice/offers' : '/backoffice/metrics'} inverted subtitle="бэк-офис банка" />
           <nav>
             {(!signedIn || bank.isUnderwriter) && (
               <NavLink to="/backoffice" end>

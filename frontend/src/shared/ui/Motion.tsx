@@ -110,11 +110,15 @@ export function useFlip<T extends HTMLElement>(deps: unknown[]) {
 
 /** Число, которое плавно перетекает от старого значения к новому */
 export function AnimatedNumber({ value, format }: { value: number; format: (n: number) => string }) {
-  const [shown, setShown] = useState(value);
+  const [shown, setShownState] = useState(value);
+  // Откуда бежать — с того, что сейчас на экране: если значение сменилось посреди анимации, число не прыгает
   const from = useRef(value);
+  const setShown = (n: number) => {
+    from.current = n;
+    setShownState(n);
+  };
   useEffect(() => {
     if (reducedMotion() || from.current === value) {
-      from.current = value;
       setShown(value);
       return;
     }
@@ -128,7 +132,6 @@ export function AnimatedNumber({ value, format }: { value: number; format: (n: n
     };
     frame = requestAnimationFrame(step);
     const done = window.setTimeout(() => setShown(value), 1300);
-    from.current = value;
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(done);
