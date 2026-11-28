@@ -52,7 +52,8 @@ export function Home() {
   const mine = applications.filter((a) => a.companyInn === persona.company.inn);
   const active = mine.filter((a) => !isFinalStatus(a.status));
   // Лента собирается на сервере; перечитываем её, когда меняются заявки (статус, новая заявка)
-  const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join());
+  const [feedOpen, setFeedOpen] = useState(false);
+  const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join(), feedOpen);
   const items = feed.items ?? [];
   const greeting = persona.user.name.split(' ')[0];
   // Одна правда для шапки, ленты и ассистента: выданный лимит закрывает разрыв, структурный отток кредитом не лечится
@@ -65,7 +66,7 @@ export function Home() {
         : gap.structural
           ? 'structural'
           : 'alert';
-  const feedRef = useFlip<HTMLElement>([persona.id, items.map((f) => f.id).join()]);
+  const feedRef = useFlip<HTMLDivElement>([persona.id, items.map((f) => f.id).join()]);
   // Первый вход сразу после онбординга: шапка собирается чуть торжественнее, Альфакот машет лапой
   const [welcome] = useState(() => {
     try {
@@ -160,63 +161,63 @@ export function Home() {
       <HomeOffer inn={persona.company.inn} />
 
       <div className="grid-2">
-        <section className="stack" aria-label="Персональная лента" ref={feedRef}>
-          <div className="feed-signals" key={persona.id}>
-            <h2>Для вас</h2>
-            {feed.signals.length > 0 && <p>Подобрано по профилю: {feed.signals.join(' · ')}</p>}
-          </div>
-          {feed.notice && (
-            <div className="card feed-notice" role="status">
-              {feed.notice}
-            </div>
-          )}
-          {feed.items === null && (
-            <div className="card feed-empty" role="status">
-              {feed.error ? 'Ленту сейчас не загрузить — проверьте связь с сервером. Прогноз и заявки работают.' : 'Собираем ленту под вашу компанию…'}
-            </div>
-          )}
-          {feed.items?.length === 0 && <div className="card feed-empty">Вы скрыли все материалы. Новые появятся, когда изменятся ваши заявки или прогноз.</div>}
-          {items.map((item) => (
-            <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
-              <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />
-              <div>
-              <div className="feed-kind">{KIND_LABEL[item.kind]}</div>
-              <h4>{item.title}</h4>
-              <p>{item.body}</p>
-              {(item.action || item.source) && (
-                <div className="row between" style={{ marginTop: 14 }}>
-                  {item.source ? <span className="small muted">{item.source}</span> : <span />}
-                  {item.action && (
-                    <Button
-                      view={item.kind === 'radar' ? 'accent' : 'secondary'}
-                      size={40}
-                      onClick={() => {
-                        feed.click(item);
-                        navigate(item.action!.to);
-                      }}
-                    >
-                      {item.action.label}
-                    </Button>
-                  )}
+        <details className="feed-section" onToggle={(event) => setFeedOpen(event.currentTarget.open)}>
+          <summary><h2>Интересное</h2></summary>
+          <div className="stack" ref={feedRef}>
+            {feed.signals.length > 0 && <p className="feed-profile">Подобрано по профилю: {feed.signals.join(' · ')}</p>}
+            {feed.notice && (
+              <div className="card feed-notice" role="status">
+                {feed.notice}
+              </div>
+            )}
+            {feed.items === null && (
+              <div className="card feed-empty" role="status">
+                {feed.error ? 'Ленту сейчас не загрузить — проверьте связь с сервером. Прогноз и заявки работают.' : 'Собираем ленту под вашу компанию…'}
+              </div>
+            )}
+            {feed.items?.length === 0 && <div className="card feed-empty">Вы скрыли все материалы. Новые появятся, когда изменятся ваши заявки или прогноз.</div>}
+            {items.map((item) => (
+              <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
+                <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />
+                <div>
+                <div className="feed-kind">{KIND_LABEL[item.kind]}</div>
+                <h4>{item.title}</h4>
+                <p>{item.body}</p>
+                {(item.action || item.source) && (
+                  <div className="row between" style={{ marginTop: 14 }}>
+                    {item.source ? <span className="small muted">{item.source}</span> : <span />}
+                    {item.action && (
+                      <Button
+                        view={item.kind === 'radar' ? 'accent' : 'secondary'}
+                        size={40}
+                        onClick={() => {
+                          feed.click(item);
+                          navigate(item.action!.to);
+                        }}
+                      >
+                        {item.action.label}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                <div className="feed-foot">
+                  <details className="why">
+                    <summary>Почему я это вижу ▾</summary>
+                    <ul>
+                      {item.why.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  </details>
+                  <button type="button" className="link-btn feed-hide" onClick={() => feed.dismiss(item)} aria-label={`Скрыть: ${item.title}`}>
+                    Скрыть
+                  </button>
                 </div>
-              )}
-              <div className="feed-foot">
-                <details className="why">
-                  <summary>Почему я это вижу ▾</summary>
-                  <ul>
-                    {item.why.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                </details>
-                <button type="button" className="link-btn feed-hide" onClick={() => feed.dismiss(item)} aria-label={`Скрыть: ${item.title}`}>
-                  Скрыть
-                </button>
-              </div>
-              </div>
-            </article>
-          ))}
-        </section>
+                </div>
+              </article>
+            ))}
+          </div>
+        </details>
 
         <aside className="stack">
           <div className="card">

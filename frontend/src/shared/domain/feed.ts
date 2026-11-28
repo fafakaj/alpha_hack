@@ -45,12 +45,13 @@ export function sendFeedEvents(inn: string, events: FeedEventDto[]) {
 }
 
 /** Лента компании. version — что изменилось в заявках: лента перечитывается, когда меняется процесс */
-export function useFeed(inn: string, version: string): Feed {
+export function useFeed(inn: string, version: string, expanded = true): Feed {
   const [state, setState] = useState<{ inn: string; items: FeedItem[]; signals: string[]; notice: string | null } | null>(null);
   const [error, setError] = useState(false);
   const shown = useRef(loadShown());
 
   useEffect(() => {
+    if (!expanded) return;
     let alive = true;
     api
       .feed(inn)
@@ -70,7 +71,7 @@ export function useFeed(inn: string, version: string): Feed {
     return () => {
       alive = false;
     };
-  }, [inn, version]);
+  }, [inn, version, expanded]);
 
   const click = useCallback((item: FeedItem) => sendFeedEvents(inn, [{ cardId: item.id, kind: 'CLICK' }]), [inn]);
   const dismiss = useCallback(

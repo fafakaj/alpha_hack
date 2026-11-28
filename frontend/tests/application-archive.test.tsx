@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Applications } from '../src/apps/client/Applications';
@@ -16,10 +16,26 @@ vi.mock('../src/shared/state/usePersona', () => ({
   useBankCashflow: () => ({ forecast: null, balanceToday: null }),
 }));
 vi.mock('../src/shared/domain/products', () => ({ productById: () => ({ name: 'Экспресс-кредит' }) }));
-vi.mock('../src/shared/domain/feed', () => ({ useFeed: () => ({ items: [], signals: [] }) }));
+vi.mock('../src/shared/domain/feed', () => ({ useFeed: (_inn: string, _version: string, expanded: boolean) => ({
+  items: expanded ? [{ id: 'industry-news', kind: 'news', title: 'Новости производства', body: 'Обзор отрасли', why: [] }] : null,
+  signals: [],
+}) }));
 vi.mock('../src/apps/client/Offers', () => ({ HomeOffer: () => null }));
 
 afterEach(cleanup);
+
+it('Интересное свёрнуто при входе и раскрывает карточки по нажатию на заголовок', async () => {
+  render(<MemoryRouter><Home /></MemoryRouter>);
+  const toggle = screen.getByText('Интересное').closest('summary')!;
+  const section = toggle.closest('details')!;
+  expect(section.open).toBe(false);
+  expect(screen.queryByText('Новости производства')).toBeNull();
+  fireEvent.click(toggle);
+  expect(section.open).toBe(true);
+  expect(section.contains(await screen.findByText('Новости производства'))).toBe(true);
+  fireEvent.click(toggle);
+  await waitFor(() => expect(section.open).toBe(false));
+});
 
 it('Завершённые заявки доступны по ссылкам в свёрнутом архиве', () => {
   render(<MemoryRouter><Applications /></MemoryRouter>);
