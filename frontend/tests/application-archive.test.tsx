@@ -26,15 +26,15 @@ afterEach(cleanup);
 
 it('Интересное открыто при входе, сворачивается и раскрывается по нажатию', async () => {
   render(<MemoryRouter><Home /></MemoryRouter>);
-  const toggle = screen.getByText('Интересное').closest('summary')!;
-  const section = toggle.closest('details')!;
-  expect(section.open).toBe(true);
+  const toggle = screen.getByRole('button', { name: 'Интересное', expanded: true });
+  const section = document.getElementById(toggle.getAttribute('aria-controls')!)!;
   expect(section.contains(await screen.findByText('Новости производства'))).toBe(true);
   fireEvent.click(toggle);
   await waitFor(() => expect(screen.queryByText('Новости производства')).toBeNull());
-  expect(section.open).toBe(false);
+  expect(section.hidden).toBe(true);
   fireEvent.click(toggle);
   expect(section.contains(await screen.findByText('Новости производства'))).toBe(true);
+  expect(section.hidden).toBe(false);
 });
 
 it('Завершённые заявки доступны по ссылкам в свёрнутом архиве', () => {

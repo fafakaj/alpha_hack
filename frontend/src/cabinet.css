@@ -1243,17 +1243,25 @@ body {
 }
 
 /* ---------- Лента: под кого собрана ---------- */
-.feed-section > summary {
-  padding: 8px 0;
-  cursor: pointer;
-}
-.feed-section > summary h2 {
-  display: inline;
-  margin: 0;
+.feed-heading {
+  margin: 0 0 8px;
   font-size: 22px;
 }
-.feed-section > .stack {
-  margin-top: 8px;
+.feed-heading button {
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.feed-heading button span {
+  font-size: 0.7em;
+}
+@media (min-width: 901px) {
+  .home-columns > aside {
+    grid-column: 2;
+  }
 }
 /* Пометка вместо карточки радара: источник для оценки не ответил */
 .feed-notice {

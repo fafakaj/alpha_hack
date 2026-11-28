@@ -153,9 +153,13 @@ export function Home() {
       </section>
       <HomeOffer inn={persona.company.inn} />
 
-      <div className="grid-2">
-        <details className="feed-section" open={feedOpen} onToggle={(event) => setFeedOpen(event.currentTarget.open)}>
-          <summary><h2>Интересное</h2></summary>
+      <h2 className="feed-heading">
+        <button type="button" aria-expanded={feedOpen} aria-controls="home-feed" onClick={() => setFeedOpen(!feedOpen)}>
+          <span aria-hidden="true">{feedOpen ? '▾' : '▸'}</span> Интересное
+        </button>
+      </h2>
+      <div className="grid-2 home-columns">
+        <div id="home-feed" hidden={!feedOpen}>
           <div className="stack" ref={feedRef}>
             {feed.notice && (
               <div className="card feed-notice" role="status">
@@ -209,7 +213,7 @@ export function Home() {
               </article>
             ))}
           </div>
-        </details>
+        </div>
 
         <aside className="stack">
           <div className="card">
