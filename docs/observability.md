@@ -111,7 +111,7 @@ Grafana — `http://localhost:3001/grafana/`, логин `admin`, пароль `
 
 ### ApiDown
 
-`/metrics` не отвечает минуту: `docker compose ps api`, перезапуск, логи. Заявки в очереди worker продолжает сам.
+Prometheus читает `/metrics` сводного API. На трёх ролевых API он обращается к `/health/ready/prometheus`. Этот маршрут выполняет проверку готовности и возвращает HTTP-код в формате, который принимает Prometheus. При сбое дольше минуты метка `instance` укажет адрес. Например, для `api-client:8080` проверьте `docker compose ps api-client`, логи этого сервиса и ответ `/api/v1/products` через публичный шлюз. После восстановления проверьте, что алерт погас.
 
 ## SLO — допущения
 

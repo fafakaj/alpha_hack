@@ -369,7 +369,7 @@ export function BackofficeCard() {
                 {pending.tranches?.length ? <ol>{pending.tranches.map(t => <li key={t.no}>{formatRub(t.amount)} · через {t.month} мес. · {t.purpose} · {t.document}</li>)}</ol> : <span>Выдача одной суммой</span>}
                 {pending.comment && <span className="muted">«{pending.comment}»</span>}
                 {ownProposal ? (
-                  <span className="small muted">Вы предложили это решение. Подтвердить его или вернуть на доработку должен другой аналитик (демо: analyst2 / alfa-demo).</span>
+                  <span className="small muted">Вы предложили это решение. Подтвердить его или вернуть на доработку должен другой аналитик{import.meta.env.VITE_DEMO !== 'false' && ' (демо: analyst2 / alfa-demo)'}.</span>
                 ) : (
                   // Второй аналитик решает только одно: подписать это решение или вернуть его первому с причиной
                   <div className="stack" style={{ gap: 8, marginTop: 4 }}>

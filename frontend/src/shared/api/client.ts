@@ -2,7 +2,7 @@
 import type { PlannedTranche, TrancheAdviceRecord } from './loans';
 import { sessionCached } from './sessionCache';
 import { readAiStream, type AiStreamOptions } from './aiStream';
-import { PERSONAS } from '../domain/personas';
+import { demoPersonas } from '../domain/personas';
 import type { AppStatus, CollateralType, Decision, Industry, LoanApplication, Offer, Pledge, ProductId, Reason, SourceCheck } from '../domain/types';
 
 const BASE = '/api/v1';
@@ -59,7 +59,7 @@ export function setBankToken(token: string | null) {
 
 /** Демо-пароль стенда (CLIENT_DEMO_PASSWORD в .env) — им входят демо-компании */
 export const DEMO_PASSWORD: string = import.meta.env.VITE_CLIENT_DEMO_PASSWORD ?? 'alfa-demo';
-const DEMO_INNS = new Set(PERSONAS.map((p) => p.company.inn));
+const DEMO_INNS = new Set(demoPersonas.map((p) => p.company.inn));
 
 const CLIENT_TOKENS_KEY = 'alfa-vovremya-client-tokens';
 interface ClientToken {
@@ -308,7 +308,7 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     id: a.id,
     number: a.number,
     companyInn: a.companyInn,
-    personaId: PERSONAS.find((p) => p.company.inn === a.companyInn)?.id ?? a.companyInn,
+    personaId: demoPersonas.find((p) => p.company.inn === a.companyInn)?.id ?? a.companyInn,
     productId: a.product.toLowerCase() as ProductId,
     amount: a.amount,
     termMonths: a.termMonths,

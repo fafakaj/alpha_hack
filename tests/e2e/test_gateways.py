@@ -102,7 +102,7 @@ def test_gateway_cannot_reach_data_network(gateway, service, port):
     assert not reaches(gateway, service, port), f"{gateway} видит {service}"
 
 
-@pytest.mark.parametrize("gateway, own, foreign", [("gateway-public", ("api-client", "api-agent"), ("api-bank",)), ("gateway-bank", ("api-bank",), ("api-client", "api-agent"))])
+@pytest.mark.parametrize("gateway, own, foreign", [("gateway-public", ("api-client", "api-agent"), ("api-bank", "api")), ("gateway-bank", ("api-bank",), ("api-client", "api-agent", "api"))])
 # verifies: J11-R2
 def test_gateway_reaches_only_its_own_api(gateway, own, foreign):
     """Контроль к проверке выше: тем же способом до своего API дойти можно."""

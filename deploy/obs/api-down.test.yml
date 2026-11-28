@@ -1,0 +1,23 @@
+rule_files: [alerts.yml]
+evaluation_interval: 10s
+tests:
+  - interval: 10s
+    input_series:
+      - series: 'up{job="alfa",instance="api:8080"}'
+        values: '1x10'
+      - series: 'up{job="alfa-role",instance="api-bank:8080"}'
+        values: '1x10'
+      - series: 'up{job="alfa-role",instance="api-agent:8080"}'
+        values: '1x10'
+      - series: 'up{job="alfa-role",instance="api-client:8080"}'
+        values: '1 0x6 1x2'
+    alert_rule_test:
+      - { eval_time: 60s, alertname: ApiDown, exp_alerts: [] }
+      - eval_time: 70s
+        alertname: ApiDown
+        exp_alerts:
+          - exp_labels: { job: alfa-role, instance: "api-client:8080", severity: page }
+            exp_annotations:
+              summary: "API api-client:8080 недоступен для Prometheus"
+              runbook: docs/observability.md#apidown
+      - { eval_time: 80s, alertname: ApiDown, exp_alerts: [] }

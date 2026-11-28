@@ -310,9 +310,9 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           <Button view="secondary" size={48} onClick={() => fileRef.current?.click()}>
             Выбрать файл
           </Button>
-          <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
+          {import.meta.env.VITE_DEMO !== 'false' && <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
-          </Button>
+          </Button>}
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>
           В целевой версии — импорт оборотов из другого банка по согласию через открытые API.

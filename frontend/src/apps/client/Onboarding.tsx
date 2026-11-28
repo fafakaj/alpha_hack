@@ -7,7 +7,7 @@ import { consentsReason, innReason, requiredText } from '../../shared/domain/rea
 import { offersApi } from '../../shared/api/offers';
 import { Consent } from '../../shared/ui/Consent';
 import { ArrowIcon, ShieldIcon } from '../../shared/ui/Icons';
-import { PERSONAS } from '../../shared/domain/personas';
+import { demoPersonas } from '../../shared/domain/personas';
 import type { Industry, Persona } from '../../shared/domain/types';
 import { WELCOME_KEY, useStore } from '../../shared/state/store';
 import { ProgressBar } from '../../shared/ui/Loading';
@@ -94,7 +94,7 @@ export function Onboarding() {
       setError('Проверьте ИНН: 10 цифр для компании или 12 для ИП, контрольная сумма не сходится');
       return;
     }
-    const found = PERSONAS.find((p) => p.company.inn === clean);
+    const found = demoPersonas.find((p) => p.company.inn === clean);
     setSelectedInn(clean);
     setPersona(found ?? null);
     setName(found?.user.name ?? '');
@@ -128,7 +128,7 @@ export function Onboarding() {
       const [company, preferences] = await Promise.all([api.companyProfile(accountInn), offersApi.preferences(accountInn).catch(() => null)]);
       const reg = company.registration;
       if (reg.inn !== accountInn) throw new Error('В профиле указан другой ИНН. Повторите вход.');
-      if (!PERSONAS.some((p) => p.company.inn === accountInn)) {
+      if (!demoPersonas.some((p) => p.company.inn === accountInn)) {
         setPersona({
           id: accountInn, shortName: reg.name, story: '', user: { name: reg.director, role: ROLES[0] },
           company: { ...reg, industry: reg.industry.toLowerCase() as Industry },
@@ -141,7 +141,7 @@ export function Onboarding() {
       setSoftBureau(preferences?.softBureau ?? false);
       setLookup('done');
     } catch (e) {
-      if (PERSONAS.some((p) => p.company.inn === accountInn)) setLookup('failed');
+      if (demoPersonas.some((p) => p.company.inn === accountInn)) setLookup('failed');
       else {
         setLookup('idle');
         setMode('login');
@@ -251,7 +251,7 @@ export function Onboarding() {
                 <p className="small muted" id="ob-password-hint" style={{ margin: 0 }}>
                   {mode === 'login' ? (
                     <>
-                      {persona && <>Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}</>}
+                      {demoPersonas.some(p => p.company.inn === selectedInn) && <>Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}</>}
                       <button type="button" disabled={authBusy} className="link-btn" onClick={() => setMode('register')}>
                         Кабинета ещё нет — создать
                       </button>
@@ -299,10 +299,10 @@ export function Onboarding() {
                 </li>
               </ul>
               </div>
-            ) : (
+            ) : demoPersonas.length > 0 && (
               <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
-                {PERSONAS.map((p, i) => (
+                {demoPersonas.map((p, i) => (
                   <button
                     key={p.id}
                     type="button"
@@ -384,8 +384,7 @@ export function Onboarding() {
             <div className="security-note">
               <ShieldIcon size={20} />
               <span>
-                В целевой версии вход — через Альфа ID или электронную подпись, с подтверждением в приложении. В прототипе — пароль кабинета, у демо-компаний
-                общий пароль стенда.
+                Для входа нужен пароль кабинета. {demoPersonas.length > 0 && 'У демо-компаний общий пароль стенда.'}
               </span>
             </div>
             <div className="ob-actions">

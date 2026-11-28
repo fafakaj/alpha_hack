@@ -156,7 +156,7 @@ services:
 
   api:
     <<: *backend
-    networks: [public, bank, data, integration]
+    networks: [data, integration]
     environment: &api-env
       <<: *backend-env
       Host__Surfaces: api

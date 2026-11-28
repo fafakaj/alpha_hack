@@ -15,6 +15,7 @@ def write_private(path, text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parent", type=Path, help="existing directory outside the source tree")
+    parser.add_argument("--release", action="store_true", help="also generate passwords for a new non-demo installation")
     args = parser.parse_args()
     os.umask(0o077)
     folder = Path(tempfile.mkdtemp(prefix="alfa-storage-", dir=args.parent.resolve()))
@@ -28,7 +29,11 @@ def main():
     env = folder / "storage.env"
     # Compose accepts a single-quoted literal path. Generated credentials are URL-safe.
     quoted = str(policy).replace("'", "\\'")
-    write_private(env, f"STORAGE_POLICY_FILE='{quoted}'\nSTORAGE_ACCESS_KEY={access}\nSTORAGE_SECRET_KEY={secret}\n")
+    variables = f"STORAGE_POLICY_FILE='{quoted}'\nSTORAGE_ACCESS_KEY={access}\nSTORAGE_SECRET_KEY={secret}\n"
+    if args.release:
+        for role in ("DB", "AGENT", "AGENT2", "ANALYST", "ANALYST2", "MARKETING", "MANAGER", "GRAFANA"):
+            variables += f"RELEASE_{role}_PASSWORD={secrets.token_urlsafe(32)}\n"
+    write_private(env, variables)
     print(env)
 
 
