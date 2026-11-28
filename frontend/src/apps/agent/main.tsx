@@ -56,7 +56,6 @@ function Login({ onLogin }: { onLogin(): void }) {
     <main className="agent-login">
       <section className="agent-login-hero">
         <span className="agent-login-grid" aria-hidden="true" />
-        <span className="agent-login-glow" aria-hidden="true" />
         <Logo to="/" subtitle="для агентов и брокеров" />
         <div className="agent-login-copy">
           <p className="agent-eyebrow">Партнёрская программа МСБ</p>
@@ -68,7 +67,10 @@ function Login({ onLogin }: { onLogin(): void }) {
             <li>Вознаграждение видно сразу после выдачи</li>
           </ul>
         </div>
-        <Mascot pose="hello" height={240} className="agent-login-cat" />
+        <div className="agent-login-mascot">
+          <span className="agent-login-glow" aria-hidden="true" />
+          <Mascot pose="open" height={240} className="agent-login-cat" />
+        </div>
       </section>
       <div className="agent-shell agent-login-side">
         <form

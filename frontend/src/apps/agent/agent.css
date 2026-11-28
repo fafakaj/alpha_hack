@@ -724,10 +724,10 @@ button.agent-cat-tip:hover .agent-cat-go {
 .agent-login-glow {
   position: absolute;
   left: 50%;
-  bottom: -30%;
-  width: 120%;
+  top: 50%;
+  width: min(480px, 120%);
   aspect-ratio: 1;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   background: radial-gradient(closest-side, rgba(239, 49, 36, 0.14), transparent);
   animation: agentGlow 6s ease-in-out infinite;
   pointer-events: none;
@@ -774,9 +774,14 @@ button.agent-cat-tip:hover .agent-cat-go {
   border-radius: 50%;
   background: var(--ag);
 }
-.agent-login-cat {
-  align-self: center;
+.agent-login-mascot {
+  display: grid;
+  place-items: center;
+  width: 100%;
   margin-top: 8px;
+}
+.agent-login-cat {
+  position: relative;
   filter: drop-shadow(0 16px 32px rgba(239, 49, 36, 0.25));
 }
 .agent-login-side {
@@ -803,11 +808,11 @@ button.agent-cat-tip:hover .agent-cat-go {
   0%,
   100% {
     opacity: 0.85;
-    transform: translateX(-50%) scale(1);
+    transform: translate(-50%, -50%) scale(1);
   }
   50% {
     opacity: 1;
-    transform: translateX(-50%) scale(1.06);
+    transform: translate(-50%, -50%) scale(1.06);
   }
 }
 
