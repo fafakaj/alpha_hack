@@ -3,7 +3,7 @@ import { Button } from '@alfalab/core-components/button';
 import { Switch } from '@alfalab/core-components/switch';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLinkClickHandler, useNavigate } from 'react-router-dom';
 import { offersApi, type ClientOffer } from '../../shared/api/offers';
 import { usePolled } from '../../shared/ui/LoanBits';
 import { DISMISS_REASONS, applyUrl, formatUntil } from '../../shared/domain/offers';
@@ -13,6 +13,9 @@ import { useCompanyProfile, usePersona } from '../../shared/state/usePersona';
 /** Предложение банка: сумма, ставка, платёж, почему сейчас, до какого числа */
 export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; inn: string; onChange: () => void }) {
   const navigate = useNavigate();
+  const product = offer.product.toLowerCase();
+  const simulatorUrl = applyUrl(offer).replace(`/app/apply/${product}?`, `/app/simulator?product=${product}&`);
+  const openSimulator = useLinkClickHandler(simulatorUrl);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -61,7 +64,9 @@ export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; in
           <Button view="accent" size={48} onClick={() => navigate(offer.renewalLoanId ? `/app/loans/${offer.renewalLoanId}?renewalOffer=${offer.id}#renew-limit` : applyUrl(offer))}>
             {offer.renewalLoanId ? "Продлить действующий лимит" : `Оформить ${formatRubShort(offer.amount)}`}
           </Button>
-          <Link to={applyUrl(offer).replace('/app/apply/' + offer.product.toLowerCase() + '?', '/app/simulator?product=' + offer.product.toLowerCase() + '&')}>Рассчитать условия</Link>
+          <Button view="secondary" size={48} href={simulatorUrl} onClick={openSimulator}>
+            Рассчитать условия
+          </Button>
           <Button view="secondary" size={48} onClick={() => setAsking(true)}>
             Неинтересно
           </Button>
