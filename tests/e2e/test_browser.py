@@ -25,6 +25,24 @@ def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):
     assert calls == []
 
 
+@pytest.mark.parametrize(("card", "company"), [
+    ("Кофейня «Зерно»", "ИП Смирнова Анна Викторовна"),
+    ("ООО «ВолгаТрансЛогистик»", "ООО «ВолгаТрансЛогистик»"),
+    ("ООО «СтройМонолит»", "ООО «СтройМонолит»"),
+    ("ИП Ковалёв «Дом и сад»", "ИП Ковалёв Сергей Петрович"),
+    ("ООО «ТехПрофиль»", "ООО «ТехПрофиль»"),
+])
+def test_demo_card_opens_selected_cabinet(page, card, company):
+    page.goto(f"{WEB}/?intro")
+    page.get_by_role("button", name="Пропустить").click()
+    page.get_by_role("button", name=re.compile(re.escape(card))).click()
+    page.wait_for_url("**/app/")
+    heading = page.get_by_role("heading", level=1, name=company, exact=True)
+    heading.wait_for()
+    page.reload()
+    heading.wait_for()
+
+
 @pytest.mark.parametrize("individual", [False, True], ids=["company", "individual"])
 def test_new_client_registers_reloads_and_signs_in(page, individual):
     # verifies: J16-R5
