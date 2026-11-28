@@ -13,6 +13,7 @@ import { planProblem } from '../../shared/domain/loans';
 import type { PlannedTranche } from '../../shared/api/loans';
 import { OverdraftCost } from '../../shared/ui/OverdraftCost';
 import { formatPercent, formatRub, formatRubShort, formatTime } from '../../shared/domain/money';
+import { ApplicationAudit } from './ApplicationAudit';
 import { requiredText } from '../../shared/domain/reasons';
 import { productById } from '../../shared/domain/products';
 import { STATUS_LABEL } from '../../shared/domain/status';
@@ -479,26 +480,8 @@ export function BackofficeCard() {
               )
             )}
           </div>
-
-          <div className="card events">
-            <h3 style={{ fontSize: 16, marginBottom: 8 }}>Аудит</h3>
-            <table className="table">
-              <tbody>
-                {app.events.map((e, i) => (
-                  <tr key={i}>
-                    <td className="at">{formatTime(e.at)}</td>
-                    <td>
-                      <b>{STATUS_LABEL[e.to]}</b>
-                      {e.note && <div className="muted">{e.note}</div>}
-                    </td>
-                    <td className="muted">{({AGENT:'Агент', CLIENT:'Клиент', UNDERWRITER:'Аналитик', SYSTEM:'Система'} as Record<string,string>)[e.role ?? '']} · {e.actor}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {d && <p className="small muted">Политика: {d.policyVersion}</p>}
-          </div>
         </div>
+        <ApplicationAudit events={app.events} policyVersion={d?.policyVersion} />
       </div>
     </main>
   );
