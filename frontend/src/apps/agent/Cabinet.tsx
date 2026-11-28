@@ -1,6 +1,7 @@
 import { innReason } from '../../shared/domain/reasons';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { GROUP_TITLE, NO_FILTERS, worklist, type Filters, type Sort, type Turn } from './worklist';
 import { formatDate, formatMoment, formatPercent, formatRub } from '../../shared/domain/money';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { appUrl, call, clientLabel, clientName, rights, type Application, type Mandate, type MandateStatus, type Right } from './api';
@@ -34,20 +35,16 @@ const access: Record<MandateStatus, string> = {
   REVOKED: 'Отозван',
   EXPIRED: 'Истёк',
 };
-/** Сколько заявка ждёт агента: минуты — только пока их мало */
-export function waiting(minutes: number): string {
-  if (minutes < 60) return `ждёт ${minutes} мин.`;
-  if (minutes < 1440) return `ждёт ${Math.floor(minutes / 60)} ч.`;
-  return `ждёт ${Math.floor(minutes / 1440)} дн.`;
-}
+export { waitingText as waiting } from './waiting';
+import { waitingText as waiting } from './waiting';
 const closed = ['REJECTED', 'CANCELLED', 'DISBURSED'];
 type Props = { data: Portfolio; refresh(): void };
 
-function Applications({ items, clients }: { items: Application[]; clients: Mandate[] }) {
+function Applications({ items, clients, waits }: { items: Application[]; clients: Mandate[]; waits?: Map<string, { waitingMinutes: number; step: { title: string } }> }) {
   return items.length ? (
     <ul className="agent-list">
       {items.map((a) => (
-        <li key={a.id}>
+        <li key={a.id} className={waits?.has(a.id) ? 'agent-urgent' : undefined}>
           <div>
             <Link to={appUrl(a)}>
               {a.number} · {a.productName}
@@ -58,7 +55,9 @@ function Applications({ items, clients }: { items: Application[]; clients: Manda
           </div>
           <div>
             <StatusBadge status={a.status} />
-            <small>{turn[a.nextStep.turn]}</small>
+            <small>
+              {waits?.has(a.id) ? `${waits.get(a.id)!.step.title} · ${waiting(waits.get(a.id)!.waitingMinutes)}` : turn[a.nextStep.turn]}
+            </small>
           </div>
         </li>
       ))}
@@ -67,15 +66,113 @@ function Applications({ items, clients }: { items: Application[]; clients: Manda
     <p className="muted">Заявок с такими условиями пока нет.</p>
   );
 }
-export function Home({ data }: { data: Portfolio }) {
-  const [q, setQ] = useState('');
-  const [who, setWho] = useState('');
+const turnFilter: { value: Turn | ''; label: string }[] = [
+  { value: '', label: 'Все' },
+  { value: 'AGENT', label: 'Ждут вас' },
+  { value: 'CLIENT', label: 'У клиента' },
+  { value: 'BANK', label: 'В банке' },
+  { value: 'NOBODY', label: 'Завершены' },
+];
+const sorts: Record<Sort, string> = { urgent: 'По срочности', new: 'Сначала новые', amount: 'Сначала крупные' };
+
+/** Все заявки агента: сверху ждущие его, ниже в работе, внизу завершённые; фильтры живут в адресе страницы */
+function AllApplications({ data }: { data: Portfolio }) {
+  const [params, setParams] = useSearchParams();
+  const filters: Filters = {
+    q: params.get('q') ?? '',
+    turn: (params.get('turn') ?? '') as Filters['turn'],
+    client: params.get('client') ?? '',
+    product: params.get('product') ?? '',
+    sort: (sorts[params.get('sort') as Sort] ? params.get('sort') : 'urgent') as Sort,
+  };
+  const set = (patch: Partial<Filters>) => {
+    const next = { ...filters, ...patch };
+    const out = new URLSearchParams();
+    (Object.keys(next) as (keyof Filters)[]).forEach((k) => {
+      if (next[k] && next[k] !== NO_FILTERS[k]) out.set(k, next[k]);
+    });
+    setParams(out, { replace: true });
+  };
   const apps = data.applications;
-  const visible = apps.filter(
-    (a) =>
-      (!who || who === a.nextStep.turn) &&
-      `${a.number} ${clientLabel(data.clients, a.companyInn)} ${data.clients.find(c => c.companyInn === a.companyInn && c.status === 'ACTIVE' && c.rights.includes('VIEW_APPLICATIONS'))?.companyName ?? ''} ${a.productName}`.toLowerCase().includes(q.trim().toLowerCase()),
+  const search = (a: Application) =>
+    `${a.number} ${a.companyInn} ${clientLabel(data.clients, a.companyInn)} ${a.productName} ${a.purpose}`;
+  const groups = worklist(apps, data.tasks, filters, search);
+  const shown = groups.reduce((n, g) => n + g.items.length, 0);
+  const filtered = filters.q || filters.turn || filters.client || filters.product;
+  const clients = [...new Set(apps.map((a) => a.companyInn))].map((inn) => ({ inn, label: clientLabel(data.clients, inn) }));
+  const products = [...new Map(apps.map((a) => [a.product, a.productName])).entries()];
+  const waits = new Map(data.tasks.map((t) => [t.application.id, t]));
+  return (
+    <section className="card">
+      <div className="agent-head agent-apps-head">
+        <h2>Все заявки</h2>
+        <small aria-live="polite">{filtered ? `Показано ${shown} из ${apps.length}` : `Всего ${apps.length}`}</small>
+      </div>
+      <div className="agent-chips" role="group" aria-label="Чей ход">
+        {turnFilter.map((t) => {
+          const count = t.value ? apps.filter((a) => a.nextStep.turn === t.value).length : apps.length;
+          return (
+            <button key={t.value} type="button" aria-pressed={filters.turn === t.value} onClick={() => set({ turn: t.value })}>
+              {t.label} <span>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="agent-filters">
+        <label>
+          Поиск
+          <input type="search" value={filters.q} placeholder="Номер, клиент, ИНН, продукт или цель" onChange={(e) => set({ q: e.target.value })} />
+        </label>
+        <label>
+          Клиент
+          <select value={filters.client} onChange={(e) => set({ client: e.target.value })}>
+            <option value="">Все клиенты</option>
+            {clients.map((c) => (
+              <option key={c.inn} value={c.inn}>{c.label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Продукт
+          <select value={filters.product} onChange={(e) => set({ product: e.target.value })}>
+            <option value="">Все продукты</option>
+            {products.map(([code, name]) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Сортировка
+          <select value={filters.sort} onChange={(e) => set({ sort: e.target.value as Sort })}>
+            {Object.entries(sorts).map(([k, v]) => (
+              <option key={k} value={k}>{v}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {filtered && (
+        <button type="button" className="subtle agent-reset" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+          Сбросить фильтры
+        </button>
+      )}
+      {groups.length ? (
+        groups.map((g) => (
+          <div key={g.group} className={`agent-group ${g.group}`}>
+            <h3>
+              {GROUP_TITLE[g.group]} <span>{g.items.length}</span>
+            </h3>
+            <Applications items={g.items} clients={data.clients} waits={waits} />
+          </div>
+        ))
+      ) : (
+        <EmptyState compact><p>{apps.length ? 'Под фильтры не подходит ни одна заявка.' : 'Заявок пока нет.'}</p></EmptyState>
+      )}
+    </section>
   );
+}
+
+export function Home({ data }: { data: Portfolio }) {
+  const apps = data.applications;
   const firstName = data.me.name.split(' ')[0];
   const hour = new Date().getHours();
   const hello = hour < 6 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
@@ -128,27 +225,7 @@ export function Home({ data }: { data: Portfolio }) {
         )}
       </section>
       <BankOffers offers={data.offers} clients={data.clients} />
-      <section className="card">
-        <h2>Все заявки</h2>
-        <div className="agent-row">
-          <label>
-            Номер, клиент, ИНН или продукт
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} />
-          </label>
-          <label>
-            Чей ход
-            <select value={who} onChange={(e) => setWho(e.target.value)}>
-              <option value="">Все</option>
-              {Object.entries(turn).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <Applications items={visible} clients={data.clients} />
-      </section>
+      <AllApplications data={data} />
     </>
   );
 }

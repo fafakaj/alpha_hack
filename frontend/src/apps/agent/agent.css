@@ -1,19 +1,18 @@
 /* =====================================================================
    Кабинет агента — тот же продукт, что кабинет клиента:
    светлое боковое меню, белые карточки на сером фоне, те же поля, кнопки и Альфакот.
-   Отличие — цвет роли: у клиента акцент красный, у агента фиолетовый.
-   Логотип Альфы остаётся красным — это бренд, а не роль.
+   Акцент — красный Альфы, как у клиента; цвета собраны в переменных --ag*.
    Каркас (.shell, .sidebar, .content .page) — из cabinet.css.
    ===================================================================== */
 
 .shell.agent,
 .agent-login {
-  --ag: #5b45d6;
-  --ag-hover: #4b37bf;
-  --ag-text: #4a35c4;
-  --ag-soft: #f1eefd;
-  --ag-soft-hover: #e5dffb;
-  --ag-ring: rgba(91, 69, 214, 0.18);
+  --ag: #ef3124;
+  --ag-hover: #d72a1e;
+  --ag-text: #c8251a;
+  --ag-soft: #fff0ee;
+  --ag-soft-hover: #ffe1dd;
+  --ag-ring: rgba(239, 49, 36, 0.16);
 }
 
 /* ---------- Каркас: демо-панели у агента нет, меню на всю высоту ---------- */
@@ -38,7 +37,7 @@
 .shell.agent > .skip-link:focus {
   clip-path: none;
 }
-/* Меню — как у клиента, выбранный пункт подсвечен цветом агента */
+/* Меню — как у клиента: выбранный пункт с красной полосой у края */
 .shell.agent .sidebar nav a {
   position: relative;
 }
@@ -90,11 +89,39 @@
 .agent-cat-tip b {
   display: block;
   font-size: 13px;
+  white-space: nowrap;
 }
 .agent-cat-tip small {
   display: block;
   font-size: 12px;
   color: var(--text-2);
+}
+/* Карточка открывает чат с Альфакотом — как кнопка ассистента у клиента */
+button.agent-cat-tip {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+button.agent-cat-tip:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-hover);
+}
+button.agent-cat-tip:focus-visible {
+  outline: 2px solid var(--ag);
+  outline-offset: 3px;
+}
+.agent-cat-go {
+  margin-left: auto;
+  color: var(--ag-text);
+  font-size: 18px;
+  font-weight: 600;
+  transition: transform 0.2s;
+}
+button.agent-cat-tip:hover .agent-cat-go {
+  transform: translateX(2px);
 }
 
 /* ---------- Голография: переливающаяся кромка, как на лендинге и у клиента ---------- */
@@ -170,7 +197,7 @@
   background-size: 100% 100%, 200% 100%;
 }
 
-/* Приветствие — белая карточка, как «Добрый день» у клиента; кот на мягком фиолетовом свечении */
+/* Приветствие — белая карточка, как «Добрый день» у клиента; кот на мягком красном свечении */
 .agent-hero {
   display: flex;
   align-items: flex-end;
@@ -184,7 +211,7 @@
 }
 .agent-hero.agent-holo {
   background:
-    radial-gradient(60% 120% at 92% 100%, rgba(91, 69, 214, 0.14), transparent 70%) padding-box,
+    radial-gradient(60% 120% at 92% 100%, rgba(239, 49, 36, 0.1), transparent 70%) padding-box,
     linear-gradient(#fff, #fff) padding-box,
     var(--holo) border-box;
   background-size: 100% 100%, 100% 100%, 200% 100%;
@@ -205,7 +232,7 @@
 }
 .agent-hero-cat {
   flex: none;
-  filter: drop-shadow(0 10px 24px rgba(91, 69, 214, 0.22));
+  filter: drop-shadow(0 10px 24px rgba(239, 49, 36, 0.22));
 }
 
 /* Показатели — белые плитки с радужной полоской сверху */
@@ -316,6 +343,109 @@
   font-size: 0.85rem;
 }
 
+/* Все заявки: чипы «чей ход», фильтры, группы «ждут вас / в работе / завершённые» */
+.agent-apps-head {
+  justify-content: space-between;
+  align-items: baseline;
+}
+.agent-apps-head h2 {
+  margin-bottom: 4px;
+}
+.agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+.agent-shell .agent-chips button {
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #0b0b0c;
+  font-size: 14px;
+  font-weight: 500;
+}
+.agent-shell .agent-chips button:hover {
+  background: #e6e7ea;
+}
+.agent-shell .agent-chips button[aria-pressed='true'] {
+  background: #0b0b0c;
+  color: #fff;
+}
+.agent-chips button span {
+  margin-left: 2px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.agent-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.agent-filters label {
+  margin: 8px 0 4px;
+}
+.agent-shell button.agent-reset {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 14px;
+}
+.agent-group {
+  margin-top: 18px;
+}
+.agent-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.agent-group h3 span {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-align: center;
+}
+.agent-group.now h3 {
+  color: var(--ag-text);
+}
+.agent-group.now h3 span {
+  background: var(--ag);
+  color: #fff;
+}
+.agent-group.done .agent-list li {
+  opacity: 0.72;
+}
+.agent-group.done .agent-list li:hover {
+  opacity: 1;
+}
+.agent-list li.agent-urgent {
+  position: relative;
+}
+.agent-list li.agent-urgent::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--ag);
+}
+.agent-list li.agent-urgent > div:last-child small {
+  color: var(--ag-text);
+}
+
 /* ---------- Поля: как у клиента — серые без рамки, подпись над полем ----------
    Только свои поля: у компонентов дизайн-системы (ползунок, поле суммы) своя вёрстка,
    и наши паддинги перекрывали бы их внутреннюю подпись. */
@@ -397,7 +527,7 @@
   accent-color: var(--ag);
 }
 
-/* Ползунки дизайн-системы — цвет агента */
+/* Ползунки дизайн-системы — акцентный цвет */
 .shell.agent .noUi-connect,
 .shell.agent .noUi-handle,
 .shell.agent .noUi-touch-area {
@@ -452,7 +582,7 @@
   font-size: 14px;
 }
 
-/* ---------- Кнопки: те же формы, что у клиента; главная — цвета агента ---------- */
+/* ---------- Кнопки: те же, что у клиента; главная — красная ---------- */
 .agent-shell button {
   display: inline-flex;
   align-items: center;
@@ -595,7 +725,7 @@
   width: 120%;
   aspect-ratio: 1;
   transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(91, 69, 214, 0.16), transparent);
+  background: radial-gradient(closest-side, rgba(239, 49, 36, 0.14), transparent);
   animation: agentGlow 6s ease-in-out infinite;
   pointer-events: none;
 }
@@ -644,7 +774,7 @@
 .agent-login-cat {
   align-self: center;
   margin-top: 8px;
-  filter: drop-shadow(0 16px 32px rgba(91, 69, 214, 0.25));
+  filter: drop-shadow(0 16px 32px rgba(239, 49, 36, 0.25));
 }
 .agent-login-side {
   display: grid;
@@ -722,8 +852,14 @@
     height: auto;
   }
 }
+@media (max-width: 1100px) {
+  .agent-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 700px) {
-  .agent-terms {
+  .agent-terms,
+  .agent-filters {
     grid-template-columns: minmax(0, 1fr);
   }
   .agent-shell section.card,

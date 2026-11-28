@@ -19,6 +19,7 @@ import { UsersMIcon } from '@alfalab/icons-glyph/UsersMIcon';
 import { WalletLineMIcon } from '@alfalab/icons-glyph/WalletLineMIcon';
 import { Logo } from '../../shared/ui/Brand';
 import { LogoutIcon } from '../../shared/ui/Icons';
+import { AgentChat } from './AgentChat';
 import { NavLabel } from '../../shared/ui/LayoutParts';
 import { Mascot, MascotFace } from '../../shared/ui/Mascot';
 import { MascotLoader } from '../../shared/ui/MascotLoader';
@@ -118,6 +119,7 @@ function Cabinet() {
   const [version, setVersion] = useState(0);
   const [data, setData] = useState<Portfolio>();
   const [error, setError] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
   const signOut = useCallback(() => {
     saveToken(null);
@@ -193,7 +195,7 @@ function Cabinet() {
         </nav>
         <div className="sidebar-foot">
           {data && (
-            <div className="agent-cat-tip">
+            <button type="button" className="agent-cat-tip" title="Открыть чат с Альфакотом" aria-controls="agent-chat" aria-expanded={chatOpen} onClick={() => setChatOpen(true)}>
               <MascotFace size={40} />
               <span>
                 <b>Альфакот на связи</b>
@@ -201,7 +203,8 @@ function Cabinet() {
                   {data.tasks.length ? `Задач для вас: ${data.tasks.length}` : 'Задач нет — можно выдохнуть'}
                 </small>
               </span>
-            </div>
+              <span className="agent-cat-go" aria-hidden="true">→</span>
+            </button>
           )}
           <div className="who">
             <span className="avatar agent-avatar">{initial}</span>
@@ -252,6 +255,7 @@ function Cabinet() {
           )}
         </main>
       </div>
+      {data && <AgentChat data={data} open={chatOpen} setOpen={setChatOpen} refresh={refresh} />}
     </div>
   );
 }
