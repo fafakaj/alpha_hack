@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 from playwright.sync_api import expect
-from conftest import CONSENTS, PASSWORD, WEB, Http, wait_until
+from conftest import CONSENTS, PASSWORD, WEB, Http, new_inn, wait_until
 
 pytestmark = pytest.mark.api
 
@@ -158,6 +158,31 @@ def test_agent_can_record_tranche_impression_only_with_active_mandate(agent, cof
     agent.post(path, display, expect=204)
     coffee.post(mandate + "/revoke")
     agent.post(path, display, expect=404)
+
+
+def test_agent_simulation_never_reveals_counter_offer_or_limit(agent, coffee, mandate):
+    # verifies: J5-R3 (P1): заведомо большая сумма — агент видит подсказку, а не сумму, срок и ставку контроферты
+    coffee.post(mandate + "/confirm")
+    path = f"/agent/clients/{coffee.inn}/simulations"
+    terms = {"product": "EXPRESS", "termMonths": 24, "collateral": False, "umbrella": False}
+    bank = coffee.post(f"{coffee.base}/simulations", {**terms, "amount": 5_000_000})
+    assert bank["outcome"] == "COUNTER_OFFER"
+    big = agent.post(path, {**terms, "amount": 5_000_000})
+    assert big["outcome"] == "AFTER_REVIEW" and big.get("offer") is None
+    assert "после рассмотрения" in big["hint"]
+    assert str(int(bank["offer"]["amount"])) not in json.dumps(big)
+    small = agent.post(path, {**terms, "amount": 300_000, "termMonths": 12})
+    assert small["outcome"] == "PRELIMINARY" and small["offer"]["amount"] == 300_000
+    picks = agent.post(f"/agent/clients/{coffee.inn}/recommendations", {"text": "Нужны деньги на ремонт"})
+    assert all(p.get("offer") is None for p in picks["products"])
+
+
+def test_mandate_refusal_is_the_same_for_unknown_inn_and_other_bank(agent, make):
+    # verifies: P2: по ответу не узнать, обслуживается ли компания в банке
+    other_bank = make("retail")  # ИП из розницы обслуживается в другом банке
+    unknown = agent.post("/agent/mandates", {"inn": new_inn(False), "termDays": 30}, expect=404)
+    refused = agent.post("/agent/mandates", {"inn": other_bank.inn, "termDays": 30}, expect=404)
+    assert (unknown["title"], unknown["detail"]) == (refused["title"], refused["detail"])
 
 
 def test_client_opens_agent_methods_is_403(coffee):

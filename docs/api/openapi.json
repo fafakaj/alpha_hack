@@ -3954,7 +3954,8 @@
           {
             "Bearer": []
           }
-        ]
+        ],
+        "description": "ИНН вне реестра и компания, которая не обслуживается в банке, дают один и тот же 404: перебором не узнать, кто клиент банка."
       }
     },
     "/api/v1/agent/commissions": {
@@ -13044,12 +13045,13 @@
         "required": [
           "outcome",
           "offer",
-          "needsStatement"
+          "needsStatement",
+          "hint"
         ],
         "type": "object",
         "properties": {
           "outcome": {
-            "$ref": "#/components/schemas/Outcome"
+            "$ref": "#/components/schemas/AgentSimulationOutcome"
           },
           "offer": {
             "oneOf": [
@@ -13063,6 +13065,9 @@
           },
           "needsStatement": {
             "type": "boolean"
+          },
+          "hint": {
+            "type": "string"
           }
         }
       },
@@ -21249,6 +21254,13 @@
             }
           }
         }
+      },
+      "AgentSimulationOutcome": {
+        "enum": [
+          "PRELIMINARY",
+          "AFTER_REVIEW",
+          "NOT_ON_THESE_TERMS"
+        ]
       }
     },
     "securitySchemes": {

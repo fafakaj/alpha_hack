@@ -116,7 +116,25 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         ("GET", "offers"), ("POST", "clients/{1}/tranche-advice"),
         ("GET", "clients/{1}/proposals"), ("POST", "clients/{1}/proposals"), ("POST", "clients/{1}/applications/{0}/proposals"),
         ("POST", "clients/{1}/proposals/{0}/confirm"), ("POST", "clients/{1}/proposals/{0}/reject"), ("POST", "clients/{1}/proposals/{0}/undo"),
+        ("POST", "mandates/{0}/renewals"), ("POST", "clients/{1}/tranche-advice/impressions"),
     ];
+
+    /// <summary>Список выше сверяется с живыми маршрутами: новый метод агента без проверки доступа тест не пропустит (P4).</summary>
+    [Fact]
+    public async Task Agent_route_list_covers_every_agent_endpoint()
+    {
+        await using var api = await ApiAsync();
+        const string prefix = "/api/v1/agent/";
+        var live = api.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith(prefix, StringComparison.Ordinal) == true
+                && e.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is null)
+            .Select(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods[0],
+                System.Text.RegularExpressions.Regex.Replace(e.RoutePattern.RawText![prefix.Length..].Replace("{inn}", "{1}"), @"\{(?!1\})[^}]+\}", "{0}").TrimEnd('/')))
+            .ToHashSet();
+        Assert.Empty(live.Except(AgentMethods));
+        Assert.Empty(AgentMethods.Except(live));
+    }
 
     private static async Task<HttpStatusCode> CallAsync(HttpClient client, string method, string url)
     {
@@ -129,6 +147,10 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
             form.Add(file, "file", "тест.pdf");
             request.Content = form;
         }
+        else if (url.EndsWith("/impressions", StringComparison.Ordinal))
+            request.Content = JsonContent.Create(new { impressionId = Guid.NewGuid() });
+        else if (url.EndsWith("/renewals", StringComparison.Ordinal))
+            request.Content = JsonContent.Create(new { days = 30 });
         else if (url.EndsWith("/recommendations", StringComparison.Ordinal))
             request.Content = JsonContent.Create(new { text = "На ремонт", amount = 800000 });
         else if (method == "POST" && url.EndsWith("/proposals", StringComparison.Ordinal))
@@ -512,6 +534,78 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         var dto = ApplicationDto.ForAgent(application).Decision!;
         Assert.Null(dto.Offer);
         Assert.Equal((0m, 0m, null), (dto.Limit, dto.MaxAmountByDscr, dto.MaxAmountByCollateral));
+    }
+
+    /// <summary>
+    /// P1: симулятор и подбор не раскрывают агенту предел лимита. Агент вводит заведомо большую сумму — банк дал бы
+    /// контроферту, но агент видит только «банк предложит условия после рассмотрения», без суммы, срока и ставки.
+    /// </summary>
+    [Fact]
+    public async Task J5_R3_agent_simulation_never_shows_counter_offer_amounts()
+    {
+        await using var api = await ApiAsync();
+        using var agent = await AgentClientAsync(api, "sokolova");
+        await GrantAsync(api, Coffee);
+        var big = new LoanRequest(ProductCode.Express, 5_000_000, 24, false, false);
+        var bank = await InScopeAsync(api, s => s.GetRequiredService<AlfaVovremya.Application.Companies.CompanyInsightsService>().SimulateAsync(Coffee, big, Ct));
+        Assert.Equal(Outcome.CounterOffer, bank.Outcome); // банк дал бы меньше — именно это число агент не должен увидеть
+        var counter = bank.Offer!;
+
+        var url = $"/api/v1/agent/clients/{Coffee}/simulations";
+        var response = await agent.PostAsJsonAsync(url, new { product = "EXPRESS", amount = 5_000_000, termMonths = 24, collateral = false, umbrella = false }, Ct);
+        var raw = await response.Content.ReadAsStringAsync(Ct);
+        var dto = await JsonAsync(response);
+        Assert.Equal("AFTER_REVIEW", dto.GetProperty("outcome").GetString());
+        Assert.False(HasOffer(dto));
+        Assert.Contains("после рассмотрения", dto.GetProperty("hint").GetString());
+        foreach (var number in new[] { counter.Amount, counter.MonthlyPayment, counter.Overpayment })
+            Assert.DoesNotContain(number.ToString(System.Globalization.CultureInfo.InvariantCulture), raw, StringComparison.Ordinal);
+
+        // На условиях, с которыми банк согласен, агент видит ставку и платёж по своей же сумме
+        var ok = await JsonAsync(await agent.PostAsJsonAsync(url, new { product = "EXPRESS", amount = 300_000, termMonths = 12, collateral = false, umbrella = false }, Ct));
+        Assert.Equal("PRELIMINARY", ok.GetProperty("outcome").GetString());
+        Assert.Equal((300_000m, 12), (ok.GetProperty("offer").GetProperty("amount").GetDecimal(), ok.GetProperty("offer").GetProperty("termMonths").GetInt32()));
+
+        // Подбор продуктов: без суммы банк ответил бы «до N ₽» — агенту условия не отдаются
+        var picks = await agent.PostAsJsonAsync($"/api/v1/agent/clients/{Coffee}/recommendations", new { text = "Нужны деньги на ремонт" }, Ct);
+        var products = (await JsonAsync(picks)).GetProperty("products").EnumerateArray().ToList();
+        Assert.NotEmpty(products);
+        Assert.All(products, p => Assert.False(HasOffer(p)));
+        var tooMuch = await JsonAsync(await agent.PostAsJsonAsync($"/api/v1/agent/clients/{Coffee}/recommendations", new { text = "На ремонт", amount = 5_000_000, termMonths = 24 }, Ct));
+        Assert.All(tooMuch.GetProperty("products").EnumerateArray(), p =>
+            Assert.True(!HasOffer(p) || p.GetProperty("offer").GetProperty("amount").GetDecimal() == 5_000_000m));
+    }
+
+    private static bool HasOffer(JsonElement e) => e.TryGetProperty("offer", out var offer) && offer.ValueKind != JsonValueKind.Null;
+
+    /// <summary>P2: ИНН вне реестра и компания не из банка — одинаковые код и тело. Перебором не узнать, кто клиент Альфы.</summary>
+    [Fact]
+    public async Task Mandate_request_refusal_does_not_reveal_who_banks_with_alfa()
+    {
+        await using var api = await ApiAsync();
+        using var agent = await AgentClientAsync(api, "sokolova");
+        async Task<(HttpStatusCode, string?, string?)> RefusalAsync(string inn)
+        {
+            var response = await agent.PostAsJsonAsync("/api/v1/agent/mandates", new { inn, termDays = 30 }, Ct);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            return (response.StatusCode, body.GetProperty("title").GetString(), body.GetProperty("detail").GetString());
+        }
+        var notRegistered = await RefusalAsync("7707083893");
+        var notClient = await RefusalAsync(SeedPersonas.Get("retail").Inn);
+        Assert.Equal(HttpStatusCode.NotFound, notRegistered.Item1);
+        Assert.Equal(notRegistered, notClient);
+        Assert.Equal(AgentMandateService.RequestRefused, notClient.Item3);
+    }
+
+    [Fact]
+    public async Task Mandate_requests_are_rate_limited_per_agent()
+    {
+        await using var api = await ApiAsync(new Dictionary<string, string?> { ["RateLimits:MandatesPerMinute"] = "3" });
+        using var agent = await AgentClientAsync(api, "sokolova");
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < 4; i++)
+            codes.Add((await agent.PostAsJsonAsync("/api/v1/agent/mandates", new { inn = "7707083893", termDays = 30 }, Ct)).StatusCode);
+        Assert.Equal([HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.TooManyRequests], codes);
     }
 
     [Fact]

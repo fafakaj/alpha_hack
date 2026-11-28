@@ -103,10 +103,12 @@ export interface Checks {
   items: Check[];
   previous?: Check[];
 }
+/** Расчёт для агента: условия — только если банк согласен ровно на запрошенное, иначе подсказка без цифр банка (P1). */
 export interface Quote {
-  outcome: string;
+  outcome: 'PRELIMINARY' | 'AFTER_REVIEW' | 'NOT_ON_THESE_TERMS';
   needsStatement: boolean;
   offer?: Offer | null;
+  hint: string;
 }
 export interface Picks {
   products: { product: string; name: string; eligible: boolean; offer?: Offer | null }[];

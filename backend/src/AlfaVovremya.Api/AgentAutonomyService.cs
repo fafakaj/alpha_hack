@@ -45,11 +45,13 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
         var choice = result.Products.FirstOrDefault(p => p.Eligible && ProductCatalog.Get(p.Product).Collateral != CollateralPolicy.Required);
         if (choice is null) throw new DomainException("Для этой потребности нет подходящего предложения без ввода данных о залоге");
         var product = ProductCatalog.Get(choice.Product);
-        var term = numbers.TermMonths ?? choice.Offer?.TermMonths ?? product.MinTerm;
+        // Срок контроферты — тоже условия банка, которых агент не видит (P1): берём срок только из одобрения
+        var approvedTerm = choice.Outcome == AlfaVovremya.Domain.Scoring.Outcome.Approved ? choice.Offer?.TermMonths : null;
+        var term = numbers.TermMonths ?? approvedTerm ?? product.MinTerm;
         product.EnsureTermsAllowed(amount, term);
         var purpose = result.Need.Purpose is { } parsed ? NeedParser.Title(parsed) : text[..Math.Min(200, text.Length)];
         var termSource = numbers.TermMonths.HasValue ? "из запроса агента" :
-            choice.Offer is not null ? "из предварительного расчёта по продукту" : "минимальный срок по каталогу";
+            approvedTerm is not null ? "из предварительного расчёта по продукту" : "минимальный срок по каталогу";
         var explanation = $"Сумма {amount:N0} ₽ из запроса агента. Срок {term} мес. {termSource}. " +
             $"«{product.Name}» выбран подбором банка по цели и доступным условиям. Решение принимает банк.";
         Require(AutonomyPolicy.CreateDraft, 2);

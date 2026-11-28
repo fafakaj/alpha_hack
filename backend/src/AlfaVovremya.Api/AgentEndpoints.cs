@@ -71,7 +71,9 @@ public static class AgentEndpoints
             var rights = r.Rights?.Aggregate(MandateRights.None, (selected, right) => selected | right) ?? MandateRights.All;
             var mandate = await mandates.RequestAsync(AgentAuth.Current(http), r.Inn, rights, r.TermDays, ct);
             return AgentMandateRow.From(mandate, clock.GetUtcNow());
-        }).WithSummary("Запросить доступ у действующего клиента банка");
+        }).RequireRateLimiting("mandates").Problems(404, 429)
+            .WithSummary("Запросить доступ у действующего клиента банка")
+            .WithDescription("ИНН вне реестра и компания, которая не обслуживается в банке, дают один и тот же 404: перебором не узнать, кто клиент банка.");
 
         agent.MapGet("/commissions", async (HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             (await drafts.CommissionsAsync(AgentAuth.Current(http), ct))
@@ -123,7 +125,9 @@ public static class AgentEndpoints
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
             var text = r.Text is { Length: > NeedParser.MaxTextLength } longText ? longText[..NeedParser.MaxTextLength] : r.Text;
             var result = await recommender.RecommendAsync(inn, new NeedRequest(text, r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct);
-            return new AgentRecommendationDto(result.Need, result.Products.Select(p => new AgentProductDto(p.Product, p.Name, p.Eligible, p.Offer)).ToList());
+            // Условия — только если банк согласен ровно на запрошенное: «до N ₽» и контроферта раскрыли бы лимит (P1)
+            return new AgentRecommendationDto(result.Need, result.Products.Select(p => new AgentProductDto(p.Product, p.Name, p.Eligible,
+                AgentOffer.OnRequestedTerms(p.Outcome, p.Offer, result.Need.Amount, result.Need.TermMonths))).ToList());
         }).RequireRateLimiting("assistant").WithSummary("Подобрать продукт клиенту по его потребности");
 
         client.MapPost("/simulations", async (string inn, SimulationRequest r, HttpContext http, AgentMandateService mandates, CompanyInsightsService insights, CancellationToken ct) =>
@@ -131,7 +135,7 @@ public static class AgentEndpoints
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
             var terms = new LoanRequest(r.Product, r.Amount, r.TermMonths, r.Collateral, r.Umbrella, PledgeInput.From(r.CollateralType, r.CollateralValue));
             var decision = await insights.SimulateAsync(inn, terms, ct);
-            return new AgentSimulationDto(decision.Outcome, decision.Offer, decision.NeedsStatement);
+            return AgentSimulationDto.From(decision, r.Amount, r.TermMonths);
         }).RequireRateLimiting("simulations").WithSummary("Предварительный расчёт условий");
 
         client.MapPost("/applications", async (string inn, AgentDraftRequest r, HttpContext http, [FromHeader(Name = "Idempotency-Key")] string? key, AgentDraftService drafts, CancellationToken ct) =>

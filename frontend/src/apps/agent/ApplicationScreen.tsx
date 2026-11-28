@@ -283,10 +283,9 @@ function Editor({
         </button>
         {quote && (
           <p role="status">
-            {quote.offer
-              ? `Предварительный расчёт: ${formatRub(quote.offer.amount)}, ${quote.offer.termMonths} мес., ${formatPercent(quote.offer.rate)} годовых.`
-              : 'По указанным условиям предварительной оферты нет.'}{' '}
-            {quote.needsStatement && 'Понадобится выписка.'}
+            {quote.offer &&
+              `Предварительный расчёт: ${formatRub(quote.offer.amount)}, ${quote.offer.termMonths} мес., ${formatPercent(quote.offer.rate)} годовых. `}
+            {quote.hint}
           </p>
         )}
         {offer && <p>Предложение банка: {offer.productName} · {formatRub(offer.amount)} · {offer.termMonths} мес. · {formatPercent(offer.rate)} годовых.{' '}

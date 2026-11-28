@@ -143,6 +143,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("simulations", ctx => RateLimitPartition.GetFixedWindowLimiter(
         $"{ctx.Connection.RemoteIpAddress}|{ctx.Request.RouteValues["inn"]}",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+    // Запрос доступа агента: лимит на агента, а не на адрес — перебор ИНН упирается в него с любого адреса (P2)
+    var mandates = builder.Configuration.GetValue("RateLimits:MandatesPerMinute", 20);
+    o.AddPolicy("mandates", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = mandates, Window = TimeSpan.FromMinutes(1) }));
     // Кабинет компании: лимит на адрес и ИНН — кабинеты разных компаний демо не делят один лимит (RateLimits:ClientPerMinute)
     var client = builder.Configuration.GetValue("RateLimits:ClientPerMinute", 300);
     o.AddPolicy("client", ctx => RateLimitPartition.GetFixedWindowLimiter(

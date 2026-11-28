@@ -1,6 +1,7 @@
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Common;
+using Microsoft.Extensions.Logging;
 
 namespace AlfaVovremya.Application.Agents;
 
@@ -9,18 +10,30 @@ public sealed class AgentMandateService(
     IAgentRepository agents,
     ILoanApplicationRepository applications,
     IBorrowerDataGateway gateway,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<AgentMandateService> log)
 {
+    /// <summary>
+    /// Один ответ агенту и для ИНН вне реестра, и для компании, которая не обслуживается в банке: перебором ИНН
+    /// нельзя узнать, кто клиент Альфы (P2). Настоящая причина — только в журнале банка.
+    /// </summary>
+    public const string RequestRefused = "Не удалось отправить запрос доступа. Проверьте ИНН или попросите клиента подключить вас в своём кабинете";
+
     // ---------- Агент ----------
 
     /// <summary>Запросить доступ. Открытый запрос или действующий доступ возвращается как есть — второй не создаётся.</summary>
     public async Task<AgentMandate> RequestAsync(AgentRef agent, string inn, MandateRights rights, int termDays, CancellationToken ct)
     {
         var company = new Inn(inn);
-        _ = await gateway.FindRegistrationAsync(company.Value, ct) ?? throw new NotFoundException($"Компания с ИНН {company} не найдена в реестре");
         // Агентский канал — для действующих клиентов банка: привлечение новых в задачу не входит
-        if (!(await gateway.GetAccountProfileAsync(company.Value, ct)).HasStatements)
-            throw new DomainException("Компания не обслуживается в банке — агент работает только с действующими клиентами");
+        var reason = await gateway.FindRegistrationAsync(company.Value, ct) is null ? "not_in_registry"
+            : !(await gateway.GetAccountProfileAsync(company.Value, ct)).HasStatements ? "not_a_bank_client"
+            : null;
+        if (reason is not null)
+        {
+            log.LogWarning("Agent {AgentId} mandate request refused for {Inn}: {Reason}", agent.Id, company.Value, reason);
+            throw new NotFoundException(RequestRefused);
+        }
 
         var now = clock.GetUtcNow();
         if (await agents.FindOpenMandateAsync(agent.Id, company.Value, ct) is { } open)

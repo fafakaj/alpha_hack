@@ -46,7 +46,7 @@ public class AgentChannelTests
     {
         _gateway = new FakeBorrowerGateway(_clock);
         _loans = new LoanApplicationService(_repository, _gateway, new DocumentPolicy(), _clock);
-        _mandates = new AgentMandateService(_agents, _repository, _gateway, _clock);
+        _mandates = new AgentMandateService(_agents, _repository, _gateway, _clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentMandateService>.Instance);
         _drafts = new AgentDraftService(_repository, _mandates, _loans, _agents, _clock, new PassingChecks());
     }
 
@@ -148,8 +148,11 @@ public class AgentChannelTests
     [Fact]
     public async Task Access_is_only_to_bank_clients_and_repeated_request_returns_the_same()
     {
-        // ИП из розницы обслуживается в другом банке
-        await Assert.ThrowsAsync<DomainException>(() => _mandates.RequestAsync(Agent, Inn("retail"), MandateRights.All, 90, Ct));
+        // ИП из розницы обслуживается в другом банке, второго ИНН нет в реестре — ответ одинаковый (P2)
+        var notClient = await Assert.ThrowsAsync<NotFoundException>(() => _mandates.RequestAsync(Agent, Inn("retail"), MandateRights.All, 90, Ct));
+        var notRegistered = await Assert.ThrowsAsync<NotFoundException>(() => _mandates.RequestAsync(Agent, "7707083893", MandateRights.All, 90, Ct));
+        Assert.Equal(AgentMandateService.RequestRefused, notClient.Message);
+        Assert.Equal(notClient.Message, notRegistered.Message);
         await Assert.ThrowsAsync<DomainException>(() => _mandates.RequestAsync(Agent, "123", MandateRights.All, 90, Ct));
 
         var first = await _mandates.RequestAsync(Agent, Inn("coffee"), MandateRights.All, 90, Ct);

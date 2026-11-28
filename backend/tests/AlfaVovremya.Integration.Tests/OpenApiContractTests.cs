@@ -14,7 +14,14 @@ public sealed class OpenApiContractTests(PostgresFixture postgres)
     {
         await using var api = new ApiFactory(await ApiFactory.CreateDatabaseAsync(postgres));
         using var client = api.CreateClient();
-        var live = JsonNode.Parse(await client.GetStringAsync($"/openapi/{document}.json", TestContext.Current.CancellationToken))!.AsObject();
+        var text = await client.GetStringAsync($"/openapi/{document}.json", TestContext.Current.CancellationToken);
+        // Без стенда: OPENAPI_DUMP=<папка> → <папка>/openapi/<document>.json, затем python scripts/export_openapi.py с адреса этой папки
+        if (Environment.GetEnvironmentVariable("OPENAPI_DUMP") is { Length: > 0 } dump)
+        {
+            Directory.CreateDirectory(Path.Combine(dump, "openapi"));
+            await File.WriteAllTextAsync(Path.Combine(dump, "openapi", $"{document}.json"), text, TestContext.Current.CancellationToken);
+        }
+        var live = JsonNode.Parse(text)!.AsObject();
         var saved = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(DocsApi(), file), TestContext.Current.CancellationToken))!.AsObject();
         // Адрес зависит от стенда, с которого выгружали
         live.Remove("servers");

@@ -207,6 +207,10 @@ try {
   assert(await upload.isDisabled());
   assert.match(await upload.getAttribute('aria-describedby'), /agent-upload-help/);
   const send = agent.getByRole('button', { name: 'Отправить клиенту', exact: true });
+  // Подпись у кнопки меняется, когда допроверятся остальные проверки редакции: ждём её, а не читаем сразу (P15)
+  await agent.waitForFunction(
+    el => /подтвердите предупреждения/.test(document.getElementById(el.getAttribute('aria-describedby'))?.innerText ?? ''),
+    await send.elementHandle(), { timeout: 30_000 });
   await agent.getByRole('checkbox', { name: 'Я ознакомился с предупреждениями' }).focus();
   await agent.keyboard.press('Tab');
   assert(await send.evaluate(el => el === document.activeElement));
