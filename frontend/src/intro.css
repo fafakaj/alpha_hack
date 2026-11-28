@@ -38,7 +38,9 @@
     linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
   background-size: 80px 80px;
   mask-image: radial-gradient(ellipse at center, #000 20%, transparent 70%);
-  animation: gridDrift 14s linear infinite;
+  animation:
+    gridDrift 14s linear infinite,
+    sceneFadeOut 0.9s 5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .intro-skip {
@@ -89,7 +91,7 @@
   width: min(1100px, 90vw);
   animation:
     fadeUp 0.6s 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) both,
-    chartDim 0.9s 5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    sceneFadeOut 0.9s 5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 .intro-chart svg {
   display: block;
@@ -308,10 +310,10 @@
     letter-spacing: 0.5em;
   }
 }
-@keyframes chartDim {
+@keyframes sceneFadeOut {
   to {
-    opacity: 0.16;
-    transform: translateY(60px) scale(0.94);
+    opacity: 0;
+    visibility: hidden;
   }
 }
 @keyframes draw {
@@ -395,13 +397,7 @@
   transition: none !important;
 }
 .intro.static .intro-logo,
-.intro.static .intro-tag {
-  display: none;
-}
+.intro.static .intro-grid,
 .intro.static .intro-chart {
-  opacity: 0.16;
-}
-.intro.static .i-line,
-.intro.static .i-bridge {
-  stroke-dashoffset: 0;
+  display: none;
 }
