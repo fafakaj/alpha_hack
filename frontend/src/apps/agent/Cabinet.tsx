@@ -1,4 +1,6 @@
 import { innReason } from '../../shared/domain/reasons';
+import { LimitedInput } from '../../shared/ui/LimitHint';
+import { useAutoRead } from '../../shared/ui/Notifications';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { GROUP_TITLE, NO_FILTERS, worklist, type Filters, type Sort, type Turn } from './worklist';
@@ -248,7 +250,7 @@ function RequestRenewal({ mandate, refresh }: { mandate: Mandate; refresh: () =>
         setPending(false);
       }
     }}>
-      <label>Продлить на сколько дней <input name="days" type="number" min={1} max={365} defaultValue={90} required /></label>
+      <label>Продлить на сколько дней <DaysInput /></label>
       <button disabled={pending}>Запросить продление</button>
       {error && <p role="alert">{error}</p>}
     </form>
@@ -356,7 +358,7 @@ export function Clients({ data, refresh }: Props) {
           </label>
           <label>
             Срок, дней
-            <input name="days" type="number" min="1" max="365" defaultValue="90" required />
+            <DaysInput />
           </label>
         </div>
         <fieldset>
@@ -437,40 +439,33 @@ export function Commissions({ data }: { data: Portfolio }) {
 }
 export function Notifications({ data, refresh }: Props) {
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function read(id?: string) {
-    setBusy(true);
-    setError('');
+  // Открыл раздел — уведомления прочитаны; новые остаются подсвеченными, пока агент на странице
+  const fresh = useAutoRead(data.notifications.items.filter((n) => !n.read).map((n) => n.id), async () => {
     try {
-      await call(id ? `/notifications/${id}/read` : '/notifications/read', 'POST');
+      await call('/notifications/read', 'POST');
+      setError('');
       refresh();
     } catch (e) {
       setError((e as Error).message);
-    } finally {
-      setBusy(false);
     }
-  }
+  });
   return (
     <>
       <h1>Уведомления</h1>
       <section className="card">
-        {data.notifications.unread > 0 && (
-          <button disabled={busy} onClick={() => void read()}>
-            Прочитать все
-          </button>
-        )}
         {error && <p role="alert">{error}</p>}
         {data.notifications.items.length ? (
           <ul className="agent-list">
             {data.notifications.items.map((n) => {
               const a = data.applications.find((v) => v.id === n.applicationId);
               const c = data.clients.find((v) => v.id === n.mandateId);
+              const isNew = !n.read || fresh.has(n.id);
               return (
-                <li key={n.id}>
+                <li key={n.id} className={isNew ? 'notif-new' : undefined}>
                   <div>
                     <strong>{n.title}</strong>
                     <small>
-                      {formatMoment(n.createdAt)} · {n.read ? 'Прочитано' : 'Новое'}
+                      {formatMoment(n.createdAt)} · {isNew ? 'Новое' : 'Прочитано'}
                     </small>
                     <p>{n.text}</p>
                     {a ? (
@@ -479,11 +474,6 @@ export function Notifications({ data, refresh }: Props) {
                       <Link to={`/agent/clients/${c.companyInn}`}>К доступу</Link>
                     ) : null}
                   </div>
-                  {!n.read && (
-                    <button className="subtle" disabled={busy} onClick={() => void read(n.id)}>
-                      Прочитано
-                    </button>
-                  )}
                 </li>
               );
             })}
@@ -494,4 +484,10 @@ export function Notifications({ data, refresh }: Props) {
       </section>
     </>
   );
+}
+
+/** Срок доступа в днях: 1–365, за границей — граница и подсказка рядом */
+function DaysInput() {
+  const [days, setDays] = useState('90');
+  return <LimitedInput name="days" type="number" min={1} max={365} format={(n) => `${n} дн.`} value={days} onValue={setDays} required />;
 }

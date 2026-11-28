@@ -1,4 +1,5 @@
 import { Notifications, useInbox } from '../../shared/ui/Notifications';
+import { LimitedInput } from '../../shared/ui/LimitHint';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, request } from '../../shared/api/client';
@@ -95,8 +96,8 @@ function MandateEditor({ mandate: m, base, busy: outerBusy, saved, revoke }: {
       </dl>
       <div className="mandate-days">
         <label htmlFor={id + '-days'}>{pending ? 'Срок доступа, дней' : 'Новый срок от сегодня, дней'}</label>
-        <input id={id + '-days'} type="number" inputMode="numeric" min={1} max={maxDays} value={days} disabled={busy}
-          aria-describedby={id + '-days-hint'} onChange={(e) => setDays(e.target.value)} />
+        <LimitedInput id={id + '-days'} type="number" inputMode="numeric" min={1} max={maxDays} value={days} disabled={busy}
+          format={(n) => `${n} дн.`} aria-describedby={id + '-days-hint'} onValue={setDays} />
         <small id={id + '-days-hint'}>{pending ? `Не больше ${m.termDays} дн. — столько попросил агент` : 'Оставьте пустым, чтобы дата не менялась'}</small>
       </div>
       <p className="small muted mandate-note">

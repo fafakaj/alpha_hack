@@ -43,8 +43,10 @@ it('J3-R11. Овердрафт сохраняет сумму и ключ опе�
   render(<DrawForm {...props} />);
   const amount = screen.getByLabelText('Сумма, ₽') as HTMLInputElement;
   const submit = screen.getByRole('button', { name: 'Занять' });
+  // Больше лимита ввести нельзя: поле само становится лимитом, рядом подсказка
   fireEvent.change(amount, { target: { value: '90000' } });
-  fireEvent.click(submit);
+  expect(Number(amount.value.replace(',', '.'))).toBe(props.details.loan.availableLimit);
+  expect(screen.getByText(/Больше нельзя: максимум/)).toBeTruthy();
   expect(draw).not.toHaveBeenCalled();
   fireEvent.change(amount, { target: { value: '1500' } });
   fireEvent.click(submit);

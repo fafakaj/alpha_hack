@@ -894,3 +894,13 @@ button.agent-cat-tip:hover .agent-cat-go {
     animation: none;
   }
 }
+
+/* Уведомления, новые на момент открытия раздела: прочитаны автоматически, но подсвечены, пока агент на странице */
+.agent-list li.notif-new {
+  background: #fff6f5;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.agent-list li.notif-new small {
+  color: var(--accent-text, #c8251a);
+  font-weight: 600;
+}

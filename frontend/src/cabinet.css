@@ -3281,3 +3281,295 @@ body:has(.demo-bar) {
   resize: vertical;
 }
 .agent-review-actions { align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+/* ---------- Черновик клиента: условия, документы, проверки, согласия ---------- */
+.own-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.own-draft h3,
+.own-draft h4,
+.own-draft p {
+  margin: 0;
+}
+.own-draft-head {
+  display: grid;
+  gap: 6px;
+}
+.own-draft-head h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.own-draft-rev {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.own-draft-head p {
+  color: var(--text-2);
+  font-size: 15px;
+}
+.own-draft-terms {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.own-draft-terms .agent-review-terms {
+  width: 100%;
+}
+.own-draft .btn-soft {
+  text-decoration: none;
+}
+.own-draft-block {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.own-draft-block h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.own-draft-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.own-draft-count {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.own-draft-retry {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.own-draft-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.own-draft-docs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #eefaf2;
+  color: #0a6e2e;
+  font-size: 14px;
+  font-weight: 500;
+}
+.own-draft-docs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.own-draft-pending {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.own-draft-checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.own-draft-checks li {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg, #f3f4f5);
+}
+.own-draft-checks b {
+  font-size: 15px;
+}
+.own-draft-checks p {
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.own-draft-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #c5c7cc;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.own-draft-checks li.ok .own-draft-mark {
+  background: #0cc44d;
+  border-color: #0cc44d;
+  color: #fff;
+}
+.own-draft-checks li.warn .own-draft-mark {
+  border-color: #f0a000;
+  color: #9a560c;
+}
+.own-draft-checks li.bad {
+  background: #fff0ee;
+}
+.own-draft-checks li.bad .own-draft-mark {
+  background: #ef3124;
+  border-color: #ef3124;
+  color: #fff;
+}
+.own-draft-checks li.run .own-draft-mark {
+  border-color: var(--accent);
+  border-top-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+.own-draft-status {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.own-draft-checks li.ok .own-draft-status {
+  color: #0a6e2e;
+}
+.own-draft-checks li.warn .own-draft-status {
+  color: #9a560c;
+}
+.own-draft-checks li.bad .own-draft-status {
+  color: #c2261c;
+}
+.own-draft-ack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fff6e5;
+  font-weight: 500;
+  cursor: pointer;
+}
+.own-draft-ack input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.own-draft .gated {
+  align-self: flex-start;
+}
+.own-draft-send {
+  height: 48px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+.own-draft-error {
+  color: #c2261c;
+}
+@media (max-width: 560px) {
+  .own-draft-checks li {
+    grid-template-columns: 26px 1fr;
+  }
+  .own-draft-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .own-draft-checks li.run .own-draft-mark {
+    animation: none;
+  }
+}
+
+/* ---------- Граница числового поля: «Больше нельзя: максимум — …» на 5 секунд у нужного края ---------- */
+.limit-field {
+  position: relative;
+  display: grid;
+}
+.loan-field .limit-field {
+  align-self: flex-start;
+}
+.limit-hint-slot {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.limit-hint {
+  position: absolute;
+  top: 6px;
+  max-width: min(320px, 100%);
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: #0b0b0c;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  box-shadow: 0 6px 20px rgba(11, 11, 12, 0.18);
+  animation: limitHint 5s ease forwards;
+}
+.limit-hint.max {
+  right: 0;
+}
+.limit-hint.min {
+  left: 0;
+}
+.limit-hint::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.limit-hint.max::before {
+  right: 16px;
+}
+.limit-hint.min::before {
+  left: 16px;
+}
+@keyframes limitHint {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  6%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .limit-hint {
+    animation: none;
+  }
+}

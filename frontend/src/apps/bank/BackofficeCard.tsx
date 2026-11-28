@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { LimitedInput } from '../../shared/ui/LimitHint';
 import { Typography } from '@alfalab/core-components/typography';
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
@@ -123,15 +124,15 @@ function CounterOfferForm({ app, onSubmit }: { app: LoanApplication; onSubmit: (
     <div className="uw-terms">
       <label>
         <span>Сумма, ₽</span>
-        <input type="number" step={100_000} min={product.minAmount} max={app.amount} value={amount} onChange={(e) => setAmount(+e.target.value)} />
+        <LimitedInput type="number" step={100_000} min={product.minAmount} max={app.amount} format={formatRub} value={amount} onValue={(v) => setAmount(+v)} />
       </label>
       <label>
         <span>Срок, мес.</span>
-        <input type="number" min={product.minTerm} max={product.maxTerm} value={term} onChange={(e) => setTerm(+e.target.value)} />
+        <LimitedInput type="number" min={product.minTerm} max={product.maxTerm} format={(n) => `${n} мес.`} value={term} onValue={(v) => setTerm(+v)} />
       </label>
       <label>
         <span>Ставка, %</span>
-        <input type="number" step={0.25} min={p ? +(p.minRate * 100).toFixed(2) : undefined} value={ratePct} onChange={(e) => setRatePct(+e.target.value)} />
+        <LimitedInput type="number" step={0.25} min={p ? +(p.minRate * 100).toFixed(2) : undefined} max={p ? +(p.maxRate * 100).toFixed(2) : undefined} format={(n) => `${n.toLocaleString('ru-RU')} %`} value={ratePct} onValue={(v) => setRatePct(+v)} />
       </label>
       {canSplit(app.productId) && <>
         <label>Выдача по контрпредложению

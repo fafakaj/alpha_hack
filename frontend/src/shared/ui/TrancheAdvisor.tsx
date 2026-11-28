@@ -1,4 +1,5 @@
 import { requestId } from '../api/requestId';
+import { LimitedInput } from './LimitHint';
 import { Button } from '@alfalab/core-components/button';
 import { useEffect, useRef, useState } from 'react';
 import { loansApi, type PlannedTranche, type TrancheAdvice } from '../api/loans';
@@ -112,11 +113,11 @@ export function TranchePlanEditor({ plan, onChange, amount, purpose, locked }: {
           <legend>Транш {t.no}</legend>
           <label className="loan-field">
             <span className="label">Сумма, ₽</span>
-            <input type="number" step={100_000} min={0} value={t.amount} onChange={(e) => set(t.no, { amount: Number(e.target.value) })} />
+            <LimitedInput type="number" step={100_000} min={0} max={amount} format={formatRub} value={t.amount} onValue={(v) => set(t.no, { amount: Number(v) })} />
           </label>
           <label className="loan-field">
             <span className="label">Через, мес.</span>
-            <input type="number" min={t.no === 1 ? 0 : 1} max={12} disabled={t.no === 1} value={t.month} onChange={(e) => set(t.no, { month: Number(e.target.value) })} />
+            <LimitedInput type="number" min={t.no === 1 ? 0 : 1} max={12} format={(n) => `${n} мес.`} disabled={t.no === 1} value={t.month} onValue={(v) => set(t.no, { month: Number(v) })} />
           </label>
           <label className="loan-field">
             <span className="label">На что</span>

@@ -8,6 +8,7 @@ import { INDUSTRY_LABEL, type Industry } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 import type { BankOutletContext } from './bankContext';
 import { SkeletonRows } from '../../shared/ui/Loading';
+import { LimitHintView, limitBreach, limitText, useLimitHint } from '../../shared/ui/LimitHint';
 
 const KIND_LABEL: Record<FeedCardDto['kind'], string> = {
   RADAR: 'Радар',
@@ -185,14 +186,10 @@ export function BackofficeFeed() {
               ) : <span>{c.enabled ? 'Показываем' : 'Выключена'}</span>}
               {/* Без прав на ленту — приоритет текстом: выключенное поле читается плохо (контраст подписи ниже AA) */}
               {canEdit ? (
-                <Input
-                  label="Приоритет, 0–100"
-                  size={48}
-                  inputMode="numeric"
+                <PriorityInput
                   value={drafts[c.id] ?? String(c.priority)}
-                  onChange={(_, { value }) => setDrafts((d) => ({ ...d, [c.id]: value.replace(/\D/g, '').slice(0, 3) }))}
-                  onBlur={() => commitPriority(c)}
-                  onKeyDown={(e) => e.key === 'Enter' && commitPriority(c)}
+                  onValue={(value) => setDrafts((d) => ({ ...d, [c.id]: value }))}
+                  onCommit={() => commitPriority(c)}
                 />
               ) : (
                 <p className="small" style={{ margin: 0 }}>
@@ -204,5 +201,29 @@ export function BackofficeFeed() {
         ))}
       </section>
     </main>
+  );
+}
+
+/** Приоритет карточки 0–100: больше 100 сразу становится 100, рядом подсказка на 5 секунд */
+function PriorityInput({ value, onValue, onCommit }: { value: string; onValue(value: string): void; onCommit(): void }) {
+  const { hint, show } = useLimitHint();
+  return (
+    <div className="limit-field">
+      <Input
+        label="Приоритет, 0–100"
+        size={48}
+        inputMode="numeric"
+        value={value}
+        onChange={(_, { value: raw }) => {
+          const digits = raw.replace(/\D/g, '').slice(0, 4);
+          const hit = limitBreach(digits, 0, 100, 'input');
+          if (hit) show(hit.side, limitText(hit.side, String(hit.value)));
+          onValue(hit ? String(hit.value) : digits);
+        }}
+        onBlur={onCommit}
+        onKeyDown={(e) => e.key === 'Enter' && onCommit()}
+      />
+      <LimitHintView hint={hint} />
+    </div>
   );
 }

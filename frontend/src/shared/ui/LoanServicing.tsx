@@ -1,4 +1,5 @@
 import { requestId } from '../api/requestId';
+import { LimitedInput } from './LimitHint';
 import { Button } from '@alfalab/core-components/button';
 import { Status } from '@alfalab/core-components/status';
 import { useEffect, useRef, useState } from 'react';
@@ -62,7 +63,7 @@ export function DrawForm({ inn, details, onDone }: Props) {
       <div className="row loan-pay-row">
         <label className="loan-field">
           <span className="label">Сумма, ₽</span>
-          <input inputMode="decimal" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
+          <LimitedInput inputMode="decimal" value={text} disabled={busy} max={loan.availableLimit} format={formatMoney} onValue={(v) => setText(v.replace('.', ','))} />
         </label>
         <GatedButton view="accent" size={48} reason={problem} loading={busy} onClick={() => void send((key) => loansApi.draw(inn, loan.id, amount!, key), 'Деньги на счёте', JSON.stringify([inn, loan.id, 'draw', amount])).then(ok => { if (ok) setText(''); })}>
           Занять
@@ -131,7 +132,7 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
             <>
               <label className="loan-field">
                 <span className="label">Сумма, ₽</span>
-                <input inputMode="decimal" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
+                <LimitedInput inputMode="decimal" value={text} disabled={busy} max={loan.principalOutstanding} format={formatMoney} onValue={(v) => setText(v.replace('.', ','))} />
               </label>
               <fieldset className="loan-behaviour">
                 <legend className="label">Что уменьшить</legend>
@@ -236,7 +237,7 @@ export function RestructuringPanel({ inn, details, onDone, offerId }: Props & { 
               </label>
               <label className="loan-field">
                 <span className="label">Продлить, мес. (до {maxExtendMonths})</span>
-                <input type="number" min={0} max={maxExtendMonths} value={extend} onChange={(e) => setExtend(Math.max(0, Number(e.target.value)))} />
+                <LimitedInput type="number" min={0} max={maxExtendMonths} format={(n) => `${n} мес.`} value={extend} onValue={(v) => setExtend(Math.max(0, Number(v)))} />
               </label>
             </div>
           )}

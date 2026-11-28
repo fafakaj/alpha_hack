@@ -25,7 +25,7 @@ it('J15-R3. Каталог можно загрузить повторно пос
   expect(allProducts()).toHaveLength(1);
 });
 
-it('J15-R3. После прочтения уведомления банк получает обновлённый счётчик', async () => {
+it('J15-R3. Открыл уведомления — они прочитаны без кнопок, новое остаётся подсвеченным', async () => {
   const entry = { id: 'notice-1', title: 'Платёж', text: 'Через 3 дня', read: false, applicationId: 'app-1', createdAt: '2026-11-25' };
   const http = vi.fn().mockResolvedValueOnce(Response.json({ unread: 1, items: [entry] })).mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json({ unread: 0, items: [{ ...entry, read: true }] }));
@@ -33,10 +33,12 @@ it('J15-R3. После прочтения уведомления банк пол
   render(<MemoryRouter><Notifications base="/backoffice" /></MemoryRouter>);
   await screen.findByText('Через 3 дня');
   expect(screen.getByRole('link', { name: 'Открыть заявку' }).getAttribute('href')).toBe('/backoffice/app-1');
-  fireEvent.click(screen.getByRole('button', { name: 'Отметить прочитанным' }));
-  await screen.findByRole('heading', { name: 'Уведомления · 0 новых' });
-  expect(http.mock.calls[1][0]).toBe('/api/v1/backoffice/notifications/notice-1/read');
+  await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(3));
+  expect(http.mock.calls[1][0]).toBe('/api/v1/backoffice/notifications/read');
+  await screen.findByRole('heading', { name: 'Уведомления · 1 новое' });
+  expect(screen.getByText('Через 3 дня').closest('li')?.className).toContain('unread');
   expect(screen.queryByRole('button', { name: 'Прочитать все' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Отметить прочитанным' })).toBeNull();
 });
 
 it('J15-R3. После ошибки список уведомлений загружается заново', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { request } from '../api/client';
 import { formatDate } from '../domain/money';
@@ -34,33 +34,54 @@ interface Notice {
   applicationId?: string;
   createdAt: string;
 }
+/** «1 новое», «3 новых» */
+export function newWord(n: number) {
+  return n % 10 === 1 && n % 100 !== 11 ? 'новое' : 'новых';
+}
+
+/**
+ * Открыли блок — уведомления прочитаны: банк получает отметку сразу, без кнопок.
+ * Пришедшие при открытом блоке тоже читаются сразу. Что было новым, остаётся подсвеченным до ухода со страницы.
+ */
+export function useAutoRead(unreadIds: string[] | undefined, markAll: () => Promise<unknown>) {
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+  const sent = useRef(new Set<string>());
+  const key = unreadIds?.join('|') ?? '';
+  useEffect(() => {
+    if (!unreadIds?.length) return;
+    const unseen = unreadIds.filter((id) => !sent.current.has(id));
+    if (!unseen.length) return;
+    unseen.forEach((id) => sent.current.add(id));
+    setFresh((old) => new Set([...old, ...unreadIds]));
+    void markAll();
+    // Зависим от набора непрочитанных, а не от новой функции на каждом рендере
+  }, [key]);
+  return fresh;
+}
+
 export function Notifications({ base }: { base: string }) {
   const inbox = useInbox<{ unread: number; items: Notice[] }>(base + '/notifications');
   const [error, setError] = useState('');
   const bank = base === '/backoffice';
-  async function read(id?: string) {
+  const unreadIds = inbox.data?.items.filter((n) => !n.read).map((n) => n.id);
+  const fresh = useAutoRead(unreadIds, async () => {
     try {
-      await request('POST', base + '/notifications/' + (id ? id + '/' : '') + 'read');
+      await request('POST', base + '/notifications/read');
       setError('');
       inbox.refresh();
     } catch (e) {
       setError((e as Error).message);
     }
-  }
-  const unread = inbox.data?.unread ?? 0;
+  });
+  const isNew = (n: Notice) => !n.read || fresh.has(n.id);
+  const count = inbox.data?.items.filter(isNew).length ?? 0;
   return (
     <section className="card notif-card">
       <header className="notif-head">
-        <h2 aria-label={'Уведомления' + (inbox.data ? ' · ' + unread + ' новых' : '')}>
+        <h2 aria-label={'Уведомления' + (inbox.data ? ' · ' + count + ' ' + newWord(count) : '')}>
           Уведомления
-          {inbox.data && <span className={`notif-count ${unread ? '' : 'zero'}`}>{unread} новых</span>}
+          {inbox.data && <span className={`notif-count ${count ? '' : 'zero'}`}>{count} {newWord(count)}</span>}
         </h2>
-        {unread ? (
-          <button type="button" className="notif-btn" onClick={() => void read()}>
-            <CheckIcon double />
-            Прочитать все
-          </button>
-        ) : null}
       </header>
       {(inbox.error || error) && (
         <p role="alert" className="notif-error">
@@ -73,30 +94,22 @@ export function Notifications({ base }: { base: string }) {
       {!!inbox.data?.items.length && (
         <ul className="notif-list">
           {inbox.data.items.map((n) => (
-            <li key={n.id} className={`notif ${n.read ? 'read' : 'unread'}`}>
+            <li key={n.id} className={`notif ${isNew(n) ? 'unread' : 'read'}`}>
               <span className={`notif-icon ${kindOf(n.title)}`} aria-hidden="true">
                 <KindIcon kind={kindOf(n.title)} />
               </span>
               <div className="notif-body">
                 <div className="notif-top">
                   <b>{n.title}</b>
-                  {!n.read && <span className="sr-only">, новое</span>}
+                  {isNew(n) && <span className="sr-only">, новое</span>}
                   <time dateTime={n.createdAt}>{formatDate(n.createdAt)}</time>
                 </div>
                 <p>{n.text}</p>
-                {(n.applicationId || !n.read) && (
+                {n.applicationId && (
                   <div className="notif-actions">
-                    {n.applicationId && (
-                      <Link className="notif-link" to={(bank ? '/backoffice/' : '/app/applications/') + n.applicationId}>
-                        Открыть заявку
-                      </Link>
-                    )}
-                    {!n.read && (
-                      <button type="button" className="notif-read" onClick={() => void read(n.id)}>
-                        <CheckIcon />
-                        Отметить прочитанным
-                      </button>
-                    )}
+                    <Link className="notif-link" to={(bank ? '/backoffice/' : '/app/applications/') + n.applicationId}>
+                      Открыть заявку
+                    </Link>
                   </div>
                 )}
               </div>
@@ -130,13 +143,6 @@ function KindIcon({ kind }: { kind: Kind }) {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d={iconPaths[kind]} />
-    </svg>
-  );
-}
-function CheckIcon({ double = false }: { double?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={double ? 'm2 12 5 5L18 6m-6 11 1 1L23 7' : 'm5 12 5 5L20 7'} />
     </svg>
   );
 }

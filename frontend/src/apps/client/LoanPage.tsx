@@ -1,4 +1,5 @@
 import { Typography } from '@alfalab/core-components/typography';
+import { LimitedInput } from '../../shared/ui/LimitHint';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { loansApi, type LoanDetailsDto } from '../../shared/api/loans';
@@ -128,12 +129,14 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
       <div className="row loan-pay-row">
         <label className="loan-field">
           <span className="label">Сумма, ₽</span>
-          <input
+          <LimitedInput
             inputMode="decimal"
             disabled={busy}
             value={text}
-            onChange={(e) => {
-              setText(e.target.value);
+            max={maxPayment > 0 ? maxPayment : undefined}
+            format={formatMoney}
+            onValue={(v) => {
+              setText(v.replace('.', ','));
               setTouched(true);
             }}
           />
