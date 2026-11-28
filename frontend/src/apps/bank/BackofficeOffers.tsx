@@ -1,7 +1,7 @@
 import { Button } from '@alfalab/core-components/button';
 import { Status } from '@alfalab/core-components/status';
 import { Typography } from '@alfalab/core-components/typography';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { offersApi, type Campaign, type FunnelRow, type ManagerOffer, type OfferCard, type OfferTrigger } from '../../shared/api/offers';
 import { INDUSTRY_LABEL } from '../../shared/domain/types';
@@ -34,6 +34,9 @@ export function BackofficeOffers() {
   const [scan, setScan] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
   const rows = (data ?? []).filter((o) => (!industry || o.industry?.toLowerCase() === industry) && (!trigger || o.trigger === trigger) && (!product || o.product === product) && (!status || o.status === status));
   const runScan = async () => {
     setBusy(true);
@@ -47,6 +50,38 @@ export function BackofficeOffers() {
     } finally {
       setBusy(false);
     }
+  };
+  // Отправить можно только новое и не из контрольной группы
+  const sendable = (o: ManagerOffer) => o.status === 'NEW' && !o.control;
+  const ready = rows.filter((o) => sendable(o) && picked.has(o.id));
+  const allPicked = rows.some(sendable) && rows.filter(sendable).every((o) => picked.has(o.id));
+  const toggle = (id: string) => setPicked((x) => {
+    const next = new Set(x);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(rows.filter(sendable).map((o) => o.id)));
+  const sendPicked = async () => {
+    setSending(true);
+    setSent(null);
+    setNote(null);
+    const failed: string[] = [];
+    const done: ManagerOffer[] = [];
+    for (const o of ready) {
+      try {
+        await offersApi.send(o.id);
+        done.push(o);
+      } catch (e) {
+        failed.push(`${o.companyName ?? companyName(o.companyInn)}: ${(e as Error).message}`);
+      }
+    }
+    const clients = new Set(done.map((o) => o.companyInn)).size;
+    setSent(done.length > 0 ? `Показано клиентам: ${clients}, предложений: ${done.length}. Они увидят их в кабинете.` : null);
+    if (failed.length) setNote(`Не отправлено: ${failed.join('; ')}`);
+    setPicked(new Set());
+    setSending(false);
+    await reload();
   };
   return (
     <main className="page">
@@ -66,6 +101,11 @@ export function BackofficeOffers() {
       {note && (
         <p className="loan-bad" role="alert">
           {note}
+        </p>
+      )}
+      {sent && (
+        <p className="loan-ok" role="status">
+          {sent}
         </p>
       )}
       {scan && (
@@ -92,11 +132,37 @@ export function BackofficeOffers() {
           </EmptyState>
         </div>
       )}
+      {manager && rows.some(sendable) && (
+        <div className="offers-bulk" role="toolbar" aria-label="Отправка выбранных">
+          {ready.length ? (
+            <>
+              <span>
+                Выбрано предложений: <b>{ready.length}</b>, клиентов: <b>{new Set(ready.map((o) => o.companyInn)).size}</b>
+              </span>
+              <span className="row">
+                <Button view="secondary" size={40} disabled={sending} onClick={() => setPicked(new Set())}>
+                  Снять выбор
+                </Button>
+                <Button view="accent" size={40} loading={sending} onClick={() => void sendPicked()}>
+                  {`Показать клиентам (${ready.length})`}
+                </Button>
+              </span>
+            </>
+          ) : (
+            <span className="muted">Отметьте предложения слева, чтобы показать их нескольким клиентам сразу</span>
+          )}
+        </div>
+      )}
       {rows.length > 0 && (
         <section className="card table-scroll" tabIndex={0} role="region" aria-label="Предложения">
           <table className="table">
             <thead>
               <tr>
+                {manager && (
+                  <th className="offers-pick">
+                    <input type="checkbox" aria-label="Выбрать все новые" checked={allPicked} disabled={!rows.some(sendable)} onChange={toggleAll} />
+                  </th>
+                )}
                 <th className="num">Приоритет</th>
                 <th>Клиент</th>
                 <th>Предложение</th>
@@ -106,11 +172,16 @@ export function BackofficeOffers() {
             </thead>
             <tbody>
               {rows.map((o) => (
-                <tr key={o.id} className="clickable" onClick={() => setSelected(o.id)}>
+                <tr key={o.id} className={`clickable${selected === o.id ? ' on' : ''}`} onClick={() => setSelected(o.id)}>
+                  {manager && (
+                    <td className="offers-pick" onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Выбрать: ${o.companyName ?? companyName(o.companyInn)}, ${o.productName}`} checked={picked.has(o.id)} disabled={!sendable(o)} onChange={() => toggle(o.id)} />
+                    </td>
+                  )}
                   <td className="num">
-                    {o.priority}
+                    {num(o.priority)}
                     <div className="small muted">
-                      {o.priorityParts.chance} × {o.priorityParts.value} × {o.priorityParts.urgency}
+                      {num(o.priorityParts.chance)} × {num(o.priorityParts.value)} × {num(o.priorityParts.urgency)}
                     </div>
                   </td>
                   <th scope="row">
@@ -141,6 +212,8 @@ export function BackofficeOffers() {
     </main>
   );
 }
+
+const num = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 
 function OfferBadge({ offer }: { offer: ManagerOffer }) {
   return (
@@ -173,7 +246,12 @@ function Select({ label, value, onChange, options }: { label: string; value: str
 function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boolean; onChanged: () => void; close: () => void }) {
   const { data, error, reload } = usePolled<OfferCard>(id, () => offersApi.card(id), 10_000);
   const [problem, setProblem] = useState<string | null>(null);
-  if (!data) return <div className="card">{error ?? <InlineLoader title="Загружаем карточку…" />}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  // Карточка открывается под длинной таблицей: показываем её сразу
+  useEffect(() => {
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [id, !!data]);
+  if (!data) return <div className="card" ref={ref}>{error ?? <InlineLoader title="Загружаем карточку…" />}</div>;
   const { offer } = data;
   const run = (call: Promise<unknown>) =>
     call
@@ -186,7 +264,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
   const open = offer.status === 'NEW';
   const reason = offer.control ? 'Контрольная группа: не показываем' : open ? null : 'Уже отправлено или закрыто';
   return (
-    <section className="card loan-pay" aria-label="Карточка предложения">
+    <section className="card loan-pay offers-card" aria-label="Карточка предложения" ref={ref}>
       <div className="row between">
         <h3>
           {offer.companyName ?? companyName(offer.companyInn)} — {offer.productName}, {formatRubShort(offer.amount)}

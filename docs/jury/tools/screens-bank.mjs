@@ -9,7 +9,7 @@ const ctx=async()=>{const c=await br.newContext({viewport:{width:1440,height:900
 const shot=async(p,n,full=false)=>{await p.waitForTimeout(900);await p.screenshot({path:OUT+n+'-'+SFX+'.png',fullPage:full});L('shot',n,p.url())};
 const step=async(n,f)=>{try{await f()}catch(e){L('FAIL',n,String(e).split('\n')[0])}};
 const login=async(pid,user,role)=>{const p=await ctx();await p.goto(B+'/start');await p.evaluate(([pid,user,role])=>localStorage.setItem('alfa-vovremya-session',JSON.stringify({personaId:pid,userName:user,role})),[pid,user,role]);return p};
-const bank=async(l)=>{const p=await ctx();await p.goto(B+'/backoffice');await p.waitForTimeout(1500);const i=p.locator('form input:not([type=checkbox]):not([type=password])').first();await i.fill(l);await p.locator('input[type=password]').fill('alfa-demo');await p.locator('form button[type=submit]').click();await p.waitForTimeout(2500);return p};
+const bank=async(l)=>{const p=await ctx();await p.goto(B+'/backoffice');await p.waitForTimeout(1500);const i=p.locator('form input:not([type=checkbox]):not([type=radio]):not([type=password])').first();await i.fill(l);await p.locator('input[type=password]').fill('alfa-demo');await p.locator('form button[type=submit]').click();await p.waitForTimeout(2500);return p};
 await step('8',async()=>{const p=await login('logistics','Игорь Белов','Генеральный директор');const vals=()=>p.locator('.calc-form input').evaluateAll(x=>x.map(i=>i.value));
  await p.goto(B+'/app/simulator?product=growth');await p.waitForTimeout(2500);L('J16-8 growth напрямую',JSON.stringify(await vals()));
  await p.goto(B+'/app/simulator?product=overdraft');await p.waitForTimeout(2500);L('J16-8 overdraft',JSON.stringify(await vals()));

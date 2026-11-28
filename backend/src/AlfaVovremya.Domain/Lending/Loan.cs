@@ -220,8 +220,11 @@ public sealed partial class Loan
     /// <summary>Сколько нужно внести сегодня: наступившие платежи, просроченный овердрафт и пени.</summary>
     public decimal DueNow => CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + (OverdraftOverdueSince is null ? 0 : OverdraftDebt) + PenaltyDue;
 
-    /// <summary>Больше этого платить нечего: весь график с процентами, занятое по овердрафту и пени за вычетом аванса.</summary>
-    public decimal MaxPayment => CurrentSchedule.Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance;
+    /// <summary>
+    /// Больше этого платить нечего: весь график с процентами, занятое по овердрафту и пени за вычетом аванса.
+    /// Кредит, который можно закрыть сегодня, — не больше суммы закрытия: проценты за будущие месяцы клиент не платит.
+    /// </summary>
+    public decimal MaxPayment => Math.Max(0, Math.Min(CurrentSchedule.Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance, PayoffToday ?? decimal.MaxValue));
 
     /// <summary>Кредит по выданной заявке; null — заявка не выдана или без оферты.</summary>
     public static Loan? For(LoanApplication application, DateTimeOffset now)
@@ -323,6 +326,8 @@ public sealed partial class Loan
         };
         Log(operation);
         Refresh();
+        // Внесено всё, что закрывает кредит: закрываем сразу, а не держим деньги авансом до конца графика
+        if (CoveredByAdvance) RepayEarly(null, EarlyRepaymentMode.ShorterTerm, 0, actor, now);
         return operation;
     }
 

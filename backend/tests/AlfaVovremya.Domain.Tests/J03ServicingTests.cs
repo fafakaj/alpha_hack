@@ -42,6 +42,34 @@ public class J03ServicingTests
     }
 
     [Fact]
+    public void Paying_the_whole_debt_closes_loan_and_nothing_more_can_be_paid()
+    {
+        var loan = Open();
+        Run(loan, 10);
+        var payoff = loan.QuoteEarlyRepayment(null, EarlyRepaymentMode.ShorterTerm).Total;
+        // Не больше суммы закрытия: проценты за будущие месяцы графика не берём
+        Assert.Equal(payoff, loan.MaxPayment);
+        Assert.Throws<DomainException>(() => loan.Pay(payoff + 0.01m, Client, Now));
+        loan.Pay(payoff, Client, Now);
+        Assert.Equal((LoanStatus.Closed, 0m, 0m), (loan.Status, loan.PrincipalOutstanding, loan.AdvanceBalance));
+        Assert.DoesNotContain(ActionCatalog.For(loan, ActorRole.Client), a => a.Allowed);
+        Assert.Throws<DomainException>(() => loan.Pay(1m, Client, Now));
+        Consistent(loan);
+    }
+
+    [Fact]
+    public void Paying_part_ahead_then_rest_closes_loan()
+    {
+        var loan = Open();
+        Run(loan, 10);
+        loan.Pay(500_000m, Client, Now);
+        Assert.Equal((LoanStatus.Active, 500_000m), (loan.Status, loan.AdvanceBalance));
+        loan.Pay(loan.MaxPayment, Client, Now);
+        Assert.Equal((LoanStatus.Closed, 0m), (loan.Status, loan.AdvanceBalance));
+        Consistent(loan);
+    }
+
+    [Fact]
     public void Quoted_date_is_checked_even_if_partial_payment_total_is_unchanged()
     {
         var loan = Open();

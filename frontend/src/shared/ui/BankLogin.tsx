@@ -2,9 +2,23 @@ import { GatedButton } from '../access/Gated';
 import { Input } from '@alfalab/core-components/input';
 import { useState, type FormEvent } from 'react';
 
+const DEMO = import.meta.env.VITE_DEMO === 'true';
+/** Демо-учётки ролей (логины по умолчанию из .env.example) */
+const DEMO_ROLES: Array<[string, string, string]> = [
+  ['analyst', 'Аналитик', 'заявки и кредиты'],
+  ['manager', 'Менеджер', 'предложения клиентам'],
+  ['marketing', 'Маркетинг', 'кампании и метрики'],
+];
+const HINT_KEY = 'alfa-bank-login-hint';
+
+/** Запомнить роль для следующего входа на демо-стенде: «Войти как менеджер» из чужого раздела */
+export function rememberDemoLogin(login: string) {
+  sessionStorage.setItem(HINT_KEY, login);
+}
+
 /** Вход сотрудника банка. Права на экраны определяет сервер после входа. */
 export function BankLogin({ onLogin }: { onLogin: (login: string, password: string) => Promise<void> }) {
-  const [login, setLogin] = useState(import.meta.env.VITE_DEMO === 'true' ? 'analyst' : '');
+  const [login, setLogin] = useState(() => (DEMO ? sessionStorage.getItem(HINT_KEY) ?? 'analyst' : ''));
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +43,19 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
       <form className="card" onSubmit={submit}>
         <h1>Вход для сотрудников банка</h1>
         <p className="muted">Аналитик рассматривает заявки, менеджер работает с предложениями, маркетолог ведёт кампании. После входа вы увидите разделы своей роли.</p>
+        {DEMO && (
+          <fieldset className="loan-behaviour">
+            <legend className="label">Роль на демо-стенде</legend>
+            {DEMO_ROLES.map(([value, name, what]) => (
+              <label key={value} className={login === value ? 'on' : ''}>
+                <input type="radio" name="bank-role" checked={login === value} onChange={() => setLogin(value)} />
+                <span>
+                  <b>{name}</b> <small className="muted">· {what}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <Input block size={56} label="Логин" value={login} onChange={(_, { value }) => setLogin(value)} autoComplete="username" />
         <Input
           block size={56} label="Пароль" type={showPassword ? 'text' : 'password'}
@@ -41,8 +68,8 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
         <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
           Войти
         </GatedButton>
-        {import.meta.env.VITE_DEMO === 'true' && <p className="small muted">
-          Демо-стенд: логин <b>analyst</b>, пароль <b>alfa-demo</b> (задаются в .env). В банке здесь будет единый вход сотрудника (OIDC).
+        {DEMO && <p className="small muted">
+          Демо-стенд: логины <b>analyst</b>, <b>manager</b>, <b>marketing</b>, пароль <b>alfa-demo</b> (задаются в .env). Предложения клиентам отправляет менеджер. В банке здесь будет единый вход сотрудника (OIDC).
         </p>}
       </form>
     </main>

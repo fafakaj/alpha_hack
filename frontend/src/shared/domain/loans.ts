@@ -48,7 +48,7 @@ export function parseMoney(text: string): number | null {
 /** Почему платёж нельзя отправить; null — можно */
 export function paymentProblem(amount: number | null, max: number): string | null {
   if (amount === null || amount <= 0) return 'Введите сумму в рублях, копейки — через запятую';
-  return amount > max ? `Больше всего долга по графику: можно внести до ${formatMoney(max)}` : null;
+  return amount > max ? `Больше, чем нужно, чтобы закрыть долг: можно внести до ${formatMoney(max)}` : null;
 }
 
 /** Действие по коду; undefined — этой роли не положено */

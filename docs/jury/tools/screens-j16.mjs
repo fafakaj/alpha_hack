@@ -13,7 +13,7 @@ const page = async () => { const p = await (await br.newContext({ viewport: { wi
 const shot = async (p, n, full = false) => { await p.waitForTimeout(900); await p.screenshot({ path: `${OUT}${n}-${SFX}.png`, fullPage: full }); };
 const step = async (n, f) => { try { await f(); } catch (e) { L('FAIL', n, String(e).split('\n')[0]); } };
 const login = async (pid, user, role) => { const p = await page(); await p.goto(B + '/start'); await p.evaluate(([personaId, userName, role]) => localStorage.setItem('alfa-vovremya-session', JSON.stringify({ personaId, userName, role })), [pid, user, role]); return p; };
-const bank = async (l) => { const p = await page(); await p.goto(B + '/backoffice'); await p.waitForTimeout(1500); await p.locator('form input:not([type=checkbox]):not([type=password])').first().fill(l); await p.locator('input[type=password]').fill('alfa-demo'); await p.locator('form button[type=submit]').click(); await p.waitForTimeout(2500); return p; };
+const bank = async (l) => { const p = await page(); await p.goto(B + '/backoffice'); await p.waitForTimeout(1500); await p.locator('form input:not([type=checkbox]):not([type=radio]):not([type=password])').first().fill(l); await p.locator('input[type=password]').fill('alfa-demo'); await p.locator('form button[type=submit]').click(); await p.waitForTimeout(2500); return p; };
 const flat = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
 const vals = (p) => p.locator('.calc-form input').evaluateAll((x) => x.map((i) => i.value));
 

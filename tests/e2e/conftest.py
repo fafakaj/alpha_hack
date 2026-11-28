@@ -167,7 +167,7 @@ def anonymous(log):
 
 def as_staff(page, login):
     page.goto(f"{BANK_WEB}/backoffice")
-    page.locator("form input:not([type=checkbox]):not([type=password])").first.fill(login)
+    page.locator("form input:not([type=checkbox]):not([type=radio]):not([type=password])").first.fill(login)
     page.locator("input[type=password]").fill("alfa-demo")
     page.locator("form button[type=submit]").click()
     # Дальше тест может открыть другой адрес: без ожидания переход обрывает ответ входа

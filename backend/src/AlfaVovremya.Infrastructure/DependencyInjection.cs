@@ -44,7 +44,7 @@ public static class DependencyInjection
             {
                 var state = sp.GetRequiredService<S3StateSession>();
                 o.UseSqlite(state.ConnectionString, sqlite => sqlite.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery))
-                    .AddInterceptors(state.Interceptors);
+                    .AddInterceptors([.. state.Interceptors, SqliteInvariantDecimals.Instance]);
             });
         }
         else

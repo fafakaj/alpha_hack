@@ -253,7 +253,7 @@ public class J03LoanTests
             {
                 loan.ProcessDay(loan.BusinessDate.AddDays(1), Now);
                 var roll = random.NextDouble();
-                var max = loan.CurrentSchedule.Sum(i => i.Left) + loan.PenaltyDue - loan.AdvanceBalance;
+                var max = loan.MaxPayment;
                 var pay = roll switch
                 {
                     < 0.60 when loan.DueNow > 0 => loan.DueNow,                                    // платит, что наступило
@@ -269,7 +269,7 @@ public class J03LoanTests
             Assert.Empty(loan.Reconcile());
             if (loan.Status != LoanStatus.Closed) continue;
             closed++;
-            Assert.Equal(amount, loan.Operations.Where(o => o.Kind is LoanOperationKind.Payment or LoanOperationKind.AdvanceApplied).Sum(o => o.Principal));
+            Assert.Equal(amount, loan.Operations.Where(o => o.Kind is LoanOperationKind.Payment or LoanOperationKind.AdvanceApplied or LoanOperationKind.EarlyRepayment).Sum(o => o.Principal));
             Assert.Equal((0m, 0m), (loan.AdvanceBalance, loan.PenaltyDue));
         }
         Assert.True(closed > 500, $"закрылось только {closed}: сценарий не доходит до конца");

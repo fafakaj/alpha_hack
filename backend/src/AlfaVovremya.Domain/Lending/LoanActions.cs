@@ -35,7 +35,8 @@ public static class ActionCatalog
         switch (role)
         {
             case ActorRole.Client:
-                Add(LoanAction.Pay, loan.Status == LoanStatus.Closed ? "Кредит закрыт, платить нечего" : null, "CLOSED");
+                if (loan.Status == LoanStatus.Closed) Add(LoanAction.Pay, "Кредит закрыт, платить нечего", "CLOSED");
+                else Add(LoanAction.Pay, loan.IsRevolving || loan.MaxPayment > 0 ? null : "Весь долг уже внесён: закройте кредит в «Погасить досрочно»", "PAID_AHEAD");
                 if (!loan.IsRevolving) Add(LoanAction.EarlyRepay, loan.EarlyRepaymentProblem);
                 if (loan.IsRevolving) Add(LoanAction.Draw, loan.DrawProblem);
                 Add(LoanAction.Restructure, loan.RestructuringProblem);
