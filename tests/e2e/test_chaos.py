@@ -74,17 +74,18 @@ def test_storage_stopped_upload_is_503_and_application_unchanged(make):
                                  headers={"Authorization": f"Bearer {c.token}",
                                           "Content-Type": f"multipart/form-data; boundary={boundary}"}, timeout=90)
         assert response.status_code == 503, response.status_code
-        after = c.application(app)
-        assert (after["status"], after["documents"]) == (before["status"], before["documents"])
-        accepted = other.submit("EXPRESS", 800_000, 24)
-        assert other.decided(accepted)["status"] == "APPROVED"
     finally:
         container("start", "storage")
+    wait_until(ready, bool, "готовность после возврата S3", 90)
+    after = c.application(app)
+    assert (after["status"], after["documents"]) == (before["status"], before["documents"])
+    accepted = other.submit("EXPRESS", 800_000, 24)
+    assert other.decided(accepted)["status"] == "APPROVED"
 
 
-def test_database_restarted_service_recovers(coffee):
-    container("restart", "postgres")
-    wait_until(ready, bool, "готовность после перезапуска БД", 90)
+def test_object_storage_restarted_service_recovers(coffee):
+    container("restart", "storage")
+    wait_until(ready, bool, "готовность после перезапуска S3", 90)
     assert coffee.decided(coffee.submit("EXPRESS", 800_000, 24))["status"] == "APPROVED"
 
 

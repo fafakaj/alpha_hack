@@ -414,7 +414,8 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres) : IAsyncLifetime
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("\"ProcessedAt\" = now()") && Interlocked.CompareExchange(ref Failed, 1, 0) == 0)
+            if (command.CommandText.StartsWith("UPDATE", StringComparison.Ordinal) &&
+                command.CommandText.Contains("\"ProcessedAt\" = ") && Interlocked.CompareExchange(ref Failed, 1, 0) == 0)
                 throw new InvalidOperationException("Соединение с БД разорвано");
             return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
         }

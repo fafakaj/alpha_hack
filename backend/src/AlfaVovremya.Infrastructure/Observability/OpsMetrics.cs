@@ -79,7 +79,7 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
         var byStatus = await db.Applications.GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         // Исход и автор решения лежат в jsonb паспорта решения (имена и значения — как в Json.Options); статусы пишем так же
         var decisions = await db.Database.SqlQuery<DecisionCount>($"""
-            SELECT "Decision"->>'outcome' AS "Outcome", "Decision"->>'decidedBy' AS "DecidedBy", count(*)::int AS "Count"
+            SELECT "Decision"->>'outcome' AS "Outcome", "Decision"->>'decidedBy' AS "DecidedBy", CAST(count(*) AS integer) AS "Count"
             FROM loan_applications WHERE "Decision" IS NOT NULL GROUP BY 1, 2 ORDER BY 1, 2
             """).ToListAsync(ct);
         return new OpsMetrics(
@@ -99,16 +99,33 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
 
     private static string Name<T>(T value) where T : struct, Enum => JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
 
+    private async Task<List<TableSize>> TableSizesAsync(CancellationToken ct)
+    {
+        if (!db.Database.IsSqlite())
+            return await db.Database.SqlQuery<TableSize>($"""
+                SELECT relname::text AS "Name", pg_total_relation_size(oid) AS "Bytes" FROM pg_class
+                WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace ORDER BY 2 DESC LIMIT 8
+                """).ToListAsync(ct);
+
+        // SQLite's bundled build has no dbstat. Measure stored payloads using the model's table and column names.
+        static string Identifier(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
+        var queries = db.Model.GetRelationalModel().Tables.Select(table =>
+        {
+            var lengths = table.Columns.Select(c => $"coalesce(octet_length({Identifier(c.Name)}),0)");
+            var label = table.Name.Replace("'", "''");
+            return $"SELECT '{label}' AS Name, coalesce(sum({string.Join("+", lengths)}),0) AS Bytes FROM {Identifier(table.Name)}";
+        });
+        var sql = string.Join(" UNION ALL ", queries) + " ORDER BY Bytes DESC LIMIT 8";
+        return await db.Database.SqlQueryRaw<TableSize>(sql).ToListAsync(ct);
+    }
+
     private async Task<BusinessMetrics> BusinessAsync(CancellationToken ct)
     {
         var offers = await db.BankOffers.GroupBy(o => o.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         var delays = await db.Loans.Where(l => l.Status != AlfaVovremya.Domain.Lending.LoanStatus.Closed).Select(l => new { l.DaysPastDue, l.PrincipalOutstanding }).ToListAsync(ct);
         var checks = await db.DraftChecks.GroupBy(c => new { c.Gate, c.Status }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         var ai = await db.AiActions.GroupBy(a => new { a.Level, a.Status }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-        var tables = await db.Database.SqlQuery<TableSize>($"""
-            SELECT relname::text AS "Name", pg_total_relation_size(oid) AS "Bytes" FROM pg_class
-            WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace ORDER BY 2 DESC LIMIT 8
-            """).ToListAsync(ct);
+        var tables = await TableSizesAsync(ct);
         return new BusinessMetrics(
             [.. Enum.GetValues<AlfaVovremya.Domain.Offers.OfferStatus>().Select(s => KeyValuePair.Create(Name(s), offers.FirstOrDefault(o => o.Key == s)?.Count ?? 0))],
             await db.BankOffers.CountAsync(o => o.Control, ct),
@@ -117,7 +134,9 @@ public sealed class OpsMetricsCollector(AppDbContext db, ExternalCircuits circui
             [.. checks.Select(c => (c.Key.Gate, Name(c.Key.Status), c.Count)).OrderBy(c => c.Item1, StringComparer.Ordinal)],
             await db.Applications.CountAsync(a => a.Status == AlfaVovremya.Domain.Applications.ApplicationStatus.AwaitingClient, ct),
             [.. ai.Select(a => (a.Key.Level, Name(a.Key.Status), a.Count)).OrderBy(a => a.Level)],
-            await db.Database.SqlQuery<long>($"SELECT pg_database_size(current_database()) AS \"Value\"").SingleAsync(ct),
+            db.Database.IsSqlite()
+                ? await db.Database.SqlQuery<long>($"SELECT page_count * page_size AS \"Value\" FROM pragma_page_count(), pragma_page_size()").SingleAsync(ct)
+                : await db.Database.SqlQuery<long>($"SELECT pg_database_size(current_database()) AS \"Value\"").SingleAsync(ct),
             [.. tables.Select(t => KeyValuePair.Create(t.Name, t.Bytes))],
             await db.DocumentObjects.SumAsync(d => d.SizeBytes, ct),
             await db.DocumentObjects.CountAsync(ct),
@@ -154,7 +173,7 @@ public static class PrometheusText
         Gauge(text, "alfa_drafts_waiting_client", "Заявки агентов, которые ждут подтверждения клиента", [("", m.Business.DraftsWaitingClient)]);
         Gauge(text, "alfa_ai_actions", "Действия ИИ по уровню автономии и решению человека", [.. m.Business.AiActions.Select(a => ($"level=\"{a.Level}\",status=\"{a.Status}\"", (double)a.Count))]);
         Gauge(text, "alfa_database_bytes", "Размер базы данных, байт", [("", m.Business.DatabaseBytes)]);
-        Gauge(text, "alfa_table_bytes", "Размер самых больших таблиц с индексами, байт", [.. m.Business.TableBytes.Select(t => ($"table=\"{t.Key}\"", (double)t.Value))]);
+        Gauge(text, "alfa_table_bytes", "Размер крупнейших таблиц, байт (SQLite: объём значений)", [.. m.Business.TableBytes.Select(t => ($"table=\"{t.Key}\"", (double)t.Value))]);
         Gauge(text, "alfa_document_bytes", "Размер документов клиентов, байт", [("", m.Business.DocumentBytes)]);
         Gauge(text, "alfa_document_store_up", "Хранилище документов отвечает: 1 — да", [("", m.Business.DocumentStoreUp ? 1 : 0)]);
         var bucket = m.Business.Bucket;

@@ -34,7 +34,7 @@ public sealed class EfOfferRepository(AppDbContext db) : IOfferRepository
     public async Task QueueScanAsync(string inn, CancellationToken ct)
     {
         if (await db.Outbox.AnyAsync(m => m.Kind == OutboxKind.OfferScan && m.Step == inn && m.ProcessedAt == null && m.LockedUntil == null, ct)) return;
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(ct);
+        var now = await db.StorageTimeAsync(ct);
         db.Outbox.Add(new OutboxMessage { Kind = OutboxKind.OfferScan, SubjectId = Guid.CreateVersion7(), Step = inn, CreatedAt = now, AvailableAt = now });
         await db.SaveChangesAsync(ct);
     }

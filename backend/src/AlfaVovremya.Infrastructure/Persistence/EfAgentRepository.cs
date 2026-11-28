@@ -23,8 +23,13 @@ public sealed class EfAgentRepository(AppDbContext db) : IAgentRepository
         async Task<T> LockedAsync()
         {
             // Получаем сами строки. Если разрешение появится во время запроса, используем его со следующего запроса.
+            if (db.Database.IsSqlite())
+                query = System.Runtime.CompilerServices.FormattableStringFactory.Create(
+                    query.Format.Replace(" FOR SHARE", "").Replace(" FOR UPDATE", ""), query.GetArguments());
             var ids = await db.Database.SqlQuery<Guid>(query).ToListAsync(ct);
             if (ids.Count == 0) throw new NotFoundException(missing);
+            foreach (var entry in db.ChangeTracker.Entries<AgentMandate>().Where(e => e.State == EntityState.Unchanged && ids.Contains(e.Entity.Id)).ToList())
+                await entry.ReloadAsync(ct);
             return await change();
         }
 

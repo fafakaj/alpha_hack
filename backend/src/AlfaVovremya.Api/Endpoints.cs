@@ -31,6 +31,38 @@ public static class Endpoints
     private const int TooManyRequests = StatusCodes.Status429TooManyRequests;
     private const int Unavailable = StatusCodes.Status503ServiceUnavailable; // внешний источник недоступен
 
+    private static async Task<ApplicationDto> ChangeOwnedAsync(string inn, Guid id, IServiceScopeFactory scopes,
+        Func<LoanApplicationService, Task<LoanApplication>> change, CancellationToken ct)
+    {
+        uint? originalVersion = null;
+        for (var attempt = 0; ; attempt++)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<LoanApplicationService>();
+            var owned = await service.GetOwnedAsync(inn, id, ct);
+            originalVersion ??= owned.Version;
+            if (owned.Version != originalVersion)
+                throw new DbUpdateConcurrencyException("Заявка изменилась. Обновите карточку перед повтором");
+            try { return ApplicationDto.ForClient(await change(service)); }
+            catch (S3CommitConflictException) when (attempt < 7)
+            {
+                // The object changed. The next attempt checks the owner and the original application version.
+                await WaitForWriterAsync(attempt, ct);
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex is not S3CommitConflictException && attempt < 3)
+            {
+                // A background check may have updated a child record from the previous draft revision.
+                await Task.Delay(20 * (attempt + 1), ct);
+            }
+        }
+    }
+
+    internal static Task WaitForWriterAsync(int attempt, CancellationToken ct)
+    {
+        var ceiling = 40 << Math.Min(attempt, 4);
+        return Task.Delay(Random.Shared.Next(ceiling / 2, ceiling + 1), ct);
+    }
+
     public static void MapApi(this WebApplication app, HostSurfaces surfaces)
     {
         var api = app.MapGroup("/api/v1");
@@ -101,7 +133,7 @@ public static class Endpoints
                 SubmitApplicationRequest r,
                 [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey,
                 [FromHeader(Name = DemoUserHeader)] string? user,
-                LoanApplicationService s,
+                IServiceScopeFactory scopes,
                 CancellationToken ct) =>
             {
                 // Тело без согласий или цели — ошибка клиента (422), а не NullReferenceException (500)
@@ -109,7 +141,25 @@ public static class Endpoints
                 var command = new SubmitApplicationCommand(r.Product, r.Amount, r.TermMonths, r.Purpose ?? "", r.Collateral, r.Umbrella,
                     new ConsentSet(consents.CreditBureau, consents.PersonalData, consents.TaxData), r.Source,
                     PledgeInput.From(r.CollateralType, r.CollateralValue), r.Tranches, r.TrancheAdvice, r.OfferId);
-                var (application, replayed) = await s.SubmitOrReplayAsync(inn, command, Actor(user), Limit(idempotencyKey, 100), ct);
+                var key = Limit(idempotencyKey, 100);
+                var actor = Actor(user);
+                (LoanApplication application, bool replayed) result;
+                for (var attempt = 0; ; attempt++)
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    var service = scope.ServiceProvider.GetRequiredService<LoanApplicationService>();
+                    try
+                    {
+                        result = await service.SubmitOrReplayAsync(inn, command, actor, key, ct);
+                        break;
+                    }
+                    catch (S3CommitConflictException) when (attempt < 7)
+                    {
+                        // The write was rejected. Run the key and open-application checks against the latest state.
+                        await WaitForWriterAsync(attempt, ct);
+                    }
+                }
+                var (application, replayed) = result;
                 // Повтор с тем же ключом ничего не создал — 200 с той же заявкой
                 return replayed
                     ? Results.Ok(ApplicationDto.ForClient(application))
@@ -130,38 +180,27 @@ public static class Endpoints
                 ApplicationDto.ForClient(await s.GetOwnedAsync(inn, id, ct)))
             .Problems(NotFound, Unprocessable)
             .WithSummary("Заявка компании: статус, журнал, паспорт решения, проверки источников");
-        owned.MapPost("/documents", async (string inn, Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+        owned.MapPost("/documents", async (string inn, Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, IServiceScopeFactory scopes, CancellationToken ct) =>
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
-                await s.GetOwnedAsync(inn, id, ct);
-
-                var application = await s.UploadDocumentAsync(id, new UploadedFile(file.FileName, file.ContentType, file.Length, file.OpenReadStream, ParseEnum<DocumentKind>(kind)), Actor(user), ct);
-                return Results.Ok(ApplicationDto.ForClient(application));
+                var upload = new UploadedFile(file.FileName, file.ContentType, file.Length, file.OpenReadStream, ParseEnum<DocumentKind>(kind));
+                return Results.Ok(await ChangeOwnedAsync(inn, id, scopes, s => s.UploadDocumentAsync(id, upload, Actor(user), ct), ct));
             })
             .DisableAntiforgery()
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<ApplicationDto>()
             .Problems(BadRequest, NotFound, Conflict, StatusCodes.Status413PayloadTooLarge, Unprocessable)
             .WithSummary("Загрузить документ (PDF/JPG/PNG/CSV/TXT до 5 МБ); kind: BANK_STATEMENT | OTHER");
-        owned.MapPost("/offer/accept", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-            {
-                await s.GetOwnedAsync(inn, id, ct);
-                return ApplicationDto.ForClient(await s.AcceptOfferAsync(id, Actor(user), ct));
-            })
+        owned.MapPost("/offer/accept", (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, IServiceScopeFactory scopes, CancellationToken ct) =>
+                ChangeOwnedAsync(inn, id, scopes, s => s.AcceptOfferAsync(id, Actor(user), ct), ct))
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Принять оферту (одобрение или контрпредложение)");
-        owned.MapPost("/sign", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-            {
-                await s.GetOwnedAsync(inn, id, ct);
-                return ApplicationDto.ForClient(await s.SignAsync(id, Actor(user), ct));
-            })
+        owned.MapPost("/sign", (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, IServiceScopeFactory scopes, CancellationToken ct) =>
+                ChangeOwnedAsync(inn, id, scopes, s => s.SignAsync(id, Actor(user), ct), ct))
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Подписать оферту (в прототипе без step-up подтверждения)");
-        owned.MapPost("/cancel", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
-            {
-                await s.GetOwnedAsync(inn, id, ct);
-                return ApplicationDto.ForClient(await s.CancelAsync(id, Actor(user), ct));
-            })
+        owned.MapPost("/cancel", (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, IServiceScopeFactory scopes, CancellationToken ct) =>
+                ChangeOwnedAsync(inn, id, scopes, s => s.CancelAsync(id, Actor(user), ct), ct))
             .Problems(NotFound, Conflict, Unprocessable)
             .WithSummary("Отменить заявку");
         owned.MapGet("/explanation", async (string inn, Guid id, LoanApplicationService s, DecisionExplainer explainer, CancellationToken ct) =>

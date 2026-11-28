@@ -11,11 +11,11 @@ internal static class LoginLimit
         endpoint.WithMetadata(new SharedLoginLimitMetadata()).AddEndpointFilter(async (call, next) =>
         {
             var http = call.HttpContext;
-            var db = http.RequestServices.GetRequiredService<AppDbContext>();
+            var scopes = http.RequestServices.GetRequiredService<IServiceScopeFactory>();
             var config = http.RequestServices.GetRequiredService<IConfiguration>();
             var ip = http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var subject = company ? $"client:{ip}:{http.Request.RouteValues["inn"]}" : $"staff:{ip}";
-            return await LoginWindows.TryTakeAsync(db, subject, config.GetValue("RateLimits:LoginPerMinute", 10), TimeSpan.FromMinutes(1), http.RequestAborted)
+            return await LoginWindows.TryTakeAsync(scopes, subject, config.GetValue("RateLimits:LoginPerMinute", 10), TimeSpan.FromMinutes(1), http.RequestAborted)
                 ? await next(call) : Rejected(http, 60);
         });
 

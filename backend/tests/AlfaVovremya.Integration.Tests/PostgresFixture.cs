@@ -67,6 +67,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
+                ["Storage:Provider"] = "postgres",
                 ["ConnectionStrings:Postgres"] = connectionString,
                 ["Pipeline:RunWorker"] = "false",
                 ["Pipeline:StepDelayMs"] = "0",

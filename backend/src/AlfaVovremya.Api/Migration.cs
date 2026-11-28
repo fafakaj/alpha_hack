@@ -21,6 +21,27 @@ public static class Migration
 
     public const string SnapshotsArgument = "--archive-snapshots";
 
+    public static async Task<int> ImportPostgresAsync(IServiceProvider services, CancellationToken ct = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        if (scope.ServiceProvider.GetService<S3StateSession>() is null)
+            throw new InvalidOperationException("Для импорта задайте Storage:Provider=s3");
+        var source = services.GetRequiredService<IConfiguration>().GetConnectionString("Postgres")
+            ?? throw new InvalidOperationException("Укажите ConnectionStrings:Postgres исходной базы");
+        await ActivatorUtilities.CreateInstance<PostgresStateImport>(scope.ServiceProvider).RunAsync(source, ct);
+        Console.WriteLine("Состояние приложения опубликовано в S3");
+        return 0;
+    }
+
+    public static async Task<int> BackupAsync(IServiceProvider services, string directory, bool restore, CancellationToken ct = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var backup = ActivatorUtilities.CreateInstance<ObjectStoreBackup>(scope.ServiceProvider);
+        if (restore) await backup.RestoreAsync(directory, ct);
+        else await backup.BackupAsync(directory, ct);
+        return 0;
+    }
+
     public static async Task<int> ArchiveSnapshotsAsync(IServiceProvider services, string[] args, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
@@ -46,6 +67,11 @@ public static class Migration
     public static async Task<int> MoveDocumentsAsync(IServiceProvider services, string[] args, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
+        if (scope.ServiceProvider.GetService<S3StateSession>() is not null)
+        {
+            Console.Error.WriteLine("Для переноса исходной базы в S3 используйте --import-postgres");
+            return 1;
+        }
         var migration = scope.ServiceProvider.GetService<AlfaVovremya.Infrastructure.Documents.DocumentMigration>();
         if (migration is null)
         {
@@ -69,6 +95,11 @@ public static class Migration
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (db.Database.IsSqlite())
+        {
+            _ = services.GetRequiredService<IDataProtectionProvider>().CreateProtector("session-key-bootstrap").Protect(Array.Empty<byte>());
+            return;
+        }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('session-key-bootstrap'))", ct);
         var protector = services.GetRequiredService<IDataProtectionProvider>().CreateProtector("session-key-bootstrap");

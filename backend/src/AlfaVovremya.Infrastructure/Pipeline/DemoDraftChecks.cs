@@ -21,10 +21,13 @@ public sealed class DemoDraftChecks(AppDbContext db, IServiceProvider services)
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
         var token = timeout.Token;
         using var worker = ActivatorUtilities.CreateInstance<OutboxWorker>(services);
-        while (await db.DraftChecks.AsNoTracking().AnyAsync(c => ids.Contains(c.Id) &&
-            (c.Status == CheckStatus.Queued || c.Status == CheckStatus.Running), token))
+        while (true)
         {
-            if (await worker.ProcessBatchAsync(token, OutboxKind.DraftCheck, ids) == 0)
+            // Each pass observes the work just committed by independent worker scopes.
+            services.GetService<S3StateSession>()?.BeginNextOperation(db);
+            if (!await db.DraftChecks.AsNoTracking().AnyAsync(c => ids.Contains(c.Id) &&
+                    (c.Status == CheckStatus.Queued || c.Status == CheckStatus.Running), token)) return;
+            if (await worker.ProcessBatchAsync(token, OutboxKind.DraftCheck, ids, concurrency: 1) == 0)
                 await Task.Delay(100, token);
         }
     }

@@ -10,6 +10,7 @@ using AlfaVovremya.Infrastructure.Persistence;
 using AlfaVovremya.Infrastructure.Pipeline;
 using Amazon.Runtime;
 using Amazon.S3;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,19 +26,44 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool runWorker = true, bool runJobs = true, bool measureBucket = true)
     {
-        var connectionString = configuration.GetConnectionString("Postgres")
-            ?? throw new InvalidOperationException("Не задана строка подключения ConnectionStrings:Postgres");
-
+        var objectState = configuration["Storage:Provider"]?.Trim().ToLowerInvariant() switch
+        {
+            null or "s3" => true,
+            "postgres" => false,
+            _ => throw new InvalidOperationException("Неизвестный Storage:Provider"),
+        };
         services.Configure<PipelineOptions>(configuration.GetSection(PipelineOptions.Section));
         // Заявка читается одним запросом вместе с историей и документами: согласованный снимок агрегата,
         // а коллекции маленькие (десяток событий), так что декартово произведение не страшно
-        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
+        if (objectState)
+        {
+            services.AddSingleton<IXmlRepository, S3XmlRepository>();
+            services.AddSingleton<S3StateCache>();
+            services.AddScoped<S3StateSession>();
+            services.AddDbContext<AppDbContext>((sp, o) =>
+            {
+                var state = sp.GetRequiredService<S3StateSession>();
+                o.UseSqlite(state.ConnectionString, sqlite => sqlite.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery))
+                    .AddInterceptors(state.Interceptors);
+            });
+        }
+        else
+        {
+            services.AddSingleton<IXmlRepository, DbXmlRepository>();
+            var connectionString = configuration.GetConnectionString("Postgres")
+                ?? throw new InvalidOperationException("Не задана строка подключения ConnectionStrings:Postgres");
+            services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, pg => pg.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
+        }
         services.AddScoped<ILoanApplicationRepository, EfLoanApplicationRepository>();
         services.Configure<DocumentStoreOptions>(configuration.GetSection(DocumentStoreOptions.Section));
         services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.Section))
-            .Validate(o => o.ClosedSnapshotDays > 0, "Срок хранения снимка должен быть положительным")
-            .ValidateOnStart();
+            .Validate(o => o.ClosedSnapshotDays > 0, "Срок хранения снимка должен быть положительным").ValidateOnStart();
         var documents = configuration.GetSection(DocumentStoreOptions.Section).Get<DocumentStoreOptions>() ?? new DocumentStoreOptions();
+        if (objectState)
+        {
+            documents.Store = "s3";
+            services.PostConfigure<DocumentStoreOptions>(o => o.Store = "s3");
+        }
         if (documents.UseS3 || (documents.AccessKey.Length > 0 && documents.SecretKey.Length > 0))
         {
             services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(documents.AccessKey, documents.SecretKey, new AmazonS3Config
@@ -45,7 +71,8 @@ public static class DependencyInjection
                 ServiceURL = documents.ServiceUrl,
                 ForcePathStyle = true,
                 Timeout = TimeSpan.FromSeconds(10),
-                MaxErrorRetry = 1,
+                // A retried conditional PUT can hide an accepted write behind a subsequent 412.
+                MaxErrorRetry = objectState ? 0 : 1,
                 RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
                 ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
             }));
@@ -111,8 +138,10 @@ public static class DependencyInjection
         services.AddScoped<OpsMetricsCollector>();
         // Готовность: база обязательна; недоступные внешние системы — Degraded (ответ 200): конвейер переживает их сбой
         // сам (повторы, dead letter), и вывод экземпляра из балансировки только усугубил бы отказ
-        services.AddHealthChecks()
-            .AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"])
+        var checks = services.AddHealthChecks();
+        if (objectState) checks.AddCheck<S3StateHealthCheck>("application-state-s3", tags: ["ready"]);
+        else checks.AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"]);
+        checks
             .AddCheck<ExternalSourcesHealthCheck>("mock-external", HealthStatus.Degraded, ["ready"])
             .AddCheck<DocumentStoreHealthCheck>("documents", HealthStatus.Degraded, ["ready"]);
         return services;

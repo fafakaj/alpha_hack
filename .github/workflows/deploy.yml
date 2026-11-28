@@ -18,6 +18,10 @@ jobs:
         run: |
           cd /opt/app
           git fetch origin main
+          if test -e .git/s3-import-in-progress || git show HEAD:docker-compose.yml | grep -Fx '  postgres:' >/dev/null; then
+            echo '::warning::Переход на S3 требует ручного импорта. Порядок действий в docs/data-lifecycle.md.'
+            exit 0
+          fi
           git reset --hard origin/main
           docker compose up -d --build
           docker image prune -f

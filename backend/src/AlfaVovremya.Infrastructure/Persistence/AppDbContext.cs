@@ -130,7 +130,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         DraftCheckStore.Configure(modelBuilder);
-        modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
+        var sqlite = Database.IsSqlite();
+        if (!sqlite) modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);
         modelBuilder.Entity<DataProtectionKeyRecord>().ToTable("data_protection_keys");
         modelBuilder.Entity<ClientCredential>(e =>
         {
@@ -143,7 +144,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         {
             b.ToTable("loan_applications");
             b.HasKey(a => a.Id);
-            b.Property(a => a.Number).HasDefaultValueSql("nextval('application_number_seq')");
+            if (!sqlite) b.Property(a => a.Number).HasDefaultValueSql("nextval('application_number_seq')");
             b.HasIndex(a => a.Number).IsUnique();
             b.Property(a => a.CompanyInn).HasMaxLength(12).IsRequired();
             b.Property(a => a.Product).HasConversion<string>().HasMaxLength(20);
@@ -287,7 +288,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(n => new { n.Role, n.RecipientId, n.CreatedAt });
         });
 
-        LoanModelConfiguration.Apply(modelBuilder);
+        LoanModelConfiguration.Apply(modelBuilder, sqlite);
         OfferModelConfiguration.Apply(modelBuilder);
         modelBuilder.Entity<AiAction>(b =>
         {
@@ -306,6 +307,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(a => new { a.ActorId, a.At });
         });
         FeedModelConfiguration.Apply(modelBuilder);
+        if (sqlite) ObjectStateSchema.Configure(modelBuilder);
     }
 
     /// <summary>
@@ -315,6 +317,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     /// </summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        if (Database.IsSqlite()) Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
         var steps = new List<OutboxMessage>();
         var revisedDrafts = await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
@@ -371,7 +374,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         if (steps.Count > 0)
         {
-            var now = await Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(cancellationToken);
+            var now = await StorageTimeAsync(cancellationToken);
             foreach (var message in steps)
             {
                 message.CreatedAt = now;
@@ -382,6 +385,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         foreach (var message in ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added))
             message.Entity.TraceParent ??= Observability.Tracing.Current;
+        if (Database.IsSqlite()) await ObjectStateSchema.AssignNumbersAsync(this, cancellationToken);
         if (revisedDrafts.Count == 0) return await base.SaveChangesAsync(cancellationToken);
         // Правка условий и закрытие старых проверок становятся видны вместе. Worker может
         // закончить старую проверку во время правки: его результат не мешает сохранить новые условия.
@@ -395,6 +399,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return written;
     }
+
+    internal Task<DateTimeOffset> StorageTimeAsync(CancellationToken ct) => Database.IsSqlite()
+        ? Task.FromResult(DateTimeOffset.UtcNow)
+        : Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(ct);
 
     /// <summary>Для какого статуса событие требует шага конвейера: переход в статус или перезапуск аналитиком.</summary>
     private static ApplicationStatus? PipelineStep(IDomainEvent domainEvent) => domainEvent switch

@@ -96,7 +96,7 @@ def reaches(source, service, port):
 
 
 @pytest.mark.parametrize("gateway", ["gateway-public", "gateway-bank"])
-@pytest.mark.parametrize("service, port", [("postgres", 5432), ("storage", 8333), ("mock-external", 5080), ("worker", 8080), ("jobs", 8080), ("gateway-integration", 8080)])
+@pytest.mark.parametrize("service, port", [("storage", 8333), ("mock-external", 5080), ("worker", 8080), ("jobs", 8080), ("gateway-integration", 8080)])
 # verifies: J11-R2
 def test_gateway_cannot_reach_data_network(gateway, service, port):
     assert not reaches(gateway, service, port), f"{gateway} видит {service}"
@@ -112,7 +112,7 @@ def test_gateway_reaches_only_its_own_api(gateway, own, foreign):
 
 # verifies: J11-R5
 def test_sources_are_reachable_only_through_integration_gateway():
-    assert not reaches("postgres", "mock-external", 5080)
+    assert not reaches("storage", "mock-external", 5080)
     assert not reaches("gateway-public", "mock-external", 5080)
     assert reaches("gateway-integration", "mock-external", 5080)
 

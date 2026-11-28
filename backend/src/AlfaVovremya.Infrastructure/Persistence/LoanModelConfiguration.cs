@@ -9,15 +9,15 @@ internal static class LoanModelConfiguration
 {
     public const string NumberSequence = "loan_number_seq";
 
-    public static void Apply(ModelBuilder modelBuilder)
+    public static void Apply(ModelBuilder modelBuilder, bool sqlite)
     {
-        modelBuilder.HasSequence<long>(NumberSequence).StartsAt(1001);
+        if (!sqlite) modelBuilder.HasSequence<long>(NumberSequence).StartsAt(1001);
         modelBuilder.Entity<Loan>(b =>
         {
             b.ToTable("loans");
             b.HasKey(l => l.Id);
             b.Property(l => l.Id).ValueGeneratedNever();
-            b.Property(l => l.Number).HasDefaultValueSql($"nextval('{NumberSequence}')");
+            if (!sqlite) b.Property(l => l.Number).HasDefaultValueSql($"nextval('{NumberSequence}')");
             b.HasIndex(l => l.Number).IsUnique();
             b.Property(l => l.CompanyInn).HasMaxLength(12);
             b.Property(l => l.Product).HasConversion<string>().HasMaxLength(20);

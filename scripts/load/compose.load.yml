@@ -4,7 +4,7 @@
 # Подсеть — своя (COMPOSE_SUBNET=172.31.252.0/24, см. scripts/load_test.py): у демо-стенда 172.31.250.0/24,
 # две compose-сети с одной подсетью docker не создаёт. Адрес nginx тоже свой (WEB_PROXY_IP).
 services:
-  postgres:
+  storage:
     cpus: ${LOAD_DB_CPUS:-1.0}
   mock-external:
     cpus: ${LOAD_SOURCE_CPUS:-0.75}

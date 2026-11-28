@@ -213,6 +213,9 @@ app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct)
         Results.Text(PrometheusText.Write(await metrics.CollectAsync(ct)), PrometheusText.ContentType))
     .ExcludeFromDescription();
 
+if (args is ["--import-postgres"]) return await Migration.ImportPostgresAsync(app.Services);
+if (args is ["--backup-s3", var backupDirectory]) return await Migration.BackupAsync(app.Services, backupDirectory, false);
+if (args is ["--restore-s3", var restoreDirectory]) return await Migration.BackupAsync(app.Services, restoreDirectory, true);
 if (args is [Migration.SnapshotsArgument, .. var archiveArgs]) return await Migration.ArchiveSnapshotsAsync(app.Services, archiveArgs);
 if (args is [Migration.Argument]) return await Migration.RunAsync(app.Services);
 if (args is [Migration.DocumentsArgument, .. var documentArgs]) return await Migration.MoveDocumentsAsync(app.Services, documentArgs);

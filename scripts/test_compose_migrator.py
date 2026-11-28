@@ -26,7 +26,7 @@ class MigratorStartupTests(unittest.TestCase):
                     if name == "migrator":
                         self.assertEqual(service["command"], ["--migrate"])
                         self.assertEqual(service["restart"], "no")
-                        self.assertEqual(service["depends_on"]["postgres"]["condition"], "service_healthy")
+                        self.assertEqual(service["depends_on"]["storage-init"]["condition"], "service_completed_successfully")
                     else:
                         self.assertNotIn("--migrate", (service.get("command") or []) + (service.get("entrypoint") or []))
                         dependency = service["depends_on"]["migrator"]

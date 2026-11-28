@@ -29,10 +29,12 @@ public sealed class LoanCalendar(IServiceScopeFactory scopes, TimeProvider clock
         var step = FormattableString.Invariant($"{today:yyyy-MM-dd}:CALENDAR");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Общая блокировка планировщиков действует до фиксации заданий в очереди.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(187360321)", ct);
+        if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(187360321)", ct);
+        var now = await db.StorageTimeAsync(ct);
+        object storedTime = db.Database.IsSqlite() ? now.UtcTicks : now;
         var queued = await db.Database.ExecuteSqlAsync($"""
             INSERT INTO outbox_messages ("Kind", "SubjectId", "Step", "CreatedAt", "AvailableAt", "Attempts")
-            SELECT 'LoanDay', l."Id", {step}, now(), now(), 0 FROM loans l
+            SELECT 'LoanDay', l."Id", {step}, {storedTime}, {storedTime}, 0 FROM loans l
             WHERE l."Status" <> 'Closed' AND l."BusinessDate" < {today}
               AND NOT EXISTS (SELECT 1 FROM outbox_messages m WHERE m."Kind" = 'LoanDay'
                 AND m."SubjectId" = l."Id" AND (m."ProcessedAt" IS NULL OR m."Step" = {step}))

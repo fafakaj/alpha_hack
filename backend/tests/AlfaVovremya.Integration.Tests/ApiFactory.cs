@@ -73,6 +73,7 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseSetting("Storage:Provider", "postgres");
         builder.UseSetting("ConnectionStrings:Postgres", connectionString);
         builder.UseSetting("Pipeline:RunWorker", "false");
         builder.UseSetting("Demo:Seed", "false");

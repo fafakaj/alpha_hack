@@ -81,7 +81,8 @@ public sealed class EfLoanApplicationRepository(AppDbContext db, SnapshotArchive
         await using var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         foreach (var (inn, key) in keys)
         {
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({inn + "/" + key}, 0))", ct);
+            if (!db.Database.IsSqlite())
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({inn + "/" + key}, 0))", ct);
             if (await db.Applications.AnyAsync(a => a.CompanyInn == inn && a.IdempotencyKey == key, ct))
                 throw new DuplicateRequestException();
         }

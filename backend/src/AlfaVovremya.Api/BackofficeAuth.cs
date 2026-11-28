@@ -38,11 +38,11 @@ public static class BackofficeAuth
 
     public static void AddBackofficeAuth(this IServiceCollection services)
     {
-        // Токен подписан ключами Data Protection. Ключи — в PostgreSQL: токен переживает перезапуск API
+        // Токен подписан ключами Data Protection. Ключи — в общем хранилище: токен переживает перезапуск API
         // и подходит любому экземпляру (в контейнере файловая система только для чтения)
         services.AddDataProtection().SetApplicationName("alfa-vovremya");
         services.AddOptions<KeyManagementOptions>()
-            .Configure<IServiceScopeFactory>((o, scopes) => o.XmlRepository = new DbXmlRepository(scopes));
+            .Configure<Microsoft.AspNetCore.DataProtection.Repositories.IXmlRepository>((o, repository) => o.XmlRepository = repository);
         services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme)
             .AddBearerToken(o => o.BearerTokenExpiration = TimeSpan.FromHours(8));
         services.AddAuthorizationBuilder()

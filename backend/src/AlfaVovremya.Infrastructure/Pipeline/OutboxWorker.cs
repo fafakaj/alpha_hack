@@ -21,7 +21,8 @@ namespace AlfaVovremya.Infrastructure.Pipeline;
 public sealed class OutboxWorker(
     IServiceScopeFactory scopes,
     IOptions<PipelineOptions> options,
-    ILogger<OutboxWorker> logger) : BackgroundService
+    ILogger<OutboxWorker> logger,
+    S3StateCache? objectState = null) : BackgroundService
 {
     /// <summary>Кто держит аренду: имя хоста, процесс и случайный суффикс (несколько worker-ов в одном процессе различаются).</summary>
     public string InstanceId { get; } = $"{Environment.MachineName}/{Environment.ProcessId}/{Guid.NewGuid().ToString("N")[..8]}";
@@ -32,38 +33,33 @@ public sealed class OutboxWorker(
         await using (var scope = scopes.CreateAsyncScope())
             kinds = [.. scope.ServiceProvider.GetServices<IOutboxHandler>().Select(h => h.Kind)];
         logger.LogInformation("Фоновая обработка запущена: {Instance}, виды {Kinds}, пачка {BatchSize}", InstanceId, string.Join(", ", kinds), options.Value.BatchSize);
-        // У каждого вида свой цикл: пачка одного вида не ждёт, пока закончится медленная пачка другого
-        await Task.WhenAll(kinds.Select(kind => RunAsync(kind, stoppingToken)));
+        // S3 commits share one ETag. A single worker rotates through all queues without racing itself.
+        if (objectState is not null) await RunAsync(kinds, stoppingToken);
+        else await Task.WhenAll(kinds.Select(kind => RunAsync([kind], stoppingToken)));
     }
 
-    private async Task RunAsync(OutboxKind kind, CancellationToken stoppingToken)
+    private async Task RunAsync(OutboxKind[] kinds, CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try
+            var processed = 0;
+            foreach (var kind in kinds)
             {
-                var processed = await ProcessBatchAsync(stoppingToken, kind);
-                if (processed == 0)
-                    await Task.Delay(options.Value.PollIntervalMs, stoppingToken);
+                try { processed += await ProcessBatchAsync(stoppingToken, kind); }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+                catch (Exception ex) { logger.LogError(ex, "Ошибка цикла {Kind}", kind); }
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Ошибка цикла {Kind}", kind);
-                await Task.Delay(2000, stoppingToken);
-            }
+            if (processed == 0) await Task.Delay(options.Value.PollIntervalMs, stoppingToken);
         }
     }
 
     /// <summary>Берёт пачку в аренду и обрабатывает её. Возвращает число взятых сообщений.</summary>
-    internal async Task<int> ProcessBatchAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline, Guid[]? subjects = null)
+    internal async Task<int> ProcessBatchAsync(CancellationToken ct, OutboxKind kind = OutboxKind.Pipeline, Guid[]? subjects = null,
+        int? concurrency = null)
     {
         var batch = await LeaseAsync(ct, kind, subjects);
         if (batch.Count == 0) return 0;
-        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Value.KindConcurrency.GetValueOrDefault(kind, options.Value.Concurrency)), CancellationToken = ct };
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, concurrency ?? options.Value.KindConcurrency.GetValueOrDefault(kind, options.Value.Concurrency)), CancellationToken = ct };
         await Parallel.ForEachAsync(batch, parallel, async (message, token) =>
         {
             try
@@ -95,6 +91,25 @@ public sealed class OutboxWorker(
         var limit = Math.Max(1, options.Value.BatchSize);
         var name = kind.ToString();
 
+        if (db.Database.IsSqlite())
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var available = db.Outbox.Where(m => m.Kind == kind && m.ProcessedAt == null && m.AvailableAt <= now &&
+                (m.LockedUntil == null || m.LockedUntil <= now));
+            if (!all) available = available.Where(m => selected.Contains(m.SubjectId));
+            var batch = await available.OrderBy(m => m.Id).Take(all ? 1 : limit).ToListAsync(ct);
+            foreach (var message in batch)
+            {
+                message.LockedUntil = now + lease;
+                message.LockedBy = InstanceId;
+                message.Attempts++;
+            }
+            if (batch.Count > 0) await db.SaveChangesAsync(ct);
+            try { await tx.CommitAsync(ct); }
+            catch (DbUpdateConcurrencyException) { return []; }
+            return batch;
+        }
         var leased = await db.Outbox
             .FromSql($"""
                 UPDATE outbox_messages
@@ -151,8 +166,8 @@ public sealed class OutboxWorker(
     /// обработанное сообщение с LastError — это dead letter, и очистка его не удаляет.
     /// </summary>
     private Task CompleteAsync(OutboxMessage message, CancellationToken ct) =>
-        UpdateOwnedAsync(message, s => s
-            .SetProperty(m => m.ProcessedAt, m => DateTimeOffset.UtcNow)
+        UpdateOwnedAsync(message, (s, now) => s
+            .SetProperty(m => m.ProcessedAt, now)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(m => m.LastError, (string?)null), ct);
 
@@ -161,7 +176,7 @@ public sealed class OutboxWorker(
     /// аренда снимается, и сообщение сразу доступно снова. Иначе частые правки клиента довели бы заявку до dead letter.
     /// </summary>
     private Task ReleaseAsync(OutboxMessage message, CancellationToken ct) =>
-        UpdateOwnedAsync(message, s => s
+        UpdateOwnedAsync(message, (s, _) => s
             .SetProperty(m => m.Attempts, m => m.Attempts - 1)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null), ct);
 
@@ -178,8 +193,8 @@ public sealed class OutboxWorker(
             return;
         }
         var backoff = Backoff(message.Attempts);
-        await UpdateOwnedAsync(message, s => s
-            .SetProperty(m => m.AvailableAt, m => DateTimeOffset.UtcNow + backoff)
+        await UpdateOwnedAsync(message, (s, now) => s
+            .SetProperty(m => m.AvailableAt, now + backoff)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(m => m.LastError, lastError), ct);
     }
@@ -194,8 +209,9 @@ public sealed class OutboxWorker(
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var now = await db.StorageTimeAsync(ct);
         var updated = await Owned(db, message).ExecuteUpdateAsync(s => s
-            .SetProperty(m => m.ProcessedAt, m => DateTimeOffset.UtcNow)
+            .SetProperty(m => m.ProcessedAt, now)
             .SetProperty(m => m.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(m => m.LastError, lastError), ct);
         if (updated == 0)
@@ -215,14 +231,27 @@ public sealed class OutboxWorker(
     /// </summary>
     private async Task UpdateOwnedAsync(
         OutboxMessage message,
-        Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<OutboxMessage>> setters,
+        Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<OutboxMessage>, DateTimeOffset> setters,
         CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var updated = await Owned(db, message).ExecuteUpdateAsync(setters, ct);
-        if (updated == 0)
-            logger.LogWarning("Аренда сообщения {MessageId} истекла до отметки — его уже взял другой экземпляр", message.Id);
+        for (var attempt = 0; ; attempt++)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = await db.StorageTimeAsync(ct);
+            try
+            {
+                var updated = await Owned(db, message).ExecuteUpdateAsync(s => setters(s, now), ct);
+                if (updated == 0)
+                    logger.LogWarning("Аренда сообщения {MessageId} истекла до отметки — его уже взял другой экземпляр", message.Id);
+                return;
+            }
+            catch (DbUpdateConcurrencyException) when (db.Database.IsSqlite() && attempt < 3)
+            {
+                // Recheck the owner and attempt number against the new S3 revision.
+                await Task.Delay(Random.Shared.Next(10, 50), ct);
+            }
+        }
     }
 
     private IQueryable<OutboxMessage> Owned(AppDbContext db, OutboxMessage message) =>

@@ -46,12 +46,15 @@ public sealed class OutboxCleaner(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.ExecuteSqlRawAsync("DELETE FROM login_windows WHERE expires_at <= now()", ct);
+        if (db.Database.IsSqlite())
+            await db.Database.ExecuteSqlAsync($"DELETE FROM login_windows WHERE expires_at <= {DateTimeOffset.UtcNow.UtcTicks}", ct);
+        else
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM login_windows WHERE expires_at <= now()", ct);
         var retention = TimeSpan.FromDays(Math.Max(1, options.Value.OutboxRetentionDays));
-        // DateTimeOffset.UtcNow в запросе → now() PostgreSQL
+        var cutoff = await db.StorageTimeAsync(ct) - retention;
         return await db.Outbox
             // Dead letter (обработано, но с причиной LastError) — след ошибки для разбора, не удаляется
-            .Where(m => m.ProcessedAt != null && m.LastError == null && m.ProcessedAt < DateTimeOffset.UtcNow - retention)
+            .Where(m => m.ProcessedAt != null && m.LastError == null && m.ProcessedAt < cutoff)
             .ExecuteDeleteAsync(ct);
     }
 }

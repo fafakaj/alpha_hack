@@ -75,7 +75,7 @@ def facts(with_tests: bool) -> dict[str, str]:
                    for path in (ROOT / "tests/e2e").glob("test_*.py") for node in ast.parse(path.read_text()).body),
         "policy": re.search(r'Version = "([^"]+)"', read(f"{domain}/Scoring/CreditPolicy.cs")).group(1),
         "dotnet": json.loads(read("backend/global.json"))["sdk"]["version"],
-        "postgres": re.search(r"image: postgres:([\d.]+)", compose).group(1),
+        "postgres": re.search(r"image: postgres:([\d.]+)", read("deploy/compose.import-postgres.yml")).group(1),
         "react": packages["react"],
         "core_components": packages["@alfalab/core-components"],
     }
