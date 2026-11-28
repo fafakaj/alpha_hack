@@ -11,6 +11,7 @@ import { GatedNativeButton } from '../../shared/access/Gated';
 import { AgentPlanSummary } from '../../shared/ui/AgentPlanSummary';
 import { EmptyState, SkeletonRows } from '../../shared/ui/Loading';
 import { productById } from '../../shared/domain/products';
+import { AgreementLine, DealScheme, type AgentAgreement } from '../../shared/ui/AgentDeal';
 
 interface Mandate {
   id: string;
@@ -21,6 +22,7 @@ interface Mandate {
   termDays: number;
   validUntil: string;
   renewal?: { id: string; proposedUntil: string };
+  agreement?: AgentAgreement;
 }
 const statuses: Record<string, string> = {
   ACTIVE: 'Действует',
@@ -175,7 +177,11 @@ export function ClientAgents() {
         <header className="agents-head">
           <h2>Доступ к вашей компании</h2>
         </header>
-        <p className="agents-lead">Агент получает вознаграждение от банка. Вы сами даёте согласия и подписываете оферту.</p>
+        <p className="agents-lead">Агент работает по договору с банком и получает вознаграждение от банка, вы агенту не платите. Согласия и оферту подписываете сами.</p>
+        <details className="deal-details">
+          <summary>Кто с кем и о чём договорился</summary>
+          <DealScheme you="client" />
+        </details>
         {(error || mandates.error) && (
           <p role="alert" className="notif-error">
             {error || mandates.error}{' '}
@@ -191,6 +197,7 @@ export function ClientAgents() {
               <div>
                 <h3>{m.agentName}</h3>
                 <span className="mandate-org">{m.agentOrganization}</span>
+                <AgreementLine agreement={m.agreement} />
               </div>
               <span className={`mandate-status ${m.status.toLowerCase()}`}>{statuses[m.status] ?? m.status}</span>
             </div>

@@ -25,6 +25,7 @@ public sealed class DemoData(
     AppDbContext db,
     AgentMandateService mandates,
     AgentDraftService drafts,
+    AgentAgreementService agreements,
     IAgentRepository agents,
     ILoanApplicationRepository applications,
     AlfaVovremya.Application.Offers.OfferService offers,
@@ -51,6 +52,10 @@ public sealed class DemoData(
     {
         var anna = Endpoints.Actor("Анна Смирнова");
         var marina = Endpoints.Actor("Марина Ларина");
+
+        // Агентские договоры демо-агентов: оба — ИП на УСН «Доходы», номер договора клиент видит в своём кабинете
+        await agreements.EnsureAsync(Sokolova, "АД-2026/014", new DateOnly(2026, 9, 1), "ИП Соколова Ирина Андреевна", "772800000014", "326774600000014", ct);
+        await agreements.EnsureAsync(Demin, "АД-2026/027", new DateOnly(2026, 10, 15), "ИП Дёмин Павел Сергеевич", "631500000027", "326631600000027", ct);
 
         // Демо-компании дали согласие на мягкий запрос в бюро при регистрации (J1-R7); новые компании решают сами
         await SeedPaidCommissionAsync(anna, ct);

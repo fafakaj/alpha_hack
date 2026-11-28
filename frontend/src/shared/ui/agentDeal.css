@@ -1,0 +1,175 @@
+/* Схема «клиент — банк — агент»: одна на три кабинета, своя сторона подсвечена акцентом */
+.deal {
+  display: grid;
+  gap: 16px;
+}
+.deal-map {
+  display: grid;
+  grid-template-columns: auto minmax(40px, 1fr) auto minmax(40px, 1fr) auto;
+  align-items: center;
+  row-gap: 0;
+  padding: 4px 0 0;
+}
+.deal-map-row {
+  display: contents;
+}
+.deal-node {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: center;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.deal-node.you {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.deal-node small {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.deal-line {
+  position: relative;
+  padding: 0 6px 14px;
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deal-line::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  border-top: 1.5px solid #c9cbd1;
+}
+.deal-arc {
+  grid-column: 1 / -1;
+  margin: -12px 36px 0;
+  padding-top: 20px;
+  border: 1.5px dashed #c9cbd1;
+  border-top: 0;
+  border-radius: 0 0 18px 18px;
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+.deal-arc::first-line {
+  line-height: 1;
+}
+.deal[data-you='bank'] .deal-arc {
+  opacity: 0.75;
+}
+.deal-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deal-links > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.deal-links > li.mine {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 3%, var(--surface));
+}
+.deal-pair {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.deal-basis {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.deal-links ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.deal-taxes {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #f3f4f6;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.deal-taxes b {
+  color: var(--text);
+}
+.deal-line-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.deal-line-text.warn {
+  color: var(--accent-text);
+}
+.deal-details > summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.deal-details[open] > summary {
+  margin-bottom: 14px;
+}
+.deal-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+}
+.deal-facts dt {
+  margin-bottom: 4px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.deal-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.deal-facts dd small {
+  display: block;
+  color: var(--text-3);
+  font-weight: 400;
+}
+@media (max-width: 560px) {
+  .deal-line {
+    font-size: 0;
+  }
+  .deal-node {
+    padding: 6px 10px;
+  }
+}

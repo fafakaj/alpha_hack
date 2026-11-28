@@ -117,6 +117,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<ClientCredential> ClientCredentials => Set<ClientCredential>();
     public DbSet<AgentMandate> AgentMandates => Set<AgentMandate>();
     public DbSet<AgentCommission> AgentCommissions => Set<AgentCommission>();
+    public DbSet<AgentAgreement> AgentAgreements => Set<AgentAgreement>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<AiAction> AiActions => Set<AiAction>();
@@ -276,6 +277,22 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasIndex(c => c.AgentId);
             // Вознаграждение не переживает заявку: сброс демо-стенда удаляет их вместе
             b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AgentAgreement>(b =>
+        {
+            b.ToTable("agent_agreements");
+            b.HasKey(a => a.Id);
+            b.Property(a => a.Id).ValueGeneratedNever();
+            b.Property(a => a.AgentId).HasMaxLength(40);
+            b.Property(a => a.Number).HasMaxLength(30);
+            b.Property(a => a.LegalName).HasMaxLength(160);
+            b.Property(a => a.Inn).HasMaxLength(12);
+            b.Property(a => a.Ogrnip).HasMaxLength(15);
+            b.Property(a => a.TaxRegime).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.Rate).HasPrecision(9, 6);
+            b.Property(a => a.MaxAmount).HasPrecision(18, 2);
+            b.HasIndex(a => a.AgentId).IsUnique(); // один договор на агента
         });
 
         modelBuilder.Entity<Notification>(b =>

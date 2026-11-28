@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddSingleton<IAgentDirectory, StubAgentDirectory>();
         services.AddScoped<AgentMandateService>();
         services.AddScoped<AgentDraftService>();
+        services.AddScoped<AgentAgreementService>();
         // Проверки черновика: новый гейт — класс и строка здесь
         foreach (var implementation in DraftGates.Types.Values)
             services.AddScoped(typeof(DraftChecks.IDraftGate), implementation);

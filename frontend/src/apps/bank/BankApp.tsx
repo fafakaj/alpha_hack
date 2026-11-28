@@ -6,6 +6,7 @@ import { BellMIcon } from '@alfalab/icons-glyph/BellMIcon';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
+import { UsersMIcon } from '@alfalab/icons-glyph/UsersMIcon';
 import { ShieldIcon } from '../../shared/ui/Icons';
 import { useBankUser, useStore } from '../../shared/state/store';
 import { BankLogin, rememberDemoLogin } from '../../shared/ui/BankLogin';
@@ -22,6 +23,7 @@ const BackofficeLoan = lazy(() => import('./BackofficeLoan').then(module => ({ d
 const BackofficeLoans = lazy(() => import('./BackofficeLoans').then(module => ({ default: module.BackofficeLoans })));
 const BackofficeMetrics = lazy(() => import('./BackofficeMetrics').then(module => ({ default: module.BackofficeMetrics })));
 const BackofficeOffers = lazy(() => import('./BackofficeOffers').then(module => ({ default: module.BackofficeOffers })));
+const BackofficeAgents = lazy(() => import('./BackofficeAgents').then(module => ({ default: module.BackofficeAgents })));
 
 function BankLayout() {
   const { refresh } = useStore();
@@ -30,13 +32,13 @@ function BankLayout() {
   const signedIn = bank.name !== null;
   const path = useLocation().pathname.replace(/\/$/, '');
   const offersScreen = path === '/backoffice/offers';
-  const staffScreen = path === '/backoffice/metrics' || path === '/backoffice/feed';
+  const staffScreen = path === '/backoffice/metrics' || path === '/backoffice/feed' || path === '/backoffice/agents';
   // Кому доступен экран: предложения — менеджер, маркетинг и аналитик, метрики и лента — аналитик и маркетинг, остальное — аналитик
   const allowed = offersScreen ? bank.isManager || bank.isMarketing || bank.isUnderwriter : staffScreen ? bank.isUnderwriter || bank.isMarketing : bank.isUnderwriter;
   const screen = offersScreen
     ? { what: 'Предложения клиентам', who: 'Менеджер, маркетинг или кредитный аналитик' }
     : staffScreen
-      ? { what: path.endsWith('feed') ? 'Лента клиентов' : 'Метрики пилота', who: 'Аналитик или маркетинг' }
+      ? { what: path.endsWith('feed') ? 'Лента клиентов' : path.endsWith('agents') ? 'Агенты банка' : 'Метрики пилота', who: 'Аналитик или маркетинг' }
       : { what: path === '/backoffice' ? 'Очередь заявок' : path.startsWith('/backoffice/loans') ? 'Кредитный портфель' : 'Карточка заявки', who: 'Кредитный аналитик' };
   const position = bank.isUnderwriter ? 'Кредитный аналитик МСБ' : bank.isManager ? 'Менеджер продаж МСБ' : 'Маркетинг МСБ';
   const context: BankOutletContext = { bank };
@@ -87,6 +89,10 @@ function BankLayout() {
                 <NavLink to="/backoffice/feed">
                   <DocumentsLinesMIcon aria-hidden={true} />
                   <NavLabel full="Лента клиентов" short="Лента" />
+                </NavLink>
+                <NavLink to="/backoffice/agents">
+                  <UsersMIcon aria-hidden={true} />
+                  <NavLabel full="Агенты" short="Агенты" />
                 </NavLink>
               </>
             )}
@@ -155,6 +161,7 @@ export function BankApp() {
         <Route path="metrics" element={<BackofficeMetrics />} />
         <Route path="notifications" element={<main className="page"><Notifications base="/backoffice" /></main>} />
         <Route path="feed" element={<BackofficeFeed />} />
+        <Route path="agents" element={<BackofficeAgents />} />
         <Route path="offers" element={<BackofficeOffers />} />
         <Route path="loans" element={<BackofficeLoans />} />
         <Route path="loans/:id" element={<BackofficeLoan />} />

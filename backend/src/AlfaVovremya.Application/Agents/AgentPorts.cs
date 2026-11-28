@@ -29,3 +29,12 @@ public interface IAgentRepository
     /// <summary>Сохраняет всё изменённое в этом запросе, включая заявки: контекст общий.</summary>
     Task SaveChangesAsync(CancellationToken ct);
 }
+
+/// <summary>Агентские договоры банка: один на агента, хранятся рядом с доступами и вознаграждениями.</summary>
+public interface IAgentAgreementRepository
+{
+    Task<AgentAgreement?> FindAsync(string agentId, CancellationToken ct);
+    Task<IReadOnlyList<AgentAgreement>> ListAsync(CancellationToken ct);
+    void Add(AgentAgreement agreement);
+    Task SaveChangesAsync(CancellationToken ct);
+}

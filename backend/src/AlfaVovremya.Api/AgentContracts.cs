@@ -72,7 +72,7 @@ public static class AgentOffer
 public sealed record AgentProductDto(ProductCode Product, string Name, bool Eligible, Offer? Offer);
 public sealed record AgentRecommendationDto(ParsedNeed Need, IReadOnlyList<AgentProductDto> Products);
 public sealed record AgentCommissionDto(Guid Id, Guid ApplicationId, decimal Amount, decimal BaseAmount, decimal Rate,
-    DateTimeOffset AccruedAt, int TrancheNo = 1);
+    DateTimeOffset AccruedAt, int TrancheNo = 1, DateOnly? PayoutDue = null);
 
 public sealed record AgentMandateRow(Guid Id, string CompanyInn, string AgentName, string AgentOrganization,
     MandateStatus Status, IReadOnlyList<MandateRights> Rights, int TermDays, DateTimeOffset RequestedAt,

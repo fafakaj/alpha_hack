@@ -21,9 +21,13 @@ public static class ClientAgentEndpoints
     {
         var mandates = api.MapGroup("/companies/{inn}/mandates").WithTags("Агенты клиента").RequiresClient()
             .RequireRateLimiting("client").Problems(Unprocessable, TooManyRequests);
-        mandates.MapGet("", async (string inn, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
-                (await s.ListByCompanyAsync(inn, ct)).Select(m => MandateDto.From(m, clock.GetUtcNow())))
-            .WithSummary("Доступы агентов: запросы, действующие, отозванные и истёкшие");
+        mandates.MapGet("", async (string inn, AgentMandateService s, AgentAgreementService agreements, TimeProvider clock, CancellationToken ct) =>
+            {
+                var list = await s.ListByCompanyAsync(inn, ct);
+                var signed = await agreements.ByAgentAsync(ct);
+                return list.Select(m => MandateDto.From(m, clock.GetUtcNow(), signed.GetValueOrDefault(m.AgentId)));
+            })
+            .WithSummary("Доступы агентов: запросы, действующие, отозванные и истёкшие — с номером агентского договора банка");
         mandates.MapPost("/{id:guid}/confirm", async (string inn, Guid id, MandateTermsRequest? terms, HttpContext http, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
                 MandateDto.From(await s.ConfirmAsync(inn, id, http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, ct, terms?.Selected, terms?.TermDays), clock.GetUtcNow()))
             .Problems(NotFound, Conflict)
@@ -75,6 +79,11 @@ public static class ClientAgentEndpoints
 
     public static void MapBankNotifications(this RouteGroupBuilder api)
     {
+        api.MapGet("/backoffice/agents", async (AgentAgreementService s, CancellationToken ct) =>
+                (await s.OverviewAsync(ct)).Select(BackofficeAgentDto.From))
+            .WithTags("Бэк-офис").RequiresStaff(BackofficeAuth.StaffPolicy)
+            .WithSummary("Агенты банка: агентский договор, налоговый режим, клиенты с доступом и вознаграждение по текущему акту");
+
         var bank = api.MapGroup("/backoffice/notifications").WithTags("Уведомления").RequiresAnalyst();
         bank.MapGet("", (bool? unread, NotificationService s, CancellationToken ct) => ListAsync(s, Recipient.Bank, unread, ct))
             .WithSummary("Уведомления аналитиков — общая очередь: прочитал один, прочитали все");
@@ -133,13 +142,34 @@ public sealed record MandateDto(
     DateTimeOffset? ClosedAt,
     string? DecidedBy,
     bool AgentReceivesCommission = true,
-    MandateRenewal? Renewal = null)
+    MandateRenewal? Renewal = null,
+    AgentAgreementBriefDto? Agreement = null)
 {
     private static readonly MandateRights[] Single = [MandateRights.ViewApplications, MandateRights.PrepareApplications, MandateRights.UploadDocuments];
 
-    public static MandateDto From(AgentMandate m, DateTimeOffset now) => new(
+    public static MandateDto From(AgentMandate m, DateTimeOffset now, AgentAgreement? agreement = null) => new(
         m.Id, m.AgentName, m.AgentOrganization, m.StatusAt(now), Single.Where(r => m.Rights.HasFlag(r)).ToList(),
-        m.TermDays, m.RequestedAt, m.ConfirmedAt, m.ValidUntil, m.ClosedAt, m.DecidedBy, Renewal: m.RenewalAt(now));
+        m.TermDays, m.RequestedAt, m.ConfirmedAt, m.ValidUntil, m.ClosedAt, m.DecidedBy, Renewal: m.RenewalAt(now),
+        Agreement: agreement is null ? null : new(agreement.Number, agreement.SignedOn, agreement.LegalName, agreement.Inn));
+}
+
+/// <summary>Клиенту — чем агент подтверждает полномочия: договор с банком и сторона по нему. Условия вознаграждения — дело банка и агента.</summary>
+public sealed record AgentAgreementBriefDto(string Number, DateOnly SignedOn, string LegalName, string Inn);
+
+/// <summary>Агентский договор целиком: агенту и банку.</summary>
+public sealed record AgentAgreementDto(string Number, DateOnly SignedOn, string LegalName, string Inn, string Ogrnip,
+    AgentTaxRegime TaxRegime, decimal TaxRate, bool VatExempt, decimal Rate, decimal MaxAmount, int PayoutDay)
+{
+    public static AgentAgreementDto From(AgentAgreement a) => new(a.Number, a.SignedOn, a.LegalName, a.Inn, a.Ogrnip,
+        a.TaxRegime, AgentAgreement.UsnIncomeTaxRate, true, a.Rate, a.MaxAmount, a.PayoutDay);
+}
+
+/// <summary>Агент глазами банка: договор, клиенты с доступом, начисления и текущий акт.</summary>
+public sealed record BackofficeAgentDto(string AgentId, string Name, string Organization, AgentAgreementDto Agreement,
+    int ActiveClients, int Accruals, decimal AccruedTotal, decimal CurrentAct, DateOnly CurrentActPayoutDue)
+{
+    public static BackofficeAgentDto From(AgentAgreementStats s) => new(s.Agreement.AgentId, s.Name, s.Organization,
+        AgentAgreementDto.From(s.Agreement), s.ActiveClients, s.Accruals, s.AccruedTotal, s.CurrentAct, s.CurrentActPayoutDue);
 }
 
 public sealed record NotificationDto(Guid Id, string Title, string Text, DateTimeOffset CreatedAt, bool Read, Guid? ApplicationId, Guid? MandateId);

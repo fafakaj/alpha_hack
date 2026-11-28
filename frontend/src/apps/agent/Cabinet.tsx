@@ -15,6 +15,7 @@ import { ActionLog } from './ActionLog';
 import { AgentHeroMascot } from './AgentHeroMascot';
 import type { AssignedOffer } from './api';
 import { EmptyState } from '../../shared/ui/Loading';
+import { DealScheme, DealTaxes, fullDate, percent } from '../../shared/ui/AgentDeal';
 
 function BankOffers({offers, clients}: {offers: AssignedOffer[]; clients: Mandate[]}) {
   if (!offers.length) return null;
@@ -377,6 +378,14 @@ export function Clients({ data, refresh }: Props) {
   );
 }
 export function Commissions({ data }: { data: Portfolio }) {
+  const deal = data.agreement;
+  const rate = deal?.rate ?? 0.005;
+  const cap = deal?.maxAmount ?? 150000;
+  const total = data.commissions.reduce((s, c) => s + c.amount, 0);
+  // Ближайший акт: начисленное за текущий месяц банк перечислит до дня выплаты следующего
+  const today = new Date().toISOString().slice(0, 10);
+  const nextDue = data.commissions.map((c) => c.payoutDue).filter((d): d is string => !!d && d >= today).sort()[0];
+  const nextAct = data.commissions.filter((c) => c.payoutDue === nextDue).reduce((s, c) => s + c.amount, 0);
   const accrued = new Map<string, number>();
   for (const commission of data.commissions) {
     accrued.set(commission.applicationId, (accrued.get(commission.applicationId) ?? 0) + commission.amount);
@@ -386,15 +395,33 @@ export function Commissions({ data }: { data: Portfolio }) {
     if (!offer) return [];
     const partial = application.status === 'DISBURSED' && (offer.tranches?.length ?? 0) > 1;
     if (!partial && closed.includes(application.status)) return [];
-    const rest = Math.min(150000, Math.round(offer.amount * 0.005 * 100) / 100) - (accrued.get(application.id) ?? 0);
+    const rest = Math.min(cap, Math.round(offer.amount * rate * 100) / 100) - (accrued.get(application.id) ?? 0);
     return rest > 0 ? [{ application, rest, partial }] : [];
   });
   return (
     <>
       <h1>Вознаграждение</h1>
-      <p>Модель: банк начисляет 0,5% выданной суммы, до 150 000 ₽ на заявку.</p>
+      <section className="card agent-deal" aria-labelledby="agent-deal-title">
+        <h2 id="agent-deal-title">Договор с банком</h2>
+        {deal ? (
+          <dl className="deal-facts">
+            <div><dt>Агентский договор</dt><dd>№ {deal.number}<small>от {fullDate(deal.signedOn)}</small></dd></div>
+            <div><dt>Сторона договора</dt><dd>{deal.legalName}<small>ИНН {deal.inn}{deal.ogrnip ? ` · ОГРНИП ${deal.ogrnip}` : ''}</small></dd></div>
+            <div><dt>Вознаграждение</dt><dd>{percent(rate)} выданной суммы<small>не больше {formatRub(cap)} на заявку</small></dd></div>
+            <div><dt>Выплата</dt><dd>по акту за месяц<small>до {deal.payoutDay ?? 10}-го числа следующего месяца</small></dd></div>
+          </dl>
+        ) : (
+          <p role="status">Договор с банком не найден — обратитесь к куратору партнёрской программы. Без договора банк не выплатит вознаграждение.</p>
+        )}
+        <DealTaxes agreement={deal} amount={total} />
+        <details className="deal-details">
+          <summary>Кто с кем и о чём договорился</summary>
+          <DealScheme you="agent" agreement={deal} />
+        </details>
+      </section>
       <section className="card">
-        <h2>Начислено · {formatRub(data.commissions.reduce((s, c) => s + c.amount, 0))}</h2>
+        <h2>Начислено · {formatRub(total)}</h2>
+        {nextDue && nextAct > 0 && <p className="small muted">В ближайшем акте {formatRub(nextAct)} — банк перечислит до {fullDate(nextDue)}.</p>}
         {data.commissions.length ? (
           <ul className="agent-list">
             {data.commissions.map((c) => {
@@ -405,6 +432,7 @@ export function Commissions({ data }: { data: Portfolio }) {
                     {a ? <Link to={appUrl(a)}>{a.number}</Link> : 'Выдача кредита'}
                     <small>
                       {formatDate(c.accruedAt)} · {a?.tranches?.length || c.trancheNo > 1 ? `транш ${c.trancheNo} · ` : ''}выдано {formatRub(c.baseAmount)}
+                      {c.payoutDue ? ` · выплата до ${fullDate(c.payoutDue)}` : ''}
                     </small>
                   </div>
                   <b>{formatRub(c.amount)}</b>

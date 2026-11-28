@@ -75,6 +75,8 @@ export interface Commission {
   amount: number;
   accruedAt: string;
   rate: number;
+  /** До какого дня банк перечислит по акту за месяц начисления. */
+  payoutDue?: string;
 }
 export interface Note {
   id: string;

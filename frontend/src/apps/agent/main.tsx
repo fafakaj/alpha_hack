@@ -20,6 +20,7 @@ import { WalletLineMIcon } from '@alfalab/icons-glyph/WalletLineMIcon';
 import { Logo } from '../../shared/ui/Brand';
 import { LogoutIcon } from '../../shared/ui/Icons';
 import { AgentChat } from './AgentChat';
+import type { AgentAgreement } from '../../shared/ui/AgentDeal';
 import { NavLabel } from '../../shared/ui/LayoutParts';
 import { Mascot, MascotFace } from '../../shared/ui/Mascot';
 import { MascotLoader } from '../../shared/ui/MascotLoader';
@@ -44,6 +45,8 @@ export interface Portfolio {
   tasks: Task[];
   commissions: Commission[];
   notifications: Notes;
+  /** Агентский договор с банком; нет — кабинет работает, раздел «Вознаграждение» просит обратиться к куратору. */
+  agreement?: AgentAgreement;
 }
 function Login({ onLogin }: { onLogin(): void }) {
   const [busy, setBusy] = useState(false);
@@ -136,7 +139,7 @@ function Cabinet() {
     let alive = true;
     async function load() {
       try {
-        const [me, applications, clients, tasks, commissions, notifications, offers] = await Promise.all([
+        const [me, applications, clients, tasks, commissions, notifications, offers, agreement] = await Promise.all([
           call<Me>('/me'),
           call<Application[]>('/applications'),
           call<Mandate[]>('/clients'),
@@ -144,9 +147,10 @@ function Cabinet() {
           call<Commission[]>('/commissions'),
           call<Notes>('/notifications'),
           call<AssignedOffer[]>('/offers'),
+          call<AgentAgreement>('/agreement').catch(() => undefined),
         ]);
         if (alive) {
-          setData({ me, applications, clients, tasks, commissions, notifications, offers });
+          setData({ me, applications, clients, tasks, commissions, notifications, offers, agreement });
           setError('');
         }
       } catch (err) {

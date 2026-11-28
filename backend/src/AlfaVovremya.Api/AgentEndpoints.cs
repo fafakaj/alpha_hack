@@ -75,10 +75,20 @@ public static class AgentEndpoints
             .WithSummary("Запросить доступ у действующего клиента банка")
             .WithDescription("ИНН вне реестра и компания, которая не обслуживается в банке, дают один и тот же 404: перебором не узнать, кто клиент банка.");
 
-        agent.MapGet("/commissions", async (HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            (await drafts.CommissionsAsync(AgentAuth.Current(http), ct))
-                .Select(c => new AgentCommissionDto(c.Id, c.ApplicationId, c.Amount, c.BaseAmount, c.Rate, c.AccruedAt, c.TrancheNo)))
-            .WithSummary("Начисленные вознаграждения агента");
+        agent.MapGet("/commissions", async (HttpContext http, AgentDraftService drafts, AgentAgreementService agreements, CancellationToken ct) =>
+        {
+            var me = AgentAuth.Current(http);
+            var agreement = await agreements.ForAgentAsync(me.Id, ct);
+            return (await drafts.CommissionsAsync(me, ct))
+                .Select(c => new AgentCommissionDto(c.Id, c.ApplicationId, c.Amount, c.BaseAmount, c.Rate, c.AccruedAt, c.TrancheNo,
+                    agreement?.PayoutDue(c.AccruedAt)));
+        })
+            .WithSummary("Начисленные вознаграждения агента и срок выплаты по акту за месяц начисления");
+
+        agent.MapGet("/agreement", async (HttpContext http, AgentAgreementService agreements, CancellationToken ct) =>
+                AgentAgreementDto.From(await agreements.ForAgentAsync(AgentAuth.Current(http).Id, ct)
+                    ?? throw new NotFoundException("Агентский договор с банком не найден. Обратитесь к куратору программы")))
+            .WithSummary("Агентский договор с банком: сторона, налоговый режим, ставка, потолок и день выплаты");
 
         agent.MapGet("/notifications", async (HttpContext http, bool? unread, NotificationService notes, CancellationToken ct) =>
             NotificationsDto.From(await notes.ListAsync(Recipient.Agent(AgentAuth.Current(http).Id), unread == true, ct)))

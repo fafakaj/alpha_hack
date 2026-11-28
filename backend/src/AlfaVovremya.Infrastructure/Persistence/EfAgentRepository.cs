@@ -75,6 +75,18 @@ public sealed class EfAgentRepository(AppDbContext db) : IAgentRepository
     }
 }
 
+public sealed class EfAgentAgreementRepository(AppDbContext db) : IAgentAgreementRepository
+{
+    public Task<AgentAgreement?> FindAsync(string agentId, CancellationToken ct) => db.AgentAgreements.FirstOrDefaultAsync(a => a.AgentId == agentId, ct);
+
+    public async Task<IReadOnlyList<AgentAgreement>> ListAsync(CancellationToken ct) =>
+        await db.AgentAgreements.AsNoTracking().OrderBy(a => a.SignedOn).ToListAsync(ct);
+
+    public void Add(AgentAgreement agreement) => db.AgentAgreements.Add(agreement);
+
+    public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+}
+
 public sealed class EfNotificationRepository(AppDbContext db, TimeProvider clock) : INotificationRepository
 {
     public async Task<IReadOnlyList<Notification>> ListAsync(Recipient recipient, bool unreadOnly, int limit, CancellationToken ct) =>

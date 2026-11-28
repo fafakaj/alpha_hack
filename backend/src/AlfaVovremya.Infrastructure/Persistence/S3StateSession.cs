@@ -170,6 +170,17 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
         }
     }
 
+    /// <summary>Таблицы, которых нет в состоянии, созданном до них. Схема — та же, что даёт EnsureCreated.</summary>
+    internal static readonly (string Table, string Ddl)[] TableAdditions = [
+        ("agent_agreements", """
+            CREATE TABLE "agent_agreements" ("Id" TEXT NOT NULL CONSTRAINT "PK_agent_agreements" PRIMARY KEY,
+                "AgentId" TEXT NOT NULL, "Number" TEXT NOT NULL, "SignedOn" TEXT NOT NULL, "LegalName" TEXT NOT NULL,
+                "Inn" TEXT NOT NULL, "Ogrnip" TEXT NOT NULL, "TaxRegime" TEXT NOT NULL, "Rate" TEXT NOT NULL,
+                "MaxAmount" TEXT NOT NULL, "PayoutDay" INTEGER NOT NULL);
+            CREATE UNIQUE INDEX "IX_agent_agreements_AgentId" ON "agent_agreements" ("AgentId");
+            """),
+    ];
+
     private async Task UpgradeExistingSchemaAsync(CancellationToken ct)
     {
         (string Table, string Column, string Type)[] additions = [
@@ -191,6 +202,17 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
                     command.Parameters.AddWithValue("$column", column);
                     if (await command.ExecuteScalarAsync(ct) is not null) continue;
                     command.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {type}";
+                    command.Parameters.Clear();
+                    await command.ExecuteNonQueryAsync(ct);
+                    changed = true;
+                }
+                foreach (var (table, ddl) in TableAdditions)
+                {
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = $table";
+                    command.Parameters.AddWithValue("$table", table);
+                    if (await command.ExecuteScalarAsync(ct) is not null) continue;
+                    command.CommandText = ddl;
                     command.Parameters.Clear();
                     await command.ExecuteNonQueryAsync(ct);
                     changed = true;
