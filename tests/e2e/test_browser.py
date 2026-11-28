@@ -45,8 +45,8 @@ def test_late_payment_response_keeps_the_open_loan(page, coffee):
     card_a, card_b = card(first, "TEST-A"), card(second, "TEST-B")
     held = []
     as_persona(page)
-    page.route(f"**/loans/{first}", lambda route: route.fulfill(json=card_a))
-    page.route(f"**/loans/{second}", lambda route: route.fulfill(json=card_b))
+    page.route(f"**/api/v1/companies/*/loans/{first}", lambda route: route.fulfill(json=card_a))
+    page.route(f"**/api/v1/companies/*/loans/{second}", lambda route: route.fulfill(json=card_b))
     page.route(f"**/loans/{first}/payments", lambda route: held.append(route))
     page.goto(f"{WEB}/app/loans/{first}")
     page.get_by_label("Сумма, ₽", exact=True).fill("100")
