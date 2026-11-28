@@ -50,10 +50,8 @@ public sealed class DemoData(
 
     public async Task SeedAsync(CancellationToken ct)
     {
-        // Сначала — агентские договоры демо-агентов: они не зависят от заявок, и сбой следующих шагов
-        // на уже наполненном стенде не должен оставить агентов без договора. Оба — ИП на УСН «Доходы»
-        await agreements.EnsureAsync(Sokolova, "АД-2026/014", new DateOnly(2026, 9, 1), "ИП Соколова Ирина Андреевна", "772800000014", "326774600000014", ct);
-        await agreements.EnsureAsync(Demin, "АД-2026/027", new DateOnly(2026, 10, 15), "ИП Дёмин Павел Сергеевич", "631500000027", "326631600000027", ct);
+        // Договоры агентов: на случай, если стенд сеют без мигратора (тесты, ручной сброс)
+        await agreements.EnsureStubAgreementsAsync(ct);
 
         var anna = Endpoints.Actor("Анна Смирнова");
         var marina = Endpoints.Actor("Марина Ларина");

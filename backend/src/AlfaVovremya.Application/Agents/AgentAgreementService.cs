@@ -35,6 +35,13 @@ public sealed class AgentAgreementService(
         return agreement;
     }
 
+    /// <summary>Договоры агентов-заглушек — при каждом запуске мигратора, независимо от демо-данных. Повтор ничего не меняет.</summary>
+    public async Task EnsureStubAgreementsAsync(CancellationToken ct)
+    {
+        foreach (var (agent, number, signedOn, legalName, inn, ogrnip) in StubAgentDirectory.Agreements)
+            await EnsureAsync(agent, number, signedOn, legalName, inn, ogrnip, ct);
+    }
+
     /// <summary>Все агенты банка с договором: для экрана «Агенты» бэк-офиса.</summary>
     public async Task<IReadOnlyList<AgentAgreementStats>> OverviewAsync(CancellationToken ct)
     {

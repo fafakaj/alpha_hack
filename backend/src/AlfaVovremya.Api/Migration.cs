@@ -107,11 +107,26 @@ public static class Migration
         await transaction.CommitAsync(ct);
     }
 
+    /// <summary>Агентские договоры не зависят от демо-данных. Сбой не останавливает стенд: агент увидит «договор не найден».</summary>
+    private static async Task EnsureAgentAgreementsAsync(IServiceProvider services, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<AlfaVovremya.Application.Agents.AgentAgreementService>().EnsureStubAgreementsAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Migration)).LogError(ex, "Агентские договоры не созданы");
+        }
+    }
+
     public static async Task<int> RunAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await ActivatorUtilities.CreateInstance<DatabaseMigrator>(services).StartAsync(ct);
         await PrepareSessionKeysAsync(services, ct);
         await ActivatorUtilities.CreateInstance<FeedSeeder>(services).StartAsync(ct);
+        await EnsureAgentAgreementsAsync(services, ct);
         if (services.GetRequiredService<IConfiguration>().GetValue("Demo:Seed", true))
             await ActivatorUtilities.CreateInstance<DemoSeeder>(services).SeedWithRetriesAsync(ct);
         return 0;
