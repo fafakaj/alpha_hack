@@ -277,3 +277,27 @@
 .ai-agent-limit {
   color: #c4281c;
 }
+
+/* Длинное слово без пробелов переносится внутри пузыря: чат не уезжает вбок и не листается в пустоту */
+.ai-agent-log {
+  overflow-x: hidden;
+}
+.ai-agent .turn {
+  min-width: 0;
+  max-width: 100%;
+}
+.ai-agent .bubble {
+  min-width: 0;
+}
+.ai-agent .bubble p,
+.ai-agent .bubble small,
+.ai-agent .ai-agent-file,
+.ai-agent-chip,
+.ai-agent-fields dd {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.ai-agent-chip {
+  max-width: 100%;
+  min-width: 0;
+}
