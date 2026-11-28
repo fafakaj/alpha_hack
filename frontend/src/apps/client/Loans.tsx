@@ -59,12 +59,18 @@ export function Loans() {
             </div>
             <dl className="loan-facts">
               <div>
-                <dt>{loan.revolving ? 'Лимит' : 'Остаток долга'}</dt>
+                <dt>{loan.revolving ? 'Лимит' : 'Основной долг'}</dt>
                 <dd>{loan.revolving ? formatRubShort(loan.approvedAmount) : formatMoney(loan.principalOutstanding)}</dd>
               </div>
+              {loan.advanceBalance > 0 && (
+                <div>
+                  <dt>Внесено вперёд</dt>
+                  <dd>{formatMoney(loan.advanceBalance)}</dd>
+                </div>
+              )}
               <div>
                 <dt>{loan.nextStep.title}</dt>
-                <dd>{loan.nextStep.amount ? formatMoney(loan.nextStep.amount) : '—'}</dd>
+                <dd>{loan.nextStep.amount != null ? formatMoney(loan.nextStep.amount) : '—'}</dd>
               </div>
             </dl>
             <p className="small muted">{loan.nextStep.text}</p>

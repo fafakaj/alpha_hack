@@ -3,13 +3,39 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LoanPage } from '../src/apps/client/LoanPage';
+import { Loans } from '../src/apps/client/Loans';
 import { loansApi } from '../src/shared/api/loans';
 import { ApiError } from '../src/shared/api/client';
+import { formatMoney } from '../src/shared/domain/loans';
 import { PERSONAS } from '../src/shared/domain/personas';
 import * as persona from '../src/shared/state/usePersona';
 import { details } from './loan-example';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('Платёж до первой даты виден авансом в договоре и в списке кредитов', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(persona, 'usePersona').mockReturnValue({ persona: PERSONAS[0], businessAgeMonths: 80 });
+  const loan = {
+    ...details.loan, product: 'GROWTH', productName: 'Кредит на развитие', revolving: false,
+    principalOutstanding: 5_200_000, paymentsPaid: 0, paymentsTotal: 36, advanceBalance: 1_195_910.35,
+    nextStep: { title: 'Платёж 28.12.2026', text: 'Из аванса зачтётся 195 910,35 ₽.', amount: 0 },
+  };
+  vi.spyOn(loansApi, 'get').mockResolvedValue({ ...details, loan, availableActions: [], maxPayment: 4_004_089.65 });
+  vi.spyOn(loansApi, 'list').mockResolvedValue([loan]);
+  render(<MemoryRouter initialEntries={['/app/loans/loan-1']}><Routes>
+    <Route path="/app/loans/:id" element={<LoanPage />} />
+    <Route path="/app/loans" element={<Loans />} />
+  </Routes></MemoryRouter>);
+  const zero = formatMoney(0);
+  expect((await screen.findByRole('heading', { name: loan.nextStep.title })).nextElementSibling?.textContent).toBe(zero);
+  expect(screen.getByText('Внесено вперёд').nextElementSibling?.textContent).toBe(formatMoney(loan.advanceBalance));
+  fireEvent.click(screen.getByRole('link', { name: '← Мои кредиты' }));
+  expect((await screen.findByText('Внесено вперёд')).nextElementSibling?.textContent).toBe(formatMoney(loan.advanceBalance));
+  expect(screen.getByText('Основной долг').nextElementSibling?.textContent).toBe(formatMoney(loan.principalOutstanding));
+  expect(screen.getByText(loan.nextStep.title).nextElementSibling?.textContent).toBe(zero);
+  expect(screen.getByText('Погашено платежей по графику: 0 из 36')).toBeTruthy();
+});
 
 it('J3-R11. Форма платежа на HTTP открывается и повторяет платёж с тем же ключом', async () => {
   const getRandomValues = crypto.getRandomValues.bind(crypto);

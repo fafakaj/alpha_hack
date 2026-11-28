@@ -51,7 +51,7 @@ export function LoanPage() {
       <div className="grid-2 loan-top">
         <section className={`card ${loan.daysPastDue > 0 ? 'loan-late' : ''}`}>
           <h3>{loan.nextStep.title}</h3>
-          {loan.nextStep.amount ? <div className="kpi">{formatMoney(loan.nextStep.amount)}</div> : null}
+          {loan.nextStep.amount != null && <div className="kpi">{formatMoney(loan.nextStep.amount)}</div>}
           <p className="muted">{loan.nextStep.text}</p>
           <SignalList signals={loan.signals} />
           <LoanProgress loan={loan} />
