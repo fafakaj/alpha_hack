@@ -18,8 +18,17 @@ try {
     const server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });
     try {
       const page = await browser.newPage();
-      await page.addInitScript(() => localStorage.setItem('alfa-vovremya-session',
-        JSON.stringify({ personaId: 'coffee', userName: 'Анна', role: 'Владелица' })));
+      await page.addInitScript(() => {
+        const inn = '7707083893';
+        const persona = { id: inn, shortName: 'Тестовый клиент', user: { name: 'Анна', role: 'Владелица' },
+          company: { inn, name: 'Тестовый клиент', registeredAt: '2020-01-01', industry: 'retail' } };
+        localStorage.setItem('alfa-vovremya-session', JSON.stringify({
+          personaId: inn, registeredPersona: persona, userName: persona.user.name, role: persona.user.role,
+        }));
+        sessionStorage.setItem('alfa-vovremya-client-tokens', JSON.stringify({
+          [inn]: { token: 'local-profile-test', expiresAt: Date.now() + 600000 },
+        }));
+      });
       await page.route('**/api/**', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
       for (const path of ['/app/applications', '/backoffice/']) {
         await page.goto('http://127.0.0.1:' + server.httpServer.address().port + path);
