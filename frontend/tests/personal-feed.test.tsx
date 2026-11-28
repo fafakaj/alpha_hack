@@ -11,6 +11,17 @@ const view: FeedViewDto = {
 beforeEach(() => sessionStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+it('Интересное сохраняет порядок карточек и учитывает показы только видимых типов', async () => {
+  const kinds = ['NEWS', 'STATUS', 'RADAR', 'OFFER', 'PROGRAM', 'INSIGHT'] as const;
+  const items = kinds.map(kind => ({ ...view.items[0], id: kind, kind }));
+  vi.spyOn(api, 'feed').mockResolvedValue({ ...view, items });
+  const events = vi.spyOn(api, 'feedEvents').mockResolvedValue();
+  const panel = renderHook(() => useFeed('111', 'v1'));
+  const visible = ['NEWS', 'RADAR', 'OFFER', 'PROGRAM', 'INSIGHT'];
+  await waitFor(() => expect(panel.result.current.items?.map(item => item.id)).toEqual(visible));
+  expect(events).toHaveBeenCalledWith('111', visible.map(cardId => ({ cardId, kind: 'IMPRESSION' })));
+});
+
 it('J1. Повторный показ в той же вкладке учитывается один раз для каждой компании', async () => {
   const read = vi.spyOn(api, 'feed').mockResolvedValue(view);
   const events = vi.spyOn(api, 'feedEvents').mockResolvedValue();

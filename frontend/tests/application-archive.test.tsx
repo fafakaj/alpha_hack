@@ -24,17 +24,17 @@ vi.mock('../src/apps/client/Offers', () => ({ HomeOffer: () => null }));
 
 afterEach(cleanup);
 
-it('Интересное свёрнуто при входе и раскрывает карточки по нажатию на заголовок', async () => {
+it('Интересное открыто при входе, сворачивается и раскрывается по нажатию', async () => {
   render(<MemoryRouter><Home /></MemoryRouter>);
   const toggle = screen.getByText('Интересное').closest('summary')!;
   const section = toggle.closest('details')!;
-  expect(section.open).toBe(false);
-  expect(screen.queryByText('Новости производства')).toBeNull();
-  fireEvent.click(toggle);
   expect(section.open).toBe(true);
   expect(section.contains(await screen.findByText('Новости производства'))).toBe(true);
   fireEvent.click(toggle);
-  await waitFor(() => expect(section.open).toBe(false));
+  await waitFor(() => expect(screen.queryByText('Новости производства')).toBeNull());
+  expect(section.open).toBe(false);
+  fireEvent.click(toggle);
+  expect(section.contains(await screen.findByText('Новости производства'))).toBe(true);
 });
 
 it('Завершённые заявки доступны по ссылкам в свёрнутом архиве', () => {

@@ -5,7 +5,6 @@ import { useBankCashflow, usePersona } from '../../shared/state/usePersona';
 import { BubbleMIcon } from '@alfalab/icons-glyph/BubbleMIcon';
 import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { CheckmarkCircleMIcon } from '@alfalab/icons-glyph/CheckmarkCircleMIcon';
-import { DocumentMIcon } from '@alfalab/icons-glyph/DocumentMIcon';
 import { ExclamationCircleMIcon } from '@alfalab/icons-glyph/ExclamationCircleMIcon';
 import { InformationCircleMIcon } from '@alfalab/icons-glyph/InformationCircleMIcon';
 import { ShieldMIcon } from '@alfalab/icons-glyph/ShieldMIcon';
@@ -25,7 +24,6 @@ import { HomeOffer } from './Offers';
 
 const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
   radar: ChartLineAscMIcon,
-  status: DocumentMIcon,
   offer: WalletMIcon,
   program: ShieldMIcon,
   news: BubbleMIcon,
@@ -34,7 +32,6 @@ const KIND_ICON: Record<FeedItem['kind'], GlyphIcon> = {
 
 const KIND_LABEL: Record<FeedItem['kind'], string> = {
   radar: 'Радар денежного потока',
-  status: 'Ваша заявка',
   offer: 'Кредит',
   program: 'Господдержка',
   news: 'Новости отрасли',
@@ -51,7 +48,7 @@ export function Home() {
   const mine = applications.filter((a) => a.companyInn === persona.company.inn);
   const active = mine.filter((a) => !isFinalStatus(a.status));
   // Лента собирается на сервере; перечитываем её, когда меняются заявки (статус, новая заявка)
-  const [feedOpen, setFeedOpen] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(true);
   const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join(), feedOpen);
   const items = feed.items ?? [];
   const greeting = persona.user.name.split(' ')[0];
@@ -157,7 +154,7 @@ export function Home() {
       <HomeOffer inn={persona.company.inn} />
 
       <div className="grid-2">
-        <details className="feed-section" onToggle={(event) => setFeedOpen(event.currentTarget.open)}>
+        <details className="feed-section" open={feedOpen} onToggle={(event) => setFeedOpen(event.currentTarget.open)}>
           <summary><h2>Интересное</h2></summary>
           <div className="stack" ref={feedRef}>
             {feed.notice && (
@@ -170,7 +167,7 @@ export function Home() {
                 {feed.error ? 'Ленту сейчас не загрузить — проверьте связь с сервером. Прогноз и заявки работают.' : 'Собираем ленту под вашу компанию…'}
               </div>
             )}
-            {feed.items?.length === 0 && <div className="card feed-empty">Вы скрыли все материалы. Новые появятся, когда изменятся ваши заявки или прогноз.</div>}
+            {feed.items?.length === 0 && <div className="card feed-empty">Пока нет материалов.</div>}
             {items.map((item) => (
               <article key={item.id} data-flip-key={item.id} className={`card feed-card ${item.kind}`}>
                 <IconTile icon={KIND_ICON[item.kind]} tone={item.kind === 'radar' ? 'accent' : 'neutral'} />

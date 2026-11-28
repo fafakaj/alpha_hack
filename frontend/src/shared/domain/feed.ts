@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type FeedEventDto, type FeedItemDto } from '../api/client';
 
-export type FeedKind = 'radar' | 'status' | 'offer' | 'program' | 'news' | 'insight';
+export type FeedKind = 'radar' | 'offer' | 'program' | 'news' | 'insight';
 
 export interface FeedItem extends Omit<FeedItemDto, 'kind'> {
   kind: FeedKind;
@@ -58,8 +58,11 @@ export function useFeed(inn: string, version: string, expanded = true): Feed {
       .then((view) => {
         if (!alive) return;
         setError(false);
-        setState({ inn, signals: view.signals, notice: view.notice ?? null, items: view.items.map((i) => ({ ...i, kind: i.kind.toLowerCase() as FeedKind })) });
-        const fresh = view.items.filter((i) => !shown.current.has(`${inn}:${i.id}`));
+        const items = view.items
+          .filter((item) => item.kind !== 'STATUS')
+          .map((item) => ({ ...item, kind: item.kind.toLowerCase() as FeedKind }));
+        setState({ inn, signals: view.signals, notice: view.notice ?? null, items });
+        const fresh = items.filter((i) => !shown.current.has(`${inn}:${i.id}`));
         fresh.forEach((i) => shown.current.add(`${inn}:${i.id}`));
         saveShown(shown.current);
         sendFeedEvents(
