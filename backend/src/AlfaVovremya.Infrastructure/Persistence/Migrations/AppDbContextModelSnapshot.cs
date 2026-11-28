@@ -421,6 +421,10 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("BankOfferId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("CashbackRate")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -641,6 +645,49 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActorId", "At");
 
                     b.ToTable("ai_actions", (string)null);
+                });
+
+            modelBuilder.Entity("AlfaVovremya.Domain.Lending.ClientCashback", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AccruedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("BaseAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CompanyInn")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)");
+
+                    b.Property<int>("TrancheNo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyInn");
+
+                    b.HasIndex("ApplicationId", "TrancheNo")
+                        .IsUnique();
+
+                    b.ToTable("client_cashbacks", (string)null);
                 });
 
             modelBuilder.Entity("AlfaVovremya.Domain.Lending.Loan", b =>
@@ -1268,6 +1315,15 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                     b.Navigation("Documents");
 
                     b.Navigation("History");
+                });
+
+            modelBuilder.Entity("AlfaVovremya.Domain.Lending.ClientCashback", b =>
+                {
+                    b.HasOne("AlfaVovremya.Domain.Applications.LoanApplication", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AlfaVovremya.Domain.Lending.Loan", b =>

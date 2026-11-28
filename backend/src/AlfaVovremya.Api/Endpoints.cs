@@ -258,6 +258,7 @@ public static class Endpoints
 
         api.MapClientSession();
         api.MapClientAgentApi();
+        api.MapAiAgentApi();
         api.MapClientDraftChecks();
         api.MapLoanApi();
         api.MapOfferApi();

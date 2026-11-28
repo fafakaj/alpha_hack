@@ -117,6 +117,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     public DbSet<ClientCredential> ClientCredentials => Set<ClientCredential>();
     public DbSet<AgentMandate> AgentMandates => Set<AgentMandate>();
     public DbSet<AgentCommission> AgentCommissions => Set<AgentCommission>();
+    public DbSet<ClientCashback> ClientCashbacks => Set<ClientCashback>();
     public DbSet<AgentAgreement> AgentAgreements => Set<AgentAgreement>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Loan> Loans => Set<Loan>();
@@ -151,6 +152,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.Property(a => a.Product).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.Source).HasConversion<string>().HasMaxLength(20);
+            b.Property(a => a.CashbackRate).HasPrecision(9, 6);
             b.Property(a => a.Amount).HasPrecision(18, 2);
             b.Property(a => a.CollateralType).HasConversion<string>().HasMaxLength(20);
             b.Property(a => a.CollateralValue).HasPrecision(18, 2);
@@ -279,6 +281,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<ClientCashback>(b =>
+        {
+            b.ToTable("client_cashbacks");
+            b.HasKey(c => c.Id);
+            b.Property(c => c.Id).ValueGeneratedNever();
+            b.Property(c => c.CompanyInn).HasMaxLength(12).IsRequired();
+            b.Property(c => c.BaseAmount).HasPrecision(18, 2);
+            b.Property(c => c.Amount).HasPrecision(18, 2);
+            b.Property(c => c.Rate).HasPrecision(9, 6);
+            b.Property(c => c.TrancheNo).HasDefaultValue(1).HasSentinel(1);
+            b.HasIndex(c => new { c.ApplicationId, c.TrancheNo }).IsUnique(); // один возврат на выдачу или транш
+            b.HasIndex(c => c.CompanyInn);
+            b.HasOne<LoanApplication>().WithMany().HasForeignKey(c => c.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<AgentAgreement>(b =>
         {
             b.ToTable("agent_agreements");
@@ -355,6 +372,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 // Вознаграждение — в той же транзакции, что и выдача: второй раз заявка в DISBURSED не перейдёт, а индекс подстрахует
                 if (changed.To == ApplicationStatus.Disbursed && AgentCommission.For(application, changed.OccurredAt) is { } commission)
                     AgentCommissions.Add(commission);
+                // Возврат клиенту за ИИ-агента — так же, в транзакции выдачи
+                if (changed.To == ApplicationStatus.Disbursed && ClientCashback.For(application, changed.OccurredAt) is { } cashback)
+                    ClientCashbacks.Add(cashback);
                 // Кредит — там же: выданная заявка без кредита или два кредита на заявку невозможны (уникальный индекс)
                 if (changed.To == ApplicationStatus.Disbursed && Loan.For(application, changed.OccurredAt) is { } loan)
                     Loans.Add(loan);
@@ -382,8 +402,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 Notifications.AddRange(NotificationRules.For(loan, signal));
             // Вознаграждение за следующие транши — в той же транзакции, что и их выдача
             foreach (var tranche in loan.TakeDisbursedTranches())
+            {
                 if (AgentCommission.For(loan, tranche, DateTimeOffset.UtcNow) is { } commission)
                     AgentCommissions.Add(commission);
+                if (await Applications.FindAsync([loan.ApplicationId], cancellationToken) is { CashbackRate: not null } promised
+                    && ClientCashback.For(promised, loan, tranche, DateTimeOffset.UtcNow) is { } cashback)
+                    ClientCashbacks.Add(cashback);
+            }
         }
         foreach (var mandate in ChangeTracker.Entries<AgentMandate>().Select(e => e.Entity).ToList())
         {

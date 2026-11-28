@@ -244,7 +244,15 @@ public sealed record ApplicationDto(
         StepFor(a, ActorRole.Underwriter),
         a.Tranches,
         a.TrancheAdvice,
-        ApplicationActionCatalog.For(a, ActorRole.Underwriter, DateTimeOffset.UtcNow));
+        ApplicationActionCatalog.For(a, ActorRole.Underwriter, DateTimeOffset.UtcNow))
+    {
+        CashbackRate = a.CashbackRate,
+        CashbackExpected = a.CashbackRate is { } rate ? CashbackPolicy.Calculate(a.Decision?.Offer?.Amount ?? a.Amount, rate) : null,
+    };
+
+    /// <summary>Возврат клиенту за подачу через ИИ-агента: доля и ожидаемая сумма (по оферте, если она есть). null — не обещан.</summary>
+    public decimal? CashbackRate { get; init; }
+    public decimal? CashbackExpected { get; init; }
 
     /// <summary>Просрочка оферты — по текущему времени сервера: шаг показывает то, что доступно сейчас.</summary>
     private static NextStep StepFor(LoanApplication a, ActorRole viewer) => NextSteps.For(a, viewer, DateTimeOffset.UtcNow);
@@ -291,6 +299,9 @@ public sealed record ApplicationDto(
             Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
             NextStep = NextSteps.For(a, ActorRole.Agent, now),
             AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Agent, DateTimeOffset.UtcNow),
+            // Возврат за ИИ-агента — условие банка с клиентом, агенту-посреднику его знать незачем
+            CashbackRate = null,
+            CashbackExpected = null,
         };
     }
 }

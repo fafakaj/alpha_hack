@@ -100,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<IOutboxHandler, DraftCheckHandler>();
         services.AddScoped<DemoDraftChecks>();
         services.AddScoped<AlfaVovremya.Application.Autonomy.IAiActionRepository, EfAiActionRepository>();
+        services.Configure<AlfaVovremya.Application.AiAgent.AiAgentOptions>(configuration.GetSection(AlfaVovremya.Application.AiAgent.AiAgentOptions.Section));
         services.Configure<AlfaVovremya.Application.Autonomy.AutonomyOptions>(configuration.GetSection(AlfaVovremya.Application.Autonomy.AutonomyOptions.Section));
         services.AddScoped<AlfaVovremya.Application.Agents.IAgentRepository, EfAgentRepository>();
         services.AddScoped<AlfaVovremya.Application.Agents.IAgentAgreementRepository, EfAgentAgreementRepository>();
