@@ -105,14 +105,13 @@ function Editor({
   const [picks, setPicks] = useState<Picks>();
   const [quote, setQuote] = useState<Quote>();
   const [plan,setPlan]=useState<PlannedTranche[] | null>(existing?.tranches?.length ? existing.tranches : null);
-  const [needAllNow,setNeedAllNow]=useState(false);
   const [suggestedPlan, setSuggestedPlan] = useState<PlannedTranche[]>(existing?.trancheAdvice?.choice === 'APPLIED' ? existing.tranches ?? [] : []);
   const [changedPlan,setChangedPlan]=useState(existing?.trancheAdvice?.choice === 'CHANGED');
   const [reason,setReason]=useState(existing?.trancheAdvice?.reason ?? '');
   const productId=product.toLowerCase() as ProductId;
   const split=canSplit(productId);
   const planError = split && plan && current ? planProblem(plan, validAmount, Math.max(current.minAmount, validAmount * 0.1), Number(months)) : null;
-  const tranche=useTrancheAdvice(inn,productId,validAmount,Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,needAllNow,fetchAgentAdvice);
+  const tranche=useTrancheAdvice(inn,productId,validAmount,Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,false,fetchAgentAdvice);
   const record=tranche.fresh ? adviceRecord(tranche.advice, plan) : undefined;
   const chosenAdvice=record && { ...record,
     choice: changedPlan && record.choice==='APPLIED' ? 'CHANGED' as const : record.choice,
@@ -351,7 +350,6 @@ function Editor({
         </p>}
         {split && <fieldset>
           <legend>План выдачи</legend>
-          <label className="agent-check"><input type="checkbox" checked={needAllNow} onChange={e=>setNeedAllNow(e.target.checked)}/>Вся сумма нужна сразу</label>
           {tranche.advice && (
             <div>
               <h3>Как объяснить клиенту</h3>

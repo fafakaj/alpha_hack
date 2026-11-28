@@ -87,10 +87,9 @@ function ApplyForm({ existing }: { existing?: LoanApplication }) {
   const [declineReason, setDeclineReason] = useState('');
   const [confirmedAdvice, setConfirmedAdvice] = useState<TrancheAdviceRecord>();
   const [plan, setPlan] = useState<PlannedTranche[] | null>(existing?.tranches ?? null);
-  const [needAllNow, setNeedAllNow] = useState(false);
   const minTranche = Math.max(product.minAmount, amount * 0.1);
   const badPlan = plan ? planProblem(plan, amount, minTranche, term) : null;
-  const tranche = useTrancheAdvice(persona.company.inn, product.id, amount, term, purpose, sim.decision?.offer?.rate, badPlan ? null : plan, needAllNow);
+  const tranche = useTrancheAdvice(persona.company.inn, product.id, amount, term, purpose, sim.decision?.offer?.rate, badPlan ? null : plan);
   // Согласия — только активным действием клиента (152-ФЗ), без предзаполнения
   const [consents, setConsents] = useState({ bki: false, pd: false, fns: false });
   const [typed, setTyped] = useState(0);
@@ -273,15 +272,16 @@ function ApplyForm({ existing }: { existing?: LoanApplication }) {
                     <input type="radio" name="tranches" checked={!plan} onChange={() => { setPlan(null); setChangedPlan(false); }} /> Одной суммой
                   </label>
                   <label className={plan ? 'on' : ''}>
-                    <input type="radio" name="tranches" checked={!!plan} disabled={!tranche.advice?.plan.length} onChange={() => {
-                      if (!tranche.advice?.plan.length) return;
-                      setSuggestedPlan(tranche.advice.plan);
-                      setPlan(tranche.advice.plan.map(t => ({ ...t, month: 0 })));
+                    <input type="radio" name="tranches" checked={!!plan} onChange={() => {
+                      const parts = tranche.advice?.plan ?? [];
+                      setSuggestedPlan(parts);
+                      const first = Math.floor(amount * 100 / 2) / 100;
+                      setPlan(parts.length ? parts.map(t => ({ ...t, month: 0 })) : [
+                        { no: 1, amount: first, month: 0, purpose, document: '' },
+                        { no: 2, amount: Math.round((amount - first) * 100) / 100, month: 0, purpose, document: '' },
+                      ]);
                       setChangedPlan(false);
                     }} /> Частями, под этапы
-                  </label>
-                  <label className={needAllNow ? 'on' : ''}>
-                    <input type="checkbox" checked={needAllNow} onChange={(e) => setNeedAllNow(e.target.checked)} /> Вся сумма нужна сразу
                   </label>
                 </fieldset>
                 {tranche.advice && <TrancheAdviceCard inn={persona.company.inn} advice={tranche.advice} />}
