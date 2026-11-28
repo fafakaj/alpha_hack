@@ -227,7 +227,7 @@ public sealed class LoanService(
     public async Task<Loan> UploadTrancheDocumentAsync(string inn, Guid id, int no, TrancheDocumentKind kind, UploadedFile file, CancellationToken ct)
     {
         var policy = documents ?? throw new InvalidOperationException("Нет правил документов");
-        policy.Validate(file);
+        policy.ValidateScan(file);
         var documentId = Guid.NewGuid();
         var current = await GetOwnedAsync(inn, id, ct);
         current.AttachTrancheDocument(new TrancheDocument(documentId, no, kind, policy.SafeName(file.FileName), file.ContentType, file.Length, clock.GetUtcNow()));

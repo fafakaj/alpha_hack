@@ -156,6 +156,18 @@ public class PipelineTests
     public void Scans_and_photos_are_accepted_as_other_documents(string name, string contentType, byte[] content) =>
         Assert.Equal(DocumentKind.Other, new DocumentPolicy().Validate(new UploadedFile(name, contentType, content)));
 
+    [Theory]
+    [InlineData("акт.csv", "text/csv", "дата;сумма")]
+    [InlineData("счёт.txt", "text/plain", "счёт")]
+    public void Tranche_documents_are_only_pdf_and_scans(string name, string contentType, string content) =>
+        Assert.Contains("PDF, JPG или PNG", Assert.Throws<DomainException>(() =>
+            new DocumentPolicy().ValidateScan(new UploadedFile(name, contentType, System.Text.Encoding.UTF8.GetBytes(content)))).Message);
+
+    [Fact]
+    public void Renamed_file_is_rejected_by_signature() =>
+        Assert.Contains("не похоже на PDF", Assert.Throws<DomainException>(() =>
+            new DocumentPolicy().ValidateScan(new UploadedFile("счёт.pdf", "application/pdf", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))).Message);
+
     private async Task<LoanApplication> SubmitSecuredAsync()
     {
         var app = await _service.SubmitAsync(

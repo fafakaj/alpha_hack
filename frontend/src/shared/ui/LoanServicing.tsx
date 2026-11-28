@@ -8,6 +8,7 @@ import { loansApi, type EarlyMode, type EarlyQuote, type LoanDetailsDto, type Re
 import { TRANCHE_STATUS, actionOf, formatDay, formatMoney, parseMoney } from '../domain/loans';
 import { GatedButton } from '../access/Gated';
 import { InlineLoader } from './Loading';
+import { checkDocument, documentAccept, documentHint } from './DocumentUpload';
 
 interface Props {
   inn: string;
@@ -393,17 +394,25 @@ export function TranchesPanel({ inn, details, onDone }: Props) {
           <h4>Транш {next.no}: {formatMoney(next.amount)}</h4>
           {checks ? <CheckList checks={checks} /> : error ? <p className="muted">{error}</p> : <InlineLoader title="Проверяем условия…" />}
           <div className="row">
-            {previous && <FileButton label={`Траты транша ${previous.no}`} onFile={(f) => void send(() => loansApi.uploadTrancheDocument(inn, loan.id, previous.no, 'USAGE_PROOF', f), 'Документ загружен')} />}
-            <FileButton label={`Основание: ${next.document || 'договор или счёт'}`} onFile={(f) => void send(() => loansApi.uploadTrancheDocument(inn, loan.id, next.no, 'BASIS', f), 'Документ загружен')} />
+            {previous && <FileButton label={`Траты транша ${previous.no}`} onFile={(f) => void send(() => checked(f, () => loansApi.uploadTrancheDocument(inn, loan.id, previous.no, 'USAGE_PROOF', f)), 'Документ загружен')} />}
+            <FileButton label={`Основание: ${next.document || 'договор или счёт'}`} onFile={(f) => void send(() => checked(f, () => loansApi.uploadTrancheDocument(inn, loan.id, next.no, 'BASIS', f)), 'Документ загружен')} />
             <GatedButton view="accent" size={48} loading={busy} reason={failed ? failed.text : checks ? null : (error ?? 'Проверяем условия…')} onClick={() => void send(() => loansApi.requestTranche(inn, loan.id, next.no), 'Запрос у аналитика')}>
               Запросить транш {String(next.no)}
             </GatedButton>
           </div>
+          <p className="small muted">Документы — {documentHint('scan')}</p>
         </>
       )}
       {view}
     </section>
   );
+}
+
+/** Документ к траншу проверяем до отправки: формат, размер и что содержимое совпадает с расширением */
+async function checked<T>(file: File, upload: () => Promise<T>): Promise<T> {
+  const problem = await checkDocument(file, 'scan');
+  if (problem) throw new Error(problem);
+  return upload();
 }
 
 function FileButton({ label, onFile }: { label: string; onFile: (file: File) => void }) {
@@ -414,7 +423,7 @@ function FileButton({ label, onFile }: { label: string; onFile: (file: File) => 
         ref={input}
         type="file"
         hidden
-        accept=".pdf,.jpg,.jpeg,.png"
+        accept={documentAccept('scan')}
         aria-label={label}
         onChange={(e) => {
           const file = e.target.files?.[0];

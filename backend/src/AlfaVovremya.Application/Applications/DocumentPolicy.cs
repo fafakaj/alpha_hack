@@ -31,6 +31,14 @@ public sealed class DocumentPolicy
         [".png"] = ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], "PNG"),
     };
 
+    /// <summary>Документ к траншу — договор, счёт или акт: только PDF и сканы, выписки и таблицы сюда не подходят.</summary>
+    public void ValidateScan(UploadedFile file)
+    {
+        if (!BinaryTypes.ContainsKey(Path.GetExtension(file.FileName)))
+            throw new DomainException("К траншу прикладывается PDF, JPG или PNG — договор, счёт или акт");
+        Validate(file);
+    }
+
     public DocumentKind Validate(UploadedFile file)
     {
         if (file.Length == 0) throw new DomainException("Файл пустой");

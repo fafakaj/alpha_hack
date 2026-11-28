@@ -339,7 +339,8 @@ public sealed class PilotMetricsService(
         return new DecisionStats(
             decided.Count,
             auto.Count,
-            Share(auto.Count, decided.Count),
+            // Обе доли — от поданных заявок: заявки у аналитика ещё без решения, и доля «от решённых» давала бы 100% рядом с ручным разбором
+            Share(auto.Count, apps.Count),
             approved,
             counter,
             outcome.Count(s => s == ApplicationStatus.Rejected),
@@ -348,7 +349,7 @@ public sealed class PilotMetricsService(
             Timing(auto),
             Timing(manual),
             manualReviewed,
-            // Доля ручного разбора — от поданных заявок, как в бизнес-модели (нагрузка на аналитиков)
+            // Доля ручного разбора — от поданных, как в бизнес-модели (нагрузка на аналитиков)
             Share(manualReviewed, apps.Count));
     }
 

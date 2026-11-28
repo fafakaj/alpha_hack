@@ -5,9 +5,13 @@ import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../../shared/domain/money';
 import { personaById } from '../../shared/domain/personas';
 import { productById } from '../../shared/domain/products';
-import { TRACKER_STAGES, stageOf } from '../../shared/domain/status';
+import { NOT_SENT, TRACKER_STAGES, stageOf } from '../../shared/domain/status';
+import type { AppStatus } from '../../shared/domain/types';
+
 import { useStore } from '../../shared/state/store';
 import { CompanyIcon } from '../../shared/ui/Glyph';
+
+const DECIDED: AppStatus[] = ['APPROVED', 'COUNTER_OFFER', 'REJECTED'];
 
 export function Backoffice() {
   const { applications } = useStore();
@@ -16,13 +20,16 @@ export function Backoffice() {
   const sorted = [...applications].sort(
     (a, b) => Number(!!b.delay) - Number(!!a.delay) || Number(b.status === 'MANUAL_REVIEW') - Number(a.status === 'MANUAL_REVIEW') || b.updatedAt - a.updatedAt,
   );
-  const decided = applications.filter((a) => a.decision);
-  const auto = decided.filter((a) => a.decision?.decidedBy === 'auto' && a.status !== 'MANUAL_REVIEW').length;
+  // Как в метриках пилота: доля от поданных; «без человека» — решение конвейера, и заявка ни разу не была у аналитика
+  const submitted = applications.filter((a) => !NOT_SENT.includes(a.status));
+  const auto = submitted.filter(
+    (a) => a.decision?.decidedBy === 'auto' && a.events.some((e) => DECIDED.includes(e.to)) && !a.events.some((e) => e.to === 'MANUAL_REVIEW'),
+  ).length;
   const kpis = [
     { label: 'Всего заявок', value: applications.length },
     { label: 'Ждут аналитика', value: applications.filter((a) => a.status === 'MANUAL_REVIEW').length },
     { label: 'В конвейере', value: applications.filter((a) => ['SUBMITTED', 'VALIDATION', 'ENRICHMENT', 'SCORING'].includes(a.status)).length },
-    { label: 'Решено без человека', value: decided.length ? Math.round((auto / decided.length) * 100) : null, suffix: '%' },
+    { label: 'Решено без человека', value: submitted.length ? Math.round((auto / submitted.length) * 100) : null, suffix: '%' },
   ];
   // Воронка: сколько заявок сейчас на каждом этапе конвейера
   const funnel = TRACKER_STAGES.map((stage, i) => ({ stage, count: applications.filter((a) => stageOf(a) === i).length }));

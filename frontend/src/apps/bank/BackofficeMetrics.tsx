@@ -119,7 +119,7 @@ export function BackofficeMetrics() {
   const attention = m.attention.manualReview + m.attention.needInfo + m.attention.stuck;
   const kpis = [
     { label: 'Заявок в пилоте', value: String(m.applications), note: `решено ${d.decided}` },
-    { label: 'Решено без человека', value: share(d.autoShare), note: `${d.auto} из ${d.decided}` },
+    { label: 'Решено без человека', value: share(d.autoShare), note: `${d.auto} из ${m.applications} поданных` },
     { label: 'Ручной разбор', value: share(d.manualShareOfSubmitted), note: `${d.manualReviewed} из ${m.applications} поданных` },
     { label: 'Время до решения', value: formatDuration(d.time.medianSeconds), note: `медиана · p90 ${formatDuration(d.time.p90Seconds)}` },
     { label: 'Уровень одобрения', value: share(d.approvalRate), note: `одобрено ${d.approved}, контроферт ${d.counterOffers}` },

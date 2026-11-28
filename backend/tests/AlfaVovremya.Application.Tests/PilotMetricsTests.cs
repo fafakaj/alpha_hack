@@ -130,7 +130,8 @@ public class PilotMetricsTests
         Assert.Equal("Кофейни: в ноябре выручка в среднем падает на 10–15%", m.Feed.Cards.Single(c => c.CardId == "n-horeca-winter").Title);
         Assert.Equal(0.5, m.Feed.ClickRate);
 
-        Assert.Equal((2, 1, 0.5, 1, 1), (m.Decisions.Decided, m.Decisions.Auto, m.Decisions.AutoShare!.Value, m.Decisions.Approved, m.Decisions.Rejected));
+        // Доля без человека — от поданных (3), как и ручной разбор
+        Assert.Equal((2, 1, 0.3333, 1, 1), (m.Decisions.Decided, m.Decisions.Auto, m.Decisions.AutoShare!.Value, m.Decisions.Approved, m.Decisions.Rejected));
         Assert.Equal(0.5, m.Decisions.ApprovalRate);
         Assert.True(m.Decisions.AutoTime.MedianSeconds is > 0 and < 60, "автоматическое решение — секунды");
         Assert.True(m.Decisions.ManualTime.MedianSeconds > 3600, "ручное — после часа у аналитика");
@@ -157,6 +158,8 @@ public class PilotMetricsTests
 
         // Доля ручного разбора — от поданных заявок, а не от решённых
         Assert.Equal((1, 0.5), (m.Decisions.ManualReviewed, m.Decisions.ManualShareOfSubmitted!.Value));
+        // Заявка у аналитика ещё не решена — «без человека» не 100%, а 1 из 2 поданных; вместе с ручным разбором — 100%
+        Assert.Equal((1, 0.5), (m.Decisions.Auto, m.Decisions.AutoShare!.Value));
         var offer = radar.Decision!.Offer!;
         Assert.Equal((offer.Amount, offer.Amount), (m.Money.ApprovedVolume, m.Money.DisbursedVolume));
         var radarRate = Assert.Single(m.Money.Rates, r => r.Source == ApplicationSource.Radar);

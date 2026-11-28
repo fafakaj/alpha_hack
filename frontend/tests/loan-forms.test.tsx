@@ -28,7 +28,7 @@ it('J2-R5. После перехода к следующему траншу ст
   fireEvent.click(submit);
   await waitFor(() => expect(screen.getAllByText('Банк недоступен').length).toBeGreaterThan(0));
   expect(request).not.toHaveBeenCalled();
-  const proof = new File(['report'], 'акт.pdf');
+  const proof = new File(['%PDF-1.4 report'], 'акт.pdf');
   fireEvent.change(screen.getByLabelText('Траты транша 1'), { target: { files: [proof] } });
   await screen.findByText('Документ загружен');
   expect(upload).toHaveBeenCalledWith('company', 'loan-1', 1, 'USAGE_PROOF', proof);
@@ -36,6 +36,26 @@ it('J2-R5. После перехода к следующему траншу ст
   await waitFor(() => expect(screen.getAllByText('Добавьте основание').length).toBeGreaterThan(0));
   expect(verify).toHaveBeenLastCalledWith('company', 'loan-1', 2);
   expect(submit.getAttribute('aria-disabled')).toBe('true');
+});
+
+it('Документы транша: неподходящий файл не отправляется, после ошибки можно загрузить правильный', async () => {
+  vi.spyOn(loansApi, 'trancheChecks').mockResolvedValue([]);
+  const upload = vi.spyOn(loansApi, 'uploadTrancheDocument').mockResolvedValue(details);
+  render(<TranchesPanel {...props} details={{ ...details, tranches: [tranche(1, 'PLANNED')] }} />);
+  const input = screen.getByLabelText('Основание: Счёт');
+  for (const [file, error] of [
+    [new File(['date;amount'], 'счёт.csv'), /Неподходящий формат/],
+    [new File(['not a pdf'], 'счёт.pdf'), /не похоже на PDF/],
+    [new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'счёт.pdf'), /больше 5 МБ/],
+  ] as const) {
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByText(error);
+    expect(upload).not.toHaveBeenCalled();
+  }
+  const valid = new File(['%PDF-1.4 invoice'], 'счёт.pdf');
+  fireEvent.change(input, { target: { files: [valid] } });
+  await screen.findByText('Документ загружен');
+  expect(upload).toHaveBeenCalledExactlyOnceWith('company', 'loan-1', 1, 'BASIS', valid);
 });
 
 it('J3-R11. Овердрафт сохраняет сумму и ключ операции после обрыва связи', async () => {
