@@ -35,6 +35,7 @@
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
+| `GET /agent/agreement` |  |  | ✅ |  |  |  |
 | `GET /agent/applications` |  |  | ✅ |  |  |  |
 | `GET /agent/clients` |  |  | ✅ |  |  |  |
 | `GET /agent/clients/{inn}/` |  |  | ✅ |  |  |  |
@@ -88,6 +89,7 @@
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
+| `GET /backoffice/agents` |  |  |  | ✅ |  | ✅ |
 | `GET /backoffice/applications` |  |  |  | ✅ |  |  |
 | `GET /backoffice/applications/attention` |  |  |  | ✅ |  |  |
 | `GET /backoffice/applications/{id:guid}` |  |  |  | ✅ |  |  |

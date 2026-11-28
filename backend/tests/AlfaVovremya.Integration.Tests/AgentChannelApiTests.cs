@@ -353,7 +353,7 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
 
     private static readonly (string Method, string Path)[] AgentMethods =
     [
-        ("GET", "me"), ("GET", "tasks"), ("GET", "clients"), ("POST", "mandates"), ("GET", "applications"), ("GET", "commissions"), ("GET", "notifications"),
+        ("GET", "me"), ("GET", "tasks"), ("GET", "clients"), ("POST", "mandates"), ("GET", "applications"), ("GET", "commissions"), ("GET", "agreement"), ("GET", "notifications"),
         ("POST", "clients/{1}/recommendations"), ("POST", "clients/{1}/simulations"), ("POST", "clients/{1}/applications"),
         ("GET", "clients/{1}/applications/{0}"), ("PUT", "clients/{1}/applications/{0}"), ("GET", "clients/{1}/applications/{0}/hint"), ("POST", "clients/{1}/applications/{0}/send"),
         ("POST", "clients/{1}/applications/{0}/documents"), ("POST", "clients/{1}/applications/{0}/cancel"),

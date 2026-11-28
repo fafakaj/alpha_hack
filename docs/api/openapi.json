@@ -2714,7 +2714,7 @@
         "tags": [
           "Агенты клиента"
         ],
-        "summary": "Доступы агентов: запросы, действующие, отозванные и истёкшие",
+        "summary": "Доступы агентов: запросы, действующие, отозванные и истёкшие — с номером агентского договора банка",
         "parameters": [
           {
             "name": "inn",
@@ -4346,7 +4346,7 @@
         "tags": [
           "Агент"
         ],
-        "summary": "Начисленные вознаграждения агента",
+        "summary": "Начисленные вознаграждения агента и срок выплаты по акту за месяц начисления",
         "responses": {
           "200": {
             "description": "OK",
@@ -12745,6 +12745,139 @@
           }
         ]
       }
+    },
+    "/api/v1/backoffice/agents": {
+      "get": {
+        "tags": [
+          "Бэк-офис"
+        ],
+        "summary": "Агенты банка: агентский договор, налоговый режим, клиенты с доступом и вознаграждение по текущему акту",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackofficeAgentDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/agreement": {
+      "get": {
+        "tags": [
+          "Агент"
+        ],
+        "summary": "Агентский договор с банком: сторона, налоговый режим, ставка, потолок и день выплаты",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAgreementDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -13101,6 +13234,13 @@
             ],
             "format": "int32",
             "default": 1
+          },
+          "payoutDue": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -16208,6 +16348,16 @@
               "string"
             ],
             "format": "double"
+          },
+          "breakdown": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LimitBreakdown"
+              }
+            ]
           }
         }
       },
@@ -18008,7 +18158,8 @@
           "EARLY_REPAYMENT",
           "DRAW",
           "REVERSAL",
-          "ACCOUNT_INCOME"
+          "ACCOUNT_INCOME",
+          "REFUND"
         ]
       },
       "LoanPaymentDto": {
@@ -18448,6 +18599,16 @@
               },
               {
                 "$ref": "#/components/schemas/MandateRenewal"
+              }
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAgreementBriefDto"
               }
             ]
           }
@@ -21997,6 +22158,335 @@
           "AFTER_REVIEW",
           "NOT_ON_THESE_TERMS"
         ]
+      },
+      "AgentAgreementBriefDto": {
+        "required": [
+          "number",
+          "signedOn",
+          "legalName",
+          "inn"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "signedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "inn": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentAgreementDto": {
+        "required": [
+          "number",
+          "signedOn",
+          "legalName",
+          "inn",
+          "ogrnip",
+          "taxRegime",
+          "taxRate",
+          "vatExempt",
+          "rate",
+          "maxAmount",
+          "payoutDay"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "signedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "inn": {
+            "type": "string"
+          },
+          "ogrnip": {
+            "type": "string"
+          },
+          "taxRegime": {
+            "$ref": "#/components/schemas/AgentTaxRegime"
+          },
+          "taxRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "vatExempt": {
+            "type": "boolean"
+          },
+          "rate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "maxAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "payoutDay": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "AgentTaxRegime": {
+        "enum": [
+          "USN_INCOME"
+        ]
+      },
+      "BackofficeAgentDto": {
+        "required": [
+          "agentId",
+          "name",
+          "organization",
+          "agreement",
+          "activeClients",
+          "accruals",
+          "accruedTotal",
+          "currentAct",
+          "currentActPayoutDue"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "agreement": {
+            "$ref": "#/components/schemas/AgentAgreementDto"
+          },
+          "activeClients": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "accruals": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "accruedTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "currentAct": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "currentActPayoutDue": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "LimitBreakdown": {
+        "required": [
+          "ceilings",
+          "binding",
+          "cap",
+          "byTerm",
+          "productAutoLimit",
+          "ownExposure",
+          "autoLimit",
+          "twoSignaturesFrom",
+          "monthlyCfads",
+          "existingPayments",
+          "maxNewPayment",
+          "stressRate",
+          "minDscr"
+        ],
+        "type": "object",
+        "properties": {
+          "ceilings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitCeiling"
+            }
+          },
+          "binding": {
+            "$ref": "#/components/schemas/LimitedBy"
+          },
+          "cap": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "byTerm": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TermLimit"
+            }
+          },
+          "productAutoLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "ownExposure": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "autoLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "twoSignaturesFrom": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "monthlyCfads": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "existingPayments": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "maxNewPayment": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "stressRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "minDscr": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "LimitCeiling": {
+        "required": [
+          "code",
+          "amount",
+          "basis"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/LimitedBy"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "basis": {
+            "type": "string"
+          }
+        }
+      },
+      "TermLimit": {
+        "required": [
+          "termMonths",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "termMonths": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "amount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
       }
     },
     "securitySchemes": {
