@@ -134,9 +134,9 @@ export function Offers() {
           <p className="muted" style={{ marginTop: 0 }}>
             Сейчас предложений нет. Посчитать кредит самостоятельно можно в любой момент.
           </p>
-          <Link className="link" to="/app/simulator">
+          <Button view="secondary" size={48} href="/app/simulator">
             Калькулятор
-          </Link>
+          </Button>
         </div>
       )}
       <section className="card" style={{ marginTop: 16 }}>
