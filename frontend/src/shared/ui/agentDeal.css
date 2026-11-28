@@ -94,10 +94,6 @@
   border: 1px solid var(--line);
   border-radius: 16px;
 }
-.deal-links > li.mine {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 3%, var(--surface));
-}
 .deal-pair {
   color: var(--text-3);
   font-size: 12px;
