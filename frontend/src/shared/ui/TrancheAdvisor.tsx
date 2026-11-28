@@ -16,7 +16,7 @@ export const canSplit = (product: ProductId) => product === 'growth' || product 
 export function useTrancheAdvice(inn: string, product: ProductId, amount: number, termMonths: number, purpose: string, rate: number | undefined, plan: PlannedTranche[] | null, needAllNow = false, fetchAdvice = loansApi.trancheAdvice) {
   const [state, setState] = useState<{ key: string; advice?: TrancheAdvice; error?: string } | null>(null);
   const key = JSON.stringify([inn, product, amount, termMonths, purpose, rate, plan, needAllNow]);
-  const enabled = canSplit(product);
+  const enabled = canSplit(product) && amount > 0 && termMonths > 0;
   useEffect(() => {
     if (!enabled) return;
     let alive = true;

@@ -62,6 +62,8 @@ export interface AvailableAction {
 }
 
 export interface EarlyQuote {
+  businessDate: string;
+  fee: number;
   full: boolean;
   mode: EarlyMode;
   total: number;
@@ -223,8 +225,8 @@ export const loansApi = {
   pay: (inn: string, id: string, amount: number, key: string) =>
     request<LoanDetailsDto>('POST', `/companies/${inn}/loans/${id}/payments`, { amount }, { 'Idempotency-Key': key }),
   quoteEarly: (inn: string, id: string, amount: number | null, mode: EarlyMode) => request<EarlyQuote>('POST', `${loanPath(inn, id)}/early-repayment/quote`, { amount, mode }),
-  repayEarly: (inn: string, id: string, amount: number | null, mode: EarlyMode, expectedTotal: number, key: string) =>
-    request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/early-repayment`, { amount, mode, expectedTotal }, { 'Idempotency-Key': key }),
+  repayEarly: (inn: string, id: string, amount: number | null, mode: EarlyMode, expectedTotal: number, key: string, expectedBusinessDate: string) =>
+    request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/early-repayment`, { amount, mode, expectedTotal, expectedBusinessDate }, { 'Idempotency-Key': key }),
   draw: (inn: string, id: string, amount: number, key: string) => request<LoanDetailsDto>('POST', `${loanPath(inn, id)}/draws`, { amount }, { 'Idempotency-Key': key }),
   previewRestructuring: (inn: string, id: string, graceMonths: number, extendMonths: number) =>
     request<RestructuringPreview>('POST', `${loanPath(inn, id)}/restructurings/preview`, { graceMonths, extendMonths, reason: null }),

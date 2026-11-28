@@ -20,7 +20,7 @@ const WHY_REJECTED = 'Почему мне отказали?';
 export function AssistantPanel() {
   const { persona } = usePersona();
   const { aiModel, applications } = useStore();
-  const rejected = applications.some((a) => a.personaId === persona.id && a.status === 'REJECTED');
+  const rejected = applications.some((a) => a.companyInn === persona.company.inn && a.status === 'REJECTED');
   const suggestions = rejected ? [...SUGGESTIONS, WHY_REJECTED] : SUGGESTIONS;
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);

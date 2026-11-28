@@ -80,6 +80,9 @@ public static class NextSteps
 
         switch (a.Status)
         {
+            case ApplicationStatus.Draft when a.Channel == ApplicationChannel.Direct:
+                return Step(Turn.Client, viewer, StepAction.ConfirmDraft, "Ваш черновик", client: "Проверьте условия и отправьте заявку в банк.",
+                    agent: "Заявку готовит клиент.", bank: "Заявка ещё не отправлена в банк.");
             case ApplicationStatus.Draft when ReturnedComment(a) is { } comment:
                 return Step(Turn.Agent, viewer, StepAction.FixDraft, "Клиент вернул заявку",
                     client: "Агент исправит условия и отправит заявку снова.",

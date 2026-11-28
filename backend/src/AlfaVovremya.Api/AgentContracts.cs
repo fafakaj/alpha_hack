@@ -11,7 +11,7 @@ public sealed record AgentMandateRequest(string Inn, MandateRights[]? Rights, in
 
 public sealed record AgentDraftRequest(ProductCode Product, decimal Amount, int TermMonths, string? Purpose,
     bool Collateral, bool Umbrella, CollateralType? CollateralType = null, decimal? CollateralValue = null,
-    IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null)
+    IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null, int? ExpectedRevision = null)
 {
     public DraftTerms Terms() => new(Product, Amount, TermMonths, Purpose ?? "", Collateral, Umbrella,
         PledgeInput.From(CollateralType, CollateralValue), Tranches, TrancheAdvice, OfferId);

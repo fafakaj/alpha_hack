@@ -190,8 +190,8 @@ export function Landing() {
             <a href="/app/start" className="btn red big">
               Попробовать как предприниматель <ArrowIcon size={20} />
             </a>
-            <a href="#how" className="btn ghost big">
-              Как это работает
+            <a href="/agent/" className="btn ghost big">
+              Кабинет агента
             </a>
           </div>
           <div className="hero-stats">

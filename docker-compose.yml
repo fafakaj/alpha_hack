@@ -109,7 +109,8 @@ services:
       target: mock-external
     environment:
       # Новая компания с верным ИНН регистрируется: профиль синтетический (J16-R5)
-      Seed__Synthesize: "true"
+      Seed__Synthesize: ${VITE_DEMO:-true}
+      Seed__SyntheticBankClient: ${DEMO_SYNTHETIC_CLIENTS:-${VITE_DEMO:-true}}
     mem_limit: 256m
     read_only: true
     security_opt: ["no-new-privileges:true"]
@@ -162,6 +163,8 @@ services:
       # Сброс и сбои требуют роль аналитика; синтетическую выписку может скачать клиент.
       Demo__AllowReset: ${DEMO_ALLOW_RESET:-false}
       Demo__AllowStatement: "true"
+      Demo__Enabled: ${VITE_DEMO:-true}
+      Demo__SyntheticClients: ${DEMO_SYNTHETIC_CLIENTS:-${VITE_DEMO:-true}}
       # Прогон e2e в несколько потоков идёт с одного адреса: там лимиты выше (tests/e2e/README.md)
       RateLimits__SubmissionsPerMinute: ${RATE_SUBMISSIONS:-20}
       RateLimits__LoginPerMinute: ${RATE_LOGIN:-10}

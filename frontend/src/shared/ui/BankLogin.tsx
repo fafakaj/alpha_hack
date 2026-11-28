@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 
 /** Вход аналитика: без него бэк-офис (очередь, снимки БКИ, решения) недоступен. Демо-учётка подписана под формой */
 export function BankLogin({ onLogin }: { onLogin: (login: string, password: string) => Promise<void> }) {
-  const [login, setLogin] = useState('analyst');
+  const [login, setLogin] = useState(import.meta.env.VITE_DEMO === 'true' ? 'analyst' : '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -12,6 +12,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy || !login.trim() || !password) return;
     setBusy(true);
     setError(null);
     try {
@@ -37,12 +38,12 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
             {showPassword ? 'Скрыть пароль' : 'Показать пароль'}
           </button>}
         />
-        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login ? 'Введите логин' : !password ? 'Введите пароль' : null}>
+        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
           Войти
         </GatedButton>
-        <p className="small muted">
+        {import.meta.env.VITE_DEMO === 'true' && <p className="small muted">
           Демо-стенд: логин <b>analyst</b>, пароль <b>alfa-demo</b> (задаются в .env). В банке здесь будет единый вход сотрудника (OIDC).
-        </p>
+        </p>}
       </form>
     </main>
   );

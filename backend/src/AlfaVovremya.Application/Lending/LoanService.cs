@@ -114,10 +114,10 @@ public sealed class LoanService(
     public async Task<EarlyRepaymentQuote> QuoteEarlyAsync(string inn, Guid id, decimal? amount, EarlyRepaymentMode mode, CancellationToken ct) =>
         (await GetOwnedAsync(inn, id, ct)).QuoteEarlyRepayment(amount, mode);
 
-    public async Task<Loan> RepayEarlyAsync(string inn, Guid id, decimal? amount, EarlyRepaymentMode mode, decimal expectedTotal, string actor, string? idempotencyKey, CancellationToken ct)
+    public async Task<Loan> RepayEarlyAsync(string inn, Guid id, decimal? amount, EarlyRepaymentMode mode, decimal expectedTotal, string actor, string? idempotencyKey, CancellationToken ct, DateOnly? expectedBusinessDate = null)
     {
         var key = ClientKey(idempotencyKey);
-        return await WithSignalsAsync(await ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.RepayEarly(amount, mode, expectedTotal, Owner(inn, actor), clock.GetUtcNow(), key), ct), ct);
+        return await WithSignalsAsync(await ChangeAsync(() => GetOwnedAsync(inn, id, ct), loan => loan.RepayEarly(amount, mode, expectedTotal, Owner(inn, actor), clock.GetUtcNow(), key, expectedBusinessDate), ct), ct);
     }
 
     public async Task<Loan> DrawAsync(string inn, Guid id, decimal amount, string actor, string? idempotencyKey, CancellationToken ct)

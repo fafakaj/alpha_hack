@@ -15,7 +15,7 @@ import { IconTile, type GlyphIcon } from '../../shared/ui/Glyph';
 import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { AnimatedNumber } from '../../shared/ui/Motion';
 import { OverdraftCost, overdraftCostLine } from '../../shared/ui/OverdraftCost';
-import { applyChoices, clamp, counterOfferHint, draftFor, sliderStep, sliderTop, validValue, type Draft } from '../../shared/domain/calculator';
+import { applyChoices, clamp, counterOfferHint, draftFor, sliderStep, parseCreditValue, type Draft } from '../../shared/domain/calculator';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { allProducts, productById } from '../../shared/domain/products';
 import type { Alternative, Decision, ProductId } from '../../shared/domain/types';
@@ -52,7 +52,7 @@ export function Simulator() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { persona } = usePersona();
-  const initialProduct = (params.get('product') as ProductId) || persona.demoRequest.productId;
+  const initialProduct = allProducts().find(p => p.id === params.get('product'))?.id ?? persona.demoRequest.productId;
   const [productId, setProductId] = useState<ProductId>(initialProduct);
   const product = productById(productId);
   // Поле может временно выходить за границы, пока клиент печатает; в расчёт идут только допустимые значения
@@ -65,12 +65,17 @@ export function Simulator() {
   }));
   const { amount: amountInput, term: termInput } = draftFor(drafts, product, persona.demoRequest);
   const setDraft = (patch: Partial<Draft>) => setDrafts((all) => ({ ...all, [productId]: { ...draftFor(all, product, persona.demoRequest), ...patch } }));
-  const setAmountInput = (value: number | '') => setDraft({ amount: value });
-  const setTermInput = (value: number | '') => setDraft({ term: value });
-  const amount = validValue(amountInput, product.minAmount, product.maxAmount);
-  const term = validValue(termInput, product.minTerm, product.maxTerm);
+  const setAmountInput = (value: number | string) => setDraft({ amount: value });
+  const setTermInput = (value: number | string) => setDraft({ term: value });
+  const enteredAmount = parseCreditValue(amountInput, product.minAmount, product.maxAmount, true);
+  const enteredTerm = parseCreditValue(termInput, product.minTerm, product.maxTerm);
+  const amountError = enteredAmount === null ? `Введите сумму от ${formatRubShort(product.minAmount)} до ${formatRubShort(product.maxAmount)}, максимум две цифры после запятой` : undefined;
+  const termError = enteredTerm === null ? `Введите целое число от ${product.minTerm} до ${product.maxTerm}` : undefined;
+  const termsError = amountError ?? termError;
+  const amount = enteredAmount ?? 0;
+  const term = enteredTerm ?? 0;
   const [umbrella, setUmbrella] = useState(params.get('umbrella') === '1');
-  const [collateral, setCollateral] = useState(product.collateral === 'required');
+  const [collateral, setCollateral] = useState(product.collateral === 'required' || params.get('collateral') === '1');
   // Оценка залога: из ссылки, иначе из демо-сценария компании. Без неё сервер не ограничит сумму залогом
   const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
@@ -84,6 +89,7 @@ export function Simulator() {
   }, [activeOverdraft, defaultChecked]);
 
   const pick = (id: ProductId) => {
+    setDefaultChecked(true);
     const p = productById(id);
     setProductId(id);
     setCollateral(p.collateral === 'required');
@@ -94,11 +100,13 @@ export function Simulator() {
   };
 
   // Решение считает только API — тот же движок, что и конвейер заявки. Пока идёт пересчёт, показываем прошлый ответ
-  const { decision, decisionProduct, fresh, offline, rejected } = useSimulation(persona.company.inn, { productId, amount, termMonths: term, collateral, umbrella, pledge: fullPledge });
+  const sim = useSimulation(persona.company.inn, { productId, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, !termsError);
+  const { offline, rejected } = sim;
+  const decision = termsError ? undefined : sim.decision;
+  const fresh = !termsError && sim.fresh;
   // Клиент другого банка: отказ по отраслевой оценке потока — не окончательный, конвейер попросит выписку
   const needsStatementOnly = decision?.needsStatement === true && decision.outcome === 'REJECTED';
-  // Верх шкалы — лимит клиента на этих условиях; расчёт прошлого продукта для неё не годится
-  const top = sliderTop(product, decisionProduct === productId ? decision?.limit : undefined);
+  const top = product.maxAmount;
   const tranche = useTrancheAdvice(persona.company.inn, productId, amount, term, persona.demoRequest.productId === productId ? persona.demoRequest.purpose : product.purposes[0], decision?.offer?.rate, null);
   const fixedTerm = product.minTerm === product.maxTerm;
 
@@ -134,20 +142,22 @@ export function Simulator() {
             block
             size={56}
             label="Сумма"
+            money
+            error={amountError}
             valueText={formatRub(amount)}
-            value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
-            sliderValue={Math.min(amount, top)}
+            value={typeof amountInput === 'number' ? amountInput.toLocaleString('ru-RU') : amountInput}
+            sliderValue={enteredAmount ?? undefined}
             min={product.minAmount}
             max={top}
             step={sliderStep(top)}
             rightAddons="₽"
             steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
-            onChange={(_, { value }) => setAmountInput(value)}
-            onBlur={() => setAmountInput(amount)}
+            onValueChange={value => setAmountInput(value)}
+
           />
-          {top < product.maxAmount && (
+          {fresh && decision && decision.limit > 0 && decision.limit < top && (
             <p className="calc-limit-note">
-              Вам доступно до {formatRubShort(top)}. Максимум продукта — {formatRubShort(product.maxAmount)}: сумму больше лимита можно ввести в поле, банк ответит, что
+              Предварительный лимит банка — {formatRubShort(decision.limit)}. Максимум продукта — {formatRubShort(product.maxAmount)}: сумму больше лимита можно ввести в поле, банк ответит, что
               предложит.
             </p>
           )}
@@ -165,14 +175,15 @@ export function Simulator() {
               label="Срок"
               valueText={`${term} мес.`}
               value={termInput}
-              sliderValue={term}
+              error={termError}
+              sliderValue={enteredTerm ?? undefined}
               min={product.minTerm}
               max={product.maxTerm}
-              step={6}
+              step={1}
               rightAddons="мес."
               steps={[`${product.minTerm} мес.`, `${product.maxTerm} мес.`]}
-              onChange={(_, { value }) => setTermInput(value)}
-              onBlur={() => setTermInput(term)}
+              onValueChange={value => setTermInput(value)}
+
             />
           )}
 
@@ -207,7 +218,7 @@ export function Simulator() {
         <aside className={`card calc-summary ${fresh ? '' : 'stale'}`} aria-live="polite">
           {!decision ? (
             <p className="muted" role={rejected ? 'alert' : undefined}>
-              {rejected ?? (offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…')}
+              {termsError ?? rejected ?? (offline ? 'Нет связи с сервером банка — решение посчитать нельзя.' : 'Считаем решение…')}
             </p>
           ) : (
             <>
@@ -294,7 +305,7 @@ export function Simulator() {
                     disabled={!fresh}
                     onClick={() =>
                       navigate(
-                        `/app/apply/${productId}?amount=${c.amount}&term=${c.termMonths}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}${pledgeParams(fullPledge)}&source=simulator`,
+                        `/app/apply/${productId}?amount=${c.amount}&term=${c.termMonths}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}${pledgeParams(fullPledge)}${params.get('offer') && productId === params.get('product') && c.amount === Number(params.get('amount')) && c.termMonths === Number(params.get('term')) && collateral === (params.get('collateral') === '1') && !umbrella ? '&source=bank_offer&offer=' + encodeURIComponent(params.get('offer')!) : '&source=simulator'}`,
                       )
                     }
                   >

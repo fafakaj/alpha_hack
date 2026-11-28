@@ -164,7 +164,17 @@ public sealed class LoanApplication : AggregateRoot
     public uint Version { get; private set; }
 
     /// <summary>Клиент видит заявку, если она ушла в банк или агент хотя бы раз отправил её клиенту.</summary>
-    public bool VisibleToClient => SubmittedAt is not null || _history.Any(h => h.To == ApplicationStatus.AwaitingClient);
+    public bool VisibleToClient
+    {
+        get
+        {
+            if (SubmittedAt is not null || Channel == ApplicationChannel.Direct) return true;
+            if (Status == ApplicationStatus.AwaitingClient) return true;
+            var sent = _history.Where(h => h.To == ApplicationStatus.AwaitingClient).Max(h => (DateTimeOffset?)h.At);
+            return sent.HasValue && (Status != ApplicationStatus.Draft ||
+                !_history.Any(h => h.At >= sent.Value && h.Role == ActorRole.Agent && h.To == ApplicationStatus.Draft));
+        }
+    }
 
     public IReadOnlyList<ApplicationEvent> History => _history;
     public IReadOnlyList<ApplicationDocument> Documents => _documents;
@@ -211,7 +221,8 @@ public sealed class LoanApplication : AggregateRoot
         string? idempotencyKey,
         DateTimeOffset now,
         Pledge? pledge = null,
-        IReadOnlyList<PlannedTranche>? tranches = null)
+        IReadOnlyList<PlannedTranche>? tranches = null,
+        Guid? bankOfferId = null)
     {
         var catalogProduct = ProductCatalog.Get(product);
         catalogProduct.EnsureTermsAllowed(amount, termMonths);
@@ -222,6 +233,7 @@ public sealed class LoanApplication : AggregateRoot
             Id = Guid.CreateVersion7(now),
             CompanyInn = companyInn.Value,
             Source = source,
+            BankOfferId = bankOfferId,
             Consents = consents,
             Status = ApplicationStatus.Submitted,
             CreatedAt = now,
@@ -293,6 +305,30 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>
     /// Агент меняет условия. Заявка, уже отправленная клиенту, возвращается в черновик: клиент не подтвердит то, чего не видел.
     /// </summary>
+    public static LoanApplication CreateClientDraft(Inn inn, Guid id, DraftTerms terms, ApplicationSource source, string actor, DateTimeOffset now)
+    {
+        var draft = new LoanApplication { Id = id, CompanyInn = inn.Value, Channel = ApplicationChannel.Direct,
+            Status = ApplicationStatus.Draft, Source = source, DraftRevision = 1, BankOfferId = terms.OfferId,
+            CreatedAt = now, UpdatedAt = now };
+        draft.ApplyTerms(terms);
+        draft.Log(new ApplicationEvent(now, null, ApplicationStatus.Draft, actor, "Клиент сохранил черновик", ActorRole.Client, draft.ClientId));
+        if (terms.TrancheAdvice is { } advice) draft.RecordTrancheAdvice(advice, draft.Client(actor), now);
+        return draft;
+    }
+
+    public void EditClientDraft(int revision, DraftTerms terms, string actor, DateTimeOffset now)
+    {
+        if (Channel != ApplicationChannel.Direct || Status != ApplicationStatus.Draft || DraftRevision != revision)
+            throw new StaleVersionException("Черновик изменился. Проверьте текущую редакцию.");
+        if (terms.OfferId != BankOfferId) throw new DomainException("Источник черновика нельзя изменить");
+        ApplyTerms(terms);
+        DraftRevision++;
+        UpdatedAt = now;
+        TrancheAdvice = null;
+        Log(new ApplicationEvent(now, Status, Status, actor, "Клиент изменил условия", ActorRole.Client, ClientId));
+        if (terms.TrancheAdvice is { } advice) RecordTrancheAdvice(advice, Client(actor), now);
+    }
+
     public void UpdateDraft(AgentRef agent, DraftTerms terms, DateTimeOffset now)
     {
         EnsureOwnAgent(agent);
@@ -348,7 +384,12 @@ public sealed class LoanApplication : AggregateRoot
     /// <param name="revision">Редакция, которую клиент видел на экране. Другая — 409: агент успел изменить условия.</param>
     public void ConfirmByClient(ConsentSet consents, int revision, string actor, DateTimeOffset now)
     {
-        EnsureSeenByClient(revision);
+        if (Channel == ApplicationChannel.Direct)
+        {
+            if (DraftRevision == 0) throw new DomainException("Заявка уже отправлена в банк");
+            if (Status != ApplicationStatus.Draft || DraftRevision != revision) throw new StaleVersionException("Проверьте актуальную редакцию черновика");
+        }
+        else EnsureSeenByClient(revision);
         if (!consents.CoversSubmission)
             throw new DomainException("Для отправки заявки нужны согласия на запрос в БКИ, обработку ПДн и получение данных ФНС");
         Consents = consents;
@@ -501,15 +542,16 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>Документ загружает клиент или агент с доступом к клиенту — автор виден в журнале.</summary>
     public void AttachDocument(ApplicationDocument document, Author author, DateTimeOffset now)
     {
-        var agentDraft = Status == ApplicationStatus.Draft && author.Role == ActorRole.Agent && author.Id == AgentId;
-        if (!agentDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
+        var editableDraft = Status == ApplicationStatus.Draft && (author.Role == ActorRole.Agent && author.Id == AgentId ||
+            author.Role == ActorRole.Client && Channel == ApplicationChannel.Direct);
+        if (!editableDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
             throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
         if (_documents.Count >= 20)
             throw new DomainException("Слишком много документов в заявке");
         // Документы просил аналитик — заявка возвращается к нему; просила проверка полноты — снова на конвейер
         var backTo = InfoRequest is { ByAnalyst: true } ? ApplicationStatus.ManualReview : ApplicationStatus.Validation;
         _documents.Add(document);
-        if (agentDraft) DraftRevision++;
+        if (editableDraft) DraftRevision++;
         UpdatedAt = now;
         if (Status == ApplicationStatus.NeedInfo)
             MoveTo(backTo, author, $"Загружен документ: {document.FileName}", now);
@@ -598,6 +640,8 @@ public sealed class LoanApplication : AggregateRoot
             return;
         }
         // Клиент увидит этот текст в карточке заявки и в ленте: шаблон «нужны документы» не говорит, что загрузить
+        if (comment?.Length > 500) throw new DomainException("Комментарий — до 500 символов");
+        if (verdict == UnderwriterVerdict.Reject && string.IsNullOrWhiteSpace(comment)) throw new DomainException("Укажите причину отказа");
         if (verdict == UnderwriterVerdict.RequestInfo && string.IsNullOrWhiteSpace(comment))
             throw new DomainException("Напишите клиенту, какие документы нужны");
         // Сначала проверяем условия: на вторую подпись не должно уйти решение, которое политика не пропустит
@@ -819,8 +863,11 @@ public sealed class LoanApplication : AggregateRoot
     /// Запись в журнал. Несколько событий одного действия (вторая подпись и одобрение) получают одно и то же «сейчас» —
     /// время чуть сдвигается, чтобы журнал читался в порядке событий и после загрузки из БД.
     /// </summary>
-    private void Log(ApplicationEvent e) =>
-        _history.Add(_history.Count > 0 && e.At <= _history[^1].At ? e with { At = _history[^1].At.AddTicks(10) } : e);
+    private void Log(ApplicationEvent e)
+    {
+        var last = _history.Max(h => (DateTimeOffset?)h.At);
+        _history.Add(last.HasValue && e.At <= last.Value ? e with { At = last.Value.AddTicks(10) } : e);
+    }
 
     private void EnsureStatus(ApplicationStatus expected)
     {

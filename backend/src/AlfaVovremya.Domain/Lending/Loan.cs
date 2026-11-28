@@ -299,7 +299,7 @@ public sealed partial class Loan
     public LoanOperation Pay(decimal amount, LoanActor actor, DateTimeOffset now, string? idempotencyKey = null)
     {
         if (idempotencyKey is not null && _operations.FirstOrDefault(o => o.IdempotencyKey == idempotencyKey) is { } done)
-            return done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для платежа на другую сумму");
+            return done.Kind == LoanOperationKind.Payment && done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для платежа на другую сумму");
         if (Status == LoanStatus.Closed) throw new DomainException("Кредит закрыт, платить нечего");
         if (amount <= 0 || amount != LendingPolicy.Round(amount)) throw new DomainException("Сумма платежа — больше нуля и с точностью до копейки");
         if (amount > MaxPayment) throw new DomainException($"Платёж больше всего долга с процентами по графику: можно внести до {MaxPayment:N2} ₽");

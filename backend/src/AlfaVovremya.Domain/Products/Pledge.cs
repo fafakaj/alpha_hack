@@ -29,7 +29,7 @@ public sealed record Pledge(CollateralType Type, decimal Value)
     public string NameAccusative => Type == CollateralType.RealEstate ? "недвижимость" : "оборудование";
 
     public static Pledge Create(CollateralType type, decimal value) =>
-        value is > 0 and <= MaxValue
+        value is >= 1 and <= MaxValue && decimal.Round(value, 2) == value
             ? new Pledge(type, value)
-            : throw new DomainException($"Оценочная стоимость залога — от 1 ₽ до {MaxValue:N0} ₽");
+            : throw new DomainException($"Оценочная стоимость залога — от 1 ₽ до {MaxValue:N0} ₽ с точностью до копейки");
 }

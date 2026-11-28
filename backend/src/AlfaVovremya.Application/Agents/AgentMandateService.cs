@@ -17,12 +17,13 @@ public sealed class AgentMandateService(
     public async Task<AgentMandate> RequestAsync(AgentRef agent, string inn, MandateRights rights, int termDays, CancellationToken ct)
     {
         var company = new Inn(inn);
+        var now = clock.GetUtcNow();
+        var mandate = AgentMandate.Request(agent, company, rights, termDays, now);
         _ = await gateway.FindRegistrationAsync(company.Value, ct) ?? throw new NotFoundException($"Компания с ИНН {company} не найдена в реестре");
         // Агентский канал — для действующих клиентов банка: привлечение новых в задачу не входит
         if (!(await gateway.GetAccountProfileAsync(company.Value, ct)).HasStatements)
             throw new DomainException("Компания не обслуживается в банке — агент работает только с действующими клиентами");
 
-        var now = clock.GetUtcNow();
         if (await agents.FindOpenMandateAsync(agent.Id, company.Value, ct) is { } open)
         {
             if (open.StatusAt(now) != MandateStatus.Expired) return open;
@@ -30,7 +31,6 @@ public sealed class AgentMandateService(
             open.Expire(now);
             await agents.SaveChangesAsync(ct);
         }
-        var mandate = AgentMandate.Request(agent, company, rights, termDays, now);
         agents.AddMandate(mandate);
         await agents.SaveChangesAsync(ct);
         return mandate;
@@ -54,13 +54,22 @@ public sealed class AgentMandateService(
     public Task<IReadOnlyList<AgentMandate>> ListByCompanyAsync(string inn, CancellationToken ct) =>
         agents.ListMandatesByCompanyAsync(new Inn(inn).Value, ct);
 
-    public async Task<AgentMandate> ConfirmAsync(string inn, Guid id, string actor, CancellationToken ct)
+    public async Task<AgentMandate> ConfirmAsync(string inn, Guid id, string actor, CancellationToken ct, MandateRights? rights = null, int? days = null)
     {
         var mandate = await OwnedAsync(inn, id, ct);
-        mandate.Confirm(actor, clock.GetUtcNow());
+        mandate.Confirm(actor, clock.GetUtcNow(), rights, days);
         await agents.SaveChangesAsync(ct);
         return mandate;
     }
+
+    public Task<AgentMandate> ChangeTermsAsync(string inn, Guid id, MandateRights rights, int? days, string actor, CancellationToken ct) =>
+        agents.WithRevocationLockAsync(id, new Inn(inn).Value, async () =>
+        {
+            var mandate = await OwnedAsync(inn, id, ct);
+            mandate.ChangeTerms(rights, days, actor, clock.GetUtcNow());
+            await agents.SaveChangesAsync(ct);
+            return mandate;
+        }, ct);
 
     /// <summary>Отклонить запрос или отозвать доступ. Неподтверждённые заявки этого агента закрываются вместе с доступом.</summary>
     public Task<AgentMandate> RevokeAsync(string inn, Guid id, string actor, CancellationToken ct)

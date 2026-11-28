@@ -181,6 +181,8 @@ export interface AppEvent {
 export interface ApplicationAgent { name: string; organization: string; revision: number; receivesCommission: boolean }
 
 export interface LoanApplication {
+  draftRevision?: number;
+  offerId?: string;
   agent?: ApplicationAgent;
   id: string;
   /** Человекочитаемый номер «A-1001» */

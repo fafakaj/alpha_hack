@@ -97,7 +97,7 @@ public static class AgentEndpoints
         client.MapPost("/recommendations", async (string inn, RecommendationRequest r, HttpContext http, AgentMandateService mandates, ProductRecommender recommender, CancellationToken ct) =>
         {
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
-            var text = r.Text is { Length: > NeedParser.MaxTextLength } longText ? longText[..NeedParser.MaxTextLength] : r.Text;
+            var text = Endpoints.CheckedText(r.Text, NeedParser.MaxTextLength);
             var result = await recommender.RecommendAsync(inn, new NeedRequest(text, r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct);
             return new AgentRecommendationDto(result.Need, result.Products.Select(p => new AgentProductDto(p.Product, p.Name, p.Eligible, p.Offer)).ToList());
         }).RequireRateLimiting("assistant").WithSummary("Подобрать продукт клиенту по его потребности");
@@ -121,7 +121,7 @@ public static class AgentEndpoints
         app.MapGet("", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
             ApplicationDto.ForAgentAt(await drafts.GetAsync(AgentAuth.Current(http), inn, id, ct), clock.GetUtcNow())).WithSummary("Карточка заявки агента");
         app.MapPut("", async (string inn, Guid id, AgentDraftRequest r, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), ct))).WithSummary("Изменить условия черновика");
+            ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), ct, r.ExpectedRevision))).WithSummary("Изменить условия черновика");
         app.MapPost("/send", async (string inn, Guid id, int? expectedRevision, string? checkToken, bool? acknowledgeWarnings,
             HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             ApplicationDto.ForAgent(await drafts.SendAsync(AgentAuth.Current(http), inn, id, ct, acknowledgeWarnings == true,

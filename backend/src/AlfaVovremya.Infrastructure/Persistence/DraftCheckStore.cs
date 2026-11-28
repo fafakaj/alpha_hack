@@ -25,7 +25,7 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
     public static async Task TrackDraftsAsync(AppDbContext db, List<OutboxMessage> work, CancellationToken ct)
     {
         var changed = db.ChangeTracker.Entries<LoanApplication>()
-            .Where(e => e.Entity.Channel == ApplicationChannel.Agent && e.Entity.Status == ApplicationStatus.Draft &&
+            .Where(e => e.Entity.Status == ApplicationStatus.Draft &&
                 (e.State == EntityState.Added || e.Property(a => a.DraftRevision).IsModified))
             .ToList();
         foreach (var entry in changed)
@@ -33,11 +33,19 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
             var draft = entry.Entity;
             if (entry.State != EntityState.Added)
             {
-                var oldRows = await db.DraftChecks.Where(c => c.ApplicationId == draft.Id &&
-                    c.Revision != draft.DraftRevision && c.Status != CheckStatus.Superseded).ToListAsync(ct);
-                foreach (var old in oldRows) old.Status = CheckStatus.Superseded;
+                var previous = db.DraftChecks.Where(c => c.ApplicationId == draft.Id &&
+                    c.Revision != draft.DraftRevision && c.Status != CheckStatus.Superseded);
+                if (db.Database.IsNpgsql())
+                {
+                    // Один UPDATE в транзакции редакции. Worker мог завершить проверку между чтением и сохранением.
+                    await previous.ExecuteUpdateAsync(update => update.SetProperty(c => c.Status, CheckStatus.Superseded), ct);
+                }
+                else
+                {
+                    foreach (var old in await previous.ToListAsync(ct)) old.Status = CheckStatus.Superseded;
+                }
             }
-            foreach (var gate in DraftGates.Types.Keys)
+            foreach (var gate in DraftGates.For(draft.Channel))
             {
                 var row = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = gate };
                 db.DraftChecks.Add(row);
@@ -88,7 +96,7 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
             c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded) &&
             (c.FinishedAt < now.AddDays(-1) || retry && c.Status is (CheckStatus.Warning or CheckStatus.Blocked or CheckStatus.Failed)))
             .ToList();
-        foreach (var code in DraftGates.Types.Keys.Except(rows.Select(c => c.Gate)))
+        foreach (var code in DraftGates.For(draft.Channel).Except(rows.Select(c => c.Gate)))
         {
             var missing = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = code };
             db.DraftChecks.Add(missing);

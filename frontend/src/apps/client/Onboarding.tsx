@@ -6,19 +6,12 @@ import { GatedNativeButton } from '../../shared/access/Gated';
 import { consentsReason, innReason, requiredText } from '../../shared/domain/reasons';
 import { Consent } from '../../shared/ui/Consent';
 import { ArrowIcon, ShieldIcon } from '../../shared/ui/Icons';
-import { PERSONAS } from '../../shared/domain/personas';
+import { PERSONAS, companyPersona, rememberCompany } from '../../shared/domain/personas';
 import type { Persona } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 
-const K10 = [2, 4, 10, 3, 5, 9, 4, 6, 8];
-const K11 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
-const K12 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
-
-/** Та же проверка контрольной суммы ИНН, что и в домене бэкенда (Inn.cs) */
 export function isValidInn(v: string): boolean {
-  if (!/^\d{10}$|^\d{12}$/.test(v)) return false;
-  const digit = (k: number[]) => (k.reduce((s, w, i) => s + w * Number(v[i]), 0) % 11) % 10;
-  return v.length === 10 ? digit(K10) === Number(v[9]) : digit(K11) === Number(v[10]) && digit(K12) === Number(v[11]);
+  return innReason(v) === null;
 }
 
 const ROLES = ['Владелец', 'Генеральный директор', 'Финансовый директор', 'Бухгалтер'];
@@ -29,10 +22,10 @@ type Lookup = 'idle' | 'loading' | 'done' | 'failed';
 
 export function Onboarding() {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
   const { login } = useStore();
   const [step, setStep] = useState(0);
-  const [inn, setInn] = useState('');
+  const [inn, setInn] = useState(() => new URLSearchParams(search).get('inn') ?? '');
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>('idle');
   const [persona, setPersona] = useState<Persona | null>(null);
@@ -60,7 +53,7 @@ export function Onboarding() {
   }, [lookup]);
 
   const find = (value = inn, demo = false) => {
-    const clean = value.replace(/\D/g, '');
+    const clean = value.replace(/\s/g, '');
     setInn(clean);
     setError(null);
     setAuthError(null);
@@ -69,17 +62,13 @@ export function Onboarding() {
       setError('Проверьте ИНН: 10 цифр для компании или 12 для ИП, контрольная сумма не сходится');
       return;
     }
-    const found = PERSONAS.find((p) => p.company.inn === clean);
-    if (!found) {
-      setError('Не нашли компанию в реестре. В демо-версии доступны 5 синтетических компаний — выберите одну ниже');
-      return;
-    }
+    const found = PERSONAS.find((p) => p.company.inn === clean) ?? companyPersona(clean);
     setPersona(found);
     setName(found.user.name);
     setRole(ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
     setMode('login');
     // Кнопка демо-компании входит сама: жюри ничего не вводит
-    if (demo) void enter(found, 'login', DEMO_PASSWORD);
+    if (demo && import.meta.env.VITE_DEMO === 'true') void enter(found, 'login', DEMO_PASSWORD);
     else setPassword('');
   };
 
@@ -103,10 +92,21 @@ export function Onboarding() {
     setProfile(null);
     setLookup('loading');
     try {
-      setProfile(await api.companyProfile(found.company.inn));
+      const loaded = await api.companyProfile(found.company.inn);
+      setProfile(loaded);
+      if (found.id.startsWith('company-')) {
+        const r = loaded.registration;
+        const resolved: Persona = {...found, shortName: r.name, hasStatements: loaded.bankSeesTurnover,
+          company: {...found.company, ...r, form: r.form === 'ИП' ? 'ИП' : 'ООО', industry: r.industry.toLowerCase() as Persona['company']['industry']}};
+        rememberCompany(resolved);
+        setPersona(resolved);
+      }
       setLookup('done');
     } catch {
-      setLookup('failed'); // API недоступно — показываем данные из локального справочника
+      if (found.id.startsWith('company-')) {
+        setLookup('idle');
+        setAuthError('Профиль компании не загрузился. Повторите вход.');
+      } else setLookup('failed');
     }
   };
 
@@ -152,8 +152,8 @@ export function Onboarding() {
               <label htmlFor="ob-inn" className="inn-label">
                 ИНН компании или ИП
               </label>
-              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} aria-invalid={error ? true : undefined} value={inn} maxLength={12} onChange={(e) => {
-                setInn(e.target.value.replace(/\D/g, ''));
+              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} aria-invalid={error ? true : undefined} value={inn} maxLength={24} onChange={(e) => {
+                setInn(e.target.value.replace(/\s/g, ''));
                 setPersona(null);
               }} disabled={searching} />
               <GatedNativeButton className="btn red" disabled={searching} reason={innReason(inn)}>
@@ -187,10 +187,10 @@ export function Onboarding() {
                 <p className="small muted" id="ob-password-hint" style={{ margin: 0 }}>
                   {mode === 'login' ? (
                     <>
-                      Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}
-                      <button type="button" className="link-btn" onClick={() => setMode('register')}>
+                      {import.meta.env.VITE_DEMO === 'true' && <>Демо-пароль: <b>{DEMO_PASSWORD}</b>. </>}
+                      {!persona.id.startsWith('company-') && <button type="button" className="link-btn" onClick={() => setMode('register')}>
                         Кабинета ещё нет — создать
-                      </button>
+                      </button>}
                     </>
                   ) : (
                     <button type="button" className="link-btn" onClick={() => setMode('login')}>
@@ -230,7 +230,7 @@ export function Onboarding() {
                 </li>
               </ul>
             ) : (
-              <div className="demo-inns">
+              import.meta.env.VITE_DEMO === 'true' && <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
                 {PERSONAS.map((p) => (
                   <button key={p.id} type="button" onClick={() => find(p.company.inn, true)}>

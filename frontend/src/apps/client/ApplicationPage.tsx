@@ -1,9 +1,11 @@
 import { Button } from '@alfalab/core-components/button';
 import { Checkbox } from '@alfalab/core-components/checkbox';
 import { Typography } from '@alfalab/core-components/typography';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../../shared/api/client';
+import { DocumentUpload } from '../../shared/ui/DocumentUpload';
+import { OwnDraftPanel } from './OwnDraftPanel';
 import { DraftConfirmation } from './ClientAgents';
 import { Alternatives, DecisionPassport, RiskStats, outcomeTitle } from '../../shared/ui/DecisionPassport';
 import { GatedButton } from '../../shared/access/Gated';
@@ -192,49 +194,12 @@ function Explain({ applicationId, inn }: { applicationId: string; inn: string })
   );
 }
 
-/** Типы и размер — как проверяет сервер (DocumentPolicy): отказ видно сразу, без загрузки */
-const DOCUMENT_TYPES = /\.(pdf|jpe?g|png|txt|csv)$/i;
-const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
-
-/** Аналитик просит документы: его текст — что загрузить, файлы — сканы, фото или выписка */
 function AnalystRequest({ app }: { app: LoanApplication }) {
   const store = useStore();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const upload = (file: File) => {
-    if (!DOCUMENT_TYPES.test(file.name)) return setProblem(`«${file.name}»: подойдёт PDF, JPG или PNG, выписка — выгрузкой 1С (.txt) или CSV`);
-    if (file.size > MAX_DOCUMENT_BYTES) return setProblem(`«${file.name}» больше 5 МБ — сожмите скан или разделите на части`);
-    setProblem(null);
-    void store.uploadDocument(app.id, file).catch(() => undefined);
-  };
-  return (
-    <div className="card">
-      <h3>Аналитик просит документы</h3>
-      <blockquote className="analyst-request">{app.infoRequest!.what}</blockquote>
-      <p className="muted">
-        Загрузите скан или фото — PDF, JPG или PNG до 5 МБ, выписку по счёту — выгрузкой из банк-клиента (1С или CSV). После загрузки заявка вернётся к аналитику.
-      </p>
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png,.txt,.csv"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) upload(f);
-          e.target.value = '';
-        }}
-      />
-      <Button view="accent" size={48} onClick={() => fileRef.current?.click()}>
-        Выбрать файл
-      </Button>
-      {problem && (
-        <p className="small doc-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </div>
-  );
+  return <section className="card"><h3>Аналитик просит документы</h3>
+    <blockquote>{app.infoRequest!.what}</blockquote>
+    <DocumentUpload onUpload={file => store.uploadDocument(app.id, file)} />
+  </section>;
 }
 
 function ActionPanel({ app }: { app: LoanApplication }) {
@@ -242,9 +207,10 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const navigate = useNavigate();
   const d = app.decision;
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+
 
   // Заявку готовит агент. Кнопки «Подтвердить» и «Вернуть» — задача B6: POST …/confirm и …/return уже есть в API
+  if (app.status === 'DRAFT' && !app.agent) return <OwnDraftPanel key={app.id} app={app} />;
   if (app.status === 'DRAFT') {
     return (
       <div className="card">
@@ -278,24 +244,10 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         <h3>Нужна выписка по расчётному счёту</h3>
         <p className="muted">Вы обслуживаетесь в другом банке, поэтому мы не видим обороты. Загрузите выписку за последние 6 месяцев — выгрузку из банк-клиента в формате 1С (.txt) или CSV. По ней мы посчитаем, сколько денег остаётся бизнесу после расходов.</p>
         <div className="row" style={{ marginTop: 12 }}>
-          {/* Кнопка открывает выбор файла: доступно с клавиатуры, в отличие от label со скрытым input */}
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".txt,.csv"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void store.uploadStatement(app.id, f).catch(() => undefined);
-              e.target.value = '';
-            }}
-          />
-          <Button view="secondary" size={48} onClick={() => fileRef.current?.click()}>
-            Выбрать файл
-          </Button>
-          <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
+          <DocumentUpload statement onUpload={file => store.uploadStatement(app.id, file)} />
+          {import.meta.env.VITE_DEMO === 'true' && <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
             Загрузить демо-выписку
-          </Button>
+          </Button>}
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>
           В целевой версии — импорт оборотов из другого банка по согласию через открытые API.

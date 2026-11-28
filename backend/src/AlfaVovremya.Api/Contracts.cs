@@ -228,11 +228,16 @@ public sealed record ApplicationDto(
     /// Заявка в кабинете клиента: без внутренней оценки банка — в паспорте решения нет балла, PD и грейда,
     /// в журнале вместо них человеческий текст (<see cref="ClientHistory"/>), во второй подписи нет имени сотрудника.
     /// </summary>
+    public int DraftRevision { get; init; }
+    public Guid? OfferId { get; init; }
+
     public static ApplicationDto ForClient(LoanApplication a)
     {
         var dto = From(a);
         return dto with
         {
+            DraftRevision = a.DraftRevision,
+            OfferId = a.BankOfferId,
             Decision = a.Decision is null ? null : DecisionDto.ForClient(a.Decision),
             History = ClientHistory.Of(a),
             PendingDecision = dto.PendingDecision is { } p ? p with { ProposedBy = null, Comment = null } : null,

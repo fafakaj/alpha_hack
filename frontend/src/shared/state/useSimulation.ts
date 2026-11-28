@@ -16,7 +16,7 @@ export interface SimulationRequest {
  * Пока идёт пересчёт, отдаём прошлый ответ (fresh = false); ответ на устаревшие параметры отбрасываем.
  */
 export function useSimulation(inn: string, r: SimulationRequest, enabled = true) {
-  const [remote, setRemote] = useState<{ key: string; productId: ProductId; decision: Decision } | null>(null);
+  const [remote, setRemote] = useState<{ key: string; inn: string; productId: ProductId; decision: Decision } | null>(null);
   const [offline, setOffline] = useState(false);
   // Сервер не принял параметры (422: например, сумма или срок вне границ продукта) — показываем его объяснение
   const [refusal, setRefusal] = useState<{ key: string; detail: string } | null>(null);
@@ -29,7 +29,7 @@ export function useSimulation(inn: string, r: SimulationRequest, enabled = true)
         .simulate(inn, r)
         .then((d) => {
           if (!alive) return;
-          setRemote({ key, productId: r.productId, decision: d });
+          setRemote({ key, inn, productId: r.productId, decision: d });
           setOffline(false);
           setRefusal(null);
         })
@@ -46,7 +46,7 @@ export function useSimulation(inn: string, r: SimulationRequest, enabled = true)
     // Все параметры запроса — в ключе
   }, [key, enabled]);
   return {
-    decision: remote?.decision,
+    decision: remote?.inn === inn && remote.productId === r.productId ? remote.decision : undefined,
     /** К какому продукту относится показанный расчёт */
     decisionProduct: remote?.productId,
     fresh: remote?.key === key,

@@ -31,6 +31,7 @@ public sealed class ClientActiveGate(IBorrowerDataGateway gateway) : IDraftGate
         if (company is null) return GateResult.Block("Компании нет в реестре", "Проверьте ИНН");
         if (company.Status != Domain.Borrowers.RegistryStatus.Active)
             return GateResult.Block("Компания не действует по данным реестра", "Проверьте ИНН");
+        if (draft.Channel == ApplicationChannel.Direct) return GateResult.Ok("Компания действует по данным реестра");
         return (await gateway.GetAccountProfileAsync(draft.CompanyInn, ct)).HasStatements
             ? GateResult.Ok("Действующий клиент банка")
             : GateResult.Block("Банк не видит действующего расчётного счёта компании", "Проверьте ИНН");
@@ -129,8 +130,7 @@ public sealed class OfferMatchGate(IOfferRepository offers, TimeProvider clock) 
     {
         if (draft.BankOfferId is not { } id) return GateResult.Ok("Черновик создан без предложения банка");
         var offer = await offers.FindAsync(id, ct);
-        if (offer is null || offer.CompanyInn != draft.CompanyInn || offer.AgentId != draft.AgentId ||
-            offer.Channel != OfferChannel.Agent || offer.Control)
+        if (offer is null || offer.CompanyInn != draft.CompanyInn || (draft.Channel == ApplicationChannel.Agent ? offer.Channel != OfferChannel.Agent || offer.AgentId != draft.AgentId : offer.Channel == OfferChannel.Agent) || offer.Control)
             return GateResult.Warn("Предложение недоступно", "Сверьте условия с клиентом");
         if (offer.ValidUntil <= clock.GetUtcNow() || offer.Status is not (OfferStatus.Sent or OfferStatus.Viewed))
             return GateResult.Warn("Предложение банка уже не действует", "Сверьте условия с клиентом");

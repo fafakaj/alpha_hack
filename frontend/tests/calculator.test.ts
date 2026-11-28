@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyChoices, counterOfferHint, draftFor, gapCoverageText, sliderStep, sliderTop, validValue } from '../src/shared/domain/calculator';
+import { applyChoices, counterOfferHint, draftFor, gapCoverageText, sliderStep, parseCreditValue } from '../src/shared/domain/calculator';
 import type { CreditProduct, Decision, Offer } from '../src/shared/domain/types';
 
 const product = (p: Partial<CreditProduct>): CreditProduct => ({ id: 'overdraft', minAmount: 100_000, maxAmount: 20_000_000, minTerm: 12, maxTerm: 12, ...p }) as CreditProduct;
@@ -34,8 +34,8 @@ describe('J16, баг 6: сумма заявки = сумме на кнопке'
       ['Подать на 5 млн ₽ — решит аналитик', 5_000_000],
     ]);
   });
-  it('контроферта — одна кнопка с предложенной суммой и сроком', () => {
-    expect(applyChoices(decision({ outcome: 'COUNTER_OFFER', offer: offer(500_000) }), { amount: 600_000, termMonths: 12 })).toMatchObject([{ label: 'Оформить 500 тыс. ₽', amount: 500_000 }]);
+  it('контроферта сохраняет отдельные предложенные и запрошенные условия', () => {
+    expect(applyChoices(decision({ outcome: 'COUNTER_OFFER', offer: offer(500_000) }), { amount: 600_000, termMonths: 12 })).toMatchObject([{ label: 'Оформить 500 тыс. ₽', amount: 500_000 }, { amount: 600_000, termMonths: 12 }]);
     expect(applyChoices(decision({ outcome: 'COUNTER_OFFER', offer: offer(5_000_000, 48) }), { amount: 9_000_000, termMonths: 36 })[0].label).toBe('Оформить 5 млн ₽ на 48 мес.');
   });
   it('одобрено и заявка у аналитика на запрошенную сумму', () => {
@@ -51,12 +51,6 @@ describe('J16, баг 6: сумма заявки = сумме на кнопке'
 });
 
 describe('J16, баг 7: верх ползунка', () => {
-  it('кофейня: лимит 500 тыс. — верх 500 тыс., а не 20 млн', () => expect(sliderTop(overdraft, 500_000)).toBe(500_000));
-  it('нет лимита или он не больше минимума — шкала продукта', () => {
-    expect(sliderTop(overdraft, undefined)).toBe(20_000_000);
-    expect(sliderTop(overdraft, 0)).toBe(20_000_000);
-    expect(sliderTop(overdraft, 100_000)).toBe(20_000_000);
-  });
   it('шаг подходит шкале', () => expect([sliderStep(500_000), sliderStep(8_000_000), sliderStep(150_000_000)]).toEqual([50_000, 100_000, 1_000_000]));
 });
 
@@ -75,13 +69,15 @@ describe('J16, баг 11: причина контроферты', () => {
   });
 });
 
-describe('J16-R3: ввод', () => {
-  it('пусто, ноль, отрицательное, дробное, очень большое', () => {
-    expect(validValue('', 100_000, 20_000_000)).toBe(100_000);
-    expect(validValue(0, 100_000, 20_000_000)).toBe(100_000);
-    expect(validValue(-5, 100_000, 20_000_000)).toBe(100_000);
-    expect(validValue(NaN, 100_000, 20_000_000)).toBe(100_000);
-    expect(validValue(250_000.7, 100_000, 20_000_000)).toBe(250_001);
-    expect(validValue(1e15, 100_000, 20_000_000)).toBe(20_000_000);
+describe('Точность и границы ввода', () => {
+  const amount = (v: number | string) => parseCreditValue(v, 100_000, 20_000_000, true);
+  it('принимает копейки, пробелы и границы', () => {
+    expect(['100 000,01', '250 000.70', 100_000, 20_000_000].map(amount)).toEqual([100000.01, 250000.7, 100000, 20000000]);
+  });
+  it('сохраняет незавершённый ввод вне расчёта', () => {
+    for (const v of ['', '250000,', '10', '20000000.01', '1e6', '-200000', '250000.001', NaN, Infinity]) expect(amount(v)).toBeNull();
+  });
+  it('проверяет срок в целых месяцах', () => {
+    expect(['', '11', '12', '13.5', '60', '61'].map(v => parseCreditValue(v, 12, 60))).toEqual([null, null, 12, null, 60, null]);
   });
 });

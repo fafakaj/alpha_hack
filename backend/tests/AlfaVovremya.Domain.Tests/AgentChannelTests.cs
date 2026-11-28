@@ -16,6 +16,24 @@ public class AgentDraftTests
 
     private static LoanApplication Draft() => LoanApplication.CreateDraft(Company, Agent, Terms, null, Now);
 
+    [Fact]
+    public void Client_draft_keeps_id_and_requires_reviewed_revision_and_consent()
+    {
+        var id = Guid.NewGuid();
+        var app = LoanApplication.CreateClientDraft(Company, id, Terms, ApplicationSource.Manual, "Клиент", Now);
+        Assert.True(app.VisibleToClient);
+        Assert.Null(app.SubmittedAt);
+        Assert.False(app.Consents.CoversSubmission);
+        app.EditClientDraft(1, Terms with { Amount = 1_100_000m }, "Клиент", Now.AddMinutes(1));
+        Assert.Throws<StaleVersionException>(() => app.EditClientDraft(1, Terms, "Клиент", Now));
+        Assert.Throws<StaleVersionException>(() => app.ConfirmByClient(Consents, 1, "Клиент", Now));
+        Assert.Throws<DomainException>(() => app.ConfirmByClient(new(false, false, false), 2, "Клиент", Now));
+        app.ConfirmByClient(Consents, 2, "Клиент", Now.AddMinutes(2));
+        Assert.Equal(id, app.Id);
+        Assert.Equal(ApplicationStatus.Submitted, app.Status);
+        Assert.Equal(1_100_000m, app.Amount);
+    }
+
     private static LoanApplication Sent()
     {
         var a = Draft();
@@ -84,6 +102,10 @@ public class AgentDraftTests
         Assert.True(a.VisibleToClient);
         Assert.Contains("36 месяцев", a.History[^1].Note);
         a.UpdateDraft(Agent, Terms with { TermMonths = 36 }, Now);
+        Assert.False(a.VisibleToClient);
+        // SQL не гарантирует порядок материализации коллекции событий.
+        Assert.IsType<List<ApplicationEvent>>(a.History).Reverse();
+        Assert.False(a.VisibleToClient);
         a.SendToClient(Agent, Now);
         Assert.Equal(ApplicationStatus.AwaitingClient, a.Status);
     }
@@ -158,7 +180,7 @@ public class AgentDraftTests
     {
         var allowed = new Dictionary<ApplicationStatus, ApplicationStatus[]>
         {
-            [ApplicationStatus.Draft] = [ApplicationStatus.AwaitingClient, ApplicationStatus.Cancelled],
+            [ApplicationStatus.Draft] = [ApplicationStatus.Submitted, ApplicationStatus.AwaitingClient, ApplicationStatus.Cancelled],
             [ApplicationStatus.AwaitingClient] = [ApplicationStatus.Draft, ApplicationStatus.Submitted, ApplicationStatus.Cancelled],
         };
         foreach (var from in allowed.Keys)

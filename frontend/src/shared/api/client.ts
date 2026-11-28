@@ -59,7 +59,7 @@ export function setBankToken(token: string | null) {
 
 /** Демо-пароль стенда (CLIENT_DEMO_PASSWORD в .env) — им входят демо-компании */
 export const DEMO_PASSWORD: string = import.meta.env.VITE_CLIENT_DEMO_PASSWORD ?? 'alfa-demo';
-const DEMO_INNS = new Set(PERSONAS.map((p) => p.company.inn));
+const DEMO_INNS = new Set(import.meta.env.VITE_DEMO === 'true' ? PERSONAS.map((p) => p.company.inn) : []);
 
 const CLIENT_TOKENS_KEY = 'alfa-vovremya-client-tokens';
 interface ClientToken {
@@ -166,7 +166,7 @@ export async function request<T>(method: string, path: string, body?: unknown, e
     response = await fetch(BASE + path, { method, headers, body: payload, signal: stream?.signal });
   } catch {
     stream?.signal.throwIfAborted();
-    throw new ApiError('Нет связи с сервером. Запустите docker compose up', 0);
+    throw new ApiError('Нет связи с сервером. Проверьте подключение и повторите запрос.', 0);
   }
   if (response.status === 204) return undefined as T;
   if (response.ok && stream) return readAiStream(response, stream);
@@ -187,7 +187,10 @@ export async function request<T>(method: string, path: string, body?: unknown, e
   }
   if (!response.ok) {
     const problem = data as { detail?: string; title?: string } | undefined;
-    throw new ApiError(problem?.detail ?? problem?.title ?? `Ошибка ${response.status}`, response.status);
+    const fallback = response.status === 403
+      ? (bankCall && !data ? 'Банковский шлюз ограничил доступ. Проверьте адрес кабинета и подключение к банковской сети.' : 'У вашей роли нет прав на это действие.')
+      : response.status === 401 ? 'Войдите в кабинет повторно.' : response.status >= 500 ? 'Сервер временно недоступен. Повторите запрос.' : `Ошибка ${response.status}`;
+    throw new ApiError(problem?.detail ?? problem?.title ?? fallback, response.status);
   }
   return data as T;
 }
@@ -260,6 +263,8 @@ export interface CounterOfferPreview {
 }
 
 export interface ApplicationDto {
+  draftRevision?: number;
+  offerId?: string;
   agent?: import('../domain/types').ApplicationAgent;
   tranches?: PlannedTranche[];
   trancheAdvice?: TrancheAdviceRecord;
@@ -305,7 +310,7 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     id: a.id,
     number: a.number,
     companyInn: a.companyInn,
-    personaId: PERSONAS.find((p) => p.company.inn === a.companyInn)?.id ?? 'unknown',
+    personaId: PERSONAS.find((p) => p.company.inn === a.companyInn)?.id ?? 'company-' + a.companyInn,
     productId: a.product.toLowerCase() as ProductId,
     amount: a.amount,
     termMonths: a.termMonths,
@@ -325,6 +330,8 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     enrichmentRetries: a.enrichmentAttempts,
     tranches: a.tranches,
     trancheAdvice: a.trancheAdvice,
+    draftRevision: a.draftRevision,
+    offerId: a.offerId,
     source: a.source.toLowerCase() as LoanApplication['source'],
     checks: a.checks ?? [],
     pendingDecision: a.pendingDecision
@@ -389,7 +396,7 @@ export interface CashflowDto {
 }
 
 export interface CompanyProfileDto {
-  registration: { inn: string; ogrn: string; name: string; form: string; okved: string; region: string; registeredAt: string; director: string; employees: number };
+  registration: { inn: string; ogrn: string; name: string; form: string; okved: string; industry: string; synthetic?: boolean; region: string; registeredAt: string; director: string; employees: number };
   businessAgeMonths: number;
   bankSeesTurnover: boolean;
   averageMonthlyTurnover: number;

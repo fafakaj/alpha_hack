@@ -76,11 +76,11 @@ function CabinetLayout() {
         </aside>
         <div className="content">
           <ProductsGate>
-            <Outlet />
+            <Outlet key={`${persona.company.inn}:${location.pathname}${location.search}`} />
           </ProductsGate>
         </div>
       </div>
-      <AssistantPanel />
+      <AssistantPanel key={`${persona.company.inn}:${location.pathname}`} />
       <ErrorToast />
     </>
   );

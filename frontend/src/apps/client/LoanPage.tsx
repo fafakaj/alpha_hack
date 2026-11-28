@@ -123,6 +123,7 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
   return (
     <form className="card loan-pay" onSubmit={(e) => void submit(e)} noValidate>
       <h3>Внести платёж</h3>
+      <p>{loan.revolving ? 'Платёж погашает задолженность. Лимит действует до конца договора.' : 'Это платёж по графику. Чтобы закрыть кредит сегодня, выберите «Погасить досрочно».'}</p>
       <div className="row loan-pay-row">
         <label className="loan-field">
           <span className="label">Сумма, ₽</span>

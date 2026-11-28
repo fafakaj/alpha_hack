@@ -314,6 +314,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
     /// </summary>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var revising = Database.IsNpgsql() && ChangeTracker.Entries<LoanApplication>().Any(e =>
+            e.State == EntityState.Modified && e.Entity.Status == ApplicationStatus.Draft && e.Property(a => a.DraftRevision).IsModified);
+        await using var revisionTransaction = revising && Database.CurrentTransaction is null
+            ? await Database.BeginTransactionAsync(cancellationToken) : null;
         var steps = new List<OutboxMessage>();
         await DraftCheckStore.TrackDraftsAsync(this, steps, cancellationToken);
         var aggregates = ChangeTracker.Entries<LoanApplication>().Select(e => e.Entity).ToList();
@@ -356,6 +360,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         {
             foreach (var changed in mandate.DomainEvents.OfType<MandateChanged>())
                 Notifications.AddRange(NotificationRules.For(mandate, changed));
+            foreach (var change in mandate.DomainEvents.OfType<MandateTermsChanged>())
+            {
+                var text = $"{change.Actor} изменил права: {change.Before} → {change.After}. Дата окончания: {change.OldUntil:dd.MM.yyyy} → {change.NewUntil:dd.MM.yyyy}. Черновики сохранены.";
+                Notifications.Add(new Notification(RecipientRole.Agent, mandate.AgentId, "Клиент изменил доступ", text, change.OccurredAt, mandateId: mandate.Id));
+                Notifications.Add(new Notification(RecipientRole.Client, mandate.CompanyInn, "Изменены права агента", text, change.OccurredAt, mandateId: mandate.Id));
+            }
             mandate.ClearDomainEvents();
         }
         if (steps.Count > 0)
@@ -371,7 +381,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
         }
         foreach (var message in ChangeTracker.Entries<OutboxMessage>().Where(e => e.State == EntityState.Added))
             message.Entity.TraceParent ??= Observability.Tracing.Current;
-        return await base.SaveChangesAsync(cancellationToken);
+        var affected = await base.SaveChangesAsync(cancellationToken);
+        if (revisionTransaction is not null) await revisionTransaction.CommitAsync(cancellationToken);
+        return affected;
     }
 
     /// <summary>Для какого статуса событие требует шага конвейера: переход в статус или перезапуск аналитиком.</summary>

@@ -27,8 +27,9 @@ public static class TranchePlan
         if (ordered[^1].Month >= termMonths) throw new DomainException("Последний транш — раньше конца срока");
         var min = Math.Max(catalog.MinAmount, amount * LendingPolicy.MinTrancheShare);
         if (ordered.FirstOrDefault(t => t.Amount < min) is { } small) throw new DomainException($"Транш {small.No}: не меньше {min:N0} ₽");
+        if (ordered.Any(t => decimal.Round(t.Amount, 2) != t.Amount)) throw new DomainException("Сумма транша — с точностью до копейки");
         if (ordered.Sum(t => t.Amount) != amount) throw new DomainException($"Сумма траншей — {ordered.Sum(t => t.Amount):N0} ₽, а сумма кредита — {amount:N0} ₽");
-        if (ordered.Any(t => string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 120 || t.Document.Length > 120)) throw new DomainException("У каждого транша — цель и документ, до 120 символов");
+        if (ordered.Any(t => string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 120 || t.Document is null || t.Document.Length > 120)) throw new DomainException("У каждого транша — цель и документ, до 120 символов");
         return ordered;
     }
 

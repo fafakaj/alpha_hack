@@ -271,7 +271,9 @@ classDiagram
 ```mermaid
 stateDiagram-v2
   [*] --> SUBMITTED: клиент отправил (согласия, Idempotency-Key)
-  [*] --> DRAFT: агент создал черновик
+  [*] --> DRAFT: клиент или агент сохранил черновик
+  DRAFT --> SUBMITTED: клиент проверил свой черновик и дал согласия
+  DRAFT --> SUBMITTED: клиент подал черновик
   DRAFT --> AWAITING_CLIENT: агент отправил клиенту
   AWAITING_CLIENT --> DRAFT: клиент вернул или агент изменил условия
   AWAITING_CLIENT --> SUBMITTED: клиент подтвердил и дал согласия
@@ -309,11 +311,11 @@ stateDiagram-v2
   CANCELLED --> [*]
 ```
 
-Заявка клиента создаётся сразу отправленной (`SUBMITTED`), заявка агента начинается с `DRAFT`. До подтверждения (`DRAFT`, `AWAITING_CLIENT`) она не занимает лимит и продукт клиента, не видна банку и не идёт в конвейер; после `SUBMITTED` конвейер один для обоих каналов. Просроченная оферта закрывается в `CANCELLED`. **Целевое (не реализовано):** `EXPIRED` для неакцептованной оферты, эскалация в `MANUAL_REVIEW` при долгой недоступности источника.
+Клиент может сразу отправить заявку или сохранить черновик. Сохранение создаёт `DRAFT` без согласий. Правка повышает редакцию и запускает её проверки. Клиент отправляет проверенную редакцию с явными согласиями. Идентификатор заявки сохраняется. Агент передаёт подготовленную заявку клиенту через `AWAITING_CLIENT`. Банк получает её после подтверждения. Оба канала используют один конвейер после `SUBMITTED`. Просроченная оферта закрывается в `CANCELLED`.
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->20<!--/f-->, последняя — <!--f:last_migration-->AgentCabinet<!--/f-->.
+Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->23<!--/f-->, последняя — <!--f:last_migration-->ApplicationContactAgreement<!--/f-->.
 
 ```mermaid
 erDiagram
@@ -601,7 +603,7 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->125<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
+Методов — <!--f:api_methods-->132<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
@@ -616,6 +618,7 @@ erDiagram
 | POST | `/agent/clients/{inn}/applications/{id}/cancel` | агент, действующий доступ | Отменить свой черновик |
 | GET | `/agent/clients/{inn}/applications/{id}/checks` | агент, действующий доступ | Проверки текущей редакции черновика |
 | POST | `/agent/clients/{inn}/applications/{id}/checks/retry` | агент, действующий доступ | Повторить проверки черновика с замечаниями |
+| PUT | `/agent/clients/{inn}/applications/{id}/contact` | агент, действующий доступ | Записать, перенести или завершить ожидание ответа по конкретной заявке |
 | POST | `/agent/clients/{inn}/applications/{id}/documents` | агент, действующий доступ | Загрузить документ по запросу банка |
 | GET | `/agent/clients/{inn}/applications/{id}/hint` | агент, действующий доступ | Что подготовить по заявке |
 | GET | `/agent/clients/{inn}/applications/{id}/loan` | агент, действующий доступ | Статус выданного кредита для агента |
@@ -642,10 +645,12 @@ erDiagram
 | GET | `/backoffice/applications` | сотрудник банка | Очередь заявок: сначала задержанные конвейером и ожидающие аналитика |
 | GET | `/backoffice/applications/attention` | сотрудник банка | Требуют внимания: конвейер исчерпал повторы шага (dead letter), заявка ждёт перезапуска |
 | GET | `/backoffice/applications/{id}` | сотрудник банка | Карточка заявки со снимком данных источников |
+| POST | `/backoffice/applications/{id}/collateral-review` | сотрудник банка | Сообщить участникам заявки результат проверки обеспечения |
 | GET | `/backoffice/applications/{id}/copilot` | сотрудник банка | Сводка рисков для андеррайтера. Решение остаётся за человеком |
 | POST | `/backoffice/applications/{id}/decision` | сотрудник банка | Решение андеррайтера по заявке в статусе MANUAL_REVIEW |
 | POST | `/backoffice/applications/{id}/decision/preview` | сотрудник банка | Предпросмотр контроферты: платёж, минимальная ставка и причина отказа. Ничего не меняет |
 | GET | `/backoffice/applications/{id}/documents/{documentId}` | сотрудник банка | Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора |
+| POST | `/backoffice/applications/{id}/documents/{documentId}/receipt` | сотрудник банка | Аналитик подтверждает получение конкретной версии выписки по заявке |
 | POST | `/backoffice/applications/{id}/retry` | сотрудник банка | Повторить задержанный шаг конвейера: новый шаг для текущего статуса, счётчик повторов с нуля |
 | GET | `/backoffice/campaigns` | сотрудник банка | Кампании |
 | POST | `/backoffice/campaigns` | сотрудник банка | Черновик кампании: сегмент по продукту, поводу и приоритету |
@@ -685,7 +690,10 @@ erDiagram
 | GET | `/companies/{inn}/applications/{id}/checks` | клиент, своя компания | Что банк проверил в заявке агента: комплектность, условия, дубли. Без внутренних сообщений |
 | POST | `/companies/{inn}/applications/{id}/confirm` | клиент, своя компания | Подтвердить заявку, которую подготовил агент: согласия и редакция (agent.revision), которую видел клиент; редакция устарела — 409 |
 | POST | `/companies/{inn}/applications/{id}/documents` | клиент, своя компания | Загрузить документ (PDF/JPG/PNG/CSV/TXT до 5 МБ); kind: BANK_STATEMENT \| OTHER |
+| PUT | `/companies/{inn}/applications/{id}/draft` | клиент, своя компания | Сохранить клиентский черновик |
 | GET | `/companies/{inn}/applications/{id}/draft-checks` | клиент, своя компания | Итог предпроверок агентской заявки для клиента |
+| GET | `/companies/{inn}/applications/{id}/draft/checks` | клиент, своя компания | Проверки клиентского черновика |
+| POST | `/companies/{inn}/applications/{id}/draft/checks/retry` | клиент, своя компания | Повторить проверки клиентского черновика |
 | GET | `/companies/{inn}/applications/{id}/explanation` | клиент, своя компания | Решение по заявке простыми словами (только по reason codes паспорта решения) |
 | POST | `/companies/{inn}/applications/{id}/offer/accept` | клиент, своя компания | Принять оферту (одобрение или контрпредложение) |
 | POST | `/companies/{inn}/applications/{id}/return` | клиент, своя компания | Вернуть заявку агенту с комментарием. Отклонить совсем — POST …/cancel |
@@ -710,6 +718,7 @@ erDiagram
 | POST | `/companies/{inn}/loans/{id}/tranches/{no}/documents` | клиент, своя компания | Документ транша: BASIS — основание, USAGE_PROOF — подтверждение трат этого транша |
 | POST | `/companies/{inn}/loans/{id}/tranches/{no}/request` | клиент, своя компания | Запросить выдачу транша: все условия должны быть выполнены |
 | GET | `/companies/{inn}/mandates` | клиент, своя компания | Доступы агентов: запросы, действующие, отозванные и истёкшие |
+| PUT | `/companies/{inn}/mandates/{id}` | клиент, своя компания | Изменить права или срок доступа агента |
 | POST | `/companies/{inn}/mandates/{id}/confirm` | клиент, своя компания | Подтвердить доступ агента: срок считается с этого момента |
 | POST | `/companies/{inn}/mandates/{id}/revoke` | клиент, своя компания | Отклонить запрос или отозвать доступ: действует со следующего запроса агента, его неподтверждённые заявки закрываются |
 | GET | `/companies/{inn}/notifications` | клиент, своя компания | Уведомления клиента: последние 50 и число непрочитанных |

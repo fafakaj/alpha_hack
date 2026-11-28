@@ -53,10 +53,10 @@ public sealed class DraftChecksBlockedException(IReadOnlyList<string> messages) 
 
 public static class DraftCheckPolicy
 {
-    public static string? Validate(DraftCheckList list, bool acknowledge)
+    public static string? Validate(DraftCheckList list, bool acknowledge, ApplicationChannel channel = ApplicationChannel.Agent)
     {
         var byCode = list.Items.ToDictionary(c => c.Gate);
-        if (DraftGates.Types.Keys.Any(code => !byCode.ContainsKey(code)) ||
+        if (DraftGates.For(channel).Any(code => !byCode.ContainsKey(code)) ||
             list.Items.Any(c => c.Status is CheckStatus.Running or CheckStatus.Queued or CheckStatus.Superseded))
             throw new DraftChecksPendingException();
 
@@ -68,6 +68,6 @@ public static class DraftCheckPolicy
         if (!acknowledge)
             throw new DomainException("Проверьте предупреждения и подтвердите отправку: " + string.Join(", ", warnings));
 
-        return "Агент подтвердил предупреждения: " + string.Join(", ", warnings);
+        return (channel == ApplicationChannel.Agent ? "Агент" : "Клиент") + " подтвердил предупреждения: " + string.Join(", ", warnings);
     }
 }

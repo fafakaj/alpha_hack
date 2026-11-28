@@ -96,14 +96,19 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
 
   useEffect(() => setActor(session?.userName ?? 'Клиент'), [session]);
 
+  const refreshVersion = useRef(0);
   const refresh = useCallback(async () => {
+    const version = ++refreshVersion.current;
+    const scope = scopeRef.current;
+    const current = () => version === refreshVersion.current && scope.inn === scopeRef.current.inn && scope.hasSession === scopeRef.current.hasSession;
     try {
-      const scope = scopeRef.current;
-      if (scope.bankView) setApplications(hasBankToken() ? await bankQueue() : []);
-      else if (scope.hasSession) setApplications(await api.companyApplications(scope.inn));
-      else setApplications([]);
+      const list = scope.bankView ? (hasBankToken() ? await bankQueue() : [])
+        : scope.hasSession ? await api.companyApplications(scope.inn) : [];
+      if (!current()) return;
+      setApplications(list);
       setOnline(true);
     } catch (e) {
+      if (!current()) return;
       setOnline(false);
       if (!(e instanceof ApiError) || e.status !== 0) setError((e as Error).message);
     }
@@ -140,13 +145,14 @@ export function StoreProvider({ children, bankView = false }: { children: ReactN
   // Опрос: часто, пока заявки едут по конвейеру; редко в покое
   useEffect(() => {
     let timer: number;
+    let active = true;
     const tick = async () => {
       await refresh();
       const busy = appsRef.current.some((a) => IN_FLIGHT.has(a.status));
-      timer = window.setTimeout(tick, busy ? 1000 : 4000);
+      if (active) timer = window.setTimeout(tick, busy ? 1000 : 4000);
     };
     void tick();
-    return () => window.clearTimeout(timer);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [refresh]);
 
   useEffect(() => {
@@ -237,8 +243,16 @@ export function useBankUser() {
   const [name, setName] = useState<string | null>(null);
   const [roles, setRoles] = useState<string[]>([]);
   const [checked, setChecked] = useState(!hasBankToken());
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    let generation = 0;
     const load = () => {
+      const current = ++generation;
+      setLoadError('');
+      setChecked(false);
+      setName(null);
+      setRoles([]);
       if (!hasBankToken()) {
         setName(null);
         setRoles([]);
@@ -248,16 +262,17 @@ export function useBankUser() {
       api
         .bankMe()
         .then((me) => {
+          if (current !== generation) return;
           setName(me.name);
           setRoles(me.roles ?? [me.role]);
         })
-        .catch(() => setName(null))
-        .finally(() => setChecked(true));
+        .catch((e: Error) => { if (current === generation && hasBankToken()) setLoadError(e.message); })
+        .finally(() => { if (current === generation) setChecked(true); });
     };
     load();
     window.addEventListener(BANK_AUTH_EVENT, load);
-    return () => window.removeEventListener(BANK_AUTH_EVENT, load);
-  }, []);
+    return () => { generation++; window.removeEventListener(BANK_AUTH_EVENT, load); };
+  }, [attempt]);
   return {
     name,
     roles,
@@ -265,7 +280,7 @@ export function useBankUser() {
     isUnderwriter: roles.includes('underwriter'),
     isMarketing: roles.includes('marketing'),
     isManager: roles.includes('manager'),
-    checked,
+    checked, loadError, retry: () => setAttempt(value => value + 1),
     login: (login: string, password: string) => api.bankLogin(login, password),
     logout: () => setBankToken(null),
   };

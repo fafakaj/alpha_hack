@@ -1,3 +1,6 @@
+.agent-assistant summary { cursor: pointer; font-weight: 650; }
+.agent-assistant summary svg, .agent-assistant summary img { vertical-align: middle; }
+.agent-assistant summary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 .agent-shell {
   --color-light-text-secondary: #53545d;
   width: min(1100px, 100%);

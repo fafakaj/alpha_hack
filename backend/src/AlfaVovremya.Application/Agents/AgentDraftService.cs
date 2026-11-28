@@ -29,7 +29,7 @@ public sealed class AgentDraftService(
     private async Task<LoanApplication> CreateUnderMandateAsync(AgentRef agent, Inn company, DraftTerms terms, string? idempotencyKey, CancellationToken ct)
     {
         await mandates.EnsureAsync(agent, company.Value, MandateRights.PrepareApplications, ct);
-        terms = Rounded(terms);
+        Domain.Products.ProductCatalog.Get(terms.Product).EnsureTermsAllowed(terms.Amount, terms.TermMonths);
         if (idempotencyKey is { Length: > MaxKeyLength }) throw new DomainException($"Idempotency-Key — до {MaxKeyLength} символов");
         // Ключи агентов и клиента не пересекаются
         var key = idempotencyKey is null ? null : $"{agent.Id}:{idempotencyKey}";
@@ -69,11 +69,16 @@ public sealed class AgentDraftService(
         return draft;
     }
 
-    public Task<LoanApplication> UpdateAsync(AgentRef agent, string inn, Guid id, DraftTerms terms, CancellationToken ct) =>
-        MutateAsync(agent, inn, id, a => a.UpdateDraft(agent, Rounded(terms), clock.GetUtcNow()), ct);
+    public Task<LoanApplication> UpdateAsync(AgentRef agent, string inn, Guid id, DraftTerms terms, CancellationToken ct, int? expectedRevision = null) =>
+        MutateAsync(agent, inn, id, a =>
+        {
+            if (expectedRevision.HasValue && expectedRevision != a.DraftRevision)
+                throw new StaleVersionException("Черновик изменился. Сверьте условия с текущей редакцией.");
+            a.UpdateDraft(agent, terms, clock.GetUtcNow());
+        }, ct);
 
-    public async Task<LoanApplication> SendAsync(AgentRef agent, string inn, Guid id, CancellationToken ct,
-        bool acknowledgeWarnings = false, ViewedDraftChecks? viewed = null)
+    public Task<LoanApplication> SendAsync(AgentRef agent, string inn, Guid id, CancellationToken ct,
+        bool acknowledgeWarnings = false, ViewedDraftChecks? viewed = null) => agents.WithCreationLockAsync(agent.Id, inn, async () =>
     {
         var draft = await GetAsync(agent, inn, id, ct, MandateRights.PrepareApplications);
         if (viewed is not null && viewed.Revision != draft.DraftRevision)
@@ -87,7 +92,7 @@ public sealed class AgentDraftService(
         draft.SendToClient(agent, clock.GetUtcNow(), acknowledgement);
         await applications.SaveChangesAsync(ct);
         return draft;
-    }
+    }, ct);
 
     public Task<LoanApplication> SetContactAsync(AgentRef agent, string inn, Guid id, ContactAgreement? agreement, DateTimeOffset expectedUpdate, CancellationToken ct) =>
         MutateAsync(agent, inn, id, a => a.SetContact(agent, agreement, expectedUpdate, clock.GetUtcNow()), ct);
@@ -96,13 +101,14 @@ public sealed class AgentDraftService(
         MutateAsync(agent, inn, id, a => a.DeleteDraft(agent, clock.GetUtcNow()), ct);
 
     /// <summary>Документ по запросу банка. Скачать документы клиента агент не может.</summary>
-    public async Task<LoanApplication> UploadDocumentAsync(AgentRef agent, string inn, Guid id, UploadedFile file, CancellationToken ct)
+    public Task<LoanApplication> UploadDocumentAsync(AgentRef agent, string inn, Guid id, UploadedFile file, CancellationToken ct) =>
+        agents.WithCreationLockAsync(agent.Id, inn, async () =>
     {
         var application = await GetAsync(agent, inn, id, ct, MandateRights.UploadDocuments);
         if (application.Status is not (ApplicationStatus.Draft or ApplicationStatus.NeedInfo))
             throw new DomainException("Банк сейчас не запрашивает документы по этой заявке");
         return await loans.UploadDocumentAsync(id, file, Author.Of(agent), ct);
-    }
+    }, ct);
 
     public async Task<LoanApplication> GetAsync(AgentRef agent, string inn, Guid id, CancellationToken ct, MandateRights right = MandateRights.ViewApplications)
     {
@@ -145,14 +151,13 @@ public sealed class AgentDraftService(
 
     public Task<IReadOnlyList<AgentCommission>> CommissionsAsync(AgentRef agent, CancellationToken ct) => agents.ListCommissionsAsync(agent.Id, ct);
 
-    private async Task<LoanApplication> MutateAsync(AgentRef agent, string inn, Guid id, Action<LoanApplication> action, CancellationToken ct)
+    private Task<LoanApplication> MutateAsync(AgentRef agent, string inn, Guid id, Action<LoanApplication> action, CancellationToken ct) =>
+        agents.WithCreationLockAsync(agent.Id, inn, async () =>
     {
         var application = await GetAsync(agent, inn, id, ct, MandateRights.PrepareApplications);
         action(application);
         await applications.SaveChangesAsync(ct);
         return application;
-    }
+    }, ct);
 
-    /// <summary>Деньги — до копейки, как в БД: иначе клиент увидел бы не ту сумму, что сохранена.</summary>
-    private static DraftTerms Rounded(DraftTerms terms) => terms with { Amount = Math.Round(terms.Amount, 2, MidpointRounding.AwayFromZero) };
 }

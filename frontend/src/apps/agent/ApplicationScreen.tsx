@@ -1,3 +1,6 @@
+import { checksText, gates } from '../../shared/domain/draftChecks';
+import { parseCreditValue, sliderStep } from '../../shared/domain/calculator';
+import { LabeledSlider } from '../../shared/ui/LabeledSlider';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { allProducts, useProducts } from '../../shared/domain/products';
@@ -16,6 +19,8 @@ function fetchAgentAdvice(inn: string, body: Parameters<typeof loansApi.trancheA
 import { CollateralFields, completePledge, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { appPath, appUrl, call, type Application, type Checks, type Picks, type Quote } from './api';
 import { ContactForm } from './ContactForm';
+import { DocumentUpload } from '../../shared/ui/DocumentUpload';
+import { AgentAssistant } from './AgentAssistant';
 import { HintPanel } from './HintPanel';
 import type { Portfolio } from './main';
 import { ProposalForm } from './Proposal';
@@ -39,7 +44,7 @@ export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): voi
   if (offerId && !offer) return <p>Предложение уже недоступно. <Link to={`/agent/clients/${inn}`}>Вернуться к клиенту</Link></p>;
   return (
     <>
-      {!offer && <ProposalForm key={'ai-' + inn} inn={inn} refresh={refresh} />}
+      {!offer && <AgentAssistant key={inn}><ProposalForm inn={inn} refresh={refresh} /></AgentAssistant>}
       <Editor key={`${inn}-${offerId ?? ''}`} inn={inn} offer={offer} refresh={refresh} />
     </>
   );
@@ -61,9 +66,13 @@ function Editor({
   const catalog = useProducts();
   const products = allProducts();
   const navigate = useNavigate();
+  const [editingRevision, setEditingRevision] = useState(existing?.agent.revision);
   const [product, setProduct] = useState(existing?.product ?? offer?.product ?? 'EXPRESS');
   const current = products.find((p) => p.id.toUpperCase() === product);
   const [amount, setAmount] = useState(String(existing?.amount ?? offer?.amount ?? 500000));
+  const enteredAmount = current ? parseCreditValue(amount, current.minAmount, current.maxAmount, true) : null;
+  const validAmount = enteredAmount ?? 0;
+  const amountError = current && enteredAmount === null ? `Введите от ${formatRub(current.minAmount)} до ${formatRub(current.maxAmount)}, максимум две цифры после запятой` : undefined;
   const [months, setMonths] = useState(String(existing?.termMonths ?? offer?.termMonths ?? 12));
   const [purpose, setPurpose] = useState(existing?.purpose ?? offer?.why ?? '');
   const [collateral, setCollateral] = useState(existing?.collateral ?? offer?.collateral ?? false);
@@ -80,7 +89,7 @@ function Editor({
   const [reason,setReason]=useState(existing?.trancheAdvice?.reason ?? '');
   const productId=product.toLowerCase() as ProductId;
   const split=canSplit(productId);
-  const tranche=useTrancheAdvice(inn,productId,Number(amount),Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,needAllNow,fetchAgentAdvice);
+  const tranche=useTrancheAdvice(inn,productId,validAmount,Number(months),purpose,quote?.offer?.rate ?? offer?.rate,plan,needAllNow,fetchAgentAdvice);
   const record=tranche.fresh ? adviceRecord(tranche.advice, plan) : undefined;
   const chosenAdvice=record && { ...record,
     choice: changedPlan && record.choice==='APPLIED' ? 'CHANGED' as const : record.choice,
@@ -92,7 +101,7 @@ function Editor({
   const useCollateral = current?.collateral === 'required' || (current?.collateral === 'optional' && collateral);
   const terms = {
     product,
-    amount: Number(amount),
+    amount: validAmount,
     termMonths: Number(months),
     purpose: purpose.trim(),
     collateral: useCollateral,
@@ -118,13 +127,14 @@ function Editor({
     if (!canSplit(code.toLowerCase() as ProductId)) {setPlan(null);setReason('');setChangedPlan(false);}
   }
   async function save() {
+    if (enteredAmount === null) throw new Error(amountError ?? 'Выберите продукт');
     if (useCollateral && !completePledge(pledge)) throw new Error('Укажите вид и оценочную стоимость залога.');
-    if (offer && (product!==offer.product || Number(amount)!==offer.amount || Number(months)!==offer.termMonths))
+    if (offer && (product!==offer.product || validAmount!==offer.amount || Number(months)!==offer.termMonths))
       throw new Error('Чтобы изменить сумму, срок или продукт предложения банка, создайте обычную заявку.');
     if (split && !tranche.fresh) throw new Error('Дождитесь расчёта плана выдачи.');
     if (split && tranche.error) throw new Error(tranche.error);
     if (chosenAdvice?.choice==='DECLINED' && !reason.trim()) throw new Error('Укажите причину выбора другого варианта выдачи.');
-    const draftTerms={...terms,offerId:offer?.id,tranches:split ? plan ?? undefined : undefined,trancheAdvice:split ? chosenAdvice : undefined};
+    const draftTerms={...terms,expectedRevision:editingRevision,offerId:offer?.id,tranches:split ? plan ?? undefined : undefined,trancheAdvice:split ? chosenAdvice : undefined};
     const key = JSON.stringify(draftTerms);
     if (key !== createKey.current.terms) {
       const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -138,6 +148,7 @@ function Editor({
       existing ? undefined : { 'Idempotency-Key': createKey.current.key },
     );
     refresh();
+    setEditingRevision(result.agent.revision);
     if (updated) updated(result);
     else navigate(appUrl(result), { replace: true });
   }
@@ -162,7 +173,7 @@ function Editor({
       <fieldset disabled={busy}>
         <label>
           Цель кредита
-          <textarea required value={purpose} onChange={(e) => setPurpose(e.target.value)} />
+          <textarea required maxLength={200} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
         </label>
         <button
           type="button"
@@ -173,7 +184,7 @@ function Editor({
               setPicks(
                 await call<Picks>(`${base}/recommendations`, 'POST', {
                   text: purpose,
-                  amount: Number(amount) || null,
+                  amount: validAmount || null,
                   termMonths: Number(months) || null,
                   collateral: useCollateral,
                 }),
@@ -207,19 +218,11 @@ function Editor({
           ))}
         </select>
         <div className="agent-row">
-          <label>
-            Сумма, ₽
-            <input
-              type="number"
-              min={current?.minAmount ?? 1}
-              max={current?.maxAmount}
-              step="0.01"
-              required
-              value={amount}
-              readOnly={!!offer}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </label>
+          {current && !offer ? <LabeledSlider label="Сумма, ₽" money block
+            min={current.minAmount} max={current.maxAmount} step={sliderStep(current.maxAmount)}
+            value={amount} sliderValue={enteredAmount ?? undefined} valueText={formatRub(validAmount)}
+            onValueChange={v => { setAmount(String(v)); setQuote(undefined); }} error={amountError} /> :
+            <label>Сумма, ₽<input value={amount} readOnly /></label>}
           <label>
             Срок, месяцев
             <input
@@ -254,6 +257,7 @@ function Editor({
           className="subtle"
           onClick={() =>
             void execute(async () => {
+              if (enteredAmount === null) throw new Error(amountError ?? 'Выберите продукт');
               setQuote(await call<Quote>(`${base}/simulations`, 'POST', terms));
             })
           }
@@ -285,14 +289,14 @@ function Editor({
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!plan} onChange={()=>{setPlan(null);setChangedPlan(false);}}/>Одной суммой</label>
           <label className="agent-check"><input type="radio" name="agent-tranches" checked={!!plan} onChange={()=>{
             const parts=tranche.advice?.plan;
-            const first=Math.floor(Number(amount)/2);
+            const first=Math.floor(validAmount/2);
             setPlan(parts?.length ? parts.map(t=>({...t,month:0})) : [
               {no:1,amount:first,month:0,purpose,document:''},
-              {no:2,amount:Number(amount)-first,month:0,purpose,document:''},
+              {no:2,amount:validAmount-first,month:0,purpose,document:''},
             ]);
             setChangedPlan(false);
           }}/>Частями</label>
-          {plan && <TranchePlanEditor plan={plan} onChange={next=>{setPlan(next);setChangedPlan(true);}} amount={Number(amount)} purpose={purpose}/>}
+          {plan && <TranchePlanEditor plan={plan} onChange={next=>{setPlan(next);setChangedPlan(true);}} amount={validAmount} purpose={purpose}/>}
           {record?.choice==='DECLINED' && <label>Почему клиенту подходит другой вариант<textarea required maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
         </fieldset>}
         <button type="submit">{busy ? 'Подождите…' : 'Сохранить черновик'}</button>
@@ -302,25 +306,7 @@ function Editor({
   );
 }
 
-const checksText: Record<string, string> = {
-  QUEUED: 'В очереди',
-  RUNNING: 'Идёт проверка',
-  PASSED: 'Пройдено',
-  WARNING: 'Предупреждение',
-  BLOCKED: 'Нужно исправить',
-  FAILED: 'Сбой источника',
-  SUPERSEDED: 'Устарело',
-};
-const gates: Record<string, string> = {
-  CLIENT_ACTIVE: 'Статус клиента',
-  MANDATE_VALID: 'Доступ к клиенту',
-  TERMS_ALLOWED: 'Условия',
-  NO_DUPLICATE: 'Дубли заявок',
-  DOCS_READY: 'Комплект документов',
-  TURNOVER_KNOWN: 'Данные об обороте',
-  DATA_FRESH: 'Актуальность данных',
-  OFFER_MATCH: 'Предложение банка',
-};
+
 
 export function ApplicationScreen({ clients, applications, refresh }: { clients: Mandate[]; applications: Application[]; refresh(): void }) {
   const { inn = '', id = '' } = useParams();
@@ -369,7 +355,7 @@ function Details({
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState(false);
   const [epoch, reload] = useState(0);
-  const [file, setFile] = useState<File>();
+
   const [kind, setKind] = useState('OTHER');
   const isDraft = app?.status === 'DRAFT';
   useEffect(() => {
@@ -496,11 +482,11 @@ function Details({
         {canPrepare && !['REJECTED', 'CANCELLED', 'DISBURSED'].includes(app.status) && (
           <ContactForm key={app.updatedAt} app={app} path={path} saved={(next) => { setApp(next); refresh(); }} />
         )}
-        <HintPanel key={`${path}:${app.agent.revision}:${app.status}:${app.nextStep.hint}`} path={path} />
+
       </section>
       {canPrepare && edit && ['DRAFT', 'AWAITING_CLIENT'].includes(app.status) && (
         <Editor
-          key={app.agent.revision}
+          key={app.id}
           inn={inn}
           existing={app}
           refresh={refresh}
@@ -616,47 +602,26 @@ function Details({
         ) : (
           <p>Документов пока нет.</p>
         )}
-        {hasUpload && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!file) return;
-              const form = new FormData();
-              form.append('file', file);
-              form.append('kind', kind);
-              const node = e.currentTarget;
-              void mutate(async () => {
-                const updated = await call<Application>(`${path}/documents`, 'POST', form);
-                setApp(updated);
-                setFile(undefined);
-                node.reset();
-                setKind('OTHER');
-                reload((v) => v + 1);
-              });
-            }}
-          >
-            <label>
-              Тип документа
-              <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="OTHER">Документ</option>
-                <option value="BANK_STATEMENT">Банковская выписка</option>
-              </select>
-            </label>
-            <label>
-              Файл до 5 МБ
-              <input
-                type="file"
-                required
-                accept=".pdf,.jpg,.jpeg,.png,.csv,.txt"
-                onChange={(e) => setFile(e.target.files?.[0])}
-              />
-            </label>
-            <button disabled={busy || !file}>Загрузить</button>
-          </form>
-        )}
+        {hasUpload && <div>
+          <label>Тип документа
+            <select value={kind} onChange={e => setKind(e.target.value)}>
+              <option value="OTHER">Документ</option><option value="BANK_STATEMENT">Банковская выписка</option>
+            </select>
+          </label>
+          <DocumentUpload key={kind} statement={kind === 'BANK_STATEMENT'} onUpload={async file => {
+            const form = new FormData();
+            form.append('file', file);
+            form.append('kind', kind);
+            const updated = await call<Application>(`${path}/documents`, 'POST', form);
+            setApp(updated);
+            reload(v => v + 1);
+            refresh();
+          }} />
+        </div>}
       </section>
-      {canPrepare && (
-        <ActionLog
+      <AgentAssistant key={path}>
+        <HintPanel key={`${app.agent.revision}:${app.status}`} path={path} />
+        {canPrepare && <ActionLog
           inn={inn}
           app={app}
           onApplication={(a) => {
@@ -664,8 +629,8 @@ function Details({
             reload((v) => v + 1);
           }}
           refresh={refresh}
-        />
-      )}
+        />}
+      </AgentAssistant>
       <section className="card">
         <h2>История заявки</h2>
         <ol>

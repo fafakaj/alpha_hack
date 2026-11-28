@@ -29,6 +29,39 @@ const rights: Record<string, string> = {
   UPLOAD_DOCUMENTS: 'загружать документы',
 };
 
+function MandateEditor({ mandate: m, base, saved }: { mandate: Mandate; base: string; saved(): void }) {
+  const pending = m.status === 'PENDING';
+  const [chosen, setChosen] = useState(m.rights);
+  const [days, setDays] = useState(pending ? String(m.termDays) : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <form onSubmit={async e => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request(pending ? 'POST' : 'PUT', base + '/mandates/' + m.id + (pending ? '/confirm' : ''), {
+        rights: chosen, termDays: days ? Number(days) : null,
+      });
+      setDays('');
+      saved();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }}>
+    {!pending && <p>При отключении права подготовки черновики сохранятся. Агент сможет продолжить работу, когда вы снова разрешите подготовку.</p>}
+    <fieldset disabled={busy}><legend>{pending ? 'Подтвердить выбранные права' : 'Изменить права и срок'}</legend>
+      {Object.entries(rights).filter(([r]) => !pending || m.rights.includes(r)).map(([r, label]) =>
+        <label key={r} style={{display:'block'}}><input type="checkbox" checked={chosen.includes(r)}
+          disabled={r === 'VIEW_APPLICATIONS'} onChange={e => setChosen(e.target.checked ? [...chosen,r] : chosen.filter(right => right !== r))} /> {label}</label>)}
+      <label>{pending ? 'Срок доступа, дней' : 'Новый срок от сегодня, дней (оставьте пустым для сохранения даты)'}
+        <input type="number" min={1} max={pending ? m.termDays : 365} value={days} onChange={e => setDays(e.target.value)} /></label>
+      <p>Черновики сохранятся. Изменять их можно с правом подготовки заявок.</p>
+      <button>{pending ? 'Подтвердить доступ' : 'Сохранить права'}</button>
+    </fieldset>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
 export function ClientAgents() {
   const { persona } = usePersona();
   const { applications } = useStore();
@@ -85,11 +118,7 @@ export function ClientAgents() {
             </p>
             <p>Права агента: {m.rights.map((r) => rights[r] ?? r).join(', ')}.</p>
             <div className="row">
-              {m.status === 'PENDING' && (
-                <button disabled={busy} onClick={() => void respond(m.id, 'confirm')}>
-                  Подтвердить доступ
-                </button>
-              )}
+              {['ACTIVE','PENDING'].includes(m.status) && <MandateEditor key={[m.id,m.status,m.rights.join(),m.validUntil].join('|')} mandate={m} base={base} saved={mandates.refresh} />}
               {['ACTIVE', 'PENDING'].includes(m.status) && (
                 <button disabled={busy} onClick={() => void respond(m.id, 'revoke')}>
                   {m.status === 'ACTIVE' ? 'Отозвать доступ' : 'Отклонить запрос'}
@@ -112,7 +141,7 @@ const consents = [
 
 export function DraftConfirmation({ application: a }: { application: LoanApplication }) {
   const { refresh } = useStore();
-  const checks = useInbox<{ summary: string }>('/companies/' + a.companyInn + '/applications/' + a.id + '/draft-checks');
+  const checks = useInbox<{ finished: boolean; checked: string[]; hasWarnings: boolean }>('/companies/' + a.companyInn + '/applications/' + a.id + '/checks');
   const [signed, setSigned] = useState<Record<string, boolean>>({});
   const [comment, setComment] = useState('');
   const [error, setError] = useState('');
@@ -148,7 +177,7 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
       <p>
         Редакция {a.agent?.revision}. Сумма {formatRub(a.amount)}, срок {a.termMonths} мес. Цель: {a.purpose}.
       </p>
-      {checks.data && <p>{checks.data.summary}</p>}
+      {checks.data && <p>{checks.data.finished ? 'Проверки завершены' : 'Проверки в работе'}. {checks.data.checked.join(', ')}{checks.data.hasWarnings && '. Есть предупреждения.'}</p>}
       <AgentPlanSummary plan={a.tranches} advice={a.trancheAdvice}/>
       {a.events
         .filter((e) => e.role === 'AGENT' && e.note?.startsWith('Изменения:'))
@@ -169,7 +198,7 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
       </button>
       <label>
         Что исправить агенту
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={300} />
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={400} />
       </label>
       <div className="row">
         <button disabled={busy || !comment.trim()} onClick={() => void act('return')}>

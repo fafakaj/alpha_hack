@@ -41,6 +41,31 @@ public class J03ServicingTests
         Assert.Equal(loan.PrincipalOutstanding, loan.IsRevolving ? loan.PrincipalOutstanding : loan.CurrentSchedule.Sum(i => i.Principal - i.PaidPrincipal));
     }
 
+    [Fact]
+    public void Quoted_date_is_checked_even_if_partial_payment_total_is_unchanged()
+    {
+        var loan = Open();
+        var quote = loan.QuoteEarlyRepayment(100_000m, EarlyRepaymentMode.SmallerPayment);
+        Run(loan, 1);
+        Assert.Equal(quote.Total, loan.QuoteEarlyRepayment(100_000m, quote.Mode).Total);
+        Assert.Throws<StaleVersionException>(() => loan.RepayEarly(100_000m, quote.Mode, quote.Total, Client, Now, "partial", quote.BusinessDate));
+        Assert.DoesNotContain(loan.Operations, o => o.IdempotencyKey == "partial");
+    }
+
+    [Fact]
+    public void Full_repayment_after_past_due_payment_closes_defaulted_credit()
+    {
+        var loan = Open();
+        Run(loan, 150);
+        Assert.Equal(LoanStatus.Default, loan.Status);
+        PayDue(loan);
+        var quote = loan.QuoteEarlyRepayment(null, EarlyRepaymentMode.ShorterTerm);
+        loan.RepayEarly(null, quote.Mode, quote.Total, Client, Now, "payoff", quote.BusinessDate);
+        Assert.Equal(LoanStatus.Closed, loan.Status);
+        Assert.False(loan.ProcessDay(loan.BusinessDate.AddDays(1), Now));
+        Consistent(loan);
+    }
+
     // ---------- Досрочное ----------
 
     [Fact]

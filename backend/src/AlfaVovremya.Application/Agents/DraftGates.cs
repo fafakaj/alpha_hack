@@ -6,6 +6,10 @@ public static class DraftGates
 {
     public static string Name(DraftGateCode code) => System.Text.Json.JsonNamingPolicy.SnakeCaseUpper.ConvertName(code.ToString());
 
+    public static IEnumerable<string> For(Domain.Applications.ApplicationChannel channel) =>
+        channel == Domain.Applications.ApplicationChannel.Agent ? Types.Keys :
+            Types.Keys.Where(k => k != Name(DraftGateCode.MandateValid));
+
     public static IReadOnlyDictionary<string, Type> Types { get; } = new Dictionary<string, Type>
     {
         [Name(DraftGateCode.ClientActive)] = typeof(DraftChecks.ClientActiveGate),

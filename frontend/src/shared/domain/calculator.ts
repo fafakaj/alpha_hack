@@ -6,8 +6,8 @@ import type { CreditProduct, Decision, Persona, ProductId } from './types';
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export interface Draft {
-  amount: number | '';
-  term: number | '';
+  amount: number | string;
+  term: number | string;
 }
 
 /** Что видит клиент, открыв продукт впервые: запрос из его сценария в границах продукта */
@@ -23,19 +23,11 @@ export function draftFor(drafts: Partial<Record<ProductId, Draft>>, product: Cre
   return drafts[product.id] ?? defaultDraft(product, demo);
 }
 
-/** Сумма для расчёта: пока клиент печатает, поле может выходить за границы, в расчёт идут только допустимые целые значения */
-export function validValue(input: number | '', min: number, max: number): number {
-  const n = Math.round(Number(input));
-  return clamp(Number.isFinite(n) && n > 0 ? n : min, min, max);
-}
-
-/**
- * Верх ползунка — сколько этот клиент может взять, а не максимум продукта: на шкале до 20 млн при лимите 500 тыс.
- * не попасть в нужную сумму. Лимита нет (отказ, расчёт ещё не пришёл) или он меньше шага — шкала продукта.
- */
-export function sliderTop(product: CreditProduct, limit: number | undefined): number {
-  if (limit === undefined || limit <= product.minAmount || limit >= product.maxAmount) return product.maxAmount;
-  return limit;
+export function parseCreditValue(raw: number | string, min: number, max: number, money = false): number | null {
+  const text = String(raw).trim().replace(/[ \u00a0\u202f]/g, '');
+  if (!(money ? /^\d+(?:[.,]\d{1,2})?$/ : /^\d+$/).test(text)) return null;
+  const value = Number(text.replace(',', '.'));
+  return Number.isFinite(value) && value >= min && value <= max ? value : null;
 }
 
 /** Шаг ползунка — около сотой доли шкалы, круглый */
@@ -64,7 +56,9 @@ export function applyChoices(decision: Decision, asked: { amount: number; termMo
   if (decision.outcome === 'MANUAL_REVIEW' && same) return [review];
   const term = offer.termMonths === asked.termMonths ? '' : ` на ${offer.termMonths} мес.`;
   const take: ApplyChoice = { label: `Оформить ${formatRubShort(offer.amount)}${term}`, amount: offer.amount, termMonths: offer.termMonths, primary: true };
-  return decision.outcome === 'MANUAL_REVIEW' ? [take, { ...review, primary: false }] : [take];
+  if (decision.outcome === 'MANUAL_REVIEW') return [take, { ...review, primary: false }];
+  if (decision.outcome === 'COUNTER_OFFER' && !same) return [take, own(`Подать на запрошенные ${formatRubShort(asked.amount)} на ${asked.termMonths} мес.`, false)];
+  return [take];
 }
 
 /** Что ограничило сумму — фактическая причина с сервера, а не общая фраза про поток */

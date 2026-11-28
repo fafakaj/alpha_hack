@@ -35,6 +35,7 @@ export interface Portfolio {
 }
 function Login({ onLogin }: { onLogin(): void }) {
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   return (
     <main className="agent-shell agent-login">
@@ -43,12 +44,13 @@ function Login({ onLogin }: { onLogin(): void }) {
         className="card"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           const fields = new FormData(e.currentTarget);
           setBusy(true);
           setError('');
           try {
             const data = await call<{ accessToken: string }>('/login', 'POST', {
-              login: fields.get('login'),
+              login: String(fields.get('login') ?? '').trim(),
               password: fields.get('password'),
             });
             saveToken(data.accessToken);
@@ -67,9 +69,10 @@ function Login({ onLogin }: { onLogin(): void }) {
         </label>
         <label>
           Пароль
-          <input name="password" type="password" required autoComplete="current-password" />
+          <input name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password" />
         </label>
-        <p className="muted">Демо: sokolova или demin, пароль alfa-demo.</p>
+        <button type="button" className="subtle" aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Скрыть пароль' : 'Показать пароль'}</button>
+        {import.meta.env.VITE_DEMO === 'true' && <p className="muted">Демо: sokolova или demin, пароль alfa-demo.</p>}
         {error && <p role="alert">{error}</p>}
         <button disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
       </form>
@@ -114,7 +117,6 @@ function Cabinet() {
       } catch (err) {
         if (alive) {
           setError((err as Error).message);
-          setData(undefined);
         }
       }
     }
@@ -155,11 +157,12 @@ function Cabinet() {
         <NavLink to="/agent/notifications">Уведомления {data?.notifications.unread || ''}</NavLink>
       </nav>
       <main id="agent-content">
-        {error ? (
+        {error && (
           <div role="alert">
             {error} <button onClick={refresh}>Повторить</button>
           </div>
-        ) : !data ? (
+        )}
+        {!data && error ? null : !data ? (
           <p role="status">Загружаем кабинет…</p>
         ) : (
           <Routes>

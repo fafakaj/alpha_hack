@@ -41,7 +41,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
                 Status = status,
                 Title = title,
                 // Текст Kestrel про размер тела — по-английски и с числом байт: 413 описывает RequestBodyLimit.Describe
-                Detail = status is StatusCodes.Status500InternalServerError or StatusCodes.Status413PayloadTooLarge ? null : exception.Message,
+                Detail = exception is DbUpdateConcurrencyException ? "Обновите заявку и повторите действие" :
+                    status is StatusCodes.Status500InternalServerError or StatusCodes.Status413PayloadTooLarge ? null : exception.Message,
             },
         };
         if (exception is DraftChecksPendingException) details.ProblemDetails.Extensions["retryAfter"] = 2;

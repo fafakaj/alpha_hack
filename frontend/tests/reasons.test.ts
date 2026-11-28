@@ -20,7 +20,9 @@ describe('J5: причины', () => {
   it('ИНН и обязательный текст', () => {
     expect(innReason('')).toBe('Введите ИНН');
     expect(innReason('77047')).toBe('ИНН — 10 или 12 цифр, введено 5');
-    expect(innReason('7704777777')).toBeNull();
+    expect(innReason('7704777777')).toBe('Проверьте контрольную сумму ИНН');
+    expect(innReason('6316159084')).toBeNull();
+    expect(innReason('165552601875')).toBeNull();
     expect(requiredText('  ', 'x')).toBe('x');
     expect(requiredText('да', 'x')).toBeNull();
   });

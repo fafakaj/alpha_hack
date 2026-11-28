@@ -24,10 +24,14 @@ public static class ClientAgentEndpoints
         mandates.MapGet("", async (string inn, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
                 (await s.ListByCompanyAsync(inn, ct)).Select(m => MandateDto.From(m, clock.GetUtcNow())))
             .WithSummary("Доступы агентов: запросы, действующие, отозванные и истёкшие");
-        mandates.MapPost("/{id:guid}/confirm", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
-                MandateDto.From(await s.ConfirmAsync(inn, id, Endpoints.Actor(user), ct), clock.GetUtcNow()))
+        mandates.MapPost("/{id:guid}/confirm", async (string inn, Guid id, MandateTermsRequest? terms, HttpContext http, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
+                MandateDto.From(await s.ConfirmAsync(inn, id, http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, ct, terms?.Selected, terms?.TermDays), clock.GetUtcNow()))
             .Problems(NotFound, Conflict)
             .WithSummary("Подтвердить доступ агента: срок считается с этого момента");
+        mandates.MapPut("/{id:guid}", async (string inn, Guid id, MandateTermsRequest terms, HttpContext http, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
+                MandateDto.From(await s.ChangeTermsAsync(inn, id, terms.Selected, terms.TermDays,
+                    http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, ct), clock.GetUtcNow()))
+            .Problems(NotFound, Conflict).WithSummary("Изменить права или срок доступа агента");
         mandates.MapPost("/{id:guid}/revoke", async (string inn, Guid id, [FromHeader(Name = DemoUserHeader)] string? user, AgentMandateService s, TimeProvider clock, CancellationToken ct) =>
                 MandateDto.From(await s.RevokeAsync(inn, id, Endpoints.Actor(user), ct), clock.GetUtcNow()))
             .Problems(NotFound, Conflict)
@@ -43,7 +47,7 @@ public static class ClientAgentEndpoints
         drafts.MapPost("/confirm", async (string inn, Guid id, ConfirmDraftRequest r, [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
             {
                 var consents = r.Consents ?? throw new DomainException("Передайте согласия (consents): на запрос в БКИ, обработку персональных данных и налоговой тайны");
-                return ApplicationDto.ForClient(await s.ConfirmDraftAsync(inn, id, new ConsentSet(consents.CreditBureau, consents.PersonalData, consents.TaxData), r.Revision, Endpoints.Actor(user), ct));
+                return ApplicationDto.ForClient(await s.ConfirmDraftAsync(inn, id, new ConsentSet(consents.CreditBureau, consents.PersonalData, consents.TaxData), r.Revision, Endpoints.Actor(user), ct, r.AcknowledgeWarnings, r.CheckToken));
             })
             .RequireRateLimiting("submissions")
             .WithSummary("Подтвердить заявку, которую подготовил агент: согласия и редакция (agent.revision), которую видел клиент; редакция устарела — 409");
@@ -91,7 +95,12 @@ public static class ClientAgentEndpoints
 }
 
 /// <summary>Revision — редакция заявки, которую клиент видел на экране (application.agent.revision).</summary>
-public sealed record ConfirmDraftRequest(ConsentsDto? Consents, int Revision);
+public sealed record MandateTermsRequest(MandateRights[]? Rights, int? TermDays)
+{
+    internal MandateRights Selected => Rights?.Aggregate(MandateRights.None, (value, right) => value | right) ?? MandateRights.None;
+}
+
+public sealed record ConfirmDraftRequest(ConsentsDto? Consents, int Revision, bool AcknowledgeWarnings = false, string? CheckToken = null);
 
 public sealed record ReturnDraftRequest(string? Comment, int Revision);
 

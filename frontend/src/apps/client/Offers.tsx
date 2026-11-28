@@ -7,7 +7,7 @@ import { offersApi, type ClientOffer } from '../../shared/api/offers';
 import { usePolled } from '../../shared/ui/LoanBits';
 import { DISMISS_REASONS, applyUrl, formatUntil } from '../../shared/domain/offers';
 import { formatPercent, formatRub, formatRubShort, monthsWord } from '../../shared/domain/money';
-import { usePersona } from '../../shared/state/usePersona';
+import { useCompanyProfile, usePersona } from '../../shared/state/usePersona';
 
 /** Предложение банка: сумма, ставка, платёж, почему сейчас, до какого числа */
 export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; inn: string; onChange: () => void }) {
@@ -60,6 +60,7 @@ export function OfferCardView({ offer, inn, onChange }: { offer: ClientOffer; in
           <Button view="accent" size={48} onClick={() => navigate(applyUrl(offer))}>
             Оформить {formatRubShort(offer.amount)}
           </Button>
+          <Link to={applyUrl(offer).replace('/app/apply/' + offer.product.toLowerCase() + '?', '/app/simulator?product=' + offer.product.toLowerCase() + '&')}>Рассчитать условия</Link>
           <Button view="secondary" size={48} onClick={() => setAsking(true)}>
             Неинтересно
           </Button>
@@ -91,6 +92,7 @@ export function HomeOffer({ inn }: { inn: string }) {
 export function Offers() {
   const { persona } = usePersona();
   const inn = persona.company.inn;
+  const profile = useCompanyProfile();
   const { data, error, reload } = usePolled(`offers-${inn}`, () => offersApi.list(inn));
   const [prefs, setPrefs] = useState<{ enabled: boolean; softBureau: boolean } | null>(null);
   const [prefError, setPrefError] = useState<string | null>(null);
@@ -127,11 +129,12 @@ export function Offers() {
           Предложения не загрузились: {error}
         </div>
       )}
+      {!error && !data && <p role="status">Загружаем предложения…</p>}
       <div className="stack">{data?.map((o) => <OfferCardView key={o.id} offer={o} inn={inn} onChange={() => void reload()} />)}</div>
       {data?.length === 0 && (
         <div className="card">
           <p className="muted" style={{ marginTop: 0 }}>
-            Сейчас предложений нет. Посчитать кредит самостоятельно можно в любой момент.
+            {prefs?.enabled === false ? 'Вы отключили предложения. Их можно включить в настройках ниже.' : profile?.bankSeesTurnover === false ? 'Банк пока не видит обороты по вашему счёту. Вы можете подать заявку с выпиской.' : 'Сейчас у вас нет действующих предложений. Можно самостоятельно рассчитать условия.'}
           </p>
           <Link className="link" to="/app/simulator">
             Калькулятор

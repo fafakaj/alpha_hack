@@ -77,6 +77,7 @@ public sealed class ApiFactory(string connectionString, IDictionary<string, stri
         builder.UseSetting("Pipeline:RunWorker", "false");
         builder.UseSetting("Demo:Seed", "false");
         builder.UseSetting("ClientAuth:DemoPassword", DemoPassword);
+        builder.UseSetting("Demo:Enabled", "true");
         builder.UseSetting("Backoffice:Users:0:Login", "analyst");
         builder.UseSetting("Backoffice:Users:0:Password", "test-pass");
         builder.UseSetting("Backoffice:Users:0:Name", "Е. Волкова");

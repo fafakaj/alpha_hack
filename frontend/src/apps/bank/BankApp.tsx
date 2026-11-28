@@ -1,6 +1,5 @@
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Logo } from '../../shared/ui/Brand';
-import { api } from '../../shared/api/client';
 import { NoAccess } from '../../shared/access/Gated';
 import { BanknotesMIcon } from '@alfalab/icons-glyph/BanknotesMIcon';
 import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
@@ -25,7 +24,7 @@ const BackofficeOffers = lazy(() => import('./BackofficeOffers').then(module => 
 
 function BankLayout() {
   const { refresh } = useStore();
-  const navigate = useNavigate();
+
   const bank = useBankUser();
   const signedIn = bank.name !== null;
   const path = useLocation().pathname.replace(/\/$/, '');
@@ -98,8 +97,12 @@ function BankLayout() {
           )}
         </aside>
         <div className="content">
-          {!bank.checked ? null : signedIn ? (
-            !allowed ? (
+          {!bank.checked ? <p role="status">Проверяем вход в банк…</p> : bank.loadError ? <section className="card">
+            <p role="alert">{bank.loadError}</p><button onClick={bank.retry}>Повторить</button> <button onClick={bank.logout}>Выйти</button>
+          </section> : signedIn ? (
+            path === '/backoffice' && !bank.isUnderwriter ? (
+              <Navigate replace to={bank.isManager ? '/backoffice/offers' : '/backoffice/metrics'} />
+            ) : !allowed ? (
               <NoAccess what={screen.what} who={screen.who} you={position}>
                 {bank.isUnderwriter && <Link to="/backoffice" className="link">Очередь заявок</Link>}
                 {(bank.isManager || bank.isMarketing) && <Link to="/backoffice/offers" className="link">Возможности</Link>}
@@ -116,9 +119,7 @@ function BankLayout() {
               onLogin={async (login, password) => {
                 await bank.login(login, password);
                 // Вход ведёт на рабочий экран роли; чужой экран по ссылке — «Нет доступа», а не тихая переадресация
-                const { roles, role } = await api.bankMe();
-                const mine = roles ?? [role];
-                if (path === '/backoffice' && !mine.includes('underwriter')) navigate(mine.includes('manager') ? '/backoffice/offers' : '/backoffice/metrics', { replace: true });
+
                 await refresh();
               }}
             />

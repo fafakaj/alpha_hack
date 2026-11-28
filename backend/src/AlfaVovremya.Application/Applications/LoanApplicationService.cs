@@ -38,7 +38,8 @@ public sealed class LoanApplicationService(
     IDocumentStore? documentStore = null,
     DecisionEngine? engine = null,
     ILoanRepository? loans = null,
-    Offers.OfferService? offers = null)
+    Offers.OfferService? offers = null,
+    Agents.IDraftCheckStore? draftChecks = null)
 {
     private readonly StatementParser _statementParser = new();
     private readonly DecisionEngine _engine = engine ?? new DecisionEngine();
@@ -52,7 +53,7 @@ public sealed class LoanApplicationService(
     {
         var companyInn = new Inn(inn);
         // Деньги — до копейки, как в БД (numeric(18,2)): иначе повтор с тем же Idempotency-Key не совпал бы с сохранённой заявкой
-        command = command with { Amount = Math.Round(command.Amount, 2, MidpointRounding.AwayFromZero) };
+        ProductCatalog.Get(command.Product).EnsureTermsAllowed(command.Amount, command.TermMonths);
         if (idempotencyKey is not null)
         {
             // Повторная отправка с тем же ключом (двойной клик, ретрай сети) не создаёт дубль
@@ -86,7 +87,7 @@ public sealed class LoanApplicationService(
             idempotencyKey,
             clock.GetUtcNow(),
             command.Pledge,
-            command.Tranches);
+            command.Tranches, offer?.Id);
         if (command.TrancheAdvice is { } advice) application.RecordTrancheAdvice(advice, new Author(actor, ActorRole.Client, "client:" + companyInn.Value), clock.GetUtcNow());
         offer?.Apply(application.Id, clock.GetUtcNow());
         repository.Add(application);
@@ -122,12 +123,46 @@ public sealed class LoanApplicationService(
     /// Клиент подтверждает заявку агента: ту редакцию, которую видел, со своими согласиями. Дубль по продукту проверяется здесь,
     /// а не при создании черновика. Повторное подтверждение той же редакции (двойной клик) возвращает ту же заявку.
     /// </summary>
-    public async Task<LoanApplication> ConfirmDraftAsync(string inn, Guid id, ConsentSet consents, int revision, string actor, CancellationToken ct)
+    public async Task<LoanApplication> SaveClientDraftAsync(string inn, Guid id, int revision, DraftTerms terms, ApplicationSource source, string actor, CancellationToken ct)
+    {
+        var company = new Inn(inn);
+        if (id == Guid.Empty || revision < 0) throw new DomainException("Проверьте идентификатор и редакцию черновика");
+        var draft = await repository.FindAsync(id, ct);
+        if (draft is not null && (draft.Channel != ApplicationChannel.Direct || draft.CompanyInn != company.Value))
+            throw new NotFoundException("Черновик не найден");
+        if (terms.OfferId is { } offerId)
+        {
+            if (offers is null) throw new DomainException("Предложения временно недоступны");
+            await offers.ForApplicationAsync(company.Value, offerId, terms.Product, ct);
+        }
+        if (draft is null)
+        {
+            if (revision != 0) throw new StaleVersionException("Черновик больше недоступен");
+            draft = LoanApplication.CreateClientDraft(company, id, terms, terms.OfferId.HasValue ? ApplicationSource.BankOffer :
+                source == ApplicationSource.BankOffer ? ApplicationSource.Manual : source, actor, clock.GetUtcNow());
+            repository.Add(draft);
+        }
+        else draft.EditClientDraft(revision, terms, actor, clock.GetUtcNow());
+        await repository.SaveChangesAsync(ct);
+        return draft;
+    }
+
+    public async Task<LoanApplication> ConfirmDraftAsync(string inn, Guid id, ConsentSet consents, int revision, string actor, CancellationToken ct,
+        bool acknowledgeWarnings = false, string? checkToken = null)
     {
         var application = await GetOwnedAsync(inn, id, ct);
-        if (application is { Channel: ApplicationChannel.Agent, SubmittedAt: not null } && application.DraftRevision == revision) return application;
+        if (application.SubmittedAt is not null && application.DraftRevision > 0 && application.DraftRevision == revision) return application;
         var company = await CloseExpiredOffersAsync(application.CompanyInn, ct);
         if (OwnExposures.Duplicate(company.Where(a => a.Id != id), application.Product, await LoansAsync(application.CompanyInn, ct)) is { } duplicate) throw DuplicateError(duplicate);
+        if (application.Channel == ApplicationChannel.Direct)
+        {
+            if (application.Status != ApplicationStatus.Draft || application.DraftRevision != revision) throw new StaleVersionException("Проверьте актуальную редакцию");
+            var result = await (draftChecks ?? throw new InvalidOperationException("Не настроены проверки черновика")).PrepareSendAsync(application, ct);
+            if (checkToken != result.Token) throw new StaleVersionException("Проверьте обновлённые результаты");
+            Agents.DraftCheckPolicy.Validate(result, acknowledgeWarnings, application.Channel);
+            if (application.BankOfferId is { } offerId && offers is not null)
+                (await offers.ForApplicationAsync(inn, offerId, application.Product, ct)).Apply(application.Id, clock.GetUtcNow());
+        }
         application.ConfirmByClient(consents, revision, actor, clock.GetUtcNow());
         if (application.BankOfferId is { } idFromOffer && offers is not null)
         {
@@ -168,7 +203,8 @@ public sealed class LoanApplicationService(
     private static LoanApplication SameRequest(LoanApplication existing, SubmitApplicationCommand command)
     {
         var collateral = command.Collateral || ProductCatalog.Get(command.Product).Collateral == CollateralPolicy.Required;
-        var same = existing.Product == command.Product
+        var same = existing.Product == command.Product && (existing.BankOfferId == command.OfferId ||
+            (existing.BankOfferId is null && existing.Source == ApplicationSource.BankOffer && command.OfferId.HasValue))
                    && existing.Amount == command.Amount
                    && existing.TermMonths == command.TermMonths
                    && existing.Purpose == command.Purpose.Trim()
@@ -209,7 +245,13 @@ public sealed class LoanApplicationService(
                 ? _statementParser.Parse(file.Content, application.CompanyInn, DateOnly.FromDateTime(clock.GetLocalNow().DateTime))
                 : throw new DomainException("Выписку нужно загрузить выгрузкой из банк-клиента: формат 1С (.txt, 1CClientBankExchange) или CSV. PDF не разобрать автоматически")
             : null;
-        var document = new ApplicationDocument(Guid.NewGuid(), documentPolicy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);
+        var safeName = documentPolicy.SafeName(file.FileName);
+        byte[] hash;
+        hash = System.Security.Cryptography.SHA256.HashData(file.Content);
+        var identity = System.Text.Encoding.UTF8.GetBytes($"{id:N}|{kind}|{Convert.ToHexString(hash)}|{safeName}");
+        var documentId = new Guid(System.Security.Cryptography.SHA256.HashData(identity).AsSpan(0, 16));
+        if (application.Documents.Any(d => d.Id == documentId)) return application;
+        var document = new ApplicationDocument(documentId, safeName, file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);
         if (author is { } by) application.AttachDocument(document, by, clock.GetUtcNow());
         else application.AttachDocument(document, actor, clock.GetUtcNow());
         if (documentStore is not null)
