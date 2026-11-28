@@ -59,7 +59,7 @@ public sealed class AiCreditAgent(
     IOptions<AiAgentOptions> options,
     TimeProvider clock)
 {
-    public const int MaxMessageLength = NeedParser.MaxTextLength;
+    public const int MaxMessageLength = AiAgentGuard.MaxMessageLength;
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
     private readonly StatementParser _statements = new();
 
@@ -80,10 +80,22 @@ public sealed class AiCreditAgent(
 
     public async Task<AiAgentReply> TurnAsync(string inn, AiAgentTurn turn, string actor, CancellationToken ct)
     {
-        var message = (turn.Message ?? "").Trim();
-        if (message.Length > MaxMessageLength) message = message[..MaxMessageLength];
+        var message = AiAgentGuard.Clean(turn.Message);
         if (message.Length == 0 && turn.File is null) throw new DomainException("Напишите, что нужно бизнесу, или приложите файл");
         if (turn.DraftId == Guid.Empty) throw new DomainException("Не указан черновик досье");
+
+        // Тема: не о кредите или попытка поменять правила — в модель не отправляем и досье не трогаем.
+        // С файлом текст просто не учитываем: выписку прочитаем как обычно
+        var topic = message.Length == 0 ? AiAgentTopic.Credit : AiAgentGuard.Classify(message);
+        if (topic != AiAgentTopic.Credit)
+        {
+            if (turn.File is null)
+            {
+                var current = await GetAsync(inn, turn.DraftId, ct);
+                return current with { Text = topic == AiAgentTopic.Injection ? AiAgentGuard.InjectionReply : AiAgentGuard.OffTopicReply, Mode = "guard" };
+            }
+            message = "";
+        }
 
         var profile = await companies.GetProfileAsync(inn, ct);
         var draft = await FindDraftAsync(inn, turn.DraftId, ct);

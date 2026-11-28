@@ -24,6 +24,8 @@ interface Message {
 }
 
 const SUGGESTIONS = ['Нужно 2 млн на оборудование на 24 месяца', 'Не хватает денег на зарплату в следующем месяце', 'Нужно 800 тыс на закупку товара'];
+/** Предел сообщения — как на сервере (AiAgentGuard.MaxMessageLength) */
+const MAX_MESSAGE = 500;
 const percent = (rate: number) => `${(rate * 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%`;
 
 /** Черновик досье компании живёт между визитами: id храним в браузере, само досье — на сервере */
@@ -81,7 +83,7 @@ export function AiAgent() {
 
   async function say(text: string, attach = file) {
     const message = text.trim();
-    if ((!message && !attach) || busy) return;
+    if ((!message && !attach) || busy || message.length > MAX_MESSAGE) return;
     setMessages((m) => [...m, { role: 'user', content: message, file: attach?.name }]);
     setInput('');
     setError('');
@@ -99,7 +101,8 @@ export function AiAgent() {
         role: 'assistant',
         content: r.text,
         steps: r.steps,
-        source: r.mode === 'llm' && r.model ? `Сообщение разобрала модель ${r.model}, суммы и условия посчитал банк` : 'Разбор по правилам банка',
+        source: r.mode === 'guard' ? 'Сообщение не о кредите — модель не вызывалась, досье не менялось'
+          : r.mode === 'llm' && r.model ? `Сообщение разобрала модель ${r.model}, суммы и условия посчитал банк` : 'Разбор по правилам банка',
       }]);
       if (r.draft) await refresh();
     } catch (e) {
@@ -129,6 +132,8 @@ export function AiAgent() {
   const cashback = draft?.cashbackExpected ?? reply?.cashback?.expected;
   const dossier = reply?.dossier ?? [];
   const missing = dossier.filter((f) => f.missing).length;
+  const length = input.trim().length;
+  const tooLong = length > MAX_MESSAGE;
 
   return (
     <main className="page ai-agent">
@@ -213,9 +218,15 @@ export function AiAgent() {
                 </span>
               )}
               <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={file ? 'Можно добавить комментарий…' : 'Например: нужно 1,5 млн на ремонт цеха на 18 месяцев'}
-                aria-label="Сообщение ИИ-ассистенту" maxLength={500} />
-              <button type="submit" disabled={busy || (!input.trim() && !file)} aria-label="Отправить"><SendIcon size={18} /></button>
+                aria-label="Сообщение ИИ-ассистенту" aria-invalid={tooLong} aria-describedby="ai-agent-count" />
+              {length > MAX_MESSAGE * 0.8 && (
+                <span id="ai-agent-count" className={`ai-agent-count${tooLong ? ' over' : ''}`} aria-live="polite">{length}/{MAX_MESSAGE}</span>
+              )}
+              <button type="submit" disabled={busy || tooLong || (!input.trim() && !file)} aria-label="Отправить"><SendIcon size={18} /></button>
             </form>
+          )}
+          {tooLong && !sent && (
+            <p role="alert" className="small ai-agent-limit">Сообщение — до {MAX_MESSAGE} символов, сейчас {length}. Сократите его или напишите в несколько сообщений.</p>
           )}
           {error && <p role="alert" className="small">{error}</p>}
         </section>

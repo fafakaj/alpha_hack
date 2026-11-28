@@ -605,7 +605,8 @@ interface AiAgentReplyDto {
   file?: AiAgentFileReading | null;
   ready: boolean;
   cashback?: AiCashbackTerms | null;
-  mode: 'llm' | 'rules';
+  /** guard — сообщение не о кредите: модель не вызывалась, досье не менялось */
+  mode: 'llm' | 'rules' | 'guard';
   model?: string | null;
 }
 export type AiAgentReply = Omit<AiAgentReplyDto, 'draft'> & { draft?: LoanApplication };

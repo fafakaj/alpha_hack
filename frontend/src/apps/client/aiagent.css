@@ -266,3 +266,14 @@
     transform: rotate(90deg);
   }
 }
+
+/* Счётчик символов: появляется ближе к пределу, красный — когда предел превышен */
+.ai-agent-count {
+  font-size: 12px;
+  color: var(--muted, #6b6f76);
+  font-variant-numeric: tabular-nums;
+}
+.ai-agent-count.over,
+.ai-agent-limit {
+  color: #c4281c;
+}
