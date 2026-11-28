@@ -237,7 +237,7 @@ export interface LoanApplication {
   decision?: Decision;
   enrichmentRetries: number;
   source: 'manual' | 'radar' | 'simulator' | 'bank_offer' | 'ai_agent';
-  /** Возврат за подачу через ИИ-ассистента: доля и ожидаемая сумма. Нет — не обещан */
+  /** Возврат за подачу через ИИ-агента: доля и ожидаемая сумма. Нет — не обещан */
   cashbackRate?: number;
   cashbackExpected?: number;
   /** Что конвейер узнал из источников на этапе обогащения */

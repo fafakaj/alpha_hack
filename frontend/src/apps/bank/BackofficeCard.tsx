@@ -269,7 +269,7 @@ export function BackofficeCard() {
           {app.agent && <p>Агентский канал · {app.agent.name} · {app.agent.organization}</p>}
           {app.source === 'ai_agent' && (
             <p>
-              Досье собрал ИИ-ассистент банка: комиссии агенту нет
+              Досье собрал ИИ-агент банка: комиссии агенту нет
               {app.cashbackExpected != null && `, клиенту обещан возврат ${formatRub(app.cashbackExpected)} после выдачи`}
             </p>
           )}

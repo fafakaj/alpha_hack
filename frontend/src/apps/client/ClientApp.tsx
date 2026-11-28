@@ -40,7 +40,7 @@ function CabinetLayout() {
   const links = [
     { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
     { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
-    { to: '/app/ai-agent', label: 'ИИ-ассистент', short: 'ИИ-ассистент', icon: <RobotMIcon aria-hidden={true} /> },
+    { to: '/app/ai-agent', label: 'ИИ-агент', short: 'ИИ-агент', icon: <RobotMIcon aria-hidden={true} /> },
     { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
     { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
     { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },

@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace AlfaVovremya.Application.Tests;
 
-/// <summary>ИИ-ассистент вместо агента-посредника: собирает досье по сообщению и файлу, задаёт вопросы, обещает возврат 0,5%.</summary>
+/// <summary>ИИ-агент вместо агента-посредника: собирает досье по сообщению и файлу, задаёт вопросы, обещает возврат 0,5%.</summary>
 public class AiCreditAgentTests
 {
     private static CancellationToken Ct => CancellationToken.None;

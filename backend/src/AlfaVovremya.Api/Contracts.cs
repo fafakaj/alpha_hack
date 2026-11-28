@@ -250,7 +250,7 @@ public sealed record ApplicationDto(
         CashbackExpected = a.CashbackRate is { } rate ? CashbackPolicy.Calculate(a.Decision?.Offer?.Amount ?? a.Amount, rate) : null,
     };
 
-    /// <summary>Возврат клиенту за подачу через ИИ-ассистента: доля и ожидаемая сумма (по оферте, если она есть). null — не обещан.</summary>
+    /// <summary>Возврат клиенту за подачу через ИИ-агента: доля и ожидаемая сумма (по оферте, если она есть). null — не обещан.</summary>
     public decimal? CashbackRate { get; init; }
     public decimal? CashbackExpected { get; init; }
 
@@ -299,7 +299,7 @@ public sealed record ApplicationDto(
             Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
             NextStep = NextSteps.For(a, ActorRole.Agent, now),
             AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Agent, DateTimeOffset.UtcNow),
-            // Возврат за ИИ-ассистента — условие банка с клиентом, агенту-посреднику его знать незачем
+            // Возврат за ИИ-агента — условие банка с клиентом, агенту-посреднику его знать незачем
             CashbackRate = null,
             CashbackExpected = null,
         };

@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AlfaVovremya.Integration.Tests;
 
-/// <summary>ИИ-ассистент через API на настоящем PostgreSQL: досье из сообщения, обещанный возврат, начисление возврата за транш.</summary>
+/// <summary>ИИ-агент через API на настоящем PostgreSQL: досье из сообщения, обещанный возврат, начисление возврата за транш.</summary>
 [Collection(PostgresCollection.Name)]
 public sealed class AiAgentApiTests(PostgresFixture postgres)
 {

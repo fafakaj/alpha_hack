@@ -16,7 +16,7 @@ public enum ApplicationSource
     /// <summary>Клиент оформляет предложение банка (J1).</summary>
     BankOffer,
 
-    /// <summary>Досье собрал ИИ-ассистент банка вместо агента-посредника; отправляет клиент сам.</summary>
+    /// <summary>Досье собрал ИИ-агент банка вместо агента-посредника; отправляет клиент сам.</summary>
     AiAgent,
 }
 
@@ -122,7 +122,7 @@ public sealed class LoanApplication : AggregateRoot
     public ApplicationSource Source { get; private set; }
 
     /// <summary>
-    /// Возврат клиенту за подачу через ИИ-ассистента: доля выданной суммы. Фиксируется, когда ИИ-ассистент создаёт черновик,
+    /// Возврат клиенту за подачу через ИИ-агента: доля выданной суммы. Фиксируется, когда ИИ-агент создаёт черновик,
     /// и не меняется, если банк позже закончит акцию. null — возврат не обещан.
     /// </summary>
     public decimal? CashbackRate { get; private set; }
@@ -329,11 +329,11 @@ public sealed class LoanApplication : AggregateRoot
         return draft;
     }
 
-    /// <summary>Обещать возврат за подачу через ИИ-ассистента. Только черновику, который собрал ИИ-ассистент, и только один раз.</summary>
+    /// <summary>Обещать возврат за подачу через ИИ-агента. Только черновику, который собрал ИИ-агент, и только один раз.</summary>
     public void PromiseCashback(decimal rate)
     {
         if (Channel != ApplicationChannel.Direct || Status != ApplicationStatus.Draft || Source != ApplicationSource.AiAgent)
-            throw new DomainException("Возврат обещается только черновику ИИ-ассистента");
+            throw new DomainException("Возврат обещается только черновику ИИ-агента");
         if (rate is <= 0 or > 0.05m) throw new DomainException("Доля возврата вне допустимых границ");
         CashbackRate ??= rate;
     }

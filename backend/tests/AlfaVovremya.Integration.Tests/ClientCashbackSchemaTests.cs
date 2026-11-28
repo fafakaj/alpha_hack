@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace AlfaVovremya.Integration.Tests;
 
-/// <summary>Состояние в S3, созданное до ИИ-ассистента, получает ту же таблицу возвратов и колонку заявки, что и новое (EnsureCreated).</summary>
+/// <summary>Состояние в S3, созданное до ИИ-агента, получает ту же таблицу возвратов и колонку заявки, что и новое (EnsureCreated).</summary>
 public sealed class ClientCashbackSchemaTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

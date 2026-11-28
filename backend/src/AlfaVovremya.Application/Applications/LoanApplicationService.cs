@@ -127,7 +127,7 @@ public sealed class LoanApplicationService(
     /// Клиент подтверждает заявку агента: ту редакцию, которую видел, со своими согласиями. Дубль по продукту проверяется здесь,
     /// а не при создании черновика. Повторное подтверждение той же редакции (двойной клик) возвращает ту же заявку.
     /// </summary>
-    /// <param name="aiAgent">Черновик собирает ИИ-ассистент банка (AiAgent.AiCreditAgent): только он ставит источник AiAgent и обещает возврат.</param>
+    /// <param name="aiAgent">Черновик собирает ИИ-агент банка (AiAgent.AiCreditAgent): только он ставит источник AiAgent и обещает возврат.</param>
     public async Task<LoanApplication> SaveClientDraftAsync(string inn, Guid id, int revision, DraftTerms terms, ApplicationSource source, string actor, CancellationToken ct,
         (bool By, decimal? CashbackRate) aiAgent = default)
     {
