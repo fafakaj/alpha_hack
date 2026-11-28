@@ -49,7 +49,7 @@ function ApplyForm({ existing }: { existing?: LoanApplication }) {
   const profile = useCompanyProfile();
   const bankSeesTurnover = profile?.bankSeesTurnover ?? persona.hasStatements;
   const product = productById(existing?.productId ?? productId as ProductId);
-  const sources = { manual: 'Manual', bank_offer: 'BankOffer', radar: 'Radar', simulator: 'Simulator', ai_agent: 'AiAgent' } as const;
+  const sources = { manual: 'Manual', bank_offer: 'BankOffer', radar: 'Radar', simulator: 'Simulator' } as const;
   const querySource = params.get('source') as LoanApplication['source'];
   const source = existing?.source ?? (Object.hasOwn(sources, querySource) ? querySource : 'manual');
   // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота

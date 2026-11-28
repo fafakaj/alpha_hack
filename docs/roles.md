@@ -150,14 +150,6 @@
 | `POST /companies/{inn}/assistant` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/assistant` |  | ✅ |  |  |  |  |
 
-### ИИ-агент
-
-| Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
-|---|---|---|---|---|---|---|
-| `GET /companies/{inn}/ai-agent/` |  | ✅ |  |  |  |  |
-| `GET /companies/{inn}/ai-agent/dossiers/{draftId:guid}` |  | ✅ |  |  |  |  |
-| `POST /companies/{inn}/ai-agent/dossiers/{draftId:guid}/messages` |  | ✅ |  |  |  |  |
-
 ### Каталог
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |

@@ -267,12 +267,6 @@ export function BackofficeCard() {
             {app.number} · {c?.name ?? `ИНН ${app.companyInn}`}
           </Typography.Title>
           {app.agent && <p>Агентский канал · {app.agent.name} · {app.agent.organization}</p>}
-          {app.source === 'ai_agent' && (
-            <p>
-              Досье собрал ИИ-агент банка: комиссии агенту нет
-              {app.cashbackExpected != null && `, клиенту обещан возврат ${formatRub(app.cashbackExpected)} после выдачи`}
-            </p>
-          )}
           <p>
             {productById(app.productId).name} · {formatRubShort(app.amount)} · {app.termMonths} мес. · {app.purpose}
             {app.collateral && (app.pledge ? ` · залог: ${COLLATERAL_LABEL[app.pledge.type].toLowerCase()}, оценка ${formatRubShort(app.pledge.value)}` : ' · залог')}

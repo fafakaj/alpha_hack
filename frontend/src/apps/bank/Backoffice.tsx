@@ -132,7 +132,6 @@ function QueueList({ rows, emptyText }: { rows: LoanApplication[]; emptyText: st
                     <span>
                       {p.company.name}
                       {a.agent && <small className="small muted">Агент · {a.agent.name} · {a.agent.organization}</small>}
-                      {a.source === 'ai_agent' && <small className="small muted">ИИ-агент банка · без комиссии агенту</small>}
                       <span className="small muted">ИНН {p.company.inn}</span>
                     </span>
                   </span>

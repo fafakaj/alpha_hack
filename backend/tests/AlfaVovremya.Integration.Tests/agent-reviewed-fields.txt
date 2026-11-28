@@ -15,8 +15,6 @@ AvailableActions.Allowed
 AvailableActions.Code
 AvailableActions.Reason
 AvailableActions.ReasonCode
-CashbackExpected
-CashbackRate
 Channel
 Checks
 Checks.Ok

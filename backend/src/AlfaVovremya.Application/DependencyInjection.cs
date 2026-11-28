@@ -48,8 +48,6 @@ public static class DependencyInjection
         services.AddScoped<CompanyInsightsService>();
         services.AddScoped<NeedParser>();
         services.AddScoped<ProductRecommender>();
-        services.AddOptions<AiAgent.AiAgentOptions>();
-        services.AddScoped<AiAgent.AiCreditAgent>();
         services.AddScoped<PipelineProcessor>();
         services.AddScoped<IOutboxHandler, PipelineHandler>();
         services.AddScoped<AlfaVovremya.Application.Lending.LoanSignalService>();

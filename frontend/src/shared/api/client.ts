@@ -284,10 +284,8 @@ export interface ApplicationDto {
   collateralValue?: number;
   /** Конвейер исчерпал повторы шага (dead letter): с какого момента, причина для банка, текст для клиента */
   delay?: { since: string; reason: string; message: string };
-  source: 'MANUAL' | 'RADAR' | 'SIMULATOR' | 'BANK_OFFER' | 'AI_AGENT';
+  source: 'MANUAL' | 'RADAR' | 'SIMULATOR';
   status: AppStatus;
-  cashbackRate?: number | null;
-  cashbackExpected?: number | null;
   createdAt: string;
   updatedAt: string;
   enrichmentAttempts: number;
@@ -337,8 +335,6 @@ export function toApplication(a: ApplicationDto): LoanApplication {
     draftRevision: a.draftRevision,
     offerId: a.offerId,
     source: a.source.toLowerCase() as LoanApplication['source'],
-    cashbackRate: a.cashbackRate ?? undefined,
-    cashbackExpected: a.cashbackExpected ?? undefined,
     checks: a.checks ?? [],
     pendingDecision: a.pendingDecision
       ? { ...a.pendingDecision, rate: a.pendingDecision.rate ?? undefined, comment: a.pendingDecision.comment ?? undefined, at: Date.parse(a.pendingDecision.at) }
@@ -588,51 +584,6 @@ export interface PilotMetricsDto {
 const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO: 'REQUEST_INFO', REJECTED: 'REJECT' } as const;
 
 export type Verdict = keyof typeof VERDICT;
-
-// ---------- ИИ-агент ----------
-
-/** Строка досье ИИ-агента: значение и откуда оно; missing — без этого банк заявку не рассмотрит */
-export interface DossierField { key: string; label: string; value?: string | null; source: string; missing: boolean }
-export interface AiCashbackTerms { rate: number; maxAmount: number; expected?: number | null }
-export interface AiAgentFileReading { fileName: string; statement: boolean; attached: boolean; summary: string; problem?: string | null }
-
-interface AiAgentReplyDto {
-  text: string;
-  steps: string[];
-  questions: string[];
-  draft?: ApplicationDto | null;
-  dossier: DossierField[];
-  file?: AiAgentFileReading | null;
-  ready: boolean;
-  cashback?: AiCashbackTerms | null;
-  mode: 'llm' | 'rules';
-  model?: string | null;
-}
-export type AiAgentReply = Omit<AiAgentReplyDto, 'draft'> & { draft?: LoanApplication };
-
-export interface AiAgentOverview {
-  promo?: AiCashbackTerms | null;
-  applications: LoanApplication[];
-  cashbacks: Array<{ applicationId: string; number: string; trancheNo: number; baseAmount: number; rate: number; amount: number; accruedAt: string }>;
-  cashbackTotal: number;
-}
-
-const toAiReply = (r: AiAgentReplyDto): AiAgentReply => ({ ...r, draft: r.draft ? toApplication(r.draft) : undefined });
-
-export const aiAgentApi = {
-  overview: async (inn: string): Promise<AiAgentOverview> => {
-    const o = await request<Omit<AiAgentOverview, 'applications'> & { applications: ApplicationDto[] }>('GET', `/companies/${inn}/ai-agent`);
-    return { ...o, applications: o.applications.map(toApplication) };
-  },
-  dossier: async (inn: string, id: string) => toAiReply(await request<AiAgentReplyDto>('GET', `/companies/${inn}/ai-agent/dossiers/${id}`)),
-  /** Сообщение и/или файл: выписку 1С/CSV агент прочитает сразу и приложит к досье */
-  say: async (inn: string, id: string, message: string, file?: File) => {
-    const form = new FormData();
-    if (message) form.append('message', message);
-    if (file) form.append('file', file);
-    return toAiReply(await request<AiAgentReplyDto>('POST', `/companies/${inn}/ai-agent/dossiers/${id}/messages`, form));
-  },
-};
 
 export const api = {
   companyProfile: (inn: string) => request<CompanyProfileDto>('GET', `/companies/${inn}`),

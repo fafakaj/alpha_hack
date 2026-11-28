@@ -146,7 +146,7 @@ public sealed class PilotMetricsService(
 
     private static readonly ApplicationStatus[] DecisionStatuses = [ApplicationStatus.Approved, ApplicationStatus.CounterOffer, ApplicationStatus.Rejected];
 
-    private static readonly ApplicationSource[] Sources = [ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator, ApplicationSource.BankOffer, ApplicationSource.AiAgent];
+    private static readonly ApplicationSource[] Sources = [ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator, ApplicationSource.BankOffer];
 
     /// <summary>Код события START для канала: start-radar, start-manual, start-simulator.</summary>
     public static string StartCardId(ApplicationSource source) => $"start-{source.ToString().ToLowerInvariant()}";
@@ -159,7 +159,6 @@ public sealed class PilotMetricsService(
         [ApplicationSource.Manual] = "Каталог и подбор",
         [ApplicationSource.Simulator] = "Калькулятор",
         [ApplicationSource.BankOffer] = "Предложение банка",
-        [ApplicationSource.AiAgent] = "ИИ-агент",
     };
 
     public async Task<PilotMetrics> CollectAsync(CancellationToken ct)

@@ -60,13 +60,7 @@ function ApplicationView({ app: actualApp }: { app: LoanApplication }) {
           </Typography.Title>
           <p>
             Заявка {app.number} · {app.purpose} · {app.termMonths} мес.
-            {app.source === 'ai_agent' && ' · собрал ИИ-агент'}
           </p>
-          {app.cashbackExpected != null && (
-            <p className="small">
-              Возврат за ИИ-агента: <b>{formatRub(app.cashbackExpected)}</b> — начисляется при выдаче (по траншам — с каждой)
-            </p>
-          )}
         </div>
         <StatusBadge status={app.status} />
       </div>

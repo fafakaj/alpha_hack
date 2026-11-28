@@ -236,10 +236,7 @@ export interface LoanApplication {
   documents: string[];
   decision?: Decision;
   enrichmentRetries: number;
-  source: 'manual' | 'radar' | 'simulator' | 'bank_offer' | 'ai_agent';
-  /** Возврат за подачу через ИИ-агента: доля и ожидаемая сумма. Нет — не обещан */
-  cashbackRate?: number;
-  cashbackExpected?: number;
+  source: 'manual' | 'radar' | 'simulator' | 'bank_offer';
   /** Что конвейер узнал из источников на этапе обогащения */
   checks: SourceCheck[];
   /** Вид и оценка залога, если заявка с залогом */

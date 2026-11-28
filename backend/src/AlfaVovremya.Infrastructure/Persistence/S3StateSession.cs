@@ -179,14 +179,6 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
                 "MaxAmount" TEXT NOT NULL, "PayoutDay" INTEGER NOT NULL);
             CREATE UNIQUE INDEX "IX_agent_agreements_AgentId" ON "agent_agreements" ("AgentId");
             """),
-        ("client_cashbacks", """
-            CREATE TABLE "client_cashbacks" ("Id" TEXT NOT NULL CONSTRAINT "PK_client_cashbacks" PRIMARY KEY,
-                "ApplicationId" TEXT NOT NULL, "CompanyInn" TEXT NOT NULL, "TrancheNo" INTEGER NOT NULL DEFAULT 1,
-                "BaseAmount" TEXT NOT NULL, "Rate" TEXT NOT NULL, "Amount" TEXT NOT NULL, "AccruedAt" INTEGER NOT NULL,
-                CONSTRAINT "FK_client_cashbacks_loan_applications_ApplicationId" FOREIGN KEY ("ApplicationId") REFERENCES "loan_applications" ("Id") ON DELETE CASCADE);
-            CREATE UNIQUE INDEX "IX_client_cashbacks_ApplicationId_TrancheNo" ON "client_cashbacks" ("ApplicationId", "TrancheNo");
-            CREATE INDEX "IX_client_cashbacks_CompanyInn" ON "client_cashbacks" ("CompanyInn");
-            """),
     ];
 
     private async Task UpgradeExistingSchemaAsync(CancellationToken ct)
@@ -194,8 +186,7 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
         (string Table, string Column, string Type)[] additions = [
             ("application_documents", "BankReceivedAt", "INTEGER"), ("application_documents", "BankReceivedBy", "TEXT"),
             ("application_history", "CollateralFinding", "TEXT"), ("application_history", "Contact", "TEXT"),
-            ("application_history", "ContactClosed", "INTEGER"),
-            ("loan_applications", "CashbackRate", "TEXT")];
+            ("application_history", "ContactClosed", "INTEGER")];
         for (var attempt = 0; ; attempt++)
         {
             var (etag, _) = await cache.CopyCurrentAsync(PathName, ct);

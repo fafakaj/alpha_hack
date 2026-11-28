@@ -127,11 +127,8 @@ public sealed class LoanApplicationService(
     /// Клиент подтверждает заявку агента: ту редакцию, которую видел, со своими согласиями. Дубль по продукту проверяется здесь,
     /// а не при создании черновика. Повторное подтверждение той же редакции (двойной клик) возвращает ту же заявку.
     /// </summary>
-    /// <param name="aiAgent">Черновик собирает ИИ-агент банка (AiAgent.AiCreditAgent): только он ставит источник AiAgent и обещает возврат.</param>
-    public async Task<LoanApplication> SaveClientDraftAsync(string inn, Guid id, int revision, DraftTerms terms, ApplicationSource source, string actor, CancellationToken ct,
-        (bool By, decimal? CashbackRate) aiAgent = default)
+    public async Task<LoanApplication> SaveClientDraftAsync(string inn, Guid id, int revision, DraftTerms terms, ApplicationSource source, string actor, CancellationToken ct)
     {
-        if (source == ApplicationSource.AiAgent && !aiAgent.By) source = ApplicationSource.Manual;
         var company = new Inn(inn);
         if (id == Guid.Empty || revision < 0) throw new DomainException("Проверьте идентификатор и редакцию черновика");
         var draft = await repository.FindAsync(id, ct);
@@ -150,7 +147,6 @@ public sealed class LoanApplicationService(
             repository.Add(draft);
         }
         else draft.EditClientDraft(revision, terms, actor, clock.GetUtcNow());
-        if (aiAgent.CashbackRate is { } rate && draft.Source == ApplicationSource.AiAgent) draft.PromiseCashback(rate);
         await repository.SaveChangesAsync(ct);
         return draft;
     }
