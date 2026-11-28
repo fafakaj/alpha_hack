@@ -7,7 +7,7 @@ namespace AlfaVovremya.Application.Collection;
 public sealed record CollectionRegistry(string Inn, string Name, string Form, string Ogrn, string Okved,
     string Source, string Edition, DateTimeOffset At);
 public sealed record CollectionEvidence(string Field, string Value, Guid SourceId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Page, string Quote);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Page, string Quote, int? Start = null, PilotRegion? Region = null);
 public sealed record CollectionQuestion(Guid Id, string Text, int Version, DateTimeOffset At);
 public sealed record CollectionMessage(Guid Id, string Text, string Actor, DateTimeOffset At);
 public sealed record CollectionPage(int Page, string Method, string? Issue);
@@ -41,7 +41,7 @@ public sealed record CollectionCard(Guid Id, string CompanyInn, Guid MandateId, 
     string RuleVersion, List<string> OpenItems, List<CollectionQuestion> Inbox, List<string> Changes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] CollectionRegistry? Registry, string RegistryStatus,
     DateOnly? PromiseContractOn, int? ConfirmedVersion, List<CollectionMessage> Messages, string? ModelRoute,
-    CollectionDocument[] Documents, CollectionEvidence[] Evidence);
+    CollectionDocument[] Documents, CollectionEvidence[] Evidence, bool Shared);
 
 public sealed class CollectionDossier
 {
@@ -106,6 +106,13 @@ public sealed class CollectionDossier
             Statement("requestedAmount", "Запрошено, ₽", amount, explicitFields.RequestedAmount.HasValue);
             RequestedAmount = amount;
         }
+        if (TermMonths.HasValue && input.TermMonths == null && input.Text is { } reply &&
+            CollectionStatements.MentionsDuration().IsMatch(reply))
+        {
+            TermMonths = null;
+            Statements.RemoveAll(e => e.Field == "termMonths");
+            Changes.Add("Уточните актуальный срок кредита");
+        }
         if (input.TermMonths is { } term)
         {
             Statement("termMonths", "Срок, мес.", term, explicitFields.TermMonths.HasValue);
@@ -162,6 +169,7 @@ public sealed class CollectionDossier
         if (active.Any(f => f.Document.Role == "unknown")) OpenItems.Add("Уточните назначение или замените нечитаемый файл");
         if (invoice?.Document.Status == "complete" && contract?.Document.Status == "complete" &&
             (Value(invoice, PilotDocumentFields.SellerInn) is not { } seller || !Inn.IsValid(seller) || seller == CompanyInn ||
+             Value(invoice, PilotDocumentFields.BuyerKpp) != Value(contract, PilotDocumentFields.BuyerKpp) ||
              seller != Value(contract, PilotDocumentFields.SellerInn) || DocumentPrice(contract, PilotDocumentFields.ContractPrice) != Price ||
              Value(invoice, PilotDocumentFields.Quantity) != Value(contract, PilotDocumentFields.Quantity) ||
              Value(invoice, PilotDocumentFields.VatTerms) != Value(contract, PilotDocumentFields.VatTerms) ||
@@ -198,9 +206,9 @@ public sealed class CollectionDossier
             CultureInfo.InvariantCulture, out var minor) ? minor / 100m : null;
 
     public CollectionCard Card() => new(
-        Id, CompanyInn, MandateId, AgentId, Version, Status, RequestedAmount, Price, Difference,
+        Id, CompanyInn, MandateId, AgentId, Version, Status == "acceptedWithdrawn" ? "accepted" : Status, RequestedAmount, Price, Difference,
         ContributionAmount, TermMonths, RuleVersion, OpenItems, Inbox, Changes, Registry, RegistryStatus,
         PromiseContractOn, ConfirmedVersion, Messages, ModelRoute,
         Files.Where(f => f.Active).Select(f => f.Document).ToArray(),
-        Statements.Concat(Files.Where(f => f.Active).SelectMany(f => f.Evidence)).ToArray());
+        Statements.Concat(Files.Where(f => f.Active).SelectMany(f => f.Evidence)).ToArray(), Shared);
 }

@@ -13,7 +13,7 @@ RUN dotnet publish src/AlfaVovremya.Api/AlfaVovremya.Api.csproj -c Release -o /o
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.12 AS api
 COPY backend/document-agent/requirements.txt /opt/document-agent/requirements.txt
 RUN apt-get update \
- && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng util-linux python3-venv ca-certificates \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng util-linux libseccomp2 python3-venv ca-certificates \
  && python3 -m venv /opt/document-agent/venv \
  && /opt/document-agent/venv/bin/pip install --no-cache-dir -r /opt/document-agent/requirements.txt \
  && rm -rf /var/lib/apt/lists/*

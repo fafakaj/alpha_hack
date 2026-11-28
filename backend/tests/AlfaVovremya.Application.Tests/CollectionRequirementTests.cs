@@ -81,6 +81,25 @@ public sealed class CollectionRequirementTests
     }
 
     [Fact]
+    public void Rejected_duration_and_conflicting_buyer_branch_require_clarification()
+    {
+        var d = Dossier(4_000_000);
+        d.ContributionAmount = 200000;
+        var invoice = Document(PilotDocumentRole.Invoice);
+        var contract = Document(PilotDocumentRole.Contract);
+        d.Files.AddRange([invoice, contract]);
+        d.Apply(new("36 месяцев уже не подходят, срок пока не определили", null, null, null, null), Guid.NewGuid(), Now);
+        d.Evaluate(Now, true);
+        Assert.Null(d.TermMonths);
+        Assert.Equal("collecting", d.Status);
+        d.Apply(new(null, null, 24, null, null), Guid.NewGuid(), Now);
+        invoice.Evidence.Add(new(PilotDocumentFields.BuyerKpp, "771001001", invoice.Document.SourceId, 1, "КПП покупателя 771001001"));
+        contract.Evidence.Add(new(PilotDocumentFields.BuyerKpp, "771002001", contract.Document.SourceId, 1, "КПП покупателя 771002001"));
+        d.Evaluate(Now, true);
+        Assert.Equal("collecting", d.Status);
+    }
+
+    [Fact]
     public void Promise_is_distinct_from_receipt_and_delivery_only_records_a_changed_question()
     {
         var d = Dossier(4_000_000);

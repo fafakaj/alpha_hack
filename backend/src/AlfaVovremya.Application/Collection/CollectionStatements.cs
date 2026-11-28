@@ -6,6 +6,9 @@ namespace AlfaVovremya.Application.Collection;
 /// <summary>Утвердительные реплики учебного сбора. Для неоднозначной фразы остаётся форма уточнения.</summary>
 internal static partial class CollectionStatements
 {
+    [GeneratedRegex(@"\b(?:срок\w*|месяц\w*|полгода|пол(?:утора|тора)\s+год\w*|год(?:а|ов|ах)?|лет)\b", Options)]
+    internal static partial Regex MentionsDuration();
+
     private const string Amount = @"(?<sum>[0-9]{1,9}(?:[,.][0-9]{1,2})?)\s*(?<unit>миллион(?:а|ов)?|млн|тысяч(?:а|и)?|тыс|рублей|рубля|рубль|руб|₽)";
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
 

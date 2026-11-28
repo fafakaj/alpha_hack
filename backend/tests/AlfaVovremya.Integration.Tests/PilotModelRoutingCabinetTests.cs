@@ -75,6 +75,24 @@ public sealed partial class PilotModelRoutingTests
         var path = $"{basis}/{id}";
         var review = $"{queue}/{id}";
 
+        if (mode == "ok")
+        {
+            var live = app.Services.GetRequiredService<IConfiguration>();
+            live["Collection:UploadsPerMinute"] = "1";
+            using var invalid = await Message(client, path, 1, "bad-pdf", "bad-signature",
+                ("text", "Пожалуй, остановлюсь на полутора годах."), ("allowExternalTerm", "true"));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+            using var limited = await Message(client, path, 1, "too-fast", "bad-signature",
+                ("text", "Пожалуй, остановлюсь на полутора годах."), ("allowExternalTerm", "true"));
+            Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+            Assert.NotNull(limited.Headers.RetryAfter);
+            Assert.Equal(1, (await Json(await client.GetAsync(path, Ct))).GetProperty("version").GetInt32());
+            Assert.Equal(0L, Read("SELECT COUNT(*) FROM token_attempts"));
+            Assert.Equal(sent, _receiver.External.Count);
+            Assert.Equal(0, _receiver.Local);
+            live["Collection:UploadsPerMinute"] = "10";
+        }
+
         async Task<JsonElement> Attach(int version, string key, string msg, string title, string total)
         {
             var bytes = PilotDocumentReaderTests.Pdf([title, "Покупатель: ООО Северный цех", "ИНН покупателя: " + inn,
@@ -99,18 +117,96 @@ public sealed partial class PilotModelRoutingTests
         Assert.Equal(0, _receiver.Local);
         for (var retry = 0; retry < 2; retry++)
         {
-            var revised = await Json(await Message(client, path, 5, "term", null, ("text", "на полтора года"), ("allowExternalTerm", "true")));
+            var revised = await Json(await Message(client, path, 5, "term", null, ("text", "Пожалуй, остановлюсь на полутора годах."), ("allowExternalTerm", "true")));
             Assert.Equal(route, revised.GetProperty("modelRoute").GetString());
-            Assert.Equal(18, revised.GetProperty("termMonths").GetInt32());
+            if (mode == "both") Assert.Equal(JsonValueKind.Null, revised.GetProperty("termMonths").ValueKind);
+            else Assert.Equal(18, revised.GetProperty("termMonths").GetInt32());
         }
-        await Json(await Post(client, path + "/confirm", new { version = 6, shareWithAgent = true }, "again"));
-        var accepted = await Json(await Post(agent, review + "/decisions", new { version = 7, decision = "accept" }, "accept"));
+        var revision = 6;
+        if (mode == "both") await Json(await Message(client, path, revision++, "form", null, ("termMonths", "18")));
+        await Json(await Post(client, path + "/confirm", new { version = revision, shareWithAgent = true }, "again"));
+        var accepted = await Json(await Post(agent, review + "/decisions", new { version = revision + 1, decision = "accept" }, "accept"));
         Assert.Equal("accepted", accepted.GetProperty("status").GetString());
+        if (mode == "ok")
+        {
+            var v = accepted.GetProperty("version").GetInt32();
+            var source = accepted.GetProperty("documents")[0].GetProperty("sourceId").GetGuid();
+            using var original = await agent.GetAsync($"{review}/sources/{source}", Ct);
+            Assert.Equal(HttpStatusCode.OK, original.StatusCode);
+            var withdrawn = await Json(await Post(client, path + "/withdraw", new { version = v }, "stop-sharing"));
+            Assert.Equal("accepted", withdrawn.GetProperty("status").GetString());
+            Assert.Equal(accepted.GetProperty("confirmedVersion").GetInt32(), withdrawn.GetProperty("confirmedVersion").GetInt32());
+            Assert.False(withdrawn.GetProperty("shared").GetBoolean());
+            Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync($"{review}/sources/{source}", Ct)).StatusCode);
+            Assert.Empty((await Json(await agent.GetAsync(queue, Ct))).EnumerateArray());
+        }
         Assert.Equal(sent + posts, _receiver.External.Count);
         Assert.Equal(local, _receiver.Local);
         var after = _ledger.ReadBudget();
         Assert.Equal(before.ChargedRub + chargedKopecks / 100m, after.ChargedRub);
         Assert.Equal(before.ReservedRub + pendingKopecks / 100m, after.ReservedRub);
+    }
+
+    private static PilotModelRequest SizedPacket(Guid deal, int input, bool local)
+    {
+        var request = Request() with { DealId = deal, ExternalPermission = !local };
+        var fragment = request.Fragments.Single();
+        var size = PilotTermPacket.InputUpperBound(new PilotTermPacket([fragment]).Encode(local));
+        fragment = fragment with { Text = fragment.Text.PadRight(fragment.Text.Length + input - size) };
+        Assert.Equal(input, PilotTermPacket.InputUpperBound(new PilotTermPacket([fragment]).Encode(local)));
+        return request with { Fragments = [fragment] };
+    }
+
+    [Fact]
+    public async Task Two_workers_race_for_the_last_2320_team_tokens()
+    {
+        _config["PilotModelRouting:DailyTokenLimit"] = "2320";
+        _receiver.Wait = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<PilotModelResult> Send(IPilotModelRouter router)
+        {
+            await start.Task.WaitAsync(Ct);
+            return await router.RouteAsync(SizedPacket(Guid.NewGuid(), 2000, false), Ct);
+        }
+        var a = Send(Replica());
+        var b = Send(Replica());
+        start.SetResult();
+        try
+        {
+            await _receiver.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            var loser = await (await Task.WhenAny(a, b).WaitAsync(TimeSpan.FromSeconds(10), Ct));
+            Assert.Equal("daily_token_limit", loser.Reason);
+            Assert.Single(_receiver.External);
+            Assert.Equal(0, _receiver.Local);
+            Assert.Equal(2320L, Read("SELECT SUM(reserved) FROM token_attempts WHERE used IS NULL"));
+        }
+        finally { _receiver.Wait.TrySetResult(); }
+        Assert.Single(await Task.WhenAll(a, b), r => r.Route == PilotModelRoute.RouterAi);
+        Assert.Equal(230L, Read("SELECT SUM(used) FROM token_attempts"));
+        Assert.Equal(0.80m, _ledger.ReadBudget().ChargedRub);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Deal_token_ceiling_counts_paid_and_local_across_replicas(int excess)
+    {
+        const int ceiling = 13920;
+        var deal = Guid.NewGuid();
+        var router = Replica();
+        Assert.Equal(PilotModelRoute.RouterAi, (await router.RouteAsync(Request() with { DealId = deal }, Ct)).Route);
+        _receiver.LocalMode = "invalid_json";
+        for (var i = 0; i < 4; i++) await router.RouteAsync(SizedPacket(deal, 2000, true), Ct);
+        await router.RouteAsync(SizedPacket(deal, 1770 + excess, true), Ct);
+        Assert.Equal(5, _receiver.Local);
+        const string used = "SELECT SUM(coalesce(used,reserved)) FROM token_attempts";
+        Assert.Equal(ceiling - 2320L + excess, Read(used));
+        var result = await Replica().RouteAsync(SizedPacket(deal, 2000, true), Ct);
+        Assert.Equal(excess > 0, result.Reason == "deal_token_limit");
+        Assert.Equal(excess > 0 ? 5 : 6, _receiver.Local);
+        Assert.Equal(excess > 0 ? ceiling - 2320L + excess : ceiling + (long)excess, Read(used));
+        Assert.Equal(PilotModelRoute.RouterAi, (await Replica().RouteAsync(Request(), Ct)).Route);
     }
 
     [Fact]

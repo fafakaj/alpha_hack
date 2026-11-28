@@ -14,10 +14,12 @@ export interface Dossier {
   requestedAmount: number | null; price: number | null; contributionAmount: number | null;
   difference: number | null; termMonths: number | null;
   promiseContractOn?: string | null;
+  shared?: boolean;
   modelRoute?: string | null;
   openItems: string[]; changes: string[];
   inbox: { id: string; text: string; at: string }[];
-  evidence: { field: string; value: string; sourceId: string; page: number | null; quote: string }[];
+  evidence: { field: string; value: string; sourceId: string; page: number | null; quote: string; start?: number | null;
+    region?: { x: number; y: number; width: number; height: number; rasterWidth: number; rasterHeight: number } | null }[];
   documents: { sourceId: string; name: string; role: string; status: string; nextStep?: string | null;
     pages?: { page: number; method: string; issue: string | null }[] }[];
   registry?: { inn: string; name: string; ogrn: string; okved: string; source: string; at: string } | null;
@@ -26,7 +28,7 @@ export interface Dossier {
 const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const rubles = (value: number | null) => value == null ? 'Пока неизвестно' : money.format(value);
 const labels: Record<string, string> = {
-  seller_inn: 'ИНН поставщика', buyer_inn: 'ИНН покупателя', buyer_name: 'Покупатель', asset: 'Предмет сделки',
+  buyer_kpp: 'КПП покупателя', seller_inn: 'ИНН поставщика', buyer_inn: 'ИНН покупателя', buyer_name: 'Покупатель', asset: 'Предмет сделки',
   quantity: 'Количество', vat_terms: 'Условия НДС',
   currency: 'Валюта', invoice_total_minor: 'Сумма счёта', contract_price_minor: 'Цена договора',
   requestedAmount: 'Сумма кредита', termMonths: 'Срок', contributionAmount: 'Собственные средства',
@@ -45,6 +47,28 @@ export function DossierList({ rows, base, empty }: { rows: Dossier[]; base: stri
 
 export function DossierDetails({ row, download }: { row: Dossier; download(id: string): Promise<Blob> }) {
   const [error, setError] = useState('');
+  const activeView = useRef(0);
+  useEffect(() => () => { activeView.current++; }, [row.id, row.version]);
+  async function openPage(id: string, page: number) {
+    const view = activeView.current;
+    const tab = window.open('about:blank', '_blank');
+    if (!tab) { setError('Разрешите открыть вкладку с оригиналом.'); return; }
+    tab.opener = null;
+    setError('');
+    try {
+      const blob = await download(id);
+      const bytes = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+      const type = String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-' ? 'application/pdf'
+        : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 ? 'image/jpeg'
+        : [137, 80, 78, 71, 13, 10, 26, 10].every((n, i) => bytes[i] === n) ? 'image/png' : null;
+      if (!type) throw new Error('Скачайте этот файл через список документов.');
+      if (activeView.current !== view) { tab.close(); return; }
+      if (tab.closed) return;
+      const url = URL.createObjectURL(blob.slice(0, blob.size, type));
+      tab.location.replace(type === 'application/pdf' ? url + '#page=' + page : url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { tab.close(); if (activeView.current === view) setError((err as Error).message); }
+  }
   async function original(id: string, name: string) {
     setError('');
     try {
@@ -90,11 +114,18 @@ export function DossierDetails({ row, download }: { row: Dossier; download(id: s
         {' · '}{documentStates[doc.status] ?? doc.status}
         {doc.nextStep && <>. {doc.nextStep}</>}
       </p>)}
-      {row.evidence.map((fact, i) => <details key={fact.sourceId + ':' + i}>
+      {row.evidence.map((fact, i) => {
+        const doc = row.documents.find(d => d.sourceId === fact.sourceId);
+        return <details key={fact.sourceId + ':' + i}>
         <summary>{labels[fact.field] ?? fact.field} · {fact.field.endsWith('_minor') ? money.format(Number(fact.value) / 100) : fact.value}</summary>
-        <p>{row.documents.find(doc => doc.sourceId === fact.sourceId)?.name ?? 'Сообщение клиента'}{fact.page ? ' · стр. ' + fact.page : ''}</p>
+        <p>{doc?.name ?? 'Сообщение клиента'}{fact.page ? (doc?.role === 'statement' ? ' · строка ' : ' · стр. ') + fact.page : ''}</p>
         <blockquote>{fact.quote}</blockquote>
-      </details>)}
+        {fact.start != null && <p>Смещение цитаты в тексте страницы или строки — {fact.start}.</p>}
+        {fact.region && <p>Область на скане от левого верхнего угла — {fact.region.x}, {fact.region.y}.
+          Размер — {fact.region.width} × {fact.region.height} пикселей из {fact.region.rasterWidth} × {fact.region.rasterHeight}.</p>}
+        {doc && fact.page && doc.role !== 'statement' && <button type="button" className="link-btn"
+          onClick={() => void openPage(doc.sourceId, fact.page!)}>Открыть оригинал · стр. {fact.page}</button>}
+      </details>; })}
       {error && <p role="alert">{error}</p>}
     </section>}
   </>;

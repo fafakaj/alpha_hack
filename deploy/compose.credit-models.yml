@@ -18,6 +18,12 @@ x-pilot-models: &pilot-models
   PilotModelRouting__BillingUnitRub: ${CREDIT_BILLING_UNIT_RUB:-0}
   PilotModelRouting__MinimumRub: ${CREDIT_MINIMUM_RUB:-0}
 services:
+  api-agent:
+    environment:
+      Ai__BaseUrl: ""
+  api-bank:
+    environment:
+      Ai__BaseUrl: ""
   api:
     environment: *pilot-models
     volumes: &pilot-volumes

@@ -32,6 +32,13 @@ public class CollectionSourceTests
         Assert.Equal("awaitingConfirmation", d.Status);
         var card = d.Card();
         Assert.Single(card.Documents);
+        var price = Assert.Single(card.Evidence, e => e.Field == PilotDocumentFields.ContractPrice);
+        var page = Assert.Single(result.Pages, p => p.PageNumber == price.Page);
+        Assert.Equal(price.Quote, page.Text.Substring(price.Start!.Value, price.Quote.Length));
+        var region = Assert.IsType<PilotRegion>(price.Region);
+        Assert.InRange(region.X, 0, region.RasterWidth - region.Width);
+        Assert.InRange(region.Y, 0, region.RasterHeight - region.Height);
+        Assert.True(region.Width > 0 && region.Height > 0);
         Assert.Contains(card.Evidence, e => e.SourceId == source && e.Page == 1 && e.Field == PilotDocumentFields.InvoiceTotal);
         Assert.Contains(card.Evidence, e => e.SourceId == source && e.Page == 2 && e.Field == PilotDocumentFields.ContractPrice);
     }

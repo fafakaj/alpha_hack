@@ -32,6 +32,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(exception, "Необработанная ошибка {Path}", context.Request.Path);
 
+        if (status == 429 && !context.Response.Headers.ContainsKey("Retry-After"))
+            context.Response.Headers.RetryAfter = "3";
         if (exception is DraftChecksPendingException) context.Response.Headers.RetryAfter = "2";
         context.Response.StatusCode = status;
         var details = new ProblemDetailsContext

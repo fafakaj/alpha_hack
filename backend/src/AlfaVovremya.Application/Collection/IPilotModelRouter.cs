@@ -5,6 +5,8 @@ namespace AlfaVovremya.Application.Collection;
 public interface IPilotModelRouter
 {
     Task<PilotModelResult> RouteAsync(PilotModelRequest request, CancellationToken ct = default);
+    Task<string?> DocumentAdviceAsync(Guid deal, Guid source, int version, string context, CancellationToken ct) =>
+        Task.FromResult<string?>(null);
 }
 
 public enum PilotModelTask { InterpretTerm, ClarifyingQuestion, Summary }

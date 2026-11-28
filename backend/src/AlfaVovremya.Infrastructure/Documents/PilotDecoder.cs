@@ -18,9 +18,12 @@ internal static class PilotDecoder
             RedirectStandardOutput = true, RedirectStandardError = true,
             RedirectStandardInput = true
         };
+        start.Environment.Clear();
+        start.Environment["PATH"] = "/usr/bin:/bin";
         start.Environment["LC_ALL"] = "C";
         start.Environment["OMP_THREAD_LIMIT"] = "1";
-        foreach (var arg in new[] { "--as=536870912", "--fsize=50331648", "--core=0", "--cpu=30", "--", program }
+        foreach (var arg in new[] { "--as=536870912", "--fsize=50331648", "--core=0", "--cpu=30", "--", "/usr/bin/python3", "-I",
+                         Path.Combine(AppContext.BaseDirectory, "decoder_sandbox.py"), program }
                      .Concat(arguments))
             start.ArgumentList.Add(arg);
 

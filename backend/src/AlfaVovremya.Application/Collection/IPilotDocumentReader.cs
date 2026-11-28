@@ -6,7 +6,7 @@ public interface IPilotDocumentReader
     Task<PilotDocumentReadResult> ReadAsync(string fileName, string contentType, ReadOnlyMemory<byte> content,
         string tenantInn, CancellationToken cancellationToken = default);
 
-    Task<PilotDocumentReadResult> ReadVersionAsync(Guid source, int version, string fileName, string contentType,
+    Task<PilotDocumentReadResult> ReadVersionAsync(Guid deal, Guid source, int version, string fileName, string contentType,
         ReadOnlyMemory<byte> content, string tenantInn, CancellationToken ct) =>
         ReadAsync(fileName, contentType, content, tenantInn, ct);
 }
@@ -16,7 +16,8 @@ public enum PilotPageMethod { None, TextLayer, Ocr, BankExport }
 public enum PilotReadStatus { Complete, Partial, Rejected }
 
 /// <summary>Start — индекс UTF-16 в Text своей страницы. Excerpt равен подстроке по этому индексу.</summary>
-public sealed record PilotDocumentFact(string Field, string Value, int PageNumber, int Start, string Excerpt);
+public sealed record PilotDocumentFact(string Field, string Value, int PageNumber, int Start, string Excerpt, PilotRegion? Region = null);
+public sealed record PilotRegion(int X, int Y, int Width, int Height, int RasterWidth, int RasterHeight);
 
 /// <summary>FirstPage идентифицирует начало отдельного документа внутри файла.</summary>
 public sealed record PilotDocumentPage(int PageNumber, int FirstPage, PilotDocumentRole Role,
@@ -29,6 +30,7 @@ public sealed record PilotDocumentReadResult(PilotReadStatus Status, string Cont
 
 public static class PilotDocumentFields
 {
+    public const string BuyerKpp = "buyer_kpp";
     public const string SellerInn = "seller_inn";
     public const string BuyerInn = "buyer_inn";
     public const string BuyerName = "buyer_name";

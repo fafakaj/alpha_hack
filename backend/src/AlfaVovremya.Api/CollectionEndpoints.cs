@@ -46,7 +46,12 @@ internal static class CollectionEndpoints
             client.MapPost("/{id:guid}/withdraw", (string inn, Guid id, Versioned body, HttpContext h, IServiceScopeFactory scopes, TimeProvider clock, CancellationToken ct) =>
                 Run(scopes, (s, _) => s.ChangeAsync(new(inn), id, body.Version, Key(h), "withdraw", body, d =>
                 {
-                    d.Evaluate(clock.GetUtcNow(), false);
+                    if (d.Status is "accepted" or "acceptedWithdrawn")
+                    {
+                        d.Status = "acceptedWithdrawn";
+                        d.Shared = false;
+                    }
+                    else d.Evaluate(clock.GetUtcNow(), false);
                     d.Changes.Add("Клиент отозвал согласие на передачу досье");
                     return Task.CompletedTask;
                 }, ct), ct));

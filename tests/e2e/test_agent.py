@@ -1,9 +1,11 @@
 """У каждого сценария свой клиент. Подтверждения проходят через его кабинет."""
+import json
 import os
 import uuid
 
 import pytest
-from conftest import CONSENTS, Http, wait_until
+from playwright.sync_api import expect
+from conftest import CONSENTS, PASSWORD, WEB, Http, new_inn, wait_until
 
 pytestmark = pytest.mark.api
 
@@ -18,7 +20,7 @@ def agent(anonymous, log):
 @pytest.fixture
 def mandate(agent, coffee):
     pending = agent.post("/agent/mandates", {
-        "inn": coffee.inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS"],
+        "inn": coffee.inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS", "UPLOAD_DOCUMENTS"],
     })
     return f"{coffee.base}/mandates/{pending['id']}"
 
@@ -32,13 +34,19 @@ def active_draft(agent, coffee, mandate):
     return draft, f"{portfolio}/{draft['id']}"
 
 
-def send_checked(agent, draft, path):
-    revision = draft["agent"]["revision"]
-    checks = wait_until(lambda: agent.get(path + "/checks"),
+def completed_checks(agent, path, revision):
+    return wait_until(lambda: agent.get(path + "/checks"),
                         lambda r: r["revision"] == revision and len(r["items"]) == 8
                         and all(item["status"] in {"WARNING", "PASSED"} for item in r["items"]),
                         "проверки текущей редакции")
-    return agent.post(f"{path}/send?expectedRevision={revision}&checkToken={checks['token']}&acknowledgeWarnings=true")
+
+
+def send_path(path, checks, acknowledge=True):
+    return f"{path}/send?expectedRevision={checks['revision']}&checkToken={checks['token']}&acknowledgeWarnings={str(acknowledge).lower()}"
+
+
+def send_checked(agent, draft, path):
+    return agent.post(send_path(path, completed_checks(agent, path, draft["agent"]["revision"])))
 
 
 def test_agent_logs_in_and_reads_own_profile(agent):

@@ -44,7 +44,7 @@ public static partial class CollectionDocuments
                     complete = false;
                     continue;
                 }
-                evidence.Add(new(fact.Field, fact.Value, id, fact.PageNumber, fact.Excerpt));
+                evidence.Add(new(fact.Field, fact.Value, id, fact.PageNumber, fact.Excerpt, fact.Start, page.Method == PilotPageMethod.Ocr ? fact.Region : null));
             }
         }
 

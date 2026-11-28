@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace AlfaVovremya.Infrastructure.Collection;
 
-internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvider provider,
+internal sealed partial class PilotModelRouter(PilotModelLedger ledger, PilotModelProvider provider,
     IConfiguration configuration, TimeProvider clock) : IPilotModelRouter, IDisposable
 {
     private readonly SemaphoreSlim _localSlot = new(1);
@@ -25,8 +25,8 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
             || fragments.DistinctBy(f => f.Id).Count() != fragments.Length)
             return Rules("invalid_fragment");
         var packet = new PilotTermPacket(fragments);
-        var direct = template ? null : packet.Rules(digitsOnly: true);
-        var fallback = template ? null : packet.Rules(digitsOnly: false);
+        var direct = template ? null : packet.Rules(digitsOnly: false);
+        var fallback = direct;
         var templateText = template ? request.TemplateText : null;
         var reason = template ? "template" : fragments.Length == 0 ? "empty" : direct != null ? "explicit_term" : "language";
         try

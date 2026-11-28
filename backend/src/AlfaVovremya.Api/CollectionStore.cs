@@ -15,7 +15,7 @@ internal sealed record CollectionActor(string Id, bool IsAgent = false, bool IsS
     public string Key => (IsSystem ? "system/" : IsAgent ? "agent/" : "client/") + Id;
 }
 
-internal sealed partial class CollectionStore(AppDbContext db, TimeProvider clock, IConfiguration config)
+internal sealed partial class CollectionStore(AppDbContext db, TimeProvider clock, IConfiguration config, IBorrowerDataGateway registration)
 {
     internal const MandateRights Rights = MandateRights.ViewApplications | MandateRights.PrepareApplications;
     internal bool Enabled => config.GetValue("Collection:Enabled", false);
@@ -72,18 +72,8 @@ internal sealed partial class CollectionStore(AppDbContext db, TimeProvider cloc
         var now = clock.GetUtcNow();
         var d = new CollectionDossier { Id = Guid.NewGuid(), CompanyInn = actor.Id, MandateId = mandateId,
             AgentId = mandate.AgentId, Version = 1, CollectionYear = now.ToOffset(TimeSpan.FromHours(3)).Year };
-        var synthetic = false;
-        try
-        {
-            if (await gateway.FindRegistrationAsync(actor.Id, ct) is { } r && r.Inn == actor.Id)
-            {
-                d.Registry = new(r.Inn, r.Name, r.Form, r.Ogrn, r.Okved, "Демо-ЕГРЮЛ", "У-01/2026", now);
-                d.RegistryStatus = "found";
-                synthetic = r.Synthetic;
-            }
-        }
-        catch (ExternalSourceUnavailableException) { d.RegistryStatus = "unavailable"; }
-        if (!synthetic)
+        var synthetic = await RefreshRegistrationAsync(d, gateway, now, ct);
+        if (!synthetic && !(d.RegistryStatus == "unavailable" && PermitsExternalTerms(actor.Id)))
         {
             var demos = await gateway.ListDemoCompaniesAsync(ct);
             // The test stand clones a named registry template through its staff-only /demo/companies route.
@@ -98,6 +88,20 @@ internal sealed partial class CollectionStore(AppDbContext db, TimeProvider cloc
         await SaveAsync(d, actor, key, fingerprint, ct);
         await tx.CommitAsync(ct);
         return d;
+    }
+
+    private static async Task<bool> RefreshRegistrationAsync(CollectionDossier d, IBorrowerDataGateway source, DateTimeOffset now, CancellationToken ct)
+    {
+        d.Registry = null;
+        try
+        {
+            var r = await source.FindRegistrationAsync(d.CompanyInn, ct);
+            if (r == null || r.Inn != d.CompanyInn) { d.RegistryStatus = "notFound"; return false; }
+            d.Registry = new(r.Inn, r.Name, r.Form, r.Ogrn, r.Okved, "Демо-ЕГРЮЛ", "У-01/2026", now);
+            d.RegistryStatus = "found";
+            return r.Synthetic;
+        }
+        catch (ExternalSourceUnavailableException) { d.RegistryStatus = "unavailable"; return false; }
     }
 
     internal async Task<CollectionDossier> ChangeAsync(CollectionActor actor, Guid id, int version, string key,
@@ -138,10 +142,12 @@ internal sealed partial class CollectionStore(AppDbContext db, TimeProvider cloc
             await tx.CommitAsync(ct);
             return dossier;
         }
-        if (dossier.Status == "accepted" && command is "message" or "remove") throw Stale();
+        if ((dossier.Status is "accepted" or "acceptedWithdrawn") && command is "message" or "remove") throw Stale();
         dossier.Version++;
         // The agent sees the client's changes on the confirmed snapshot.
         if (command != "confirm") dossier.Changes = [];
+        if (command == "message" && dossier.RegistryStatus != "found")
+            await RefreshRegistrationAsync(dossier, registration, clock.GetUtcNow(), ct);
         await apply(dossier);
         if (command is "message" or "remove") dossier.ChangesAfterReturn?.AddRange(dossier.Changes);
         if (requiresActive && !mandate.Allows(Rights, clock.GetUtcNow())) throw Missing();

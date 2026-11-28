@@ -67,7 +67,7 @@ function ClientDossier({ path }: { path: string }) {
         await post(path + '/confirm', { version: data.version, shareWithAgent: true }, key);
       }}><label><input type="checkbox" required /> Подтверждаю условия редакции {data.version} и разрешаю передать досье выбранному агенту.</label></CommandForm>
     </section>}
-    {data.status === 'queued' && <CommandForm key={'withdraw-' + data.version} label="Отозвать согласие на передачу" refresh={refresh} submit={async (_fields, key) => {
+    {(data.shared ?? data.status === 'queued') && <CommandForm key={'withdraw-' + data.version} label="Отозвать согласие на передачу" refresh={refresh} submit={async (_fields, key) => {
       await post(path + '/withdraw', { version: data.version }, key);
     }} />}
   </div>;

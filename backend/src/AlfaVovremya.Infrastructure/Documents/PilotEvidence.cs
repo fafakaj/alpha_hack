@@ -61,7 +61,11 @@ internal static class PilotEvidence
             var buyerStart = start;
             var branch = BuyerBranch.Match(line);
             if (!branch.Success && afterBuyerInn) branch = BareBranch.Match(line);
-            if (branch.Success) branches.Add(branch.Groups["kpp"].Value);
+            if (branch.Success)
+            {
+                branches.Add(branch.Groups["kpp"].Value);
+                Add(BuyerKpp, branch.Groups["kpp"].Value);
+            }
             afterBuyerInn = false;
             if (!buyer.Success && previousBuyer is int previous)
             {
@@ -82,7 +86,11 @@ internal static class PilotEvidence
                     if (!Inn.IsValid(inn)) invalidBuyer = true;
                 }
                 else previousBuyer = buyerStart;
-                if (buyer.Groups["kpp"].Success) branches.Add(buyer.Groups["kpp"].Value);
+                if (buyer.Groups["kpp"].Success)
+                {
+                    branches.Add(buyer.Groups["kpp"].Value);
+                    Add(BuyerKpp, buyer.Groups["kpp"].Value);
+                }
             }
             else if (BuyerLabel.IsMatch(line)) invalidBuyer = true;
 

@@ -51,7 +51,7 @@ public sealed partial class PilotModelRoutingTests : IDisposable
         return sp.GetRequiredService<IPilotModelRouter>();
     }
 
-    private static PilotModelRequest Request(string text = "на полтора года") => new(Guid.NewGuid(), 1, Guid.NewGuid(),
+    private static PilotModelRequest Request(string text = "Пожалуй, остановлюсь на полутора годах.") => new(Guid.NewGuid(), 1, Guid.NewGuid(),
         PilotModelTask.InterpretTerm, [new(Guid.NewGuid(), text)], ExternalPermission: true);
 
     [Theory]
@@ -382,6 +382,11 @@ public sealed partial class PilotModelRoutingTests : IDisposable
         var accepted = await a.RouteAsync(req, Ct);
         Assert.Equal(PilotModelRoute.RouterAi, accepted.Route);
         Assert.Equal(new PilotTermCandidate(18, req.Fragments[0].Id, req.Fragments[0].Text), accepted.Candidate);
+        var previousPosts = _receiver.External.Count;
+        var known = await a.RouteAsync(Request("на полтора года"), Ct);
+        Assert.Equal(PilotModelRoute.Rules, known.Route);
+        Assert.Equal(18, known.Candidate?.Months);
+        Assert.Equal(previousPosts, _receiver.External.Count);
         foreach (var text in new[] { "не на полтора года", "до лета", "хотел на полтора года, теперь на три" })
         {
             var reply = await a.RouteAsync(Request(text), Ct);
@@ -399,7 +404,7 @@ public sealed partial class PilotModelRoutingTests : IDisposable
         var req = Request();
         var reply = await a.RouteAsync(req, Ct);
         Assert.Equal(PilotModelRoute.Rules, reply.Route);
-        Assert.Equal(18, reply.Candidate?.Months);
+        Assert.Null(reply.Candidate);
         Assert.Equal(reply, await a.RouteAsync(req, Ct));
         Assert.Single(_receiver.External);
         Assert.Equal(1, _receiver.Local);

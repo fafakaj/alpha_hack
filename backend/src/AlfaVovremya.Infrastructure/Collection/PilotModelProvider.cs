@@ -7,14 +7,14 @@ namespace AlfaVovremya.Infrastructure.Collection;
 
 internal sealed record PilotProviderReply(string Reason, bool ResponseEnded = false,
     PilotTermCandidate? Candidate = null, decimal? CostRub = null, string? Receipt = null,
-    int? InputTokens = null, int? OutputTokens = null);
+    int? InputTokens = null, int? OutputTokens = null, string? Advice = null);
 
 internal sealed class PilotModelProvider(HttpClient http) : IDisposable
 {
     public void Dispose() => http.Dispose();
     private static readonly Uri PaidEndpoint = new("https://routerai.ru/api/v1/chat/completions");
 
-    internal async Task<PilotProviderReply> SendAsync(PilotTermPacket packet, byte[] payload, string attempt,
+    internal async Task<PilotProviderReply> SendAsync(PilotTermPacket? packet, byte[] payload, string attempt,
         string? apiKey, Uri? localEndpoint, CancellationToken ct)
     {
         var local = localEndpoint is not null;
@@ -44,7 +44,7 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
             using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token), PilotTermPacket.StrictJson);
             var reply = Parse(json.RootElement, packet, local);
             if (reply.InputTokens > PilotTermPacket.InputUpperBound(payload) || reply.OutputTokens > PilotRoutingSettings.MaxOutput)
-                return reply with { Reason = "provider_token_limit", Candidate = null };
+                return reply with { Reason = "provider_token_limit", Candidate = null, Advice = null };
             return reply;
         }
         catch (OperationCanceledException) { return new(ct.IsCancellationRequested ? "canceled" : "provider_timeout"); }
@@ -53,7 +53,7 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
         catch (JsonException) { return new("provider_json"); }
     }
 
-    private static PilotProviderReply Parse(JsonElement root, PilotTermPacket packet, bool local)
+    private static PilotProviderReply Parse(JsonElement root, PilotTermPacket? packet, bool local)
     {
         var reply = new PilotProviderReply("invalid_output");
         if (root.ValueKind != JsonValueKind.Object) return reply;
@@ -96,6 +96,15 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
         if (content == null) return reply;
         try
         {
+            if (packet == null)
+            {
+                using var document = JsonDocument.Parse(content, PilotTermPacket.StrictJson);
+                var rootValue = document.RootElement;
+                if (rootValue.ValueKind == JsonValueKind.Object && rootValue.EnumerateObject().Count() == 1 &&
+                    String(rootValue, "action") is string action && action is "replace" or "review")
+                    return reply with { Reason = "ok", Advice = action };
+                return reply;
+            }
             if (packet.TryValidate(content, out var candidate))
                 return reply with { Candidate = candidate, Reason = !local && reply.CostRub == null ? "usage_unknown" : "ok" };
         }

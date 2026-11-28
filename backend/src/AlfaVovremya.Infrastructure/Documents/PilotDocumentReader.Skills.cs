@@ -9,7 +9,7 @@ namespace AlfaVovremya.Infrastructure.Documents;
 internal sealed partial class PilotDocumentReader
 {
     private readonly SemaphoreSlim skillSlot = new(1);
-    public async Task<PilotDocumentReadResult> ReadVersionAsync(Guid source, int version, string fileName,
+    public async Task<PilotDocumentReadResult> ReadVersionAsync(Guid deal, Guid source, int version, string fileName,
         string contentType, ReadOnlyMemory<byte> content, string tenantInn, CancellationToken ct)
     {
         Task<PilotDocumentReadResult> Direct() => ReadAsync(fileName, contentType, content, tenantInn, ct);
@@ -47,9 +47,22 @@ internal sealed partial class PilotDocumentReader
                 if (call.GetProperty("tool").GetString() != format.Item2 || call.GetProperty("source").GetGuid() != source ||
                     call.GetProperty("version").GetInt32() != version) throw new InvalidDataException("Invalid skill binding");
                 read = await Direct();
-                await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { status = read.Status.ToString() }));
-                child.StandardInput.Close();
+                var pages = read.Pages.Where(p => p.Issue != null).Take(3).Select(p => new
+                {
+                    page = p.PageNumber, role = p.Role.ToString().ToLowerInvariant(), issue = p.Issue,
+                    // Only already grounded fragments from this authorized attachment. Foreign pages have no facts.
+                    quote = p.Facts.FirstOrDefault(f => f.Excerpt.Length <= 160)?.Excerpt
+                }).ToArray();
+                await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { status = read.Status.ToString(), pages }));
                 var reply = await Packet(child, deadline.Token);
+                if (reply.TryGetProperty("advice", out var context))
+                {
+                    var advice = routing == null || context.ValueKind != JsonValueKind.String ? null :
+                        await routing.DocumentAdviceAsync(deal, source, version, context.GetString()!, deadline.Token);
+                    await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { action = advice ?? "replace" }));
+                    reply = await Packet(child, deadline.Token);
+                }
+                child.StandardInput.Close();
                 if (reply.GetProperty("source").GetGuid() != source || reply.GetProperty("version").GetInt32() != version)
                     throw new InvalidDataException("Invalid skill reply");
                 return read with { Skill = reply.GetProperty("skill").GetString(), NextStep = reply.GetProperty("nextStep").GetString() };
