@@ -1,4 +1,5 @@
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { PageErrorBoundary } from '../../shared/ui/PageErrorBoundary';
 import { AssistantPanel } from '../../shared/ui/AssistantPanel';
 import { Logo } from '../../shared/ui/Brand';
 import { BanknotesMIcon } from '@alfalab/icons-glyph/BanknotesMIcon';
@@ -76,7 +77,9 @@ function CabinetLayout() {
         </aside>
         <div className="content">
           <ProductsGate>
-            <Outlet key={`${persona.company.inn}:${location.pathname}${location.search}`} />
+            <PageErrorBoundary key={`${persona.company.inn}:${location.pathname}${location.search}`}>
+              <Outlet />
+            </PageErrorBoundary>
           </ProductsGate>
         </div>
       </div>

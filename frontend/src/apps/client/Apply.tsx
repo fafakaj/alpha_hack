@@ -1,5 +1,6 @@
 import { Button } from '@alfalab/core-components/button';
 import { request } from '../../shared/api/client';
+import { requestId } from '../../shared/api/requestId';
 import { GatedButton } from '../../shared/access/Gated';
 import { LabeledSlider } from '../../shared/ui/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
@@ -40,7 +41,7 @@ function ApplyForm({ existing }: { existing?: LoanApplication }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { submit, refresh } = useStore();
-  const [draftId] = useState(() => existing?.id ?? crypto.randomUUID());
+  const [draftId] = useState(() => existing?.id ?? requestId());
   const [revision] = useState(existing?.draftRevision ?? 0);
   const [draftError, setDraftError] = useState('');
   const { persona, businessAgeMonths } = usePersona();
