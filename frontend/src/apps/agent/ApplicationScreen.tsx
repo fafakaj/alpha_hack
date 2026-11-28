@@ -36,6 +36,11 @@ import type { Mandate } from './api';
 import { EmptyState, InlineLoader, StepProgress } from '../../shared/ui/Loading';
 import { MascotLoader } from '../../shared/ui/MascotLoader';
 
+/** Сумма с пробелами между разрядами — как в калькуляторе клиента */
+function ruNumber(value: number) {
+  return value.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+}
+
 export function DraftEditor({ data, refresh }: { data: Portfolio; refresh(): void }) {
   const { inn = '' } = useParams();
   const [search]=useSearchParams();
@@ -83,11 +88,13 @@ function Editor({
   const [editingRevision, setEditingRevision] = useState(existing?.agent.revision);
   const [product, setProduct] = useState(existing?.product ?? offer?.product ?? 'EXPRESS');
   const current = products.find((p) => p.id.toUpperCase() === product);
-  const [amount, setAmount] = useState(String(existing?.amount ?? offer?.amount ?? 500000));
+  const [amount, setAmount] = useState(ruNumber(existing?.amount ?? offer?.amount ?? 500000));
   const enteredAmount = current ? parseCreditValue(amount, current.minAmount, current.maxAmount, true) : null;
   const validAmount = enteredAmount ?? 0;
   const amountError = current && enteredAmount === null ? `Введите от ${formatRub(current.minAmount)} до ${formatRub(current.maxAmount)}, максимум две цифры после запятой` : undefined;
   const [months, setMonths] = useState(String(existing?.termMonths ?? offer?.termMonths ?? 12));
+  const enteredMonths = current ? parseCreditValue(months, current.minTerm, current.maxTerm) : null;
+  const termError = current && enteredMonths === null ? `Введите целое число месяцев от ${current.minTerm} до ${current.maxTerm}` : undefined;
   const [purpose, setPurpose] = useState(existing?.purpose ?? offer?.why ?? '');
   const [collateral, setCollateral] = useState(existing?.collateral ?? offer?.collateral ?? false);
   const [pledge, setPledge] = useState<PledgeDraft>({
@@ -141,10 +148,19 @@ function Editor({
   function selectProduct(code: string) {
     setProduct(code);
     setQuote(undefined);
+    // Сумма и срок остаются в границах нового продукта: ползунок не встанет за край, а у овердрафта срок один
+    const next = products.find((p) => p.id.toUpperCase() === code);
+    if (next) {
+      const keep = parseCreditValue(amount, 0, Number.MAX_SAFE_INTEGER, true);
+      if (keep !== null) setAmount(ruNumber(Math.min(Math.max(keep, next.minAmount), next.maxAmount)));
+      const term = Number(months) || next.minTerm;
+      setMonths(String(Math.min(Math.max(Math.round(term), next.minTerm), next.maxTerm)));
+    }
     if (!canSplit(code.toLowerCase() as ProductId)) {setPlan(null);setReason('');setChangedPlan(false);}
   }
   async function save() {
     if (enteredAmount === null) throw new Error(amountError ?? 'Выберите продукт');
+    if (enteredMonths === null) throw new Error(termError ?? 'Выберите продукт');
     if (useCollateral && !completePledge(pledge)) throw new Error('Укажите вид и оценочную стоимость залога.');
     if (offer && (product!==offer.product || validAmount!==offer.amount || Number(months)!==offer.termMonths))
       throw new Error('Чтобы изменить сумму, срок или продукт предложения банка, создайте обычную заявку.');
@@ -235,28 +251,61 @@ function Editor({
             </option>
           ))}
         </select>
-        <div className="agent-row">
-          {current && !offer ? <LabeledSlider label="Сумма, ₽" money block
-            min={current.minAmount} max={current.maxAmount} step={sliderStep(current.maxAmount)}
-            value={amount} sliderValue={enteredAmount ?? undefined} valueText={formatRub(validAmount)}
-            onValueChange={v => { setAmount(String(v)); setQuote(undefined); }} error={amountError} /> :
-            <label>Сумма, ₽<input value={amount} readOnly /></label>}
-          <label>
-            Срок, месяцев
-            <input
-              type="number"
-              aria-describedby="agent-limits"
-              min={current?.minTerm ?? 1}
-              max={current?.maxTerm}
-              required
-              value={months}
-              readOnly={!!offer}
-              onChange={(e) => setMonths(e.target.value)}
+        <div className="agent-terms">
+          {current && !offer ? (
+            <LabeledSlider
+              block
+              size={56}
+              label="Сумма"
+              money
+              rightAddons="₽"
+              min={current.minAmount}
+              max={current.maxAmount}
+              step={sliderStep(current.maxAmount)}
+              steps={[formatRubShort(current.minAmount), formatRubShort(current.maxAmount)]}
+              value={amount}
+              sliderValue={enteredAmount ?? undefined}
+              valueText={formatRub(validAmount)}
+              error={amountError}
+              onValueChange={(v) => {
+                setAmount(typeof v === 'number' ? ruNumber(v) : v);
+                setQuote(undefined);
+              }}
             />
-          </label>
+          ) : (
+            <div className="agent-terms-fixed">
+              <span>Сумма</span>
+              <b>{enteredAmount !== null ? formatRub(enteredAmount) : amount}</b>
+            </div>
+          )}
+          {current && !offer && current.minTerm !== current.maxTerm ? (
+            <LabeledSlider
+              block
+              size={56}
+              label="Срок"
+              rightAddons="мес."
+              min={current.minTerm}
+              max={current.maxTerm}
+              step={1}
+              steps={[`${current.minTerm} мес.`, `${current.maxTerm} мес.`]}
+              value={months}
+              sliderValue={enteredMonths ?? undefined}
+              valueText={`${enteredMonths ?? months} мес.`}
+              error={termError}
+              onValueChange={(v) => {
+                setMonths(String(v));
+                setQuote(undefined);
+              }}
+            />
+          ) : (
+            <div className="agent-terms-fixed">
+              <span>Срок</span>
+              <b>{months} мес.</b>
+            </div>
+          )}
         </div>
         {current && (
-          <p className="muted" id="agent-limits">
+          <p className="muted agent-limits">
             {current.name}: от {formatRubShort(current.minAmount)} до {formatRubShort(current.maxAmount)}, {current.minTerm}–{current.maxTerm} мес.
             {current.collateral === 'required' ? ' Нужен залог.' : current.collateral === 'optional' ? ' Залог не обязателен.' : ''}
           </p>
@@ -283,6 +332,7 @@ function Editor({
           onClick={() =>
             void execute(async () => {
               if (enteredAmount === null) throw new Error(amountError ?? 'Выберите продукт');
+              if (enteredMonths === null) throw new Error(termError ?? 'Выберите продукт');
               setQuote(await call<Quote>(`${base}/simulations`, 'POST', terms));
             })
           }

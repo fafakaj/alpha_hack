@@ -11,7 +11,7 @@ export function AgentAssistant({ children }: { children: ReactNode }) {
         e.currentTarget.querySelector('summary')?.focus();
       }
     }}>
-    <summary><MascotFace size={36} /> Альфакот · помощник агента</summary>
+    <summary><MascotFace size={40} /><span>Альфакот · помощник агента<small>Подсказки по клиенту и заявке, журнал действий</small></span></summary>
     {visited && children}
   </details>;
 }

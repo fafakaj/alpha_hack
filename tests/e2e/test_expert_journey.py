@@ -89,12 +89,13 @@ def test_agent_to_payoff(page, individual):
     form = page.locator("form").filter(has=page.get_by_role("heading", name="Новая заявка", exact=True))
     form.get_by_label("Продукт", exact=True).select_option("EXPRESS")
     form.get_by_label("Цель кредита").fill(terms["purpose"])
-    field = form.get_by_role("textbox", name="Сумма, ₽", exact=True)
+    field = form.get_by_role("textbox", name="Сумма", exact=True)
     field.fill("450000")
-    form.get_by_label("Срок, месяцев").fill("24")
+    form.get_by_role("textbox", name="Срок", exact=True).fill("24")
     slider = form.get_by_role("slider").first
     slider.press("ArrowRight")
-    amount = float(field.input_value())
+    # Сумма в поле — с пробелами между разрядами, как в калькуляторе клиента
+    amount = float(re.sub(r"\s", "", field.input_value()).replace(",", "."))
     assert amount > 450000
     with page.expect_response(lambda r: r.url.endswith(clients + "/applications") and r.request.method == "POST") as created:
         form.get_by_role("button", name="Сохранить черновик").click()

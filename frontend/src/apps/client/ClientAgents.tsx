@@ -33,37 +33,88 @@ const rights: Record<string, string> = {
   UPLOAD_DOCUMENTS: 'загружать документы',
 };
 
-function MandateEditor({ mandate: m, base, saved }: { mandate: Mandate; base: string; saved(): void }) {
+/**
+ * Карточка доступа агента: права — переключаемые плашки, срок — поле рядом.
+ * Ждущий запрос клиент подтверждает с выбранными правами и сроком, действующий — меняет без отзыва.
+ */
+function MandateEditor({ mandate: m, base, busy: outerBusy, saved, revoke }: {
+  mandate: Mandate; base: string; busy: boolean; saved(): void; revoke(): void;
+}) {
   const pending = m.status === 'PENDING';
   const [chosen, setChosen] = useState(m.rights);
   const [days, setDays] = useState(pending ? String(m.termDays) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  return <form onSubmit={async e => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      await request(pending ? 'POST' : 'PUT', base + '/mandates/' + m.id + (pending ? '/confirm' : ''), {
-        rights: chosen, termDays: days ? Number(days) : null,
-      });
-      setDays('');
-      saved();
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }}>
-    {!pending && <p>При отключении права подготовки черновики сохранятся. Агент сможет продолжить работу, когда вы снова разрешите подготовку.</p>}
-    <fieldset disabled={busy}><legend>{pending ? 'Подтвердить выбранные права' : 'Изменить права и срок'}</legend>
-      {Object.entries(rights).filter(([r]) => !pending || m.rights.includes(r)).map(([r, label]) =>
-        <label key={r} style={{display:'block'}}><input type="checkbox" checked={chosen.includes(r)}
-          disabled={r === 'VIEW_APPLICATIONS'} onChange={e => setChosen(e.target.checked ? [...chosen,r] : chosen.filter(right => right !== r))} /> {label}</label>)}
-      <label>{pending ? 'Срок доступа, дней' : 'Новый срок от сегодня, дней (оставьте пустым для сохранения даты)'}
-        <input type="number" min={1} max={pending ? m.termDays : 365} value={days} onChange={e => setDays(e.target.value)} /></label>
-      <p>Черновики сохранятся. Изменять их можно с правом подготовки заявок.</p>
-      <button>{pending ? 'Подтвердить доступ' : 'Сохранить права'}</button>
-    </fieldset>
-    {error && <p role="alert">{error}</p>}
-  </form>;
+  const shown = Object.entries(rights).filter(([r]) => !pending || m.rights.includes(r));
+  const changed = days.trim() !== '' || chosen.length !== m.rights.length || chosen.some((r) => !m.rights.includes(r));
+  const maxDays = pending ? m.termDays : 365;
+  const daysNumber = Number(days);
+  const daysProblem = days.trim() === ''
+    ? (pending ? 'Укажите срок доступа' : null)
+    : !Number.isInteger(daysNumber) || daysNumber < 1 || daysNumber > maxDays ? `Срок — от 1 до ${maxDays} дней` : null;
+  const reason = busy || outerBusy ? 'Дождитесь завершения операции' : daysProblem ?? (!pending && !changed ? 'Измените права или срок' : null);
+  const id = 'mandate-' + m.id;
+  return (
+    <form
+      className="mandate-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (reason) return;
+        setBusy(true);
+        setError('');
+        try {
+          await request(pending ? 'POST' : 'PUT', base + '/mandates/' + m.id + (pending ? '/confirm' : ''), {
+            rights: chosen, termDays: days ? daysNumber : null,
+          });
+          setDays('');
+          saved();
+        } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+      }}
+    >
+      <dl className="mandate-facts">
+        <div>
+          <dt>{pending ? 'Срок после подтверждения' : 'Действует до'}</dt>
+          <dd>{pending ? m.termDays + ' дн.' : formatDate(m.validUntil)}</dd>
+        </div>
+        <div>
+          <dt id={id + '-rights'}>Права агента</dt>
+          <dd className="mandate-rights" role="group" aria-labelledby={id + '-rights'}>
+            {shown.map(([r, label]) => (
+              <label key={r} className="mandate-right">
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(r)}
+                  disabled={r === 'VIEW_APPLICATIONS' || busy}
+                  onChange={(e) => setChosen(e.target.checked ? [...chosen, r] : chosen.filter((right) => right !== r))}
+                />
+                {label}
+              </label>
+            ))}
+          </dd>
+        </div>
+      </dl>
+      <div className="mandate-days">
+        <label htmlFor={id + '-days'}>{pending ? 'Срок доступа, дней' : 'Новый срок от сегодня, дней'}</label>
+        <input id={id + '-days'} type="number" inputMode="numeric" min={1} max={maxDays} value={days} disabled={busy}
+          aria-describedby={id + '-days-hint'} onChange={(e) => setDays(e.target.value)} />
+        <small id={id + '-days-hint'}>{pending ? `Не больше ${m.termDays} дн. — столько попросил агент` : 'Оставьте пустым, чтобы дата не менялась'}</small>
+      </div>
+      <p className="small muted mandate-note">
+        {pending
+          ? 'Снимите права, которые не хотите давать. Просмотр своих заявок нужен агенту всегда.'
+          : 'Если отключить подготовку заявок, черновики агента сохранятся — он продолжит, когда вы снова разрешите.'}
+      </p>
+      <div className="mandate-actions">
+        <GatedNativeButton type="submit" className="btn-main" reason={reason}>
+          {pending ? 'Подтвердить доступ' : 'Сохранить права'}
+        </GatedNativeButton>
+        <button type="button" className={pending ? 'btn-soft' : 'btn-danger'} disabled={busy || outerBusy} onClick={revoke}>
+          {pending ? 'Отклонить запрос' : 'Отозвать доступ'}
+        </button>
+      </div>
+      {error && <p role="alert" className="notif-error">{error}</p>}
+    </form>
+  );
 }
 
 export function ClientAgents() {
@@ -133,14 +184,15 @@ export function ClientAgents() {
         {!mandates.data && !mandates.error && <SkeletonRows rows={2} label="Загружаем доступы…" />}
         {mandates.data?.length === 0 && <EmptyState compact><p>Запросов доступа пока нет.</p></EmptyState>}
         {mandates.data?.map((m) => (
-          <article key={m.id} className="stack">
-            <h3>
-              {m.agentName} · {m.agentOrganization}
-            </h3>
-            <p>
-              {statuses[m.status]} ·{' '}
-              {m.status === 'PENDING' ? 'срок после подтверждения: ' + m.termDays + ' дн.' : 'до ' + formatDate(m.validUntil)}
-            </p>
+          <article key={m.id} className="mandate">
+            <div className="mandate-who">
+              <span className="mandate-avatar" aria-hidden="true">{initials(m.agentName)}</span>
+              <div>
+                <h3>{m.agentName}</h3>
+                <span className="mandate-org">{m.agentOrganization}</span>
+              </div>
+              <span className={`mandate-status ${m.status.toLowerCase()}`}>{statuses[m.status] ?? m.status}</span>
+            </div>
             {m.renewal && (
               <div className="mandate-renewal">
                 <p>Агент просит продлить доступ до {formatDate(m.renewal.proposedUntil)} с теми же правами.</p>
@@ -154,15 +206,31 @@ export function ClientAgents() {
                 </div>
               </div>
             )}
-            <p>Права агента: {m.rights.map((r) => rights[r] ?? r).join(', ')}.</p>
-            <div className="row">
-              {['ACTIVE','PENDING'].includes(m.status) && <MandateEditor key={[m.id,m.status,m.rights.join(),m.validUntil].join('|')} mandate={m} base={base} saved={mandates.refresh} />}
-              {['ACTIVE', 'PENDING'].includes(m.status) && (
-                <button disabled={busy} onClick={() => void respond(m.id, 'revoke')}>
-                  {m.status === 'ACTIVE' ? 'Отозвать доступ' : 'Отклонить запрос'}
-                </button>
-              )}
-            </div>
+            {['ACTIVE', 'PENDING'].includes(m.status) ? (
+              <MandateEditor
+                key={[m.id, m.status, m.rights.join(), m.validUntil].join('|')}
+                mandate={m}
+                base={base}
+                busy={busy}
+                saved={mandates.refresh}
+                revoke={() => void respond(m.id, 'revoke')}
+              />
+            ) : (
+              <dl className="mandate-facts">
+                <div>
+                  <dt>Был до</dt>
+                  <dd>{formatDate(m.validUntil)}</dd>
+                </div>
+                <div>
+                  <dt>Права агента</dt>
+                  <dd className="mandate-rights">
+                    {m.rights.map((r) => (
+                      <span key={r}>{rights[r] ?? r}</span>
+                    ))}
+                  </dd>
+                </div>
+              </dl>
+            )}
           </article>
         ))}
       </section>
@@ -171,6 +239,11 @@ export function ClientAgents() {
   );
 }
 
+
+/** Инициалы агента для аватара: «Ирина Соколова» → ИС */
+function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+}
 
 const consents = [
   ['creditBureau', 'Согласен на запрос кредитной истории в БКИ'],
@@ -213,10 +286,18 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
       <p className="agent-review-who">
         {a.agent?.name} · {a.agent?.organization}. Агент получает вознаграждение от банка.
       </p>
-      <p>
-        Редакция {a.agent?.revision}. Сумма {formatRub(a.amount)}, срок {a.termMonths} мес. Цель: {a.purpose}.
-      </p>
-      {checks.data && <p>{checks.data.finished ? 'Проверки завершены' : 'Проверки в работе'}. {checks.data.checked.join(', ')}{checks.data.hasWarnings && '. Есть предупреждения.'}</p>}
+      <dl className="agent-review-terms">
+        <div><dt>Сумма</dt><dd>{formatRub(a.amount)}</dd></div>
+        <div><dt>Срок</dt><dd>{a.termMonths} мес.</dd></div>
+        <div><dt>Цель</dt><dd>{a.purpose}</dd></div>
+        <div><dt>Редакция</dt><dd>{a.agent?.revision}</dd></div>
+      </dl>
+      {checks.data && (
+        <p className="agent-review-checks">
+          {checks.data.finished ? 'Проверены' : 'Проверяем'}: {checks.data.checked.join(', ')}
+          {checks.data.hasWarnings ? ' — есть предупреждения' : ''}
+        </p>
+      )}
       <AgentPlanSummary plan={a.tranches} advice={a.trancheAdvice}/>
       {a.events
         .filter((e) => e.role === 'AGENT' && e.note?.startsWith(`Изменения: редакция ${a.agent?.revision},`))
@@ -243,7 +324,7 @@ export function DraftConfirmation({ application: a }: { application: LoanApplica
       </GatedNativeButton>
       <label className="agent-review-comment">
         Что исправить агенту
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={400} />
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)} maxLength={400} placeholder="Например: срок 36 месяцев вместо 24" />
       </label>
       <div className="row agent-review-actions">
         <GatedNativeButton

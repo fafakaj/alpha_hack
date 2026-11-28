@@ -18,6 +18,7 @@ import { BriefcaseMIcon } from '@alfalab/icons-glyph/BriefcaseMIcon';
 import { UsersMIcon } from '@alfalab/icons-glyph/UsersMIcon';
 import { WalletLineMIcon } from '@alfalab/icons-glyph/WalletLineMIcon';
 import { Logo } from '../../shared/ui/Brand';
+import { LogoutIcon } from '../../shared/ui/Icons';
 import { NavLabel } from '../../shared/ui/LayoutParts';
 import { Mascot, MascotFace } from '../../shared/ui/Mascot';
 import { MascotLoader } from '../../shared/ui/MascotLoader';
@@ -52,7 +53,7 @@ function Login({ onLogin }: { onLogin(): void }) {
       <section className="agent-login-hero">
         <span className="agent-login-grid" aria-hidden="true" />
         <span className="agent-login-glow" aria-hidden="true" />
-        <Logo to="/" inverted subtitle="для агентов и брокеров" />
+        <Logo to="/" subtitle="для агентов и брокеров" />
         <div className="agent-login-copy">
           <p className="agent-eyebrow">Партнёрская программа МСБ</p>
           <p className="agent-login-title">Кабинет кредитного агента</p>
@@ -169,8 +170,8 @@ function Cabinet() {
       <a className="skip-link" href="#agent-content">
         К содержимому
       </a>
-      <aside className="sidebar dark">
-        <Logo to="/agent/" inverted subtitle="кабинет агента" />
+      <aside className="sidebar">
+        <Logo to="/agent/" subtitle="кабинет агента" />
         <nav aria-label="Кабинет агента">
           <NavLink end to="/agent/">
             <BriefcaseMIcon aria-hidden={true} />
@@ -209,8 +210,8 @@ function Cabinet() {
               <small>{data?.me.organization}</small>
             </span>
           </div>
-          <button type="button" className="link-btn agent-logout" onClick={signOut}>
-            Выйти
+          <button type="button" className="link-btn" onClick={signOut}>
+            <LogoutIcon size={18} /> Выйти
           </button>
         </div>
       </aside>

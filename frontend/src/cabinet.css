@@ -2631,6 +2631,71 @@ body:has(.demo-bar) {
   }
 }
 
+/* ---------- Загрузка документа: подпись поля — кнопка «Выбрать файл», имя файла, «Загрузить» ---------- */
+.doc-upload {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.doc-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.doc-upload-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.doc-upload .doc-upload-pick {
+  display: inline-flex;
+  margin: 0;
+  height: 48px;
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0b0b0c;
+}
+.doc-upload-input:focus-visible + .doc-upload-pick {
+  outline: 2px solid #0b0b0c;
+  outline-offset: 2px;
+}
+.doc-upload-input:disabled + .doc-upload-pick {
+  opacity: 0.45;
+  cursor: default;
+}
+.doc-upload-name {
+  max-width: 320px;
+  overflow: hidden;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-upload .btn-main {
+  height: 48px;
+  font-size: 15px;
+}
+.doc-upload-help,
+.doc-upload .doc-problem {
+  margin: 0;
+}
+.doc-upload .doc-problem:empty,
+.doc-upload-done:empty {
+  display: none;
+}
+.doc-upload-done {
+  color: #0a6e2e;
+  font-weight: 500;
+}
+
 /* ---------- Кнопки карточек: главная, мягкая, опасная ---------- */
 .btn-main,
 .btn-soft,
@@ -3069,6 +3134,78 @@ body:has(.demo-bar) {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+.mandate-actions .gated {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mandate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+/* Право агента — плашка-переключатель: включено — зелёная, выключено — серая */
+.mandate-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 8px;
+  border-radius: 999px;
+  background: #f2f3f5;
+  color: #6b6c72;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.mandate-right:hover {
+  background: #e8e9ec;
+}
+.mandate-right:has(input:checked) {
+  background: #e8f8ee;
+  color: #0b0b0c;
+}
+.mandate-right:has(input:disabled) {
+  cursor: default;
+}
+.mandate-right input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #0a7a33;
+}
+.mandate-days {
+  display: grid;
+  grid-template-columns: auto 140px;
+  align-items: center;
+  gap: 4px 12px;
+  justify-content: start;
+}
+.mandate-days label {
+  color: #8a8b91;
+  font-size: 13px;
+}
+.mandate-days input {
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid #e1e2e6;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+.mandate-days input:focus {
+  outline: none;
+  border-color: #0b0b0c;
+}
+.mandate-days small {
+  grid-column: 1 / -1;
+  color: #8a8b91;
+  font-size: 12px;
+}
+.mandate-note {
+  margin: 0;
 }
 @media (max-width: 640px) {
   .agents-app {
