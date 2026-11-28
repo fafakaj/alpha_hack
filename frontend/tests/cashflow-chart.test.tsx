@@ -21,7 +21,7 @@ it('J15-R5. Дни и причины разрыва на графике дост
   fireEvent.focus(days);
   fireEvent.keyDown(days, { key: 'ArrowRight' });
   expect(days.getAttribute('aria-valuetext')).toContain('3 января, прогноз');
-  expect(screen.getByText('в минус')).toBeTruthy();
+  expect(days.contains(screen.getByText('Уход в минус: 3 января'))).toBe(false);
   fireEvent.keyDown(days, { key: 'End' });
   expect(days.getAttribute('aria-valuetext')).toContain('Аренда');
   fireEvent.keyDown(days, { key: 'Home' });

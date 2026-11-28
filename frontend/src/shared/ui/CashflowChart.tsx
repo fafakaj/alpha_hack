@@ -21,7 +21,12 @@ function dayText(p: DayPoint): string {
  */
 export function CashflowChart({ data }: { data: CashflowForecast }) {
   if (!data.history.length && !data.forecast.length) return <p>Данных об остатке пока нет</p>;
-  return <BalancePlot data={data} />;
+  return (
+    <>
+      {data.gap && <p className="chart-low">Уход в минус: {dayMonth(data.gap.date)}</p>}
+      <BalancePlot data={data} />
+    </>
+  );
 }
 
 function BalancePlot({ data }: { data: CashflowForecast }) {
@@ -142,12 +147,7 @@ function BalancePlot({ data }: { data: CashflowForecast }) {
           <path d={path(todayIdx, points.length - 1)} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeDasharray="5 4" />
         </g>
         {data.gap && (
-          <g>
-            <circle cx={x(todayIdx + data.gap.daysAhead)} cy={zeroY} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
-            <text x={x(todayIdx + data.gap.daysAhead)} y={zeroY - 10} textAnchor="middle" fontSize={fs} fontWeight={600} fill="var(--accent-text)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
-              в минус
-            </text>
-          </g>
+          <circle cx={x(todayIdx + data.gap.daysAhead)} cy={zeroY} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
         )}
         {low && lowIdx >= 0 && (
           <g>
