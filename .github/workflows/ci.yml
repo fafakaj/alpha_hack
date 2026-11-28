@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  queue: max
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
