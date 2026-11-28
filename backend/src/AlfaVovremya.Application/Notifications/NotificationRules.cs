@@ -78,16 +78,37 @@ public static class NotificationRules
                 $"{m.AgentName} запрашивает продление до {e.ProposedUntil:dd.MM.yyyy}. Права остаются прежними.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Active when e.Change == MandateChange.RenewalConfirmed =>
             [new Notification(RecipientRole.Agent, m.AgentId, "Клиент продлил доступ",
-                $"Новая дата окончания доступа — {m.ValidUntil:dd.MM.yyyy}.", e.OccurredAt, mandateId: m.Id)],
+                $"Доступ продлён до {m.ValidUntil.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}. Сохранены права: {RightsText(m.Rights)}.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Active when e.Change == MandateChange.RenewalDeclined =>
             [new Notification(RecipientRole.Agent, m.AgentId, "Клиент отклонил продление",
                 $"Доступ действует до {m.ValidUntil:dd.MM.yyyy}.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Pending => [new Notification(RecipientRole.Client, m.CompanyInn, "Агент просит доступ",
             $"{m.AgentName} ({m.AgentOrganization}) хочет готовить для вас заявки на кредит. За оформление агент получает вознаграждение от банка.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Active => [new Notification(RecipientRole.Agent, m.AgentId, "Клиент подтвердил доступ",
-            $"Клиент с ИНН {m.CompanyInn}: доступ до {m.ValidUntil.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}.", e.OccurredAt, mandateId: m.Id)],
+            $"Клиент с ИНН {m.CompanyInn} разрешил {RightsText(m.Rights)} до {m.ValidUntil.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy}.", e.OccurredAt, mandateId: m.Id)],
         MandateStatus.Revoked => [new Notification(RecipientRole.Agent, m.AgentId, m.ConfirmedAt is null ? "Клиент отклонил запрос доступа" : "Клиент отозвал доступ",
             $"Клиент с ИНН {m.CompanyInn}.", e.OccurredAt, mandateId: m.Id)],
         _ => [],
     };
+
+    public static IEnumerable<Notification> For(AgentMandate m, MandateTermsChanged change)
+    {
+        var until = change.NewUntil.ToOffset(TimeSpan.FromHours(3));
+        var term = change.NewUntil == change.OldUntil ? $"Доступ до {until:dd.MM.yyyy}."
+            : $"Дата окончания изменилась с {change.OldUntil.ToOffset(TimeSpan.FromHours(3)):dd.MM.yyyy} на {until:dd.MM.yyyy}.";
+        var text = $"{change.Actor} изменил доступ. Прежние права: {RightsText(change.Before)}. Новые права: {RightsText(change.After)}. {term} Черновики сохранены.";
+        return [
+            new Notification(RecipientRole.Agent, m.AgentId, "Клиент изменил доступ", text, change.OccurredAt, mandateId: m.Id),
+            new Notification(RecipientRole.Client, m.CompanyInn, "Изменены права агента", text, change.OccurredAt, mandateId: m.Id),
+        ];
+    }
+
+    private static string RightsText(MandateRights rights)
+    {
+        var actions = new List<string>();
+        if (rights.HasFlag(MandateRights.ViewApplications)) actions.Add("просматривать заявки");
+        if (rights.HasFlag(MandateRights.PrepareApplications)) actions.Add("готовить заявки");
+        if (rights.HasFlag(MandateRights.UploadDocuments)) actions.Add("загружать документы");
+        return string.Join(", ", actions);
+    }
 }

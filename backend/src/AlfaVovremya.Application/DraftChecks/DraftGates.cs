@@ -48,7 +48,10 @@ public sealed class MandateValidGate(IAgentRepository agents, TimeProvider clock
     {
         var now = clock.GetUtcNow();
         var mandate = draft.AgentId is { } agent ? await agents.FindOpenMandateAsync(agent, draft.CompanyInn, ct) : null;
-        if (mandate is null || !mandate.Allows(MandateRights.PrepareApplications, now)) return GateResult.Block("Доступ к клиенту не действует", "Запросите доступ");
+        if (mandate is null || mandate.StatusAt(now) != MandateStatus.Active)
+            return GateResult.Block("Доступ к клиенту не действует", "Запросите доступ");
+        if (!mandate.Allows(MandateRights.PrepareApplications, now))
+            return GateResult.Block("Доступ действует. Клиент не разрешил готовить заявки", "Посмотреть права");
         var until = mandate.ValidUntil.ToOffset(TimeSpan.FromHours(3));
         return mandate.ValidUntil < now.AddDays(WarnDays) ? GateResult.Warn($"Доступ заканчивается {until:dd.MM.yyyy}", "Продлите доступ") : GateResult.Ok($"Доступ до {until:dd.MM.yyyy}");
     }

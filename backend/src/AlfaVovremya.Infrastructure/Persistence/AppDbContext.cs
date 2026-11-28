@@ -373,11 +373,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
             foreach (var changed in mandate.DomainEvents.OfType<MandateChanged>())
                 Notifications.AddRange(NotificationRules.For(mandate, changed));
             foreach (var change in mandate.DomainEvents.OfType<MandateTermsChanged>())
-            {
-                var text = $"{change.Actor} изменил права: {change.Before} → {change.After}. Дата окончания: {change.OldUntil:dd.MM.yyyy} → {change.NewUntil:dd.MM.yyyy}. Черновики сохранены.";
-                Notifications.Add(new Notification(RecipientRole.Agent, mandate.AgentId, "Клиент изменил доступ", text, change.OccurredAt, mandateId: mandate.Id));
-                Notifications.Add(new Notification(RecipientRole.Client, mandate.CompanyInn, "Изменены права агента", text, change.OccurredAt, mandateId: mandate.Id));
-            }
+                Notifications.AddRange(NotificationRules.For(mandate, change));
             mandate.ClearDomainEvents();
         }
         if (steps.Count > 0)

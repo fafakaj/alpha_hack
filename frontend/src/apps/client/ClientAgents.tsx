@@ -196,7 +196,7 @@ export function ClientAgents() {
             </div>
             {m.renewal && (
               <div className="mandate-renewal">
-                <p>Агент просит продлить доступ до {formatDate(m.renewal.proposedUntil)} с теми же правами.</p>
+                <p>Агент просит продлить доступ до {formatDate(m.renewal.proposedUntil)}. После продления он сможет {m.rights.map(r => rights[r]).join(', ')}.</p>
                 <div className="mandate-actions">
                   <button type="button" className="btn-main" disabled={busy} onClick={() => void respond(m.id, 'renewals/' + m.renewal!.id, { approve: true })}>
                     Подтвердить продление

@@ -544,7 +544,9 @@ function Details({
           {formatRub(app.amount)} · {app.termMonths} мес. · {app.purpose}
         </p>
         <h3>{app.nextStep.title}</h3>
-        <p>{app.nextStep.hint}</p>
+        <p>{isDraft && !canPrepare
+          ? `Можно просматривать заявку${canUpload ? ' и загружать документы' : ''}. Чтобы изменить условия или отправить черновик, попросите клиента включить «Готовить заявки» в разделе «Агенты» и сохранить права.`
+          : app.nextStep.hint}</p>
         <Hidden label="Кредитная оценка" />
         {app.infoRequest && <p>Запрос банка: {app.infoRequest.what}</p>}
         {loan && <p>Кредит: {loan}</p>}
@@ -606,7 +608,7 @@ function Details({
                   <div>
                     <strong>{gates[c.gate] ?? c.gate}</strong>
                     <small>
-                      {c.isStale ? 'Устарело · прошло 24 часа' : (checksText[c.status] ?? c.status)} · {c.message}
+                      {c.isStale ? 'Устарело · прошло 24 часа' : (checksText[c.status] ?? c.status)} · {c.gate === 'MANDATE_VALID' && c.status === 'BLOCKED' && !canPrepare ? 'Доступ действует. Клиент не разрешил готовить заявки' : c.message}
                     </small>
                   </div>
                   {c.action &&
@@ -617,7 +619,7 @@ function Details({
                         {c.action}
                       </button>
                     ) : c.gate === 'MANDATE_VALID' ? (
-                      <Link to={`/agent/clients/${inn}`}>{c.action}</Link>
+                      <Link to={`/agent/clients/${inn}`}>{canPrepare ? c.action : 'Посмотреть права'}</Link>
                     ) : (
                       <span>{c.action}</span>
                     ))}
@@ -689,9 +691,7 @@ function Details({
                 Удалить черновик
               </button>
             </>
-          ) : (
-            <p>Клиент разрешил просмотр заявки. Для изменения условий и отправки нужен доступ на подготовку.</p>
-          )}
+          ) : null}
         </section>
       )}
       <section className="card" id="agent-upload">
