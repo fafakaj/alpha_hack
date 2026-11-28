@@ -165,7 +165,7 @@ export function BackofficeOffers() {
       {!data && <div className="card">{error ? `Не загрузилось: ${error}` : <SkeletonRows rows={4} label="Загружаем…" />}</div>}
       {data && rows.length === 0 && (
         <div className="card">
-          <EmptyState compact>
+          <EmptyState compact pose="inspect">
             <p>{status === 'NEW' && all.length > 0 ? 'Новых предложений нет: все уже показаны клиентам. Выберите другой статус или нажмите «Пересчитать».' : 'По этому фильтру предложений нет. Нажмите «Пересчитать» или снимите фильтр.'}</p>
           </EmptyState>
         </div>

@@ -128,10 +128,10 @@ export function StepProgress({ title, steps, active = 0, states, done = false, c
 }
 
 /** Пустое состояние: кот машет лапой, рядом объяснение и следующий шаг */
-export function EmptyState({ children, action, compact = false }: { children: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function EmptyState({ children, action, compact = false, pose = 'hello' }: { children: ReactNode; action?: ReactNode; compact?: boolean; pose?: Parameters<typeof Mascot>[0]['pose'] }) {
   return (
     <div className={`empty-state ${compact ? 'compact' : ''}`}>
-      <Mascot pose="hello" height={compact ? 72 : 110} className="es-cat" />
+      <Mascot pose={pose} height={compact ? 72 : 110} className="es-cat" />
       <div className="es-body">
         {children}
         {action && <div className="es-action">{action}</div>}
