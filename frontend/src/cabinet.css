@@ -230,10 +230,6 @@ body {
   font-size: 28px;
   line-height: 1.2;
 }
-.hh-main p {
-  margin: 0;
-  color: var(--text-2);
-}
 .hh-balance {
   margin-top: 24px;
   padding-top: 20px;
@@ -1264,11 +1260,6 @@ body {
   font-size: 14px;
   color: var(--text-2);
   border-left: 4px solid var(--color-light-status-attention, #f59e0b);
-}
-.feed-profile {
-  margin: 0;
-  font-size: 14px;
-  color: var(--text-2);
 }
 
 /* ---------- Бэк-офис: живая воронка ---------- */

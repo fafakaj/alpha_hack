@@ -19,7 +19,6 @@ import { useFeed, type FeedItem } from '../../shared/domain/feed';
 import { formatDate, formatRubShort } from '../../shared/domain/money';
 import { isFinalStatus } from '../../shared/domain/status';
 import { productById } from '../../shared/domain/products';
-import { INDUSTRY_LABEL } from '../../shared/domain/types';
 import { WELCOME_KEY, useStore } from '../../shared/state/store';
 import { Mascot } from '../../shared/ui/Mascot';
 import { HomeOffer } from './Offers';
@@ -90,9 +89,6 @@ export function Home() {
           {welcome && <Mascot pose="hello" height={120} className="welcome-cat" />}
           <span className="hh-hello">Добрый день, {greeting}</span>
           <h1>{persona.company.name}</h1>
-          <p>
-            {INDUSTRY_LABEL[persona.company.industry]} · {persona.company.region} · {businessAgeMonths} мес. на рынке
-          </p>
           <div className="hh-balance">
             <span>Остаток на счёте</span>
             <b>
@@ -164,7 +160,6 @@ export function Home() {
         <details className="feed-section" onToggle={(event) => setFeedOpen(event.currentTarget.open)}>
           <summary><h2>Интересное</h2></summary>
           <div className="stack" ref={feedRef}>
-            {feed.signals.length > 0 && <p className="feed-profile">Подобрано по профилю: {feed.signals.join(' · ')}</p>}
             {feed.notice && (
               <div className="card feed-notice" role="status">
                 {feed.notice}
