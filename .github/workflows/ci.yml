@@ -23,7 +23,7 @@ env:
 jobs:
   backend:
     name: Бэкенд — restore (locked), build, test
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 20
     defaults:
       run:
@@ -59,11 +59,11 @@ jobs:
           if [[ -n "$COVERAGE_BASE" && "$COVERAGE_BASE" != 0000000000000000000000000000000000000000 ]]; then
             args+=(--base "$COVERAGE_BASE")
           fi
-          python ../scripts/check_coverage.py "$RUNNER_TEMP/backend-coverage.xml" "${args[@]}"
+          python3 ../scripts/check_coverage.py "$RUNNER_TEMP/backend-coverage.xml" "${args[@]}"
 
   frontend:
     name: Фронт — npm ci, vitest, tsc, vite build
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 15
     defaults:
       run:
@@ -85,7 +85,7 @@ jobs:
 
   docs:
     name: Документы — совпадают с кодом
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -113,8 +113,10 @@ jobs:
       # verifies: J6-R6
       - name: На документах v3.0 проверка должна быть красной
         run: |
+          rm -rf ../v3
           git worktree add -q ../v3 v3.0
           ! python scripts/docs_check.py --root ../v3 --summary
+          git worktree remove --force ../v3
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: backend/global.json
@@ -134,8 +136,15 @@ jobs:
 
   agent-demo:
     name: Кабинеты трёх ролей на свежем стенде
-    runs-on: ubuntu-24.04
+    runs-on: self-hosted
     timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: ci-agent-demo
+      WEB_PORT: "13001"
+      COMPOSE_SUBNET: "10.241.1.0/24"
+      WEB_PROXY_IP: "10.241.1.250"
+      BANK_SUBNET: "10.241.2.0/24"
+      BANK_LOCAL_CIDR: "10.241.2.1/32"
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait
@@ -157,8 +166,15 @@ jobs:
 
   stand:
     name: Стенд — e2e и команды README
-    runs-on: ubuntu-24.04 # ubuntu-latest — 26.04, Playwright 1.55 его не поддерживает
+    runs-on: self-hosted
     timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: ci-stand
+      WEB_PORT: "13002"
+      COMPOSE_SUBNET: "10.242.1.0/24"
+      WEB_PROXY_IP: "10.242.1.250"
+      BANK_SUBNET: "10.242.2.0/24"
+      BANK_LOCAL_CIDR: "10.242.2.1/32"
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -201,10 +217,12 @@ jobs:
           path: tests/e2e/artifacts
       - if: failure()
         run: docker compose logs --tail 100 migrator api worker
+      - if: always()
+        run: docker compose down -v
 
   scorecard:
     name: Скоркарта — Python воспроизводит scorecard.json для .NET
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -235,7 +253,7 @@ jobs:
 
   compose:
     name: Образы docker compose
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -252,7 +270,7 @@ jobs:
 
   security:
     name: Trivy — уязвимости зависимостей (HIGH, CRITICAL)
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
