@@ -73,12 +73,12 @@ public sealed class LoanService(
 {
     private const int MaxAttempts = 5;
 
-    /// <summary>Кредиты компании. Весь долг которых уже внесён вперёд — закрываем сразу (см. <see cref="Loan.CloseIfPaidAhead"/>).</summary>
+    /// <summary>Кредиты компании. Внесённое вперёд разносим сразу (см. <see cref="Loan.SettleAdvance"/>).</summary>
     public async Task<IReadOnlyList<Loan>> ListByCompanyAsync(string inn, CancellationToken ct)
     {
         var list = await loans.ListByCompanyAsync(new Inn(inn).Value, ct);
-        if (!list.Any(l => l.CoveredByAdvance)) return list;
-        foreach (var loan in list.Where(l => l.CoveredByAdvance)) await CloseIfPaidAheadAsync(loan.Id, ct);
+        if (!list.Any(l => l.AdvanceToSettle)) return list;
+        foreach (var loan in list.Where(l => l.AdvanceToSettle)) await SettleAdvanceAsync(loan.Id, ct);
         return await loans.ListByCompanyAsync(new Inn(inn).Value, ct);
     }
 
@@ -100,15 +100,15 @@ public sealed class LoanService(
         return loan.CompanyInn == new Inn(inn).Value ? loan : throw new NotFoundException($"Кредит {id} не найден");
     }
 
-    /// <summary>Кредит клиента для экрана: если весь долг уже внесён вперёд — сначала закрываем, чтобы не предлагать платить дальше.</summary>
-    public async Task<Loan> GetOwnedClosingPaidAsync(string inn, Guid id, CancellationToken ct)
+    /// <summary>Кредит клиента для экрана: внесённое вперёд сначала разносим — закрываем кредит, гасим овердрафт, возвращаем переплату.</summary>
+    public async Task<Loan> GetOwnedSettledAsync(string inn, Guid id, CancellationToken ct)
     {
         var loan = await GetOwnedAsync(inn, id, ct);
-        return loan.CoveredByAdvance ? await CloseIfPaidAheadAsync(id, ct) : loan;
+        return loan.AdvanceToSettle ? await SettleAdvanceAsync(id, ct) : loan;
     }
 
-    private async Task<Loan> CloseIfPaidAheadAsync(Guid id, CancellationToken ct) =>
-        await WithSignalsAsync(await ChangeAsync(() => GetAsync(id, ct), loan => loan.CloseIfPaidAhead(LoanActor.System, clock.GetUtcNow()), ct), ct);
+    private async Task<Loan> SettleAdvanceAsync(Guid id, CancellationToken ct) =>
+        await WithSignalsAsync(await ChangeAsync(() => GetAsync(id, ct), loan => loan.SettleAdvance(LoanActor.System, clock.GetUtcNow()), ct), ct);
 
     /// <summary>Ключ обязателен: двойное нажатие не должно списать деньги дважды.</summary>
     public async Task<Loan> PayAsync(string inn, Guid id, decimal amount, string actor, string? idempotencyKey, CancellationToken ct)

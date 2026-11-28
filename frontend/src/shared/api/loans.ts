@@ -155,7 +155,7 @@ export interface LoanOperationDto {
   businessDate: string;
   at: string;
   id: string;
-  kind: 'DISBURSEMENT' | 'ACCRUAL' | 'PENALTY' | 'PAYMENT' | 'ADVANCE_APPLIED' | 'EARLY_REPAYMENT' | 'DRAW' | 'REVERSAL' | 'ACCOUNT_INCOME';
+  kind: 'DISBURSEMENT' | 'ACCRUAL' | 'PENALTY' | 'PAYMENT' | 'ADVANCE_APPLIED' | 'EARLY_REPAYMENT' | 'DRAW' | 'REVERSAL' | 'ACCOUNT_INCOME' | 'REFUND';
   reversalOf?: string;
   note?: string;
   canReverse: boolean;

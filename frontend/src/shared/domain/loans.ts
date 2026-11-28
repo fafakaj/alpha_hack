@@ -20,6 +20,7 @@ export const PAYMENT_STATE: Record<PaymentState, { label: string; tone: StatusTo
 export const OPERATION_LABEL: Record<LoanOperationDto['kind'], string> = {
   DISBURSEMENT: 'Выдача',
   ACCOUNT_INCOME: 'Поступление на счёт',
+  REFUND: 'Возврат переплаты',
   ACCRUAL: 'Начислено по графику',
   PENALTY: 'Пени',
   PAYMENT: 'Платёж',

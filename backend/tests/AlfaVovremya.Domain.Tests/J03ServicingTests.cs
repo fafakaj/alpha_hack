@@ -299,12 +299,12 @@ public class J03ServicingTests
     }
 
     [Fact]
-    public void Close_if_paid_ahead_does_nothing_while_debt_is_left()
+    public void Advance_is_kept_while_debt_is_left()
     {
         var loan = Open();
         Run(loan, 10);
         loan.Pay(500_000m, Client, Now);
-        Assert.False(loan.CloseIfPaidAhead(LoanActor.System, Now));
+        Assert.False(loan.SettleAdvance(LoanActor.System, Now));
         Assert.Equal(LoanStatus.Active, loan.Status);
     }
 

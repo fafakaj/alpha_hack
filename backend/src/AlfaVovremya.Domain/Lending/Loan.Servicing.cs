@@ -99,15 +99,37 @@ public sealed partial class Loan
     public bool CoveredByAdvance => PayoffToday is not null && DueNow == 0 && AdvanceBalance >= FullEarlyAmount;
 
     /// <summary>
-    /// Весь долг уже внесён — закрыть кредит сейчас, а не держать деньги авансом до конца графика: иначе клиенту
-    /// предлагали бы платить и гасить дальше. Вызывается после платежа, после дня и при открытии кредита.
+    /// Внесённое вперёд пора разнести: его хватает на закрытие кредита; у овердрафта есть и аванс, и занятое;
+    /// кредит закрыт, а переплата осталась.
     /// </summary>
-    /// <returns>true — кредит закрыт этим вызовом.</returns>
-    public bool CloseIfPaidAhead(LoanActor actor, DateTimeOffset now)
+    public bool AdvanceToSettle =>
+        CoveredByAdvance
+        || AdvanceBalance > 0 && (Status == LoanStatus.Closed || IsRevolving && OverdraftDebt > 0);
+
+    /// <summary>
+    /// Разнести аванс: весь долг уже внесён — закрыть кредит сейчас, а не держать деньги до конца графика (иначе клиенту
+    /// предлагали бы платить и гасить дальше); у овердрафта — сразу погасить занятое; после закрытия — вернуть переплату.
+    /// Вызывается после платежа, займа из лимита, дня и при открытии кредита клиентом.
+    /// </summary>
+    /// <returns>true — что-то изменилось.</returns>
+    public bool SettleAdvance(LoanActor actor, DateTimeOffset now)
     {
-        if (!CoveredByAdvance) return false;
-        RepayEarly(null, EarlyRepaymentMode.ShorterTerm, 0, actor, now);
+        if (!AdvanceToSettle) return false;
+        if (CoveredByAdvance) RepayEarly(null, EarlyRepaymentMode.ShorterTerm, 0, actor, now);
+        else if (Status != LoanStatus.Closed)
+        {
+            ApplyAdvance(now);
+            Refresh();
+        }
+        RefundIfClosed(now);
         return true;
+    }
+
+    private void RefundIfClosed(DateTimeOffset now)
+    {
+        if (Status != LoanStatus.Closed || AdvanceBalance <= 0) return;
+        Log(Operation(LoanOperationKind.Refund, now, LoanActor.System, AdvanceBalance));
+        AdvanceBalance = 0;
     }
 
     /// <summary>Почему досрочно погасить нельзя; null — можно.</summary>
@@ -185,6 +207,7 @@ public sealed partial class Loan
         };
         Log(operation);
         Refresh();
+        RefundIfClosed(now);
         return operation;
     }
 
@@ -223,6 +246,8 @@ public sealed partial class Loan
         var operation = new LoanOperation(_operations.Count + 1, BusinessDate, now, LoanOperationKind.Draw, actor) { Amount = amount, Principal = amount, IdempotencyKey = idempotencyKey };
         Log(operation);
         Refresh();
+        // Деньги клиента уже у банка: занятое сразу гасится внесённым вперёд, проценты на него не идут
+        SettleAdvance(actor, now);
         return operation;
     }
 

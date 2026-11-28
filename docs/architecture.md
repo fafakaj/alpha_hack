@@ -468,7 +468,7 @@ erDiagram
     uuid LoanId FK
     int No "unique в кредите"
     date BusinessDate
-    varchar Kind "Disbursement, Accrual, Penalty, Payment, AdvanceApplied, EarlyRepayment, Draw, Reversal"
+    varchar Kind "Disbursement, Accrual, Penalty, Payment, AdvanceApplied, EarlyRepayment, Draw, Reversal, AccountIncome, Refund"
     numeric Amount
     varchar Actor
     varchar Role

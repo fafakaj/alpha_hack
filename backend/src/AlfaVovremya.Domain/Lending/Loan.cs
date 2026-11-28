@@ -29,6 +29,9 @@ public enum LoanOperationKind
 
     /// <summary>Валовая сумма банковского поступления. Зачтённая часть отдельно отражается операцией Payment.</summary>
     AccountIncome,
+
+    /// <summary>Кредит закрыт, а внесённое вперёд осталось: переплату возвращаем клиенту на счёт.</summary>
+    Refund,
 }
 
 public sealed record AccountIncomeResult(decimal Received, decimal Repaid, decimal Remaining);
@@ -300,7 +303,7 @@ public sealed partial class Loan
             Log(Operation(LoanOperationKind.Penalty, now, LoanActor.System, penalty, penalty: penalty));
         }
         Refresh();
-        CloseIfPaidAhead(LoanActor.System, now);
+        SettleAdvance(LoanActor.System, now);
         return true;
     }
 
@@ -330,7 +333,7 @@ public sealed partial class Loan
         };
         Log(operation);
         Refresh();
-        CloseIfPaidAhead(actor, now);
+        SettleAdvance(actor, now);
         return operation;
     }
 
@@ -375,7 +378,7 @@ public sealed partial class Loan
         Check("плата", FeeDue, Sum(o => o.Fee, LoanOperationKind.Accrual) - Taken(o => o.Fee));
         Check("пени", PenaltyDue, Sum(o => o.Penalty, LoanOperationKind.Penalty) - Taken(o => o.Penalty));
         Check("аванс", AdvanceBalance,
-            Sum(Rest, LoanOperationKind.Payment) - Sum(Rest, LoanOperationKind.Reversal) - Sum(o => o.Amount, LoanOperationKind.AdvanceApplied));
+            Sum(Rest, LoanOperationKind.Payment) - Sum(Rest, LoanOperationKind.Reversal) - Sum(o => o.Amount, LoanOperationKind.AdvanceApplied, LoanOperationKind.Refund));
         // Обратный порядок: выданного не больше одобренного, график покрывает весь долг
         if (!IsRevolving && Status != LoanStatus.Closed)
             Check("график", PrincipalOutstanding, CurrentSchedule.Sum(i => i.Principal - i.PaidPrincipal));
