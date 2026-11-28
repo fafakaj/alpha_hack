@@ -2,6 +2,10 @@
 set -efu
 case "$GATEWAY" in public|bank|integration) ;; *) exit 2 ;; esac
 if [ "$GATEWAY" = bank ]; then
+    : > /tmp/bank-office-access.conf
+    if [ "${BANK_PUBLIC_DEMO:-false}" = true ]; then
+        printf 'allow all;\n' > /tmp/bank-office-access.conf
+    fi
     : > /tmp/bank-allow.conf
     for cidr in $(printf '%s' "${BANK_ALLOW_CIDRS:-}" | tr ',' ' '); do
         case "$cidr" in *[!0-9a-fA-F:./]*) echo "Некорректная сеть в BANK_ALLOW_CIDRS" >&2; exit 2 ;; esac

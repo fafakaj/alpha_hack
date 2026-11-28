@@ -239,6 +239,7 @@ services:
     <<: *gateway
     environment:
       GATEWAY: bank
+      BANK_PUBLIC_DEMO: ${BANK_PUBLIC_DEMO:-false}
       BANK_LOCAL_CIDR: ${BANK_LOCAL_CIDR:-172.31.249.1/32}
       BANK_ALLOW_CIDRS: ${BANK_ALLOW_CIDRS:-}
     ports: ["${BANK_BIND:-127.0.0.1}:${BANK_PORT:-3001}:8080"]

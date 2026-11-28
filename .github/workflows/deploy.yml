@@ -15,6 +15,9 @@ jobs:
     runs-on: self-hosted
     steps:
       - name: Deploy to /opt/app
+        env:
+          BANK_BIND: "0.0.0.0"
+          BANK_PUBLIC_DEMO: "true"
         run: |
           sudo chown -R ghrunner:ghrunner /opt/app
           cd /opt/app
