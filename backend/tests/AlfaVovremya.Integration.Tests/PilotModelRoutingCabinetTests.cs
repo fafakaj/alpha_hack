@@ -120,7 +120,7 @@ public sealed partial class PilotModelRoutingTests
             var delivery = await Json(await Message(client, path, version++, "delivery", null, ("text", "Срок поставки станка уточню завтра")));
             Assert.Equal(36, delivery.GetProperty("termMonths").GetInt32());
             var refusal = await Json(await Message(client, path, version++, "refuse-term", null,
-                ("text", "36 месяцев нам больше не подходят. Договор уже приложен")));
+                ("text", "Кредит на 36 месяцев нам больше не подходит из-за переноса поставки станка")));
             Assert.Equal(JsonValueKind.Null, refusal.GetProperty("termMonths").ValueKind);
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(client, path + "/confirm",
                 new { version, shareWithAgent = true }, "empty-term")).StatusCode);
