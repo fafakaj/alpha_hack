@@ -30,12 +30,14 @@ export function MascotFace({ size }: { size: number }) {
   );
 }
 
-/** Прыжок с монетами — один раз, вместе с салютом, когда деньги зачислены */
-export function MascotJump() {
+/** Кот с конфетти при зачислении: через 5 секунд плавно исчезает вместе с подложкой */
+export function MascotJump({ onComplete }: { onComplete(): void }) {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
   return (
-    <div className="mascot-jump" aria-hidden="true">
-      <img src="/mascot/alfakot-jump.webp" alt="" width={467} height={300} />
+    <div className="mascot-jump" aria-hidden="true" onAnimationEnd={(event) => {
+      if (event.target === event.currentTarget && event.animationName === 'alfakotCelebrateOut') onComplete();
+    }}>
+      <img src="/mascot/alfakot-confetti.webp" alt="" width={1280} height={720} draggable={false} />
     </div>
   );
 }

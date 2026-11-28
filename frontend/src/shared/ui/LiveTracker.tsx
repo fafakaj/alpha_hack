@@ -3,7 +3,6 @@ import { outcomeTitle, paymentCushion, reliability } from './DecisionPassport';
 import { TRACKER_STAGES, stageOf } from '../domain/status';
 import { productById } from '../domain/products';
 import type { AppStatus, LoanApplication } from '../domain/types';
-import { Confetti } from './Confetti';
 import { Mascot, MascotJump } from './Mascot';
 import { ProgressBar } from './Loading';
 
@@ -41,13 +40,18 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
   const target = finished && !catchingUp ? TRACKER_STAGES.length - 1 : Math.max(0, shown);
   const rail = useRail(target);
 
-  // Конфетти и прыжок Альфакота — только когда клиент своими глазами увидел зачисление
+  // Кот с конфетти — только когда клиент своими глазами увидел зачисление
   const sawProgress = useRef(!finished);
   const [celebrate, setCelebrate] = useState(false);
   useEffect(() => {
     if (finished && !catchingUp && sawProgress.current) setCelebrate(true);
     if (!finished) sawProgress.current = true;
   }, [finished, catchingUp]);
+  useEffect(() => {
+    if (!celebrate) return;
+    const timer = window.setTimeout(() => setCelebrate(false), 5600);
+    return () => window.clearTimeout(timer);
+  }, [celebrate]);
 
   const total = TRACKER_STAGES.length;
   const allDone = finished && !catchingUp;
@@ -111,12 +115,7 @@ export function LiveTracker({ app, shown, bkiDown }: { app: LoanApplication; sho
               : 'Заявка ещё не отправлена в банк'
             : `Этап ${shown + 1} из ${TRACKER_STAGES.length}: ${TRACKER_STAGES[shown].title}`}
       </p>
-      {celebrate && (
-        <>
-          <Confetti />
-          <MascotJump />
-        </>
-      )}
+      {celebrate && <MascotJump onComplete={() => setCelebrate(false)} />}
     </div>
   );
 }

@@ -232,6 +232,9 @@ button.agent-cat-tip:hover .agent-cat-go {
 }
 .agent-hero-cat {
   flex: none;
+  align-self: center;
+  margin-right: clamp(24px, 4vw, 72px);
+  margin-bottom: 26px;
   filter: drop-shadow(0 10px 24px rgba(239, 49, 36, 0.22));
 }
 
@@ -836,6 +839,10 @@ button.agent-cat-tip:hover .agent-cat-go {
     width: 88px;
     height: auto;
   }
+  .agent-hero-cat {
+    margin-right: 20px;
+    margin-bottom: 22px;
+  }
   .agent-login {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -883,7 +890,7 @@ button.agent-cat-tip:hover .agent-cat-go {
     padding-bottom: 0;
   }
   .agent-hero-cat {
-    align-self: flex-end;
+    align-self: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {

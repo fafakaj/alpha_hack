@@ -12,7 +12,7 @@ import { ClientProfileCard } from './ClientProfileCard';
 import { AgentAssistant } from './AgentAssistant';
 import { ProposalForm } from './Proposal';
 import { ActionLog } from './ActionLog';
-import { Mascot } from '../../shared/ui/Mascot';
+import { AgentHeroMascot } from './AgentHeroMascot';
 import type { AssignedOffer } from './api';
 import { EmptyState } from '../../shared/ui/Loading';
 
@@ -191,7 +191,7 @@ export function Home({ data }: { data: Portfolio }) {
               : 'Сейчас всё на стороне клиентов и банка — новые задачи появятся здесь.'}
           </p>
         </div>
-        <Mascot pose="keyboard" height={150} className="agent-hero-cat" />
+        <AgentHeroMascot />
       </section>
       <div className="agent-kpis">
         {[

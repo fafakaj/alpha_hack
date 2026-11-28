@@ -81,3 +81,20 @@ it('J15-R5. При выдаче виден конечный статус, ани
   expect(view.container.querySelector('[aria-live="polite"]')?.textContent).toBe('Деньги на счёте');
   expect(view.container.querySelector('.mascot-jump')).toBeNull();
 });
+
+it('Празднование выдачи убирается после плавного исчезновения и не запускается от обновления данных', () => {
+  vi.useFakeTimers();
+  reduce(false);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const view = render(<LiveTracker app={app} shown={stageOf(app)} bkiDown={false} />);
+  const issued = { ...app, status: 'DISBURSED' as const };
+  view.rerender(<LiveTracker app={issued} shown={stageOf(issued)} bkiDown={false} />);
+  const overlay = view.container.querySelector('.mascot-jump')!;
+  expect(overlay.querySelector('img')?.getAttribute('src')).toBe('/mascot/alfakot-confetti.webp');
+  act(() => vi.advanceTimersByTime(5000));
+  expect(view.container.querySelector('.mascot-jump')).toBeTruthy();
+  act(() => vi.advanceTimersByTime(600));
+  expect(view.container.querySelector('.mascot-jump')).toBeNull();
+  view.rerender(<LiveTracker app={{ ...issued, updatedAt: 2 }} shown={stageOf(issued)} bkiDown={false} />);
+  expect(view.container.querySelector('.mascot-jump')).toBeNull();
+});
