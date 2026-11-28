@@ -8,6 +8,7 @@ import { CalculatorMIcon } from '@alfalab/icons-glyph/CalculatorMIcon';
 import { DocumentLinesMIcon } from '@alfalab/icons-glyph/DocumentLinesMIcon';
 import { HouseMIcon } from '@alfalab/icons-glyph/HouseMIcon';
 import { MagnifierMIcon } from '@alfalab/icons-glyph/MagnifierMIcon';
+import { RobotMIcon } from '@alfalab/icons-glyph/RobotMIcon';
 import { LogoutIcon } from '../../shared/ui/Icons';
 import { useStore } from '../../shared/state/store';
 import { usePersona } from '../../shared/state/usePersona';
@@ -16,6 +17,7 @@ import { DemoBar } from '../../shared/ui/DemoBar';
 import { NotificationBell } from './NotificationBell';
 import { ErrorToast, GiftIcon, NavLabel, ProductsGate } from '../../shared/ui/LayoutParts';
 
+const AiAgent = lazy(() => import('./AiAgent').then(module => ({ default: module.AiAgent })));
 const ApplicationPage = lazy(() => import('./ApplicationPage').then(module => ({ default: module.ApplicationPage })));
 const Applications = lazy(() => import('./Applications').then(module => ({ default: module.Applications })));
 const ClientAgents = lazy(() => import('./ClientAgents').then(module => ({ default: module.ClientAgents })));
@@ -38,6 +40,7 @@ function CabinetLayout() {
   const links = [
     { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
     { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
+    { to: '/app/ai-agent', label: 'ИИ-ассистент', short: 'ИИ-ассистент', icon: <RobotMIcon aria-hidden={true} /> },
     { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
     { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
     { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
@@ -102,6 +105,7 @@ export function ClientApp() {
       <Route path="/app" element={<CabinetLayout />}>
         <Route index element={<Home />} />
         <Route path="products" element={<Products />} />
+        <Route path="ai-agent" element={<AiAgent />} />
         <Route path="simulator" element={<Simulator />} />
         <Route path="apply/:productId" element={<Apply />} />
         <Route path="applications" element={<Applications />} />
