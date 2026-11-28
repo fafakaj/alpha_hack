@@ -24,7 +24,7 @@ const BackofficeOffers = lazy(() => import('./BackofficeOffers').then(module => 
 
 function BankLayout() {
   const { refresh } = useStore();
-
+  
   const bank = useBankUser();
   const signedIn = bank.name !== null;
   const path = useLocation().pathname.replace(/\/$/, '');
@@ -119,7 +119,7 @@ function BankLayout() {
               onLogin={async (login, password) => {
                 await bank.login(login, password);
                 // Вход ведёт на рабочий экран роли; чужой экран по ссылке — «Нет доступа», а не тихая переадресация
-
+                
                 await refresh();
               }}
             />

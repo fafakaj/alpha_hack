@@ -2,8 +2,6 @@
 
 Проверка 28 ноября 2026 года. Ветка `final/j8-agent-channel`, исходный SHA `03c51ea0dc2d053df73031d26e0fb0bca47b45b3`. Проверяли рабочую копию с незакоммиченными изменениями, включая изменения другой сессии. Общий стенд и его данные для приёмки не использовались. Перенос данных в S3 ведётся отдельно.
 
-Публикация в Git собрана от коммита `3411ebe`, в котором уже есть раздельные кабинеты и шлюзы. Для публикации отдельно проверены сборка .NET, сборка фронтенда, 30 фронтенд-тестов и актуальность контрактов. Числа полного прогона ниже относятся к исходной совместной рабочей копии.
-
 ## Как повторить
 
 Из корня репозитория выполните команды в новом окружении. Файл [stand.env](stand.env) задаёт отдельные порты, две подсети, имя проекта и локальную привязку банковского шлюза. Compose создаёт тома с именем проекта. На машине с занятыми подсетями выберите свободные и обновите адреса прокси и банковского шлюза.
@@ -115,3 +113,4 @@ python -m pytest -sq tests/e2e/test_expert_journey.py
 - В `AlfaVovremya.Application` — `Agents/{AgentDraftService,AgentMandateService,DraftChecks,DraftGates}.cs`, `Applications/LoanApplicationService.cs`, `DraftChecks/DraftGates.cs`, `Lending/LoanService.cs`. В `AlfaVovremya.Domain` — модели мандата, заявки, переходов, регистрации, кредита, обслуживания, траншей, продукта и залога. В `AlfaVovremya.Infrastructure/Persistence` — `AppDbContext.cs`, `DraftCheckStore.cs`, `EfAgentRepository.cs`.
 - Тесты — `frontend/tests/{calculator,reasons}.test.ts`, `backend/tests/AlfaVovremya.Domain.Tests/{AgentChannelTests,J03ServicingTests}.cs`, `backend/tests/AlfaVovremya.Integration.Tests/{AgentChannelApiTests,ApiFactory}.cs`, [сквозная проверка](../../tests/e2e/test_expert_journey.py).
 - Контракты и схемы — `scripts/make_postman.py`, `docs/api/`, `docs/roles.md`, `docs/architecture.md`, `backend/README.md`, матрица трассировки. Конфигурация проверки и скриншоты находятся рядом с отчётом.
+

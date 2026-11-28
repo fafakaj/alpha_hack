@@ -17,3 +17,4 @@ export const gates: Record<string, string> = {
   DATA_FRESH: 'Актуальность данных',
   OFFER_MATCH: 'Предложение банка',
 };
+

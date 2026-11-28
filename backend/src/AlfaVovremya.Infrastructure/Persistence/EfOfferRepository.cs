@@ -34,7 +34,7 @@ public sealed class EfOfferRepository(AppDbContext db) : IOfferRepository
     public async Task QueueScanAsync(string inn, CancellationToken ct)
     {
         if (await db.Outbox.AnyAsync(m => m.Kind == OutboxKind.OfferScan && m.Step == inn && m.ProcessedAt == null && m.LockedUntil == null, ct)) return;
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(ct);
+        var now = await db.StorageTimeAsync(ct);
         db.Outbox.Add(new OutboxMessage { Kind = OutboxKind.OfferScan, SubjectId = Guid.CreateVersion7(), Step = inn, CreatedAt = now, AvailableAt = now });
         await db.SaveChangesAsync(ct);
     }
@@ -46,7 +46,10 @@ public sealed class EfOfferRepository(AppDbContext db) : IOfferRepository
             await db.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        // При пересчёте нескольких продуктов PostgreSQL может откатить одну из
+        // конкурирующих транзакций с 40P01. Npgsql оборачивает её на уровне стратегии EF.
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException ||
+            ex.GetBaseException() is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.DeadlockDetected })
         {
             db.ChangeTracker.Clear();
             return false;

@@ -1,45 +1,57 @@
 using AlfaVovremya.Application;
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Infrastructure.Documents;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlfaVovremya.Infrastructure.Persistence;
 
-public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicationRepository
+public sealed class EfLoanApplicationRepository(AppDbContext db, SnapshotArchive? archive = null) : ILoanApplicationRepository
 {
-    public Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) =>
-        db.Applications.FirstOrDefaultAsync(a => a.Id == id, ct);
+    public async Task<LoanApplication?> FindAsync(Guid id, CancellationToken ct) =>
+        (await ReadAsync(db.Applications.Where(a => a.Id == id), ct)).SingleOrDefault();
 
-    public Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) =>
-        db.Applications.FirstOrDefaultAsync(a => a.CompanyInn == companyInn && a.IdempotencyKey == key, ct);
+    public async Task<LoanApplication?> FindByIdempotencyKeyAsync(string companyInn, string key, CancellationToken ct) =>
+        (await ReadAsync(db.Applications.Where(a => a.CompanyInn == companyInn && a.IdempotencyKey == key), ct)).SingleOrDefault();
 
-    public async Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
-        await db.Applications.Where(a => a.CompanyInn == companyInn).OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
+    public Task<IReadOnlyList<LoanApplication>> ListByCompanyAsync(string companyInn, CancellationToken ct) =>
+        ReadAsync(db.Applications.Where(a => a.CompanyInn == companyInn).OrderByDescending(a => a.CreatedAt), ct);
 
-    public async Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) =>
-        await db.Applications.Where(a => a.AgentId == agentId).OrderByDescending(a => a.UpdatedAt).ToListAsync(ct);
+    public Task<IReadOnlyList<LoanApplication>> ListByAgentAsync(string agentId, CancellationToken ct) =>
+        ReadAsync(db.Applications.Where(a => a.AgentId == agentId).OrderByDescending(a => a.UpdatedAt), ct);
 
-    public async Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) =>
-        await db.Applications
+    public Task<IReadOnlyList<LoanApplication>> ListAgentChannelAsync(int limit, CancellationToken ct) =>
+        ReadAsync(db.Applications
             .Where(a => a.Channel == ApplicationChannel.Agent && a.History.Any(h => h.To == ApplicationStatus.AwaitingClient))
             .OrderByDescending(a => a.UpdatedAt)
-            .Take(limit)
-            .ToListAsync(ct);
+            .Take(limit), ct);
 
-    public async Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
-        await db.Applications
+    public Task<IReadOnlyList<LoanApplication>> ListAsync(ApplicationStatus? status, int limit, CancellationToken ct) =>
+        ReadAsync(db.Applications
             .Where(a => a.SubmittedAt != null && (status == null || a.Status == status))
             .OrderByDescending(a => a.StalledAt != null)
             .ThenByDescending(a => a.Status == ApplicationStatus.ManualReview)
             .ThenByDescending(a => a.UpdatedAt)
-            .Take(limit)
-            .ToListAsync(ct);
+            .Take(limit), ct);
 
-    public async Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) =>
-        await db.Applications
+    public Task<IReadOnlyList<LoanApplication>> ListStalledAsync(int limit, CancellationToken ct) =>
+        ReadAsync(db.Applications
             .Where(a => a.StalledAt != null) // любой переход статуса сбрасывает отметку
             .OrderBy(a => a.StalledAt)
-            .Take(limit)
-            .ToListAsync(ct);
+            .Take(limit), ct);
+
+    private async Task<IReadOnlyList<LoanApplication>> ReadAsync(IQueryable<LoanApplication> query, CancellationToken ct)
+    {
+        var rows = await query.ToListAsync(ct);
+        foreach (var application in rows)
+        {
+            if (application.Snapshot is not null || db.Entry(application).Property<string?>(SnapshotArchive.HashColumn).CurrentValue is not { } hash)
+                continue;
+            if (archive is null) throw new ExternalSourceUnavailableException("Архив снимков");
+            var key = db.Entry(application).Property<string?>(SnapshotArchive.KeyColumn).CurrentValue;
+            application.LoadArchivedSnapshot(await archive.ReadAsync(application.Id, hash, key, ct));
+        }
+        return rows;
+    }
 
     public void Add(LoanApplication application) => db.Applications.Add(application);
 
@@ -69,7 +81,8 @@ public sealed class EfLoanApplicationRepository(AppDbContext db) : ILoanApplicat
         await using var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         foreach (var (inn, key) in keys)
         {
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({inn + "/" + key}, 0))", ct);
+            if (!db.Database.IsSqlite())
+                await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({inn + "/" + key}, 0))", ct);
             if (await db.Applications.AnyAsync(a => a.CompanyInn == inn && a.IdempotencyKey == key, ct))
                 throw new DuplicateRequestException();
         }

@@ -182,10 +182,10 @@ public sealed class LoanService(
         policy.Validate(file);
         var documentId = Guid.NewGuid();
         var current = await GetOwnedAsync(inn, id, ct);
-        current.AttachTrancheDocument(new TrancheDocument(documentId, no, kind, policy.SafeName(file.FileName), file.ContentType, file.Content.LongLength, clock.GetUtcNow()));
+        current.AttachTrancheDocument(new TrancheDocument(documentId, no, kind, policy.SafeName(file.FileName), file.ContentType, file.Length, clock.GetUtcNow()));
         if (store is not null)
         {
-            using var content = new MemoryStream(file.Content, writable: false);
+            using var content = file.OpenRead();
             await store.AddAsync(current.ApplicationId, documentId, content, file.ContentType, ct);
         }
         return await loans.TrySaveAsync(ct) ? current : throw new StaleVersionException("Кредит в это же время меняет другая операция. Повторите загрузку");

@@ -1,0 +1,1 @@
+deal_id,company_id,bank_application_id,tranche_id,event_id,event_time,known_at,stage,event_type,actor_role,actor_id,previous_date,new_date,date_type,previous_terms,new_terms,revision,document_id,request_id,comment_redacted,reason_source,next_owner,outcome,outcome_as_of

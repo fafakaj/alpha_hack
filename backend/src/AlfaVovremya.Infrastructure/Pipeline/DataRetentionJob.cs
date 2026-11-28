@@ -1,3 +1,4 @@
+using AlfaVovremya.Application.Feed;
 using AlfaVovremya.Application.Pipeline;
 using AlfaVovremya.Infrastructure.Documents;
 using AlfaVovremya.Infrastructure.Persistence;
@@ -19,6 +20,7 @@ public sealed class RetentionOptions
     public int DraftCheckDays { get; set; } = 90;
     public int AiActionDays { get; set; } = 365;
     public int ClosedOfferDays { get; set; } = 365;
+    public int ClosedSnapshotDays { get; set; } = 365;
 }
 
 public sealed record RetentionLine(string Data, int Days, int Rows, string Action);
@@ -54,9 +56,16 @@ public sealed class DataRetentionJob(IServiceScopeFactory scopes, IOptions<Reten
             lines.Add(new(name, days, rows, o.Delete ? "удалено" : "удалилось бы (режим отчёта)"));
         }
         await Do("уведомления", o.NotificationDays, db.Notifications.Where(n => n.CreatedAt < now.AddDays(-o.NotificationDays)));
+        await Do("события ленты", o.FeedEventDays, db.Set<FeedEvent>().Where(e => e.At < now.AddDays(-o.FeedEventDays)));
         await Do("проверки черновиков", o.DraftCheckDays, db.DraftChecks.Where(c => c.StartedAt < now.AddDays(-o.DraftCheckDays)));
         await Do("действия ИИ", o.AiActionDays, db.AiActions.Where(a => a.At < now.AddDays(-o.AiActionDays)));
         await Do("закрытые предложения", o.ClosedOfferDays, db.BankOffers.Where(b => b.ClosedAt < now.AddDays(-o.ClosedOfferDays)));
+        if (documents.Value.UseS3)
+        {
+            var archive = scope.ServiceProvider.GetRequiredService<SnapshotArchive>();
+            var rows = await archive.RunAsync(now.AddDays(-o.ClosedSnapshotDays), o.Delete, ct);
+            lines.Add(new("снимки закрытых заявок", o.ClosedSnapshotDays, rows, o.Delete ? "перенесено в S3" : "к переносу в S3"));
+        }
         if (documents.Value.UseS3 && !await db.Outbox.AnyAsync(m => m.Kind == OutboxKind.DocumentSweep && m.ProcessedAt == null, ct))
         {
             db.Outbox.Add(new OutboxMessage { Kind = OutboxKind.DocumentSweep, SubjectId = Guid.CreateVersion7(), CreatedAt = now, AvailableAt = now });

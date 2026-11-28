@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace AlfaVovremya.Infrastructure.Documents;
 
 /// <summary>Перенос файлов из БД в хранилище (J10-R6): пачками, повторяемо, со сверкой хеша. Удаление из БД — отдельным шагом.</summary>
-public sealed class DocumentMigration(AppDbContext db, IAmazonS3 s3, IOptions<DocumentStoreOptions> options, ILogger<DocumentMigration> logger)
+public sealed class DocumentMigration(AppDbContext db, S3DocumentStore store, IAmazonS3 s3, IOptions<DocumentStoreOptions> options, ILogger<DocumentMigration> logger)
 {
     private const int Batch = 50;
 
@@ -40,6 +40,30 @@ public sealed class DocumentMigration(AppDbContext db, IAmazonS3 s3, IOptions<Do
             await db.SaveChangesAsync(ct); // прервали — следующий запуск продолжит с этого места
             db.ChangeTracker.Clear();
             logger.LogInformation("Перенос документов: {Copied}", copied);
+        }
+    }
+
+    public async Task<int> RestoreAsync(CancellationToken ct)
+    {
+        var restored = 0;
+        while (true)
+        {
+            var rows = await db.DocumentObjects.AsNoTracking()
+                .Where(o => o.Key != null && !db.DocumentContents.Any(c => c.Id == o.Id))
+                .OrderBy(o => o.Id).Take(Batch).ToListAsync(ct);
+            if (rows.Count == 0) return restored;
+            foreach (var row in rows)
+            {
+                using var content = await store.OpenObjectAsync(row.Id, ct)
+                    ?? throw new InvalidDataException($"Документ {row.Id} исчез во время восстановления");
+                if (content.Length != row.SizeBytes) throw new InvalidDataException("Размер файла отличается от сохранённого");
+                var bytes = new Npgsql.NpgsqlParameter("bytes", NpgsqlTypes.NpgsqlDbType.Bytea) { Value = content };
+                restored += await db.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO document_contents ("Id","ApplicationId","Content","Sha256","StoredAt")
+                    SELECT "Id","ApplicationId",@bytes,"Sha256","StoredAt" FROM document_objects
+                    WHERE "Id" = @id AND "Sha256" = @hash ON CONFLICT ("Id") DO NOTHING
+                    """, [bytes, new Npgsql.NpgsqlParameter("id", row.Id), new Npgsql.NpgsqlParameter("hash", row.Sha256)], ct);
+            }
         }
     }
 

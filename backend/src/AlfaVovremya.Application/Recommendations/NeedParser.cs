@@ -46,7 +46,7 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
         (LoanPurpose.Tender, "участие в госзакупке", ["тендер", "госзакуп", "44-фз", "223-фз", "аукцион", "обеспечение заявки", "обеспечение контракта"]),
         (LoanPurpose.Refinance, "рефинансирование", ["рефинанс", "перекредит", "погасить кредит", "закрыть кредит"]),
         (LoanPurpose.CashGap, "кассовый разрыв", ["зарплат", "налог", "разрыв", "аренд", "ндс", "не хватает", "кассов", "поставщику"]),
-        (LoanPurpose.Vehicle, "транспорт", ["машин", "тягач", "грузов", "транспорт", "автомоб", "фургон", "спецтехник", "газел"]),
+        (LoanPurpose.Vehicle, "транспорт", ["машин", "тягач", "грузов", "транспорт", "автомоб", "фургон", "прицеп", "спецтехник", "газел"]),
         (LoanPurpose.RealEstate, "недвижимость или модернизация", ["помещ", "недвиж", "цех", "склад", "модерниз", "здани"]),
         (LoanPurpose.NewLocation, "новая точка или расширение", ["точк", "филиал", "открыт", "расшир", "втора", "втору", "второй", "второе", "еще один", "еще одну"]),
         (LoanPurpose.Equipment, "оборудование", ["оборуд", "кофемашин", "станок", "станк", "печь", "печи", "техник", "ремонт"]),
@@ -67,7 +67,7 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
                 [LlmMessage.System(SystemPrompt), LlmMessage.User(clean)],
                 Schema,
                 ct);
-            return Merge(rules, FromLlm(json));
+            return Merge(clean, rules, FromLlm(json));
         }
         catch (Exception ex) when (ex is LlmUnavailableException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -83,6 +83,11 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
         // Ключ из одного слова ищем по началу слов: «кофемашина» — оборудование, а не «машина»
         bool Has(string keyword) => keyword.Contains(' ') || keyword.Contains('-') ? t.Contains(keyword) : words.Any(w => w.StartsWith(keyword, StringComparison.Ordinal));
         var purpose = Purposes.Where(p => p.Keywords.Any(Has)).Select(p => (LoanPurpose?)p.Purpose).FirstOrDefault();
+        // «На открытие ... в арендованном помещении»: цель явно названа, место ведения бизнеса вторично.
+        if (purpose is LoanPurpose.CashGap or LoanPurpose.RealEstate && OpeningBusinessLocation().IsMatch(t))
+            purpose = LoanPurpose.NewLocation;
+        if (purpose is null && words.Any(w => w is "фура" or "фуры" or "фуру" or "фур" or "фурам" or "фурами" or "фурах" or "фуре" or "фурой"))
+            purpose = LoanPurpose.Vehicle;
         var amount = ParseAmount(t);
         var term = ParseTerm(t);
         bool? collateral = t.Contains("залог") ? !t.Contains("без залог") : null;
@@ -101,11 +106,11 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
     }
 
     /// <summary>Числа из текста, найденные правилами, важнее чисел модели; цель модель понимает лучше.</summary>
-    private static ParsedNeed Merge(ParsedNeed rules, ParsedNeed model) => Build(
-        model.Purpose ?? rules.Purpose,
+    private static ParsedNeed Merge(string text, ParsedNeed rules, ParsedNeed model) => Build(
+        rules.Purpose == LoanPurpose.NewLocation && OpeningBusinessLocation().IsMatch(text) ? rules.Purpose : model.Purpose ?? rules.Purpose,
         rules.Amount ?? model.Amount,
         rules.TermMonths ?? model.TermMonths,
-        rules.Collateral ?? model.Collateral,
+        rules.Collateral ?? (CollateralMention().IsMatch(text) ? model.Collateral : null),
         rules.UrgencyDays ?? model.UrgencyDays,
         "llm");
 
@@ -127,6 +132,12 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
 
     [GeneratedRegex(@"[^\p{L}\d-]+")]
     private static partial Regex Words();
+
+    [GeneratedRegex(@"\bна\s+открытие\s+(?:(?:нов|ещ[её]|одн|перв|втор|трет|дополнительн)\p{L}*\s+){0,3}(?:точк|филиал|магазин|офис|салон|хостел|кафе|цех|склад|ресторан|предприяти|производств|бизнес)\p{L}*\b", RegexOptions.IgnoreCase)]
+    private static partial Regex OpeningBusinessLocation();
+
+    [GeneratedRegex(@"\b(?:залог|закладыв|залож|обремен|обеспечени)\p{L}*\b", RegexOptions.IgnoreCase)]
+    private static partial Regex CollateralMention();
 
     /// <summary>«2 000 000» → «2000000».</summary>
     [GeneratedRegex(@"(?<=\d)[\s  ](?=\d{3}\b)")]
@@ -207,6 +218,7 @@ public sealed partial class NeedParser(ILlmClient llm, ILogger<NeedParser> logge
         EQUIPMENT — оборудование, ремонт; NEW_LOCATION — новая точка, расширение; VEHICLE — транспорт, спецтехника;
         REAL_ESTATE — помещение, цех, модернизация; REFINANCE — погасить другой кредит; TENDER — госзакупки, обеспечение
         контракта; OTHER — иное.
+        Цель — на что клиент потратит деньги. Открытие ещё одной точки относится к NEW_LOCATION, в том числе в арендуемом помещении.
         amount_rub — сумма в рублях числом («2 млн» = 2000000, «полтора миллиона» = 1500000), null если не названа.
         term_months — срок в месяцах, null если не назван. collateral — true, если клиент готов дать залог, false — если
         «без залога», иначе null. urgency_days — через сколько дней нужны деньги, null если не сказано.

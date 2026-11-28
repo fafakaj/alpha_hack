@@ -36,7 +36,9 @@ Grafana — `http://localhost:3001/grafana/`, логин `admin`, пароль `
 | `alfa_outbox_dead_letters` | Сообщения, исчерпавшие повторы | 0 | > 0 — алерт [DeadLetter](#deadletter) |
 | `alfa_external_circuit_state` | Предохранитель источника: 0 замкнут, 1 пробный, 2 разомкнут | 0 | 2 дольше минуты — [CircuitOpen](#circuitopen) |
 | `alfa_database_bytes` | Размер базы | — | Следим за ростом |
-| `alfa_table_bytes` | Самые большие таблицы с индексами | — | Выросла одна — сроки хранения, `docs/data-lifecycle.md` |
+| `alfa_table_bytes` | Восемь крупнейших таблиц. Для SQLite учитываются байты значений столбцов. Физический размер всего объекта показывает `alfa_database_bytes` | — | Выросла одна — сроки хранения, `docs/data-lifecycle.md` |
+| `alfa_bucket_bytes`, `alfa_bucket_objects` | Размер и число объектов S3, включая архив снимков | — | API обходит бакет каждые 15 минут |
+| `alfa_bucket_measured_timestamp_seconds` | Время последнего успешного замера бакета | — | При сбое обхода сохраняется предыдущий замер |
 | `alfa_document_bytes` | Размер документов клиентов | — | План ёмкости хранилища |
 | `alfa_documents` | Документов клиентов | — | — |
 | `alfa_document_store_up` | Хранилище отвечает: 1 — да | 1 | 0 — [StorageDown](#storagedown) |
@@ -84,7 +86,7 @@ Grafana — `http://localhost:3001/grafana/`, логин `admin`, пароль `
 
 ### QueueOld
 
-Очередь стоит дольше минуты. Проверить: `docker compose ps worker`, логи worker. Worker жив, но не успевает — `docker compose up -d --scale worker=2`. Не помогло — смотреть блокировки в PostgreSQL.
+Если возраст очереди растёт дольше минуты, проверьте `docker compose ps worker`, журнал worker, доступность бакета и частоту конфликтов при записи ревизий.
 
 ### DeadLetter
 
@@ -104,7 +106,7 @@ Grafana — `http://localhost:3001/grafana/`, логин `admin`, пароль `
 
 ### StorageDown
 
-Файлы не загрузить и не скачать, заявки без файлов работают. `docker compose logs storage`. Быстрый откат для новых файлов — `DOCUMENTS_STORE=postgres`.
+При потере S3 приложение теряет доступ к состоянию и документам. Проверьте `docker compose logs storage`, доступ к бакету и `/health/ready` после восстановления.
 
 ### ApiDown
 

@@ -47,10 +47,10 @@ public sealed class OutboxCleaner(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var retention = TimeSpan.FromDays(Math.Max(1, options.Value.OutboxRetentionDays));
-        // DateTimeOffset.UtcNow в запросе → now() PostgreSQL
+        var cutoff = await db.StorageTimeAsync(ct) - retention;
         return await db.Outbox
             // Dead letter (обработано, но с причиной LastError) — след ошибки для разбора, не удаляется
-            .Where(m => m.ProcessedAt != null && m.LastError == null && m.ProcessedAt < DateTimeOffset.UtcNow - retention)
+            .Where(m => m.ProcessedAt != null && m.LastError == null && m.ProcessedAt < cutoff)
             .ExecuteDeleteAsync(ct);
     }
 }

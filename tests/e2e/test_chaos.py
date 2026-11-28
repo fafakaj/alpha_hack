@@ -46,13 +46,14 @@ def test_storage_stopped_upload_is_503_and_application_unchanged(make):
     container("stop", "storage")
     try:
         c.post(f"{c.base}/applications/{app['id']}/documents", files={"file": ("s.pdf", b"%PDF-1.4 x", "application/pdf")}, data={"kind": "OTHER"}, expect=503)
-        after = c.application(app)
-        assert (after["status"], after["documents"]) == (before["status"], before["documents"])
     finally:
         container("start", "storage")
+    wait_until(ready, bool, "готовность после возврата S3", 90)
+    after = c.application(app)
+    assert (after["status"], after["documents"]) == (before["status"], before["documents"])
 
 
-def test_database_restarted_service_recovers(coffee):
-    container("restart", "postgres")
-    wait_until(ready, bool, "готовность после перезапуска БД", 90)
+def test_object_storage_restarted_service_recovers(coffee):
+    container("restart", "storage")
+    wait_until(ready, bool, "готовность после перезапуска S3", 90)
     assert coffee.decided(coffee.submit("EXPRESS", 800_000, 24))["status"] == "APPROVED"

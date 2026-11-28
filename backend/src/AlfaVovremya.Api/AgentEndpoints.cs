@@ -147,9 +147,8 @@ public static class AgentEndpoints
             var actor = AgentAuth.Current(http);
             await drafts.GetAsync(actor, inn, id, ct, MandateRights.UploadDocuments);
             if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
-            using var buffer = new MemoryStream();
-            await file.CopyToAsync(buffer, ct);
-            var uploaded = new UploadedFile(file.FileName, file.ContentType, buffer.ToArray(), Endpoints.ParseEnum<DocumentKind>(kind));
+
+            var uploaded = new UploadedFile(file.FileName, file.ContentType, file.Length, file.OpenReadStream, Endpoints.ParseEnum<DocumentKind>(kind));
             return Results.Ok(ApplicationDto.ForAgent(await drafts.UploadDocumentAsync(actor, inn, id, uploaded, ct)));
         }).DisableAntiforgery().Accepts<IFormFile>("multipart/form-data").Produces<ApplicationDto>().Problems(413).WithSummary("Загрузить документ по запросу банка");
 

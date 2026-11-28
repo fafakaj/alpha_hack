@@ -8,10 +8,10 @@
 |---|---|---|
 | `AlfaVovremya.Domain` | Агрегат `LoanApplication` и таблица переходов статусов, value objects (`Inn` с контрольной суммой), каталог продуктов, прогноз денежного потока. Движок решений: стоп-факторы (`IStopRule`), обученная скоркарта (`Scorecard` + вшитый `scorecard.json` из `ml/train.py`, признаки — классы `IScoringFeature`), `DebtCapacity` (DSCR), `CreditPolicy` (пороги PD и DSCR, ставки по ожидаемым потерям, стресс ставок, LTV залога `Pledge`), перебор контрпредложений | только BCL |
 | `AlfaVovremya.Application` | Сценарии: подача заявки (идемпотентность), загрузка документов (политика файлов), оферта, подпись, решение андеррайтера, симулятор, радар, рекомендатор продуктов (`ProductRecommender`) и разбор свободного текста (`NeedParser`: LLM по JSON-схеме + правила), разбор выписки 1С/CSV (`StatementParser`), лента клиента (`FeedService`) и метрики пилота (`PilotMetricsService`). Порты `ILoanApplicationRepository`, `IBorrowerDataGateway`. `PipelineProcessor` — один шаг конвейера | Domain |
-| `AlfaVovremya.Infrastructure` | EF Core + PostgreSQL (миграции при старте — `DatabaseMigrator` до worker-а, jsonb-снимки, xmin-блокировка, уникальный индекс открытой заявки), transactional outbox, `OutboxWorker` на аренде сообщений (`SKIP LOCKED` + `LockedUntil`, параллельная обработка пачки, экспоненциальный backoff, dead letter), HTTP-адаптер к внешним системам с retry/timeout/circuit breaker | Application |
+| `AlfaVovremya.Infrastructure` | EF Core, временная копия SQLite и фиксация ревизий в S3. Слой обслуживает очередь, внешние источники, документы и импорт PostgreSQL |
 | `AlfaVovremya.Api` | Minimal API `/api/v1`, OpenAPI + Scalar (`/docs`), problem+json, rate limiting, CORS, заголовки безопасности, health checks, демо-сидер | Infrastructure |
 | `AlfaVovremya.MockExternal` | Имитация ЕГРЮЛ/ЕГРИП, «Прозрачного бизнеса», ГИР БО, БКИ, РКО по `seed/personas.json` + `POST /admin/faults` для имитации сбоев | — |
-| `tests/*` | xUnit v3, тестов — <!--f:tests-->913<!--/f--> (Domain <!--f:tests_domain-->411<!--/f-->, Application <!--f:tests_application-->355<!--/f-->, Integration <!--f:tests_integration-->147<!--/f-->): домен (ИНН, переходы, исходы по персонам, прогноз), скоркарта (монотонность баллов, шкала PDO), DSCR и варианты контрпредложения, стоп-факторы, сценарии конвейера, устойчивость радара на 70 днях, разбор текста и рекомендатор, ИИ-слой (роутер, проверка фактов, fallback, защита истории). `Integration.Tests` — на настоящем PostgreSQL в Testcontainers: аренда outbox двумя worker-ами, подхват истёкшей аренды, xmin-конфликт, идемпотентная подача, гонка подач без ключа, dead letter и перезапуск, кэш частичного снимка, миграции на базе со старыми данными, старт на пустой базе | TestKit |
+| `tests/*` | xUnit v3, тестов — <!--f:tests-->975<!--/f--> (Domain <!--f:tests_domain-->433<!--/f-->, Application <!--f:tests_application-->358<!--/f-->, Integration <!--f:tests_integration-->184<!--/f-->): домен (ИНН, переходы, исходы по персонам, прогноз), скоркарта (монотонность баллов, шкала PDO), DSCR и варианты контрпредложения, стоп-факторы, сценарии конвейера, устойчивость радара на 70 днях, разбор текста и рекомендатор, ИИ-слой (роутер, проверка фактов, fallback, защита истории). `Integration.Tests` — на настоящем PostgreSQL в Testcontainers: аренда outbox двумя worker-ами, подхват истёкшей аренды, xmin-конфликт, идемпотентная подача, гонка подач без ключа, dead letter и перезапуск, кэш частичного снимка, миграции на базе со старыми данными, старт на пустой базе | TestKit |
 
 ## Как заявка идёт по конвейеру
 
@@ -43,35 +43,32 @@
 ### Worker на аренде сообщений
 
 ```
-аренда (1 SQL-команда)          шаг (без транзакции)               отметка (короткая транзакция)
-UPDATE … SET LockedUntil,  ──►  внешние вызовы параллельно,  ──►  UPDATE … WHERE LockedBy = я
-LockedBy, Attempts + 1          сохранение заявки с проверкой       AND Attempts = моя попытка
-WHERE Id IN (SELECT …           версии (xmin)
-  FOR UPDATE SKIP LOCKED)
+получить ревизию → взять аренду условной записью в S3
+выполнить шаг → проверить аренду и версию → записать результат в S3
 ```
 
-- **Аренда.** Одна команда выбирает до `Pipeline:BatchSize` доступных сообщений (срок пришёл, аренды нет или она истекла), пропускает строки, которые сейчас берёт другой экземпляр (`SKIP LOCKED`), и записывает `LockedUntil = now() + Pipeline:LeaseSeconds`. Попытка засчитывается при взятии: сообщение, которое роняет процесс, тоже дойдёт до dead letter. Сроки аренды, паузы и отметки считаются по часам PostgreSQL (`now()`), а не экземпляра: при расхождении часов экземпляр не заберёт чужую действующую аренду.
-- **Шаг.** Сообщения пачки обрабатываются параллельно, не больше `Pipeline:Concurrency` одновременно. Транзакция во время HTTP-вызовов не открыта, строки не заблокированы. Результат сохраняется короткой транзакцией с проверкой версии заявки (xmin): если заявку в это время изменил клиент или аналитик, шаг повторится на свежем состоянии. Такой конфликт — не сбой: попытка не расходуется.
+- **Аренда.** В режиме S3 worker берёт по одному заданию каждого вида за проход. Записанная в бакете аренда содержит владельца, срок и номер попытки. После перезапуска работу можно продолжить.
+- **Шаг.** Внешние вызовы выполняются после фиксации аренды. Отметку об окончании записывает её владелец. При конфликте версий worker перечитывает состояние.
 - **Сбой экземпляра.** Если процесс упал посреди шага, после истечения аренды сообщение подхватит другой экземпляр. Сообщение помнит статус, для которого записано (`Step`): если заявка уже ушла дальше, шаг не повторяется. Опоздавший владелец не может отметить чужую аренду. Если не записалась отметка одного сообщения (например, оборвалось соединение с БД), остальные сообщения пачки обрабатываются дальше, а это возьмут снова после истечения аренды.
 - **Сбой отметки.** Если отметка сообщения упала (база моргнула), остальная пачка идёт дальше, а сообщение подхватят после истечения аренды.
 - **Очистка.** `OutboxCleaner` раз в `Pipeline:OutboxCleanupIntervalMinutes` удаляет успешно обработанные сообщения старше `Pipeline:OutboxRetentionDays`. Dead letter (обработано с ошибкой `LastError`) не удаляется — это след ошибки для разбора; причина задержки есть и в заявке, и в её журнале.
-- **Пропускная способность.** За один заход — `BatchSize` сообщений, параллельно — `Concurrency`. Шаг обогащения ограничен таймаутом HTTP-клиента (8 с), остальные шаги — миллисекунды. Масштабирование — больше экземпляров worker-а (`Pipeline:RunWorker` в отдельном процессе): они делят очередь через `SKIP LOCKED`.
+- **Пропускная способность.** Каждый экземпляр S3-worker обходит очереди по очереди. Два экземпляра могут обрабатывать разные задания. Условная публикация общего объекта сериализует записи.
 
 ## Локальный запуск без Docker
 
-Нужны .NET SDK <!--f:dotnet-->10.0.401<!--/f--> (зафиксирован в `global.json`) и PostgreSQL.
+Нужны .NET SDK <!--f:dotnet-->10.0.401<!--/f--> и доступ к бакету SeaweedFS 4.55. Штатный Compose создаёт и настраивает бакет автоматически.
 
 ```bash
 cd backend
 dotnet tool restore
 dotnet run --project src/AlfaVovremya.MockExternal          # :5080
 dotnet run --project src/AlfaVovremya.Api                   # :8080, документация API — /docs
-dotnet test --solution AlfaVovremya.slnx                    # интеграционным нужен Docker: PostgreSQL и API целиком через WebApplicationFactory
+dotnet test --solution AlfaVovremya.slnx                    # Testcontainers поднимает SeaweedFS и старую базу для тестов импорта
 ```
 
 Контракт API — <!--f:api_methods-->132<!--/f--> методов: [`docs/api/openapi.json`](../docs/api/openapi.json) (OpenAPI 3.1) и [`docs/api/openapi-3.0.json`](../docs/api/openapi-3.0.json) выгружены с живых `/openapi/v1.json` и `/openapi/v1-3.0.json` скриптом `scripts/export_openapi.py`; совпадение проверяет `OpenApiContractTests`. Postman-коллекция ([`docs/api/alfa-vovremya.postman_collection.json`](../docs/api/alfa-vovremya.postman_collection.json), генерирует `scripts/make_postman.py`) — <!--f:postman_requests-->194<!--/f--> запросов, покрывает каждый метод (проверяет `scripts/docs_check.py`). Методы, которым нужен вход, в OpenAPI помечены `security: Bearer` (схема `components.securitySchemes.Bearer`), чужая роль — 403 problem+json. Повтор подачи с тем же `Idempotency-Key` и тем же телом — 200 и та же заявка, другое тело (в том числе цель, залог, согласия) — 422. Сквозной сценарий — `python scripts/e2e_smoke.py http://localhost:8088` (<!--f:e2e-->12<!--/f--> сценариев, последний сверяет живой OpenAPI с файлом и покрытие Postman).
 
-Строка подключения — `ConnectionStrings:Postgres` в `appsettings.json` (или переменная окружения `ConnectionStrings__Postgres`).
+Задайте `Storage__Provider=s3` и параметры `Documents__ServiceUrl`, `Documents__Bucket`, `Documents__AccessKey`, `Documents__SecretKey`. [Запуск и перенос](../docs/data-lifecycle.md)
 
 Сквозной идентификатор запроса — заголовок `X-Request-Id`: API принимает его от клиента (до 64 символов: буквы, цифры, `-`, `_`, `.`) или создаёт свой, возвращает в ответе, пишет в scope логов (`CorrelationId`) и в поле `traceId` ответа problem+json.
 
@@ -79,7 +76,7 @@ dotnet test --solution AlfaVovremya.slnx                    # интеграци
 
 | Ключ | По умолчанию | Назначение |
 |---|---|---|
-| `ConnectionStrings:Postgres` | `Host=localhost;…` | PostgreSQL |
+| `Storage:Provider` | `s3` | Постоянное состояние приложения в бакете. `ConnectionStrings:Postgres` нужен при импорте |
 | `External:BaseUrl` | `http://localhost:5080/` | адрес mock-external |
 | `Host:Surfaces` | `api,worker` | роль процесса: `api`, `worker` или оба. В `docker-compose.yml` это два контейнера |
 | `Database:MigrateOnStartup` | `true` | миграции при старте. В compose — `false`: базу готовит запуск с `--migrate` |
@@ -90,7 +87,7 @@ dotnet test --solution AlfaVovremya.slnx                    # интеграци
 | `Pipeline:BatchSize` | `20` | сколько сообщений worker берёт в аренду за один заход |
 | `Pipeline:Concurrency` | `4` | сколько сообщений пачки обрабатываются одновременно |
 | `Pipeline:KindConcurrency:<вид>` | нет | то же для одного вида сообщений, например `OfferScan`; у каждого вида свой цикл, медленный не задерживает заявки |
-| `Pipeline:LeaseSeconds` | `60` | срок аренды по часам БД (`now()`): после него сообщение упавшего экземпляра подхватит другой |
+| `Pipeline:LeaseSeconds` | `60` | срок аренды по времени хранилища: после него сообщение упавшего экземпляра подхватит другой |
 | `Pipeline:OutboxRetentionDays` | `7` | сколько дней хранить успешно обработанные сообщения outbox (`OutboxCleaner`); dead letter не удаляется |
 | `Pipeline:OutboxCleanupIntervalMinutes` | `60` | как часто запускать очистку outbox |
 | `Database:MigrateOnStartup` | `true` | применять миграции при старте (`DatabaseMigrator` — до worker-а и сидеров, поэтому на пустой базе в логе нет ошибок) |
@@ -103,7 +100,7 @@ dotnet test --solution AlfaVovremya.slnx                    # интеграци
 | `RateLimits:ReadsPerMinute` | `600` | лимит чтения по ИНН без входа (`GET /companies/{inn}`, `/companies/{inn}/applications`) на адрес клиента |
 | `Cors:Origins` | `localhost:5173`, `localhost:3000` | разрешённые источники |
 
-## Миграции
+## Миграции прежней схемы PostgreSQL
 
 ```bash
 dotnet ef migrations add <Name> -p src/AlfaVovremya.Infrastructure -s src/AlfaVovremya.Api -o Persistence/Migrations
@@ -115,5 +112,5 @@ dotnet ef migrations add <Name> -p src/AlfaVovremya.Infrastructure -s src/AlfaVo
 
 - **Вход клиента — по паролю компании.** `POST /companies/{inn}/session` выдаёт bearer-токен роли `client` с ИНН на 8 часов (у демо-компаний — пароль стенда `ClientAuth:DemoPassword`, у новой — свой, заданный при регистрации, PBKDF2 в `client_credentials`). Регистрация есть в API, но только для компаний, которые знает `mock-external`; интерфейс принимает пять демо-компаний, произвольный ИНН — нет (J16-R5). Методы `/companies/{inn}/…` пускают только токен этой компании: без токена — 401, чужая компания — 403, чужая заявка по своему ИНН — 404. Попытки входа ограничены на адрес и ИНН (`client-login`), а после 20 неверных паролей за 15 минут вход в кабинет закрывается независимо от адреса. Токен подтверждает компанию, но не человека: имя приходит заголовком `X-Demo-User`, поэтому автор действий клиента в журнале — всегда «Клиент», а имя — только подпись: «Клиент (назвался: Анна Смирнова)». Выдать себя за аналитика или конвейер нельзя. Бэк-офис — вход по демо-учёткам (`Backoffice:Users`) и bearer-токен с ролями: `underwriter` разбирает заявки, `marketing` управляет лентой; метрики видят обе. Ключи токенов (Data Protection) хранятся в PostgreSQL (`data_protection_keys`): токен переживает перезапуск API и подходит любому экземпляру. Целевая схема — OIDC: ИНН и роли берутся из токена (см. architecture.md §3).
 - **Подпись без step-up**: в целевом решении это повторное подтверждение в кабинете.
-- **Файлы**: содержимое проверяется и хранится в PostgreSQL (`document_contents`), аналитик скачивает его из карточки. Выписка 1С/CSV разбирается в операции. CSV принимается только с шапкой банка, как у 1С: «ИНН;…», «Счёт;…», «Входящий остаток;…», «Исходящий остаток;…» перед таблицей «Дата;Приход;Расход;Контрагент;ИНН;Назначение». ИНН должен совпасть с компанией, а остатки — сойтись с оборотами, иначе 422. Целевое хранилище — MinIO/S3 и антивирус.
+- **Файлы**: Compose хранит содержимое в закрытом бакете SeaweedFS, ключ и SHA-256 входят в объект состояния в том же бакете, аналитик скачивает его из карточки. Выписка 1С/CSV разбирается в операции. CSV принимается только с шапкой банка, как у 1С: «ИНН;…», «Счёт;…», «Входящий остаток;…», «Исходящий остаток;…» перед таблицей «Дата;Приход;Расход;Контрагент;ИНН;Назначение». ИНН должен совпасть с компанией, а остатки — сойтись с оборотами, иначе 422. Порядок переноса файлов и снимков решения приведён в [правилах хранения](../docs/data-lifecycle.md).
 - **Аудит**: история переходов есть в `application_history`, hash-chain запланирован.

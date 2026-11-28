@@ -28,6 +28,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: backend/global.json
@@ -39,7 +41,23 @@ jobs:
         run: dotnet build AlfaVovremya.slnx --no-restore -c Release
       # Интеграционные тесты поднимают postgres:17.11-alpine через Docker раннера
       - name: Test
-        run: dotnet test --solution AlfaVovremya.slnx --no-build -c Release
+        run: |
+          dotnet tool install dotnet-coverage --version 18.12.0 --tool-path "$RUNNER_TEMP/coverage-tools"
+          "$RUNNER_TEMP/coverage-tools/dotnet-coverage" collect -s coverage.config -f cobertura -o "$RUNNER_TEMP/backend-coverage.xml" -- dotnet test --solution AlfaVovremya.slnx --no-build -c Release
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: backend-coverage
+          path: ${{ runner.temp }}/backend-coverage.xml
+      - name: Порог покрытия
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          args=()
+          if [[ -n "$COVERAGE_BASE" && "$COVERAGE_BASE" != 0000000000000000000000000000000000000000 ]]; then
+            args+=(--base "$COVERAGE_BASE")
+          fi
+          python ../scripts/check_coverage.py "$RUNNER_TEMP/backend-coverage.xml" "${args[@]}"
 
   frontend:
     name: Фронт — npm ci, vitest, tsc, vite build
@@ -72,6 +90,15 @@ jobs:
           python-version: "3.13"
       - name: Имена, файлы, маршруты, статусы, таблицы, контейнеры, Postman, ссылки, команды
         run: python scripts/docs_check.py
+      - name: Требования жюри и связанные с ними тесты
+        run: python scripts/traceability.py --check
+      - name: Собрать диаграммы C4
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          echo '{"args":["--no-sandbox"]}' > "$RUNNER_TEMP/mermaid-browser.json"
+          npx --yes --package=@mermaid-js/mermaid-cli@11.12.0 mmdc -i docs/c4.md -p "$RUNNER_TEMP/mermaid-browser.json" -o "$RUNNER_TEMP/c4.md"
       # Проверка, которая ничего не находит на заведомо неверных документах, бесполезна
       - name: На документах v3.0 проверка должна быть красной
         run: |
@@ -105,6 +132,10 @@ jobs:
           DEMO_ALLOW_RESET: "true"
           RATE_SUBMISSIONS: "2000" # прогон в несколько потоков идёт с одного адреса
           RATE_LOGIN: "500"
+      - name: Штатный стенд работает без PostgreSQL
+        run: |
+          if docker compose config --services | grep -qx postgres; then exit 1; fi
+          docker compose exec -T api sh -ec 'test "$Storage__Provider" = s3 && test -z "$ConnectionStrings__Postgres"'
       - name: Сети шлюзов
         run: |
           for gateway in gateway-public gateway-bank gateway-integration; do

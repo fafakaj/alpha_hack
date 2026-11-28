@@ -27,7 +27,11 @@ public sealed record ClientDebt(decimal Bureau, decimal Bank, decimal Requested)
     public decimal Total => Bureau + Bank + Requested;
 }
 
-public sealed record UploadedFile(string FileName, string ContentType, byte[] Content, DocumentKind? DeclaredKind = null);
+public sealed record UploadedFile(string FileName, string ContentType, long Length, Func<Stream> OpenRead, DocumentKind? DeclaredKind = null)
+{
+    public UploadedFile(string fileName, string contentType, byte[] content, DocumentKind? declaredKind = null)
+        : this(fileName, contentType, content.LongLength, () => new MemoryStream(content, writable: false), declaredKind) { }
+}
 
 /// <summary>Сценарии клиента и андеррайтера над заявкой. Бизнес-правила — в агрегате, здесь оркестрация.</summary>
 public sealed class LoanApplicationService(
@@ -237,26 +241,26 @@ public sealed class LoanApplicationService(
     private async Task<LoanApplication> UploadDocumentAsync(Guid id, UploadedFile file, Author? author, string actor, CancellationToken ct)
     {
         var application = await LoadAsync(id, ct);
-        var kind = file.DeclaredKind ?? documentPolicy.Validate(file);
-        if (file.DeclaredKind is not null) documentPolicy.Validate(file);
+        var detected = documentPolicy.Validate(file);
+        var kind = file.DeclaredKind ?? detected;
         // Выписку разбираем сразу: битый, чужой или подправленный файл клиент видит в ответе, а не через день у аналитика
         var statement = kind == DocumentKind.BankStatement
-            ? StatementParser.LooksLikeStatement(file.Content)
-                ? _statementParser.Parse(file.Content, application.CompanyInn, DateOnly.FromDateTime(clock.GetLocalNow().DateTime))
+            ? StatementParser.LooksLikeStatement(file)
+                ? _statementParser.Parse(file.OpenRead, application.CompanyInn, DateOnly.FromDateTime(clock.GetLocalNow().DateTime))
                 : throw new DomainException("Выписку нужно загрузить выгрузкой из банк-клиента: формат 1С (.txt, 1CClientBankExchange) или CSV. PDF не разобрать автоматически")
             : null;
         var safeName = documentPolicy.SafeName(file.FileName);
         byte[] hash;
-        hash = System.Security.Cryptography.SHA256.HashData(file.Content);
+        using (var raw = file.OpenRead()) hash = await System.Security.Cryptography.SHA256.HashDataAsync(raw, ct);
         var identity = System.Text.Encoding.UTF8.GetBytes($"{id:N}|{kind}|{Convert.ToHexString(hash)}|{safeName}");
         var documentId = new Guid(System.Security.Cryptography.SHA256.HashData(identity).AsSpan(0, 16));
         if (application.Documents.Any(d => d.Id == documentId)) return application;
-        var document = new ApplicationDocument(documentId, safeName, file.ContentType, file.Content.LongLength, kind, clock.GetUtcNow(), statement);
+        var document = new ApplicationDocument(documentId, safeName, file.ContentType, file.Length, kind, clock.GetUtcNow(), statement);
         if (author is { } by) application.AttachDocument(document, by, clock.GetUtcNow());
         else application.AttachDocument(document, actor, clock.GetUtcNow());
         if (documentStore is not null)
         {
-            using var content = new MemoryStream(file.Content, writable: false);
+            using var content = file.OpenRead();
             await documentStore.AddAsync(application.Id, document.Id, content, file.ContentType, ct);
         }
         await repository.SaveChangesAsync(ct);

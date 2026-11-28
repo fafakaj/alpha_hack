@@ -48,6 +48,14 @@ public sealed class S3DocumentStore(AppDbContext db, IAmazonS3 s3, IOptions<Docu
 {
     public async Task AddAsync(Guid applicationId, Guid documentId, Stream content, string contentType, CancellationToken ct)
     {
+        // The hash must be known before PUT. Buffer a forward-only input on disk so the SDK can retry.
+        await using var staged = !content.CanSeek || content.Position != 0 ? TemporaryFile() : null;
+        if (staged is not null)
+        {
+            await content.CopyToAsync(staged, ct);
+            staged.Position = 0;
+            content = staged;
+        }
         var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
         content.Position = 0;
         var key = DocumentObject.KeyFor(applicationId, documentId);
@@ -57,30 +65,36 @@ public sealed class S3DocumentStore(AppDbContext db, IAmazonS3 s3, IOptions<Docu
 
     public async Task<Stream?> OpenAsync(Guid documentId, CancellationToken ct)
     {
+        return await OpenObjectAsync(documentId, ct) ?? await new EfDocumentStore(db, clock).OpenAsync(documentId, ct);
+    }
+
+    internal async Task<Stream?> OpenObjectAsync(Guid documentId, CancellationToken ct)
+    {
         var stored = await db.DocumentObjects.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
-        if (stored is not { Key: { } key }) return await new EfDocumentStore(db, clock).OpenAsync(documentId, ct);
-        var copy = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        if (stored is not { Key: { } key }) return null;
+        var copy = TemporaryFile();
         try
         {
             using var response = await s3.GetObjectAsync(options.Value.Bucket, key, ct);
             await response.ResponseStream.CopyToAsync(copy, ct);
+            copy.Position = 0;
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(copy, ct));
+            if (hash != stored.Sha256)
+                throw new InvalidDataException($"Документ {documentId} не совпадает с хешем при загрузке");
+            copy.Position = 0;
+            return copy;
         }
-        catch (Exception ex) when (Unavailable(ex))
+        catch (Exception ex)
         {
             await copy.DisposeAsync();
-            throw new ExternalSourceUnavailableException("Хранилище документов", ex);
+            if (!ct.IsCancellationRequested && ex is not InvalidDataException && Unavailable(ex))
+                throw new ExternalSourceUnavailableException("Хранилище документов", ex);
+            throw;
         }
-        // Испорченный объект не отдаём: сверяем с хешем, записанным при загрузке
-        copy.Position = 0;
-        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(copy, ct));
-        if (hash != stored.Sha256)
-        {
-            await copy.DisposeAsync();
-            throw new InvalidDataException($"Документ {documentId} не совпадает с хешем при загрузке");
-        }
-        copy.Position = 0;
-        return copy;
     }
+
+    private static FileStream TemporaryFile() => new(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite,
+        FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
 
     internal static async Task PutAsync(IAmazonS3 s3, string bucket, string key, Stream content, string contentType, string sha256, CancellationToken ct)
     {

@@ -38,7 +38,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplicationLayer();
 var surfaces = HostSurfaces.From(builder.Configuration);
 builder.AddTelemetry(surfaces);
-builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker);
+builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker, measureBucket: surfaces.Api);
 builder.Services.AddScoped<DemoData>();
 // Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
 if (surfaces.Api && builder.Configuration.GetValue("Database:MigrateOnStartup", true))
@@ -214,7 +214,11 @@ app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct)
     .ExcludeFromDescription();
 
 if (args is [Migration.Argument]) return await Migration.RunAsync(app.Services);
-if (args is [Migration.DocumentsArgument, ..]) return await Migration.MoveDocumentsAsync(app.Services, args.Contains("--delete"));
+if (args is ["--import-postgres"]) return await Migration.ImportPostgresAsync(app.Services);
+if (args is ["--backup-s3", var backupDirectory]) return await Migration.BackupAsync(app.Services, backupDirectory, false);
+if (args is ["--restore-s3", var restoreDirectory]) return await Migration.BackupAsync(app.Services, restoreDirectory, true);
+if (args is [Migration.SnapshotsArgument, .. var archiveArgs]) return await Migration.ArchiveSnapshotsAsync(app.Services, archiveArgs);
+if (args is [Migration.DocumentsArgument, .. var documentArgs]) return await Migration.MoveDocumentsAsync(app.Services, documentArgs);
 
 app.Run();
 return 0;

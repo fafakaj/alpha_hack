@@ -13,6 +13,8 @@
 | Microsoft.Extensions.Http.Resilience (Polly) | 10.10.0 | MIT / BSD-3-Clause |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.3 | PostgreSQL License |
 | Scalar.AspNetCore | 2.17.12 | MIT |
+| AWSSDK.S3 | 4.1.2.1 | Apache-2.0 |
+| OpenTelemetry.Exporter.OpenTelemetryProtocol, OpenTelemetry.Extensions.Hosting, OpenTelemetry.Instrumentation.AspNetCore, OpenTelemetry.Instrumentation.Http | 1.21.0 | Apache-2.0 |
 | xunit.v3 (с Microsoft.Testing.Platform 2.4.0, MIT) | 4.0.1 | Apache-2.0 |
 | Testcontainers, Testcontainers.PostgreSql (только тесты: PostgreSQL в контейнере) | 4.15.0 | MIT |
 | Docker.DotNet.Enhanced, SSH.NET, BouncyCastle.Cryptography, SharpZipLib (зависимости Testcontainers) | 4.3.3, 2026.0.0, 2.7.0, 1.4.2 | MIT |
@@ -53,8 +55,15 @@
 | mcr.microsoft.com/dotnet/sdk, aspnet | 10.0.401, 10.0.12 | MIT |
 | postgres | 17.11-alpine | PostgreSQL License |
 | node | 24.21.0-alpine | MIT |
-| nginx | 1.30.6-alpine | BSD-2-Clause |
+| nginxinc/nginx-unprivileged | 1.30.6-alpine | BSD-2-Clause (nginx) |
 | ollama/ollama | 0.35.1 | MIT |
+| chrislusf/seaweedfs | 4.55 (3.97 в проверках старой установки) | [Apache-2.0](https://github.com/seaweedfs/seaweedfs/blob/4.55/LICENSE) |
+| otel/opentelemetry-collector-contrib | 0.133.0 | [Apache-2.0](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.133.0/LICENSE) |
+| prom/prometheus | v3.5.0 | [Apache-2.0](https://github.com/prometheus/prometheus/blob/v3.5.0/LICENSE) |
+| grafana/tempo | 2.8.2 | [GNU AGPL v3](https://github.com/grafana/tempo/blob/v2.8.2/LICENSE) |
+| grafana/loki | 3.5.3 | [GNU AGPL v3](https://github.com/grafana/loki/blob/v3.5.3/LICENSE) |
+| grafana/alloy | v1.10.2 | [Apache-2.0](https://github.com/grafana/alloy/blob/v1.10.2/LICENSE) |
+| grafana/grafana | 12.1.1 | [GNU AGPL v3](https://github.com/grafana/grafana/blob/v12.1.1/LICENSE) |
 
 ## Модели и датасеты
 

@@ -16,6 +16,11 @@ public sealed class DatabaseMigrator(IServiceScopeFactory scopes) : IHostedServi
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (scope.ServiceProvider.GetService<S3StateSession>() is { } objects)
+        {
+            await objects.InitializeAsync(scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<PipelineOptions>>(), ct);
+            return;
+        }
         // Без этого EF на пустой базе сначала читает несуществующую __EFMigrationsHistory и пишет в лог fail со стектрейсом
         await db.GetService<IHistoryRepository>().CreateIfNotExistsAsync(ct);
         await db.Database.MigrateAsync(ct);

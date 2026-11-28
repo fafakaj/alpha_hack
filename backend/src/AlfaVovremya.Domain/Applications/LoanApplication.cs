@@ -123,7 +123,11 @@ public sealed class LoanApplication : AggregateRoot
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public int EnrichmentAttempts { get; private set; }
-    public EnrichmentSnapshot? Snapshot { get; private set; }
+    private EnrichmentSnapshot? _snapshot;
+    private EnrichmentSnapshot? _archivedSnapshot;
+    public EnrichmentSnapshot? Snapshot { get => _snapshot ?? _archivedSnapshot; private set => _snapshot = value; }
+
+    public void LoadArchivedSnapshot(EnrichmentSnapshot snapshot) => _archivedSnapshot = snapshot;
 
     /// <summary>Ответы источников, полученные до сбоя одного из них. После успешного обогащения — пусто, всё в <see cref="Snapshot"/>.</summary>
     public PartialSnapshot? PartialSnapshot { get; private set; }

@@ -154,19 +154,20 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         var agentPath = $"/api/v1/agent/clients/{Coffee}/applications/{id}";
         var persona = SeedPersonas.Get("coffee");
         var bytes = DemoStatement.Build(persona.Registration, persona.Account, DateOnly.FromDateTime(api.Clock.Now.Date));
-        async Task<Guid> UploadAsync()
+        async Task<Guid> UploadAsync(string filename)
         {
             var application = await InScopeAsync(api, s => s.GetRequiredService<LoanApplicationService>().UploadDocumentAsync(
-                id, new UploadedFile("statement.txt", "text/plain", bytes, DocumentKind.BankStatement), "Клиент", Ct));
-            return application.Documents.Last().Id;
+                id, new UploadedFile(filename, "text/plain", bytes, DocumentKind.BankStatement), "Клиент", Ct));
+            return application.Documents.Single(d => d.FileName == filename).Id;
         }
         async Task<string> HintAsync() => (await JsonAsync(await agent.GetAsync(agentPath + "/hint", Ct))).GetProperty("points")[0].GetString()!;
         async Task AskAsync(string evidence) => await JsonAsync(await analyst.PostAsJsonAsync(bankPath + "/collateral-review",
             new { kind = "OPTIONAL_STATEMENT", evidence }, Ct));
 
-        var first = await UploadAsync();
+        var first = await UploadAsync("statement-first.txt");
         api.Clock.Now = api.Clock.Now.AddMinutes(1);
-        var second = await UploadAsync();
+        var second = await UploadAsync("statement-second.txt");
+        Assert.NotEqual(first, second);
         await AskAsync("Выписка по счёту за период с 01.04.2026 по 30.09.2026");
         var uploaded = await HintAsync();
         Assert.Contains(first.ToString(), uploaded);

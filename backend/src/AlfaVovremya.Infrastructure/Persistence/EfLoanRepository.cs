@@ -22,7 +22,7 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
     private async Task<T> SnapshotAsync<T>(Func<Task<T>> read, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction is not null) return await read();
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(db.Database.IsSqlite() ? IsolationLevel.Serializable : IsolationLevel.RepeatableRead, ct);
         var result = await read();
         await tx.CommitAsync(ct);
         return result;
@@ -86,8 +86,9 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             // Строку кредита занимаем до вставки операций. Иначе обе вставки держали бы её «на чтение» (внешний ключ)
             // и ждали друг друга при обновлении — взаимная блокировка вместо конфликта версии
-            foreach (var id in db.ChangeTracker.Entries<Loan>().Where(e => e.State == EntityState.Modified).Select(e => e.Entity.Id).Order())
-                await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM loans WHERE "Id" = {id} FOR UPDATE""", ct);
+            if (!db.Database.IsSqlite())
+                foreach (var id in db.ChangeTracker.Entries<Loan>().Where(e => e.State == EntityState.Modified).Select(e => e.Entity.Id).Order())
+                    await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM loans WHERE "Id" = {id} FOR UPDATE""", ct);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return true;
@@ -103,7 +104,7 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
     public async Task QueueDaysAsync(Guid loanId, LoanDays days, CancellationToken ct)
     {
         // Время — по часам БД, как у остальных сообщений очереди
-        var now = await db.Database.SqlQuery<DateTimeOffset>($"SELECT now() AS \"Value\"").SingleAsync(ct);
+        var now = await db.StorageTimeAsync(ct);
         db.Outbox.Add(new OutboxMessage { Kind = OutboxKind.LoanDay, SubjectId = loanId, Step = days.ToString(), CreatedAt = now, AvailableAt = now });
         await db.SaveChangesAsync(ct);
     }

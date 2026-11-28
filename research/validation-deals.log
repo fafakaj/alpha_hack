@@ -1,0 +1,57 @@
+Running tests from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Sabirzhanov_hostel_bank_offers_less_than_requested (93ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Client / None: Клиент запросил 4 000 000 ₽, банк предлагает 1 300 000 ₽. До запрошенной суммы не хватает 2 700 000 ₽. Хватит ли предложенной суммы для цели клиента на этих условиях?
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Ershov_has_already_declined_the_psb_offer_by_the_interview (7ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Nobody / None: Заявка закрыта. Завершите напоминания по ней. Для нового обращения нужно решение клиента.
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Carrier_sees_first_bank_option_before_deciding_whether_to_continue (1ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Client / None: Клиент запросил 5 000 000 ₽, банк предлагает 4 500 000 ₽. До запрошенной суммы не хватает 500 000 ₽. Запрошенный срок — 60 мес., предложенный — 12 мес. Подойдут ли сумма и платёж при новом сроке?
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Finopolia_contract_bank_offers_more_than_requested (0ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Client / None: Клиент запросил 5 000 000 ₽, банк предлагает 10 000 000 ₽. Какая сумма действительно нужна клиенту с учётом платежа?
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Carrier_can_also_compare_the_second_bank_option (0ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Client / None: Клиент запросил 5 000 000 ₽, банк предлагает 2 000 000 ₽. До запрошенной суммы не хватает 3 000 000 ₽. Запрошенный срок — 60 мес., предложенный — 24 мес. Подойдут ли сумма и платёж при новом сроке?
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Receptor_owners_receive_a_direct_request_for_full_financial_statements (1ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Банк запросил: Полная финансовая отчетность. Документы передаёт клиент.
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Fodo_waits_while_bank_checks_the_application_on_june_16 (0ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Bank / None: Ничего делать не нужно — статус обновится сам.
+    
+  Error output
+passed AlfaVovremya.Domain.Tests.PublishedDealTests.Fodo_22_june_analyst_requests_the_mortgage_agreement_and_payment_schedule (0ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64)
+  Standard output
+    Банк запросил: Договор ипотеки на квартиру и график платежей. Документы передаёт клиент.
+    
+  Error output
+/home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Domain.Tests/bin/Debug/net10.0/AlfaVovremya.Domain.Tests.dll (net10.0|x64) passed (2s 628ms)
+
+Test run summary: Passed!
+  total: 8
+  failed: 0
+  succeeded: 8
+  skipped: 0
+  duration: 3s 454ms

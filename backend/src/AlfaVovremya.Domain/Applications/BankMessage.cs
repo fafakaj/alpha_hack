@@ -35,7 +35,8 @@ public static partial class BankMessage
         if (larger && !shortfall && !checking) return CollateralFinding.LargerAmount;
         if (shortfall && !larger && !checking) return CollateralFinding.CoverageShortfall;
         if (!larger && !shortfall && !checking && LowerBankValuation().IsMatch(text)) return CollateralFinding.LowerValuation;
-        if (checking && !larger && !shortfall && !AdditionalRequest().IsMatch(text) && !UncertainOrCompleted().IsMatch(text)) return CollateralFinding.AwaitBank;
+        if (checking && !larger && !shortfall && !AdditionalRequest().IsMatch(text)
+            && !UncertainOrCompleted().IsMatch(NoCustomerAction().Replace(text, ""))) return CollateralFinding.AwaitBank;
         return CollateralFinding.ClarifyMessage;
     }
 
@@ -54,6 +55,9 @@ public static partial class BankMessage
 
     [GeneratedRegex(@"\b(?:на\s+рассмотрении|(?:провер\w*|рассматрива\w*)\s+(?:служб\w*\s+безопасности|банк\w*|заявк\w*)|(?:банк|служба безопасности)\s+проверяет)\b")]
     private static partial Regex BankChecking();
+
+    [GeneratedRegex(@"(?:^|(?<=[.!;]))\s*от нас (?:в этот период )?ничего не требовалось[.!]?(?=\s|$)")]
+    private static partial Regex NoCustomerAction();
 
     [GeneratedRegex(@"^\s*(?:пожалуйста[, ]+)?(?:ожидайте|дождитесь|ждите)\s+(?:ответа|решения)(?:\s+(?:банка|в чате(?: поддержки)?|от поддержки))?[.!]?\s*$")]
     private static partial Regex WaitForBankReply();

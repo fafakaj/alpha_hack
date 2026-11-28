@@ -54,7 +54,8 @@ def facts(with_tests: bool) -> dict[str, str]:
     status = re.search(r"enum ApplicationStatus\s*\{(.*?)\n\}", read(f"{domain}/Applications/ApplicationStatus.cs"), re.S).group(1)
     postman = read("docs/api/alfa-vovremya.postman_collection.json")
     packages = json.loads(read("frontend/package.json"))["dependencies"]
-    migrations = sorted((ROOT / "backend/src/AlfaVovremya.Infrastructure/Persistence/Migrations").glob("*_*.Designer.cs"))
+    migrations = sorted(p for p in (ROOT / "backend/src/AlfaVovremya.Infrastructure/Persistence/Migrations").glob("[0-9]*_*.cs")
+                        if not p.name.endswith(".Designer.cs"))
     result = {
         "api_methods": len([m for ops in api["paths"].values() for m in ops]),
         "api_schemas": len(api["components"]["schemas"]),
@@ -63,7 +64,7 @@ def facts(with_tests: bool) -> dict[str, str]:
         "postman_requests": postman.count('"request":'),
         "tables": len(set(re.findall(r'ToTable\("(\w+)"', snapshot))),
         "migrations": len(migrations),
-        "last_migration": migrations[-1].name.split("_", 1)[1].removesuffix(".Designer.cs"),
+        "last_migration": migrations[-1].stem.split("_", 1)[1],
         "containers": len(services) - ai,
         "containers_ai": ai,
         "statuses": len(re.findall(r"^\s*([A-Z]\w+),", status, re.M)),
@@ -72,7 +73,7 @@ def facts(with_tests: bool) -> dict[str, str]:
         "e2e": len(re.findall(r"^@scenario\(", read("scripts/e2e_smoke.py"), re.M)),
         "policy": re.search(r'Version = "([^"]+)"', read(f"{domain}/Scoring/CreditPolicy.cs")).group(1),
         "dotnet": json.loads(read("backend/global.json"))["sdk"]["version"],
-        "postgres": re.search(r"image: postgres:([\d.]+)", compose).group(1),
+        "seaweed": re.search(r"image: chrislusf/seaweedfs:([\d.]+)", compose).group(1),
         "react": packages["react"],
         "core_components": packages["@alfalab/core-components"],
     }

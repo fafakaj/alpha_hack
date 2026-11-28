@@ -182,12 +182,14 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
     {
         // Между экземплярами API все подтверждения одного агента делят один часовой лимит.
         var key = $"ai-actions:{actor.Id}";
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
-        // Отзыв доступа и операция агента сериализуются до фиксации результата.
-        await db.Database.ExecuteSqlAsync($"""
-            SELECT 1 FROM agent_mandates WHERE "AgentId" = {actor.Id} AND "CompanyInn" = {inn}
-            AND "Status" = 'Active' FOR SHARE
-            """, ct);
+        if (!db.Database.IsSqlite())
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+            await db.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM agent_mandates WHERE "AgentId" = {actor.Id} AND "CompanyInn" = {inn}
+                AND "Status" = 'Active' FOR SHARE
+                """, ct);
+        }
         await mandates.EnsureAsync(actor, inn, MandateRights.PrepareApplications, ct);
         return await db.AiActions.FirstOrDefaultAsync(a => a.Id == id && a.Role == ActorRole.Agent && a.ActorId == actor.Id && a.CompanyInn == inn, ct)
             ?? throw new NotFoundException("Предложение не найдено");
@@ -195,7 +197,7 @@ public sealed class AgentAutonomyService(AppDbContext db, AgentMandateService ma
 
     private async Task<LoanApplication> LockedApplicationAsync(AgentRef actor, string inn, Guid id, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlAsync($"""
+        if (!db.Database.IsSqlite()) await db.Database.ExecuteSqlAsync($"""
             SELECT 1 FROM loan_applications WHERE "Id" = {id} AND "AgentId" = {actor.Id} AND "CompanyInn" = {inn} FOR UPDATE
             """, ct);
         return await drafts.GetAsync(actor, inn, id, ct, MandateRights.PrepareApplications);

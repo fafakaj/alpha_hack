@@ -7,18 +7,9 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import BANK_WEB, CONSENTS, WEB, Http, new_inn, wait_until
+from test_agent import send_checked
 
 pytestmark = pytest.mark.skipif(not os.environ.get("EXPERT_SHOTS"), reason="Нужен отдельный демостенд и EXPERT_SHOTS")
-
-
-def send_checked(agent, draft, path):
-    revision = draft["agent"]["revision"]
-    checks = wait_until(lambda: agent.get(path + "/checks"),
-                        lambda r: r["revision"] == revision and len(r["items"]) == 8
-                        and all(item["status"] in {"WARNING", "PASSED"} for item in r["items"]),
-                        "проверки текущей редакции")
-    return agent.post(f"{path}/send?expectedRevision={revision}&checkToken={checks['token']}&acknowledgeWarnings=true")
-
 
 
 def capture(page, name):
@@ -334,3 +325,5 @@ def test_touch_keyboard_and_late_simulation(page):
         capture(phone,"D-calculator-touch")
     finally:
         context.close()
+
+
