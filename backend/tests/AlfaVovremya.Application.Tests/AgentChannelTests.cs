@@ -2,6 +2,7 @@ using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Ai;
 using AlfaVovremya.Application.Applications;
 using AlfaVovremya.Application.Companies;
+using AlfaVovremya.Application.DraftChecks;
 using AlfaVovremya.Application.Metrics;
 using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Application.Pipeline;
@@ -9,6 +10,7 @@ using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
+using DraftCheckStatus = AlfaVovremya.Domain.DraftChecks.DraftCheckStatus;
 using AlfaVovremya.Domain.Lending;
 using AlfaVovremya.Domain.Products;
 using AlfaVovremya.Domain.Scoring;
@@ -143,6 +145,34 @@ public class AgentChannelTests
         await GrantAsync(Agent, "coffee", MandateRights.ViewApplications);
         await Assert.ThrowsAsync<NotFoundException>(() => _drafts.CreateAsync(Agent, Inn("coffee"), Express, null, Ct));
         Assert.Empty(await _drafts.ListAsync(Agent, Ct));
+    }
+
+    [Fact]
+    public async Task Renewal_keeps_limited_rights_and_client_can_restore_preparation_on_the_same_draft()
+    {
+        var inn = Inn("logistics");
+        var mandate = await GrantAsync(Agent, "logistics");
+        var draft = await _drafts.CreateAsync(Agent, inn, Express, null, Ct);
+        var gate = new MandateValidGate(_agents, _clock);
+        await _mandates.ChangeTermsAsync(inn, mandate.Id, MandateRights.ViewApplications | MandateRights.UploadDocuments, null, "Клиент", Ct);
+        await _mandates.RequestRenewalAsync(Agent, mandate.Id, 90, Ct);
+        await _mandates.DecideRenewalAsync(inn, mandate.Id, mandate.PendingRenewal!.Id, true, "Клиент", Ct);
+
+        var renewed = mandate.DomainEvents.OfType<MandateChanged>().Single(e => e.Change == MandateChange.RenewalConfirmed);
+        var note = Assert.Single(NotificationRules.For(mandate, renewed));
+        Assert.Contains("просматривать заявки, загружать документы", note.Text);
+        Assert.DoesNotContain("готовить заявки", note.Text);
+        var result = await gate.CheckAsync(draft, Ct);
+        Assert.Equal(DraftCheckStatus.Blocked, result.Status);
+        Assert.Contains("не разрешил готовить заявки", result.Message);
+        Assert.Equal(draft.Id, (await _drafts.GetAsync(Agent, inn, draft.Id, Ct)).Id);
+        await Assert.ThrowsAsync<NotFoundException>(() => _drafts.UpdateAsync(Agent, inn, draft.Id, Express, draft.DraftRevision, Ct));
+
+        await _mandates.ChangeTermsAsync(inn, mandate.Id, MandateRights.All, null, "Клиент", Ct);
+        Assert.Equal(DraftCheckStatus.Passed, (await gate.CheckAsync(draft, Ct)).Status);
+        var updated = await _drafts.UpdateAsync(Agent, inn, draft.Id, Express with { Amount = 900_000 }, draft.DraftRevision, Ct);
+        Assert.Equal(900_000m, updated.Amount);
+        Assert.Equal(ApplicationStatus.AwaitingClient, (await _drafts.SendAsync(Agent, inn, draft.Id, Ct)).Status);
     }
 
     [Fact]

@@ -472,7 +472,7 @@ export function Notifications({ data, refresh }: Props) {
                     {a ? (
                       <Link to={appUrl(a)}>К заявке</Link>
                     ) : c ? (
-                      <Link to={`/agent/clients/${c.companyInn}`}>К доступу</Link>
+                      <Link to={`/agent/clients/${c.companyInn}`}>К доступу · {clientName(data.clients, c.companyInn)}</Link>
                     ) : null}
                   </div>
                 </li>

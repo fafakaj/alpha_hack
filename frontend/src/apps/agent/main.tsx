@@ -157,11 +157,14 @@ function Cabinet() {
       }
     }
     void load();
-    const timer = window.setInterval(() => {
+    const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') refresh();
-    }, 30000);
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    const timer = window.setInterval(refreshWhenVisible, 30000);
     return () => {
       alive = false;
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
       window.clearInterval(timer);
     };
   }, [token, pathname, version, refresh]);
