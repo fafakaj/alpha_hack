@@ -256,6 +256,8 @@ def check_postman(repo: Repo, report: Report):
     covered = set()
     for r in requests(json.loads(repo.read(file))["item"]):
         url = "/" + "/".join(r["url"]["path"]) if isinstance(r["url"], dict) else r["url"].split("}}", 1)[-1]
+        if re.search(r"(?<!\{)\{\w+\}(?!\})", url):
+            report.add("Postman", file, f"не подставлен параметр пути: {r['method']} {url}")
         covered.add((r["method"], tuple(url.split("?")[0].split("/"))))
     for path, ops in spec["paths"].items():
         for method in ops:

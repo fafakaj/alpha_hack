@@ -2,6 +2,7 @@
 x-pilot-models: &pilot-models
   Collection__SyntheticCompanies: ${CREDIT_SYNTHETIC_COMPANIES:-}
   PilotModelRouting__LedgerPath: /var/lib/credit-pilot/ledger.db
+  PilotModelRouting__WitnessPath: /var/lib/credit-pilot-witness/state.db
   PilotModelRouting__LocalBaseUrl: http://ollama:11434/
   PilotModelRouting__PaidEnabled: ${CREDIT_PAID_ENABLED:-false}
   PilotModelRouting__ApiKey: ${CREDIT_ROUTERAI_KEY:-}
@@ -16,9 +17,12 @@ x-pilot-models: &pilot-models
 services:
   api:
     environment: *pilot-models
-    volumes: ["credit-pilot-ledger:/var/lib/credit-pilot"]
+    volumes: &pilot-volumes
+      - credit-pilot-ledger:/var/lib/credit-pilot
+      - credit-pilot-witness:/var/lib/credit-pilot-witness
   api-client:
     environment: *pilot-models
-    volumes: ["credit-pilot-ledger:/var/lib/credit-pilot"]
+    volumes: *pilot-volumes
 volumes:
   credit-pilot-ledger:
+  credit-pilot-witness:

@@ -11,7 +11,7 @@ internal static class CollectionEndpoints
     internal sealed record Start(Guid MandateId);
     internal sealed record Confirm(int Version, bool ShareWithAgent);
     internal sealed record Versioned(int Version);
-    internal sealed record Decide(int Version, string? Decision, string? Question);
+    internal sealed record Decide(int Version, string? Decision, string? Question, string? Field = null);
 
     internal static void MapCollection(this RouteGroupBuilder api, HostSurfaces surfaces)
     {
@@ -33,7 +33,8 @@ internal static class CollectionEndpoints
                 await read.ReadAsync(new(inn), id, ct);
                 var message = await CollectionSubmission.ReadAsync(h.Request, ct);
                 return await Run(scopes, (s, sp) => s.ChangeAsync(new(inn), id, message.Version, key, "message",
-                    message.Fingerprint, d => sp.GetRequiredService<CollectionCommands>().MessageAsync(d, message, key, ct), ct), ct);
+                    message.Fingerprint, d => sp.GetRequiredService<CollectionCommands>().MessageAsync(d, message, key, ct),
+                    ct, externalPermission: message.AllowExternalTerm), ct);
             }).Accepts<IFormFile>("multipart/form-data");
             client.MapPost("/{id:guid}/confirm", (string inn, Guid id, Confirm body, HttpContext h, IServiceScopeFactory scopes, CancellationToken ct) =>
                 Run(scopes, (s, _) => s.ChangeAsync(new(inn), id, body.Version, Key(h), "confirm", body, d =>
@@ -59,7 +60,7 @@ internal static class CollectionEndpoints
                     return Task.CompletedTask;
                 }, ct), ct));
             client.MapGet("/{id:guid}/sources/{sourceId:guid}", (string inn, Guid id, Guid sourceId,
-                CollectionStore s, IDocumentStore files, CancellationToken ct) => SourceAsync(new(inn), id, sourceId, s, files, ct));
+                CollectionStore s, IDocumentStore files, IServiceScopeFactory scopes, CancellationToken ct) => SourceAsync(new(inn), id, sourceId, s, files, scopes, ct));
         }
         if (surfaces.Agent)
         {
@@ -70,11 +71,11 @@ internal static class CollectionEndpoints
             agent.MapGet("/{id:guid}", async (Guid id, HttpContext h, CollectionStore s, CancellationToken ct) =>
                 (await s.ReadAsync(Agent(h), id, ct)).Card());
             agent.MapGet("/{id:guid}/sources/{sourceId:guid}", (Guid id, Guid sourceId, HttpContext h,
-                CollectionStore s, IDocumentStore files, CancellationToken ct) => SourceAsync(Agent(h), id, sourceId, s, files, ct));
+                CollectionStore s, IDocumentStore files, IServiceScopeFactory scopes, CancellationToken ct) => SourceAsync(Agent(h), id, sourceId, s, files, scopes, ct));
             agent.MapPost("/{id:guid}/decisions", (Guid id, Decide body, HttpContext h, IServiceScopeFactory scopes, TimeProvider clock, CancellationToken ct) =>
                 Run(scopes, (s, _) => s.ChangeAsync(Agent(h), id, body.Version, Key(h), "decide", body, d =>
                 {
-                    CollectionCommands.Decision(d, body.Decision, body.Question, clock.GetUtcNow());
+                    CollectionCommands.Decision(d, body.Decision, body.Question, clock.GetUtcNow(), body.Field);
                     return Task.CompletedTask;
                 }, ct), ct));
         }
@@ -90,15 +91,28 @@ internal static class CollectionEndpoints
         return key;
     }
 
-    private static async Task<object> Run(IServiceScopeFactory scopes, Func<CollectionStore, IServiceProvider, Task<CollectionDossier>> action,
+    private static async Task<CollectionCard> Run(IServiceScopeFactory scopes, Func<CollectionStore, IServiceProvider, Task<CollectionDossier>> action,
         CancellationToken ct) => (await CollectionStore.WriteAsync(scopes, sp => action(sp.GetRequiredService<CollectionStore>(), sp), ct)).Card();
 
-    private static async Task<IResult> SourceAsync(CollectionActor actor, Guid id, Guid sourceId, CollectionStore s, IDocumentStore files, CancellationToken ct)
+    private static async Task<IResult> SourceAsync(CollectionActor actor, Guid id, Guid sourceId, CollectionStore s,
+        IDocumentStore files, IServiceScopeFactory scopes, CancellationToken ct)
     {
         var d = await s.ReadAsync(actor, id, ct);
         var file = d.Files.SingleOrDefault(f => f.Active && f.Document.SourceId == sourceId) ?? throw CollectionStore.Missing();
         var stream = await files.OpenAsync(sourceId, ct) ?? throw CollectionStore.Missing();
-        return Results.Stream(stream, "application/octet-stream", file.Document.Name);
+        try
+        {
+            // S3 may take time to copy the original. Check the latest committed rights and source again before disclosure.
+            await using var scope = scopes.CreateAsyncScope();
+            var latest = await scope.ServiceProvider.GetRequiredService<CollectionStore>().ReadAsync(actor, id, ct);
+            if (!latest.Files.Any(f => f.Active && f.Document.SourceId == sourceId)) throw CollectionStore.Missing();
+            return Results.Stream(stream, "application/octet-stream", file.Document.Name);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
     }
 
     private static ValueTask<object?> NoCache(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)

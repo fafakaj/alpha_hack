@@ -13,6 +13,56 @@ def as_persona(page, persona="coffee", name="Анна Смирнова"):
     page.evaluate("s => localStorage.setItem('alfa-vovremya-session', JSON.stringify(s))", {"personaId": persona, "userName": name, "role": "Владелец"})
 
 
+def test_equipment_dossier_from_client_message_to_agent_review(page):
+    from playwright.sync_api import expect
+
+    printer = page.context.new_page()
+    def pdf(title, price_label):
+        printer.set_content(f"""<html lang="ru"><meta charset="utf-8">
+          <p>{title}</p><p>Покупатель: ООО «ТехПрофиль», ИНН 5260913900</p>
+          <p>Предмет: Станок СТ-4</p><p>{price_label}: 4 200 000 руб.</p></html>""")
+        return {"name": "документ.pdf", "mimeType": "application/pdf", "buffer": printer.pdf()}
+
+    invoice = pdf("Счёт на оплату № 18", "Итого")
+    contract = pdf("Договор поставки № 19", "Цена договора")
+    printer.close()
+    as_persona(page, "factory", "Директор")
+    page.goto(f"{WEB}/app/applications")
+    page.get_by_role("link", name="Подготовить досье с помощником").click()
+    page.get_by_role("combobox", name=re.compile("^Агент")).select_option(label="Павел Дёмин")
+    page.get_by_role("button", name="Начать сбор").click()
+    page.wait_for_url("**/app/collection/*")
+    dossier_id = page.url.rsplit("/", 1)[1]
+    def send(message, source):
+        page.get_by_label("Сообщение", exact=True).fill(message)
+        page.get_by_label("Счёт или договор").set_input_files(source)
+        page.get_by_role("button", name="Отправить помощнику").click()
+
+    send("Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.", invoice)
+    expect(page.get_by_role("heading", name="Вопросы помощника")).to_be_visible()
+    send("На 36 месяцев, 200 тысяч добавим сами.", contract)
+    page.get_by_role("checkbox", name=re.compile("Подтверждаю условия")).check()
+    page.get_by_role("button", name="Подтвердить и передать агенту").click()
+    expect(page.get_by_role("heading", name="На проверке агента")).to_be_visible()
+
+    agent = page.context.new_page()
+    agent.goto(f"{WEB}/agent/")
+    agent.get_by_label("Логин").fill("demin")
+    agent.get_by_label("Пароль", exact=True).fill("alfa-demo")
+    agent.get_by_role("button", name="Войти", exact=True).click()
+    agent.get_by_role("link", name="Досье на проверку").click()
+    agent.get_by_role("link", name=re.compile(dossier_id[:8])).click()
+    expect(agent.get_by_text("36 месяцев", exact=True)).to_be_visible()
+    with agent.expect_download() as original:
+        agent.get_by_role("button", name="документ.pdf").first.click()
+    assert original.value.suggested_filename == "документ.pdf"
+    agent.get_by_role("button", name="Подтвердить комплект").click()
+    agent.wait_for_url("**/agent/collections")
+    expect(agent.get_by_role("link", name=re.compile(dossier_id[:8]))).to_have_count(0)
+    page.reload()
+    expect(page.get_by_role("heading", name="Комплект подтверждён агентом")).to_be_visible()
+
+
 def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):
     # verifies: J4-R3_R4
     calls = []

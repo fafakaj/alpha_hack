@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AlfaVovremya.Application;
+using AlfaVovremya.Api;
 using AlfaVovremya.Application.Collection;
 using AlfaVovremya.Domain.Agents;
 using AlfaVovremya.Domain.Common;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace AlfaVovremya.Integration.Tests;
@@ -99,7 +101,7 @@ public sealed class CollectionCabinetTests
             Assert.Equal(id, (await Json(await Post(client, Base, new { mandateId = mandate.Id }, "start"))).GetProperty("id").GetGuid());
             Assert.Equal(HttpStatusCode.NotFound, (await foreign.GetAsync("/api/v1/companies/6316159084/collection/" + id, Ct)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync(agentPath, Ct)).StatusCode);
-            var m1 = await Json(await Message(client, path, 1, "m1", "invoice", ("requestedAmount","4000000"), ("promiseContractOn","2026-10-21")));
+            var m1 = await Json(await Message(client, path, 1, "m1", "invoice", ("text","Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.")));
             Assert.Equal(4_200_000m, m1.GetProperty("price").GetDecimal());
             Assert.Equal(200_000m, m1.GetProperty("difference").GetDecimal());
             var question = Assert.Single(m1.GetProperty("inbox").EnumerateArray()).GetProperty("text").GetString()!;
@@ -108,7 +110,8 @@ public sealed class CollectionCabinetTests
             Assert.DoesNotContain("договор", question);
             Assert.Equal(0, (await Json(await agent.GetAsync(Queue, Ct))).GetArrayLength());
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(client, path + "/confirm", new { version = 2, shareWithAgent = true }, "early")).StatusCode);
-            var partial = await Json(await Message(client, path, 2, "term", null, ("termMonths","36")));
+            var partial = await Json(await Message(client, path, 2, "term", null, ("text","На 36 месяцев")));
+            Assert.Equal(36, partial.GetProperty("termMonths").GetInt32());
             Assert.DoesNotContain("месяц", partial.GetProperty("inbox")[1].GetProperty("text").GetString()!);
             var m3 = await Json(await Message(client, path, 3, "m3", "contract", ("contributionAmount","200000")));
             Assert.Equal("awaitingConfirmation", m3.GetProperty("status").GetString());
@@ -130,6 +133,8 @@ public sealed class CollectionCabinetTests
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path + "/sources/" + source, Ct)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync(agentPath, Ct)).StatusCode);
             await Json(await Post(client, path + "/confirm", new { version = 7, shareWithAgent = true }, "reconfirm"));
+            Assert.Equal(HttpStatusCode.Conflict, (await Post(agent, agentPath + "/decisions",
+                new { version = 5, decision = "return", question = "Уточните срок?" }, "return")).StatusCode);
             var decisions = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
                 Post(agent, agentPath + "/decisions", new { version = 8, decision = "accept" }, "accept")));
             foreach (var r in decisions) Assert.Equal(9, (await Json(r)).GetProperty("version").GetInt32());
@@ -138,6 +143,41 @@ public sealed class CollectionCabinetTests
             {
                 Assert.Equal(9, await db.Set<CollectionRevision>().CountAsync(Ct));
                 Assert.Empty(await db.Applications.ToListAsync(Ct));
+            }
+
+            var second = await Json(await Post(client, Base, new { mandateId = mandate.Id }, "next-case"));
+            var next = Base + "/" + second.GetProperty("id").GetGuid();
+            var config = app.Services.GetRequiredService<IConfiguration>();
+            config["Collection:AutoQuestions"] = "false";
+            var silent = await Json(await Message(client, next, 1, "silent", "invoice", ("requestedAmount","4000000"), ("promiseContractOn","2026-10-21")));
+            Assert.Equal(0, silent.GetProperty("inbox").GetArrayLength());
+            using var reminders = ActivatorUtilities.CreateInstance<CollectionReminders>(app.Services);
+            factory.Clock.Now = factory.Clock.Now.AddDays(1);
+            config["Collection:AutoQuestions"] = "true";
+            await reminders.TickAsync(Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(next, Ct)).StatusCode);
+            await Login(client, "/api/v1/companies/" + InnA + "/session", new { password = ApiFactory.DemoPassword });
+            Assert.Equal(0, (await Json(await client.GetAsync(next, Ct))).GetProperty("inbox").GetArrayLength());
+            factory.Clock.Now = factory.Clock.Now.AddDays(1);
+            await Login(client, "/api/v1/companies/" + InnA + "/session", new { password = ApiFactory.DemoPassword });
+            await Login(agent, "/api/v1/agent/login", new { login = "sokolova", password = "alfa-demo" });
+            await reminders.TickAsync(Ct);
+            await reminders.TickAsync(Ct);
+            Assert.Equal(1, (await Json(await client.GetAsync(next, Ct))).GetProperty("inbox").GetArrayLength());
+            config["Collection:Enabled"] = "false";
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Message(client, next, 3, "off", null, ("termMonths","24"))).StatusCode);
+            Assert.Equal(3, (await Json(await client.GetAsync(next, Ct))).GetProperty("version").GetInt32());
+            config["Collection:Enabled"] = "true";
+            await Json(await Message(client, next, 3, "complete-next", "contract", ("termMonths","36"), ("contributionAmount","200000")));
+            await Json(await Post(client, next + "/confirm", new { version = 4, shareWithAgent = true }, "share-next"));
+            Assert.Equal(1, (await Json(await agent.GetAsync(Queue, Ct))).GetArrayLength());
+            await Json(await Post(client, next + "/withdraw", new { version = 5 }, "withdraw-next"));
+            Assert.Equal(0, (await Json(await agent.GetAsync(Queue, Ct))).GetArrayLength());
+            var withdrawn = Queue + "/" + second.GetProperty("id").GetGuid();
+            Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync(withdrawn, Ct)).StatusCode);
+
+            await using (var db = new AppDbContext(options, pipeline))
+            {
                 var owned = await db.AgentMandates.SingleAsync(Ct);
                 owned.Revoke("Клиент", factory.Clock.Now);
                 await db.SaveChangesAsync(Ct);

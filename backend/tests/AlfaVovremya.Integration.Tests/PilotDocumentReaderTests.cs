@@ -117,6 +117,25 @@ public sealed class PilotDocumentReaderTests
     }
 
     [Fact]
+    public async Task DifferentBuyerBranchesCannotConfirmASingleBuyer()
+    {
+        var result = await Read(Pdf([.. Invoice[..5], "КПП: 771001001", .. Invoice[5..]],
+            ["КПП покупателя: 771002001"]));
+        Assert.Equal("ambiguous_buyer", result.Issue);
+        Assert.All(result.Pages, p => Assert.Empty(p.Facts));
+    }
+
+    [Fact]
+    public async Task HeadingCannotReassignEarlierBuyerToANewContract()
+    {
+        var result = await Read(Pdf(Invoice, ["ИНН покупателя: " + Tenant, "Договор поставки № 2",
+            "Предмет: станок СТ-4", "Цена договора: 400 руб."]));
+        Assert.Equal(PilotReadStatus.Partial, result.Status);
+        Assert.Equal("multiple_headings", result.Pages[1].Issue);
+        Assert.Empty(result.Pages[1].Facts);
+    }
+
+    [Fact]
     public async Task ContinuationPriceRetainsItsOriginalPageAndExcerpt()
     {
         var result = await Read(Pdf(Invoice[..^1], [Invoice[^1]]));

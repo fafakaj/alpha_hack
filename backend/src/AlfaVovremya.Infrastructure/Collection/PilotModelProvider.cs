@@ -29,11 +29,9 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(local ? 20 : 10));
-        var ended = false;
         try
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            ended = true;
             if (!response.IsSuccessStatusCode)
                 return new(response.StatusCode switch
                 {
@@ -41,7 +39,7 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
                     HttpStatusCode.TooManyRequests => "provider_rate_limit",
                     >= HttpStatusCode.InternalServerError => "provider_server",
                     _ => "provider_http"
-                }, true);
+                });
             await response.Content.LoadIntoBufferAsync(16_384, timeout.Token);
             using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token), PilotTermPacket.StrictJson);
             var reply = Parse(json.RootElement, packet, local);
@@ -49,20 +47,21 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
                 return reply with { Reason = "provider_token_limit", Candidate = null };
             return reply;
         }
-        catch (OperationCanceledException) { return new(ct.IsCancellationRequested ? "canceled" : "provider_timeout", ended); }
-        catch (HttpRequestException) { return new("provider_transport", ended); }
-        catch (IOException) { return new("provider_transport", ended); }
-        catch (JsonException) { return new("provider_json", ended); }
+        catch (OperationCanceledException) { return new(ct.IsCancellationRequested ? "canceled" : "provider_timeout"); }
+        catch (HttpRequestException) { return new("provider_transport"); }
+        catch (IOException) { return new("provider_transport"); }
+        catch (JsonException) { return new("provider_json"); }
     }
 
     private static PilotProviderReply Parse(JsonElement root, PilotTermPacket packet, bool local)
     {
-        var reply = new PilotProviderReply("invalid_output", true);
+        var reply = new PilotProviderReply("invalid_output");
         if (root.ValueKind != JsonValueKind.Object) return reply;
         if (!local)
         {
             var id = String(root, "id");
-            if (id is { Length: > 0 and <= 200 }) reply = reply with { Receipt = id };
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 200) return reply;
+            reply = reply with { Receipt = id };
             if (id is { Length: > 0 and <= 200 } && root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object
                 && Count(u, "prompt_tokens") is int input && Count(u, "completion_tokens") is int output
                 && u.TryGetProperty("cost", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetDecimal(out var cost) && cost >= 0
@@ -83,7 +82,9 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
             if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1)
                 return reply;
             var choice = choices[0];
-            if (String(choice, "finish_reason") != "stop" || !choice.TryGetProperty("message", out var message)) return reply;
+            var finish = String(choice, "finish_reason");
+            reply = reply with { ResponseEnded = finish is "stop" or "length" or "content_filter" or "tool_calls" };
+            if (finish != "stop" || !choice.TryGetProperty("message", out var message)) return reply;
             content = Content(message);
         }
         if (content == null) return reply;

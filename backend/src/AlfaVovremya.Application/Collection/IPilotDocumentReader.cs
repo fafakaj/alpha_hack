@@ -28,6 +28,8 @@ public static class PilotDocumentFields
     public const string BuyerInn = "buyer_inn";
     public const string BuyerName = "buyer_name";
     public const string Item = "asset";
+    public const string Quantity = "quantity";
+    public const string VatTerms = "vat_terms";
     public const string Currency = "currency";
     // Целое число копеек или других сотых долей валюты, в десятичной записи.
     public const string InvoiceTotal = "invoice_total_minor";

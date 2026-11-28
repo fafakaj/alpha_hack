@@ -17,17 +17,24 @@ internal static class PilotEvidence
     private static readonly Regex BuyerLine = Pattern(@"^(?:покупатель|заказчик)\s*[:\-]?\s*(?:(?<name>(?:ООО|АО|ПАО|ИП)\s+[^,();]{1,160}?))?(?:[, (]*\s*ИНН\s*[:№]?\s*(?<inn>[0-9]{10,12})(?:[\s,/]+КПП\s*[:№]?\s*(?<kpp>[0-9]{9}))?\)?)?[., ]*$");
     private static readonly Regex BuyerInnLine = Pattern(@"^ИНН\s+(?:покупателя|заказчика)\s*[:№]?\s*(?<inn>[0-9]{10,12})(?:[\s,/]+КПП\s*[:№]?\s*(?<kpp>[0-9]{9}))?[., ]*$");
     private static readonly Regex BareInn = Pattern(@"^ИНН\s*[:№]?\s*(?<inn>[0-9]{10,12})(?:[\s,/]+КПП\s*[:№]?\s*(?<kpp>[0-9]{9}))?[., ]*$");
+    private static readonly Regex BuyerBranch = Pattern(@"^КПП\s+(?:покупателя|заказчика)\s*:?\s*(?<kpp>[0-9]{9})\.?$");
+    private static readonly Regex BareBranch = Pattern(@"^КПП\s*:?\s*(?<kpp>[0-9]{9})\.?$");
     private static readonly Regex Asset = Pattern(@"^(?:Предмет(?:\s+договора)?|Наименование(?:\s+товара)?|Товар|Оборудование)\s*[:\-]\s*(?<item>[^;]{2,180}?)\.?$");
     private static readonly Regex Amount = Pattern(@"^(?<label>Итого(?:\s+к\s+оплате)?|Всего\s+к\s+оплате|К\s+оплате|(?:Цена|Стоимость|Сумма)\s+договора)\s*:?\s*(?<sum>(?:[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+|[0-9]+)(?:[,.][0-9]{1,2})?)\s*(?<currency>₽|руб(?:лей|ля|ль)?\.?|RUB|USD|EUR)\.?$");
     private static readonly Regex MoneyLabel = Pattern(@"^(?:Итого(?:\s+к\s+оплате)?|Всего\s+к\s+оплате|К\s+оплате|(?:Цена|Стоимость|Сумма)\s+договора)\b");
     private static readonly Regex OtherParty = Pattern(@"\b(?:поставщик|продавец|поручитель|ИНН|покупатель|КПП)\b");
+    private static readonly Regex UnitCount = Pattern(@"^(?:количество|кол-во)\s*[:–-]?\s*(?<value>[1-9][0-9]{0,5})\s*(?:штук[аи]?|шт\.?)?$");
+    private static readonly Regex Tax = Pattern(@"^(?<mode>без НДС|в том числе НДС|включая НДС|НДС сверху|НДС)\s*[:–-]?\s*(?<rate>[0-9]{1,2}\s*%)?\.?$");
 
     public static PilotDocumentRole Heading(string text, out bool mixed)
     {
-        var titles = text.Split('\n').Select(line => Title.Match(line)).Where(m => m.Success).ToList();
-        mixed = titles.Count > 1;
+        var lines = text.Split('\n');
+        var titles = lines.Select((line, i) => (Match: Title.Match(line), Index: i)).Where(t => t.Match.Success).ToList();
+        // Реквизиты перед следующим заголовком нельзя приписать следующему документу.
+        mixed = titles.Count > 1 || (titles.Count == 1 && lines.Take(titles[0].Index).Select(l => l.Trim())
+            .Any(l => BuyerLabel.IsMatch(l) || Asset.IsMatch(l) || MoneyLabel.IsMatch(l)));
         if (titles.Count != 1) return PilotDocumentRole.Unknown;
-        return titles[0].Groups["kind"].Value.StartsWith("д", StringComparison.OrdinalIgnoreCase)
+        return titles[0].Match.Groups["kind"].Value.StartsWith("д", StringComparison.OrdinalIgnoreCase)
             ? PilotDocumentRole.Contract : PilotDocumentRole.Invoice;
     }
 
@@ -40,6 +47,7 @@ internal static class PilotEvidence
         var invalidBuyer = false;
         var invalidPrice = false;
         int? previousBuyer = null;
+        var afterBuyerInn = false;
         foreach (Match clause in Clauses.Matches(page.Text))
         {
             var line = clause.Value.Trim();
@@ -48,6 +56,10 @@ internal static class PilotEvidence
             var buyer = BuyerInnLine.Match(line);
             if (!buyer.Success) buyer = BuyerLine.Match(line);
             var buyerStart = start;
+            var branch = BuyerBranch.Match(line);
+            if (!branch.Success && afterBuyerInn) branch = BareBranch.Match(line);
+            if (branch.Success) branches.Add(branch.Groups["kpp"].Value);
+            afterBuyerInn = false;
             if (!buyer.Success && previousBuyer is int previous)
             {
                 buyer = BareInn.Match(line);
@@ -62,6 +74,7 @@ internal static class PilotEvidence
                 if (name.Length != 0) Add(BuyerName, name);
                 if (inn.Length != 0)
                 {
+                    afterBuyerInn = true;
                     facts.Add(new(BuyerInn, inn, page.PageNumber, buyerStart, page.Text[buyerStart..(start + line.Length)]));
                     if (!Inn.IsValid(inn)) invalidBuyer = true;
                 }
@@ -71,6 +84,21 @@ internal static class PilotEvidence
             else if (BuyerLabel.IsMatch(line)) invalidBuyer = true;
 
             if (Asset.Match(line) is { Success: true } asset) Add(Item, asset.Groups["item"].Value);
+            if (line.StartsWith("количество", StringComparison.OrdinalIgnoreCase) || line.StartsWith("кол-во", StringComparison.OrdinalIgnoreCase))
+            {
+                if (UnitCount.Match(line) is { Success: true } count) Add(Quantity, count.Groups["value"].Value);
+                else invalidPrice = true;
+            }
+            if (line.Contains("НДС", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Tax.Match(line) is { Success: true } tax)
+                {
+                    var mode = tax.Groups["mode"].Value.ToLowerInvariant();
+                    if (mode == "включая ндс") mode = "в том числе ндс";
+                    Add(VatTerms, (mode + " " + tax.Groups["rate"].Value.Replace(" ", "")).TrimEnd());
+                }
+                else invalidPrice = true;
+            }
             if (MoneyLabel.IsMatch(line))
             {
                 var money = Amount.Match(line);

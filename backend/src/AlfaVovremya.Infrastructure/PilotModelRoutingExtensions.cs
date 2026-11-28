@@ -11,7 +11,8 @@ public static class PilotModelRoutingExtensions
     public static IServiceCollection AddPilotModelRouting(this IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(sp => new PilotModelLedger(configuration["PilotModelRouting:LedgerPath"], sp.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton(sp => new PilotModelLedger(configuration["PilotModelRouting:LedgerPath"],
+            sp.GetRequiredService<TimeProvider>(), configuration["PilotModelRouting:WitnessPath"]));
         // A dedicated transport prevents application-wide retry, redirect, proxy or logging handlers from replaying a POST.
         services.TryAddSingleton(_ => new PilotModelProvider(new HttpClient(new SocketsHttpHandler
         {

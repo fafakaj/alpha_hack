@@ -13,6 +13,7 @@ internal sealed class PilotRoutingSettings
     public const string Section = "PilotModelRouting";
 
     public string? LedgerPath { get; init; }
+    public int? GuaranteedGenerationLifetimeSeconds { get; init; }
     public bool PaidEnabled { get; init; }
     public string? ApiKey { get; init; }
     public string BaseUrl { get; init; } = "https://routerai.ru/api/v1/";

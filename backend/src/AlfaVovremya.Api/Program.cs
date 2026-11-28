@@ -225,6 +225,12 @@ if (args is ["--init-pilot-ledger"])
     app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>().Initialize();
     return 0;
 }
+if (args is ["--pilot-budget"])
+{
+    var ledger = app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>();
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(ledger.ReadBudget()));
+    return 0;
+}
 if (args.Length > 0 && args[0] == "--reconcile-pilot-charge")
 {
     if (args is not [_, var attempt, var receipt, var amount] || !Guid.TryParse(attempt, out var id)

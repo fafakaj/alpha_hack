@@ -48,7 +48,8 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
                 schema = 1, request.Revision, request.Task, fragments, request.ExternalPermission, templateText
             }, PilotTermPacket.Json)));
             var tariff = reserve > 0 ? settings.TariffSnapshot() : null;
-            var admission = ledger.Claim(request, fingerprint, reserve, input, tariff, reason, ct, fallback);
+            var admission = ledger.Claim(request, fingerprint, reserve, input, tariff, reason, ct, fallback,
+                settings.GuaranteedGenerationLifetimeSeconds);
             if (!admission.Owner) return admission.Previous ?? Rules(admission.Reason);
             reason = admission.Reason;
             PilotModelResult? result = null;
@@ -57,7 +58,8 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
                 // Recheck the switch, key and quote immediately before handing the immutable packet to HTTP.
                 var current = ReadSettings();
                 if (ct.IsCancellationRequested || current.UpperCost(input, clock.GetUtcNow()) != reserve
-                    || current.ApiKey != settings.ApiKey || current.TariffSnapshot() != tariff)
+                    || current.ApiKey != settings.ApiKey || current.TariffSnapshot() != tariff
+                    || current.GuaranteedGenerationLifetimeSeconds != settings.GuaranteedGenerationLifetimeSeconds)
                 {
                     ledger.CancelBeforeSend(admission.Attempt);
                     ct.ThrowIfCancellationRequested();
@@ -95,6 +97,11 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
             }
             result ??= Rules(reason, fallback, templateText);
             return ledger.Finish(admission.Attempt, result);
+        }
+        catch (PilotLedgerMismatchException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Rules("ledger_witness_mismatch_restore_verified_ledger", fallback, templateText);
         }
         catch (Exception e) when (e is IOException or SqliteException or UnauthorizedAccessException or JsonException)
         {

@@ -26,6 +26,7 @@ const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB
 const rubles = (value: number | null) => value == null ? 'Пока неизвестно' : money.format(value);
 const labels: Record<string, string> = {
   buyer_inn: 'ИНН покупателя', buyer_name: 'Покупатель', asset: 'Предмет сделки',
+  quantity: 'Количество', vat_terms: 'Условия НДС',
   currency: 'Валюта', invoice_total_minor: 'Сумма счёта', contract_price_minor: 'Цена договора',
   requestedAmount: 'Сумма кредита', termMonths: 'Срок', contributionAmount: 'Собственные средства',
 };

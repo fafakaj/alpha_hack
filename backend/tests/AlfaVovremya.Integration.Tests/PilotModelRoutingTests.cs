@@ -15,6 +15,7 @@ namespace AlfaVovremya.Integration.Tests;
 public sealed class PilotModelRoutingTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"pilot-router-{Guid.NewGuid():N}.sqlite");
+    private string WitnessPath => _path + ".witness";
     private readonly Clock _clock = new();
     private readonly Recorder _receiver = new();
     private readonly IConfigurationRoot _config;
@@ -27,6 +28,7 @@ public sealed class PilotModelRoutingTests : IDisposable
         _config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["PilotModelRouting:LedgerPath"] = _path, ["PilotModelRouting:PaidEnabled"] = "true",
+            ["PilotModelRouting:WitnessPath"] = WitnessPath,
             ["PilotModelRouting:ApiKey"] = "synthetic", ["PilotModelRouting:PaidModel"] = "openai/gpt-4o-mini",
             ["PilotModelRouting:Currency"] = "RUB", ["PilotModelRouting:TariffVersion"] = "synthetic-v1",
             ["PilotModelRouting:TariffValidUntil"] = "2031-01-01T00:00:00Z",
@@ -34,7 +36,7 @@ public sealed class PilotModelRoutingTests : IDisposable
             ["PilotModelRouting:BillingUnitRub"] = "0.000001", ["PilotModelRouting:MinimumRub"] = "2",
             ["PilotModelRouting:LocalBaseUrl"] = "http://localhost:11434/"
         }).Build();
-        _ledger = new(_path, _clock);
+        _ledger = new(_path, _clock, WitnessPath);
         _ledger.Initialize();
     }
 
@@ -82,6 +84,7 @@ public sealed class PilotModelRoutingTests : IDisposable
         if (Environment.GetEnvironmentVariable(env) is { } shared)
         {
             _config["PilotModelRouting:LedgerPath"] = Path.Combine(shared, "ledger.db");
+            _config["PilotModelRouting:WitnessPath"] = Path.Combine(shared, "witness.db");
             _receiver.ReceiptDirectory = shared;
             var router = Replica();
             File.WriteAllText(Path.Combine(shared, Environment.ProcessId + ".ready"), "");
@@ -96,8 +99,10 @@ public sealed class PilotModelRoutingTests : IDisposable
         try
         {
             var path = Path.Combine(dir.FullName, "ledger.db");
-            new PilotModelLedger(path, _clock).Initialize();
+            var witness = Path.Combine(dir.FullName, "witness.db");
+            new PilotModelLedger(path, _clock, witness).Initialize();
             _config["PilotModelRouting:LedgerPath"] = path;
+            _config["PilotModelRouting:WitnessPath"] = witness;
             await Spend(Replica(), "598");
             var assembly = typeof(PilotModelRoutingTests).Assembly;
             var apphost = Path.Combine(AppContext.BaseDirectory, assembly.GetName().Name! + (OperatingSystem.IsWindows() ? ".exe" : ""));
@@ -150,6 +155,111 @@ public sealed class PilotModelRoutingTests : IDisposable
         Assert.Equal("operation_conflict", (await b.RouteAsync(req with { Revision = 2 }, Ct)).Reason);
         Assert.Equal(2, _receiver.External.Count);
         Assert.Equal(598_800_000, Read("SELECT SUM(charged) FROM charges"));
+    }
+
+    [Fact]
+    public async Task Restored_valid_ledger_cannot_replay_money_or_reinitialize_the_witness()
+    {
+        var old = File.ReadAllBytes(_path);
+        await Spend(Replica(), "598");
+        var latest = File.ReadAllBytes(_path);
+        File.WriteAllBytes(_path, old); // Offline restore. All connections are closed after each call.
+        var replica = Replica();
+        Assert.Equal("ledger_witness_mismatch_restore_verified_ledger", (await replica.RouteAsync(Request(), Ct)).Reason);
+        Assert.Throws<PilotLedgerMismatchException>(() => _ledger.ReadBudget());
+        Assert.Throws<PilotLedgerMismatchException>(() => _ledger.Initialize());
+        Assert.Throws<PilotLedgerMismatchException>(() => _ledger.ReconcileVerified(_receiver.External.Single(), "old", 0));
+        Assert.Single(_receiver.External);
+        File.WriteAllBytes(_path, latest);
+        Assert.Equal(2m, _ledger.ReadBudget().AvailableRub);
+        _ledger.Initialize(); // Checking an existing valid pair is idempotent.
+        Assert.Equal(2m, _ledger.ReadBudget().AvailableRub);
+    }
+
+    [Fact]
+    public async Task Missing_witness_cannot_be_recreated_from_existing_ledger()
+    {
+        File.Delete(WitnessPath);
+        Assert.Equal("ledger_unavailable", (await Replica().RouteAsync(Request(), Ct)).Reason);
+        Assert.Throws<SqliteException>(() => _ledger.Initialize());
+        Assert.False(File.Exists(WitnessPath));
+        Assert.Empty(_receiver.External);
+    }
+
+    [Fact]
+    public async Task Witness_write_failure_rolls_back_admission_and_keeps_an_already_sent_hold()
+    {
+        const string fail = "CREATE TRIGGER fail BEFORE UPDATE ON witness_head BEGIN SELECT RAISE(ABORT,'synthetic storage failure'); END";
+        var router = Replica();
+        Read(fail, WitnessPath);
+        Assert.Equal("ledger_unavailable", (await router.RouteAsync(Request(), Ct)).Reason);
+        Assert.Empty(_receiver.External);
+        Assert.Equal(0, Read("SELECT seq FROM ledger_head"));
+        Assert.Equal(0, Read("SELECT COUNT(*) FROM charges"));
+        Read("DROP TRIGGER fail", WitnessPath);
+        Read("CREATE TRIGGER fail BEFORE INSERT ON charges BEGIN SELECT RAISE(ABORT,'synthetic ledger failure'); END");
+        Assert.Equal("ledger_unavailable", (await router.RouteAsync(Request(), Ct)).Reason);
+        Assert.Empty(_receiver.External);
+        Assert.Equal(0, Read("SELECT seq FROM witness_head", WitnessPath));
+        Read("DROP TRIGGER fail");
+        _receiver.Wait = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = router.RouteAsync(Request(), Ct);
+        await _receiver.Entered.Task.WaitAsync(Ct);
+        Read(fail, WitnessPath);
+        _receiver.Wait.SetResult();
+        Assert.Equal("ledger_unavailable", (await pending).Reason);
+        Assert.Equal(2m, _ledger.ReadBudget().ReservedRub);
+        Assert.Equal(0m, _ledger.ReadBudget().ChargedRub);
+        Read("DROP TRIGGER fail", WitnessPath);
+        Assert.True(_ledger.ReconcileVerified(_receiver.External.Single(), "verified", 0.8m));
+        Assert.Equal(599.2m, _ledger.ReadBudget().AvailableRub);
+    }
+
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("timeout_after_headers")]
+    public async Task Two_timeouts_release_slots_at_pinned_guarantee_but_keep_both_liabilities(string mode)
+    {
+        _config["PilotModelRouting:GuaranteedGenerationLifetimeSeconds"] = "120";
+        _receiver.Mode = mode;
+        var router = Replica();
+        for (var i = 0; i < 2; i++)
+            Assert.Equal("provider_timeout", (await router.RouteAsync(Request(), Ct)).Reason);
+        Assert.Equal(2, Read("SELECT SUM(active) FROM charges"));
+        _config["PilotModelRouting:GuaranteedGenerationLifetimeSeconds"] = "1"; // Cannot shorten earlier guarantees.
+        _clock.Now = _clock.Now.AddSeconds(119);
+        _clock.WallCorrection = TimeSpan.FromHours(1);
+        Assert.Equal("slot_held_until_provider_deadline", (await Replica().RouteAsync(Request(), Ct)).Reason);
+        Assert.Equal(2, _receiver.External.Count);
+        _clock.Now = _clock.Now.AddSeconds(1);
+        _receiver.Mode = "ok";
+        Assert.Equal(PilotModelRoute.RouterAi, (await Replica().RouteAsync(Request(), Ct)).Route);
+        Assert.Equal(3, _receiver.External.Count);
+        Assert.Equal(4m, _ledger.ReadBudget().ReservedRub);
+        Assert.Equal(0, Read("SELECT SUM(active) FROM charges"));
+    }
+
+    [Fact]
+    public async Task No_guarantee_keeps_slots_until_verified_end_and_only_matching_receipt_releases_money()
+    {
+        _receiver.Mode = "timeout";
+        var router = Replica();
+        await router.RouteAsync(Request(), Ct);
+        await router.RouteAsync(Request(), Ct);
+        _clock.Now = _clock.Now.AddDays(1);
+        _config["PilotModelRouting:GuaranteedGenerationLifetimeSeconds"] = "1";
+        Assert.Equal("slot_held_verify_provider_end_or_final_receipt", (await Replica().RouteAsync(Request(), Ct)).Reason);
+        var id = _receiver.External.First();
+        Assert.False(_ledger.ConfirmGenerationEndedVerified(Guid.NewGuid(), "unknown"));
+        Assert.True(_ledger.ConfirmGenerationEndedVerified(id, "terminal-1"));
+        Assert.False(_ledger.ConfirmGenerationEndedVerified(_receiver.External.Last(), "terminal-1"));
+        Assert.Equal(4m, _ledger.ReadBudget().ReservedRub);
+        _receiver.Mode = "ok";
+        Assert.Equal(PilotModelRoute.RouterAi, (await router.RouteAsync(Request(), Ct)).Route);
+        Assert.False(_ledger.ReconcileVerified(id, "different", 0));
+        Assert.Equal(4m, _ledger.ReadBudget().ReservedRub);
+        Assert.True(_ledger.ReconcileVerified(id, "terminal-1", 0.8m));
+        Assert.Equal(2m, _ledger.ReadBudget().ReservedRub);
     }
 
     [Fact]
@@ -430,12 +540,16 @@ public sealed class PilotModelRoutingTests : IDisposable
         foreach (var sp in _replicas) sp.Dispose();
         _receiver.Dispose();
         File.Delete(_path);
+        File.Delete(WitnessPath);
     }
 
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now = new(2030, 1, 1, 20, 59, 59, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
+        public TimeSpan WallCorrection;
+        public override DateTimeOffset GetUtcNow() => Now + WallCorrection;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Now.ToUnixTimeMilliseconds();
     }
 
     private sealed class Recorder : HttpMessageHandler
@@ -475,6 +589,7 @@ public sealed class PilotModelRoutingTests : IDisposable
             }
             if (mode == "unauthorized") return new(HttpStatusCode.Unauthorized);
             if (mode == "timeout") throw new TaskCanceledException();
+            if (mode == "timeout_after_headers") return new(HttpStatusCode.OK) { Content = new TimedOutBody() };
             var fragmentText = root.GetProperty("messages")[1].GetProperty("content").GetString()!;
             using var fragments = JsonDocument.Parse(fragmentText);
             var f = fragments.RootElement[0];
@@ -496,5 +611,12 @@ public sealed class PilotModelRoutingTests : IDisposable
                 });
             return new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
+    }
+
+    private sealed class TimedOutBody : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            Task.FromException(new TaskCanceledException());
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
     }
 }

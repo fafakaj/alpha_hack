@@ -38,7 +38,7 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
                 m.Status == MandateStatus.Active && m.ValidUntil > now && (m.Rights & Rights) == Rights));
     }
 
-    internal async Task<object[]> ListAsync(CollectionActor actor, CancellationToken ct)
+    internal async Task<CollectionCard[]> ListAsync(CollectionActor actor, CancellationToken ct)
     {
         var query = Visible(actor);
         if (actor.IsAgent) query = query.Where(r => r.Status == "queued");
@@ -69,20 +69,30 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var mandate = await MandateAsync(mandateId, actor.Id, true, ct);
         if (await ReplayAsync(actor, key, fingerprint, ct) is { } prior) return prior;
-        if (!(await gateway.ListDemoCompaniesAsync(ct)).Any(c => c.Inn == actor.Id))
-            throw new DomainException("Учебный сбор доступен для демо-компаний");
         var now = clock.GetUtcNow();
         var d = new CollectionDossier { Id = Guid.NewGuid(), CompanyInn = actor.Id, MandateId = mandateId,
             AgentId = mandate.AgentId, Version = 1, CollectionYear = now.ToOffset(TimeSpan.FromHours(3)).Year };
+        var synthetic = false;
         try
         {
             if (await gateway.FindRegistrationAsync(actor.Id, ct) is { } r && r.Inn == actor.Id)
             {
                 d.Registry = new(r.Inn, r.Name, r.Form, r.Ogrn, r.Okved, "Демо-ЕГРЮЛ", "У-01/2026", now);
                 d.RegistryStatus = "found";
+                synthetic = r.Synthetic;
             }
         }
         catch (ExternalSourceUnavailableException) { d.RegistryStatus = "unavailable"; }
+        if (!synthetic)
+        {
+            var demos = await gateway.ListDemoCompaniesAsync(ct);
+            // The test stand clones a named registry template through its staff-only /demo/companies route.
+            // Clones retain the template name with this suffix and are absent from the public persona list.
+            var fixture = config.GetValue("Demo:AllowReset", false) && config.GetValue("Demo:Enabled", false) &&
+                demos.Any(c => d.Registry?.Name == $"{c.Name} (тест {actor.Id[^4..]})");
+            if (!fixture && !demos.Any(c => c.Inn == actor.Id))
+                throw new DomainException("Учебный сбор доступен для демо-компаний");
+        }
         d.Evaluate(now, false);
         d.Changes.Add("Открыт учебный сбор на покупку станка");
         await SaveAsync(d, actor, key, fingerprint, ct);
@@ -91,7 +101,7 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
     }
 
     internal async Task<CollectionDossier> ChangeAsync(CollectionActor actor, Guid id, int version, string key,
-        string command, object payload, Func<CollectionDossier, Task> apply, CancellationToken ct)
+        string command, object payload, Func<CollectionDossier, Task> apply, CancellationToken ct, bool externalPermission = false)
     {
         if (!Enabled && command != "withdraw") throw new DomainException("Учебный сбор выключен");
         var fingerprint = Hash(new { id, version, command, payload });
@@ -100,28 +110,41 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
         owned = actor.IsAgent ? owned.Where(r => r.AgentId == actor.Id) : owned.Where(r => r.CompanyInn == actor.Id);
         var owner = await owned.Where(r => r.Revision == 1).Select(r => new { r.MandateId, r.CompanyInn }).SingleOrDefaultAsync(ct)
             ?? throw Missing();
-        var mandate = await MandateAsync(owner.MandateId, owner.CompanyInn, actor.IsAgent || actor.IsSystem || command == "confirm", ct);
+        var requiresActive = actor.IsAgent || actor.IsSystem || externalPermission || command == "confirm";
+        var mandate = await MandateAsync(owner.MandateId, owner.CompanyInn, requiresActive, ct);
         var row = await owned.OrderByDescending(r => r.Revision).FirstAsync(ct);
         if (actor.IsAgent && row.Status is not ("queued" or "returned" or "accepted"))
         {
             if (await owned.AnyAsync(r => r.Revision == version && r.Status == "queued", ct)) throw Stale();
             throw Missing();
         }
-        if (await ReplayAsync(actor, key, fingerprint, ct) is { } prior) return prior;
+        if (await ReplayAsync(actor, key, fingerprint, ct) is { } prior)
+        {
+            if (prior.Version != row.Revision)
+            {
+                // A receipt cannot disclose a superseded original or an earlier agent handoff.
+                var active = Decode(row).Files.Where(f => f.Active).Select(f => f.Document.SourceId).ToHashSet();
+                if (actor.IsAgent || prior.Files.Any(f => f.Active && !active.Contains(f.Document.SourceId))) throw Stale();
+            }
+            return prior;
+        }
         if (version != row.Revision) throw Stale();
         var dossier = Decode(row);
         dossier.Version++;
         // The agent sees the client's changes on the confirmed snapshot.
         if (command != "confirm") dossier.Changes = [];
         await apply(dossier);
-        if ((actor.IsAgent || command == "confirm") && !mandate.Allows(Rights, clock.GetUtcNow())) throw Missing();
+        if (command is "message" or "remove") dossier.ChangesAfterReturn?.AddRange(dossier.Changes);
+        if (requiresActive && !mandate.Allows(Rights, clock.GetUtcNow())) throw Missing();
         await SaveAsync(dossier, actor, key, fingerprint, ct);
         await tx.CommitAsync(ct);
         return dossier;
     }
 
     internal IQueryable<CollectionRevision> Due(DateTimeOffset now) =>
-        Current.Where(r => r.Status == "collecting" && r.ReminderAt != null && r.ReminderAt <= now);
+        Current.Where(r => r.Status == "collecting" && r.ReminderAt != null && r.ReminderAt <= now &&
+            db.AgentMandates.Any(m => m.Id == r.MandateId && m.Status == MandateStatus.Active && m.ValidUntil > now &&
+                (m.Rights & Rights) == Rights));
     internal static StaleVersionException Stale() => new("Досье изменилось. Обновите карточку");
 
     private async Task<CollectionDossier?> ReplayAsync(CollectionActor actor, string key, string fingerprint, CancellationToken ct)
@@ -136,7 +159,7 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
     {
         var due = d.PromiseContractOn;
         DateTimeOffset? reminder = d.Status == "collecting" && !d.ReminderDelivered &&
-            !d.Files.Any(f => f.Active && f.Document.Role == "contract" && f.Document.Status == "complete") && due != null
+            !d.Files.Any(f => f.Active && f.ForRole("contract")?.Document.Status == "complete") && due != null
             ? new DateTimeOffset(due.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(3)).ToUniversalTime() : null;
         db.Add(new CollectionRevision { DossierId = d.Id, Revision = d.Version, CompanyInn = d.CompanyInn,
             MandateId = d.MandateId, AgentId = d.AgentId, Actor = actor.Key, Status = d.Status, Fingerprint = fingerprint,

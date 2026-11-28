@@ -4,25 +4,78 @@ using Microsoft.Data.Sqlite;
 
 namespace AlfaVovremya.Infrastructure.Collection;
 
+internal sealed class PilotLedgerMismatchException() : IOException("Restore the matching ledger or reconcile offline against verified provider records. Keep the independent witness.");
+
 /// <summary>One pre-provisioned SQLite file on a durable volume shared by all model workers on the host.
 /// Requests open it read/write without CREATE. Losing the volume must never mint a new budget.</summary>
 public sealed class PilotModelLedger
 {
-    private readonly string? _path;
-    private readonly TimeProvider _clock;
+    public sealed record PendingCharge(string Attempt, string Day, decimal ReserveRub, string Reason);
+    public sealed record BudgetReport(string Day, decimal ChargedRub, decimal ReservedRub, decimal AvailableRub,
+        IReadOnlyList<PendingCharge> Pending);
 
-    public PilotModelLedger(string? path, TimeProvider clock)
+    public BudgetReport ReadBudget()
+    {
+        using var db = Open();
+        using var tx = BeginChecked(db, readOnly: true);
+        var day = _clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var charged = Convert.ToInt64(Scalar(tx, "SELECT COALESCE(SUM(charged),0) FROM charges WHERE day=$d", ("d", day)));
+        using var query = Command(tx, """
+            SELECT attempt,day,reserved,reason || CASE
+              WHEN active=0 THEN '/billing_pending'
+              WHEN sent IS NULL THEN '/not_dispatched'
+              WHEN slot_until IS NOT NULL THEN '/slot_until_utc_ms=' || slot_until
+              ELSE '/slot_held_verify_provider_end_or_final_receipt' END
+            FROM charges WHERE charged IS NULL ORDER BY reserved_at,attempt
+            """);
+        using var rows = query.ExecuteReader();
+        var pending = new List<PendingCharge>();
+        while (rows.Read())
+            pending.Add(new(rows.GetString(0), rows.GetString(1), rows.GetInt64(2) / (decimal)PilotRoutingSettings.UnitsPerRub, rows.GetString(3)));
+        var reservedRub = pending.Sum(p => p.ReserveRub);
+        var chargedRub = charged / (decimal)PilotRoutingSettings.UnitsPerRub;
+        return new(day, chargedRub, reservedRub, PilotRoutingSettings.Budget / (decimal)PilotRoutingSettings.UnitsPerRub - chargedRub - reservedRub, pending);
+    }
+
+    private readonly string? _path;
+    private readonly string? _witnessPath;
+    private readonly TimeProvider _clock;
+    private static readonly string? BootId = ReadBootId();
+
+    private static string? ReadBootId()
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        try { return Guid.TryParse(File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim(), out var id) ? id.ToString("N") : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public PilotModelLedger(string? path, TimeProvider clock, string? witnessPath = null)
     {
         _path = path;
+        _witnessPath = witnessPath;
         _clock = clock;
     }
 
     // Explicit operator action for a fresh pilot only. Restore the actual ledger on recovery.
     public void Initialize()
     {
-        using var db = Open(create: true);
+        CheckPaths();
+        if (File.Exists(_path) || File.Exists(_witnessPath))
+        {
+            // Never adopt a legacy/restored file or recreate the missing half.
+            using var existing = Open();
+            using var check = BeginChecked(existing, readOnly: true);
+            return;
+        }
+        using (new FileStream(_witnessPath!, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        using (new FileStream(_path!, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        using var db = Open();
         using var tx = db.BeginTransaction();
         Exec(tx, """
+            CREATE TABLE ledger_head(id INTEGER PRIMARY KEY CHECK(id=1), lineage TEXT NOT NULL, seq INTEGER NOT NULL);
+            CREATE TABLE witness.witness_head(id INTEGER PRIMARY KEY CHECK(id=1), lineage TEXT NOT NULL, seq INTEGER NOT NULL);
+            INSERT INTO ledger_head VALUES(1,$lineage,0);
+            INSERT INTO witness.witness_head VALUES(1,$lineage,0);
             CREATE TABLE IF NOT EXISTS operations (
                 deal TEXT NOT NULL, op TEXT NOT NULL, fingerprint TEXT NOT NULL,
                 attempt TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL, task TEXT NOT NULL,
@@ -32,6 +85,7 @@ public sealed class PilotModelLedger
                 attempt TEXT PRIMARY KEY REFERENCES operations(attempt), deal TEXT NOT NULL,
                 day TEXT NOT NULL, reserved INTEGER NOT NULL, charged INTEGER,
                 active INTEGER NOT NULL, reserved_at INTEGER NOT NULL, sent INTEGER, settled INTEGER, receipt TEXT UNIQUE,
+                generation_max_seconds INTEGER, slot_until INTEGER, slot_until_tick INTEGER, slot_boot TEXT,
                 model TEXT NOT NULL, tariff TEXT NOT NULL, input_bound INTEGER NOT NULL,
                 output_bound INTEGER NOT NULL, prompt_tokens INTEGER, completion_tokens INTEGER,
                 reason TEXT NOT NULL);
@@ -41,7 +95,7 @@ public sealed class PilotModelLedger
                 id INTEGER PRIMARY KEY CHECK(id=1), failures INTEGER NOT NULL DEFAULT 0,
                 retry_at INTEGER NOT NULL DEFAULT 0, probe TEXT, frozen INTEGER NOT NULL DEFAULT 0);
             INSERT OR IGNORE INTO circuit(id) VALUES(1);
-            """);
+            """, ("lineage", Guid.NewGuid().ToString("N")));
         tx.Commit();
     }
 
@@ -49,10 +103,10 @@ public sealed class PilotModelLedger
         bool Owner = true, PilotModelResult? Previous = null);
 
     internal Admission Claim(PilotModelRequest r, string fingerprint, long reserve, int input, string? tariff,
-        string reason, CancellationToken ct, PilotTermCandidate? rulesCandidate = null)
+        string reason, CancellationToken ct, PilotTermCandidate? rulesCandidate = null, int? generationMaxSeconds = null)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction(deferred: false);
+        using var tx = BeginChecked(db);
         var now = _clock.GetUtcNow();
         // A dead owner that never crossed MarkDispatch provably never called the adapter.
         // MarkDispatch uses the same writer lock and cannot revive an expired claim.
@@ -91,13 +145,24 @@ public sealed class PilotModelLedger
             ("t", r.Task.ToString()), ("n", now.ToUnixTimeMilliseconds()));
         if (reserve > 0)
         {
+            // Wall time is only an operator estimate. Stopwatch is shared across processes on this host.
+            // After a known reboot, waiting the full contractual bound from boot is conservative.
+            Exec(tx, """
+                UPDATE charges SET active=0 WHERE active=1 AND slot_until_tick IS NOT NULL AND
+                  CASE WHEN slot_boot IS NOT NULL AND $boot IS NOT NULL AND slot_boot<>$boot
+                    THEN generation_max_seconds * $frequency ELSE slot_until_tick END <= $tick
+                """, ("boot", BootId), ("frequency", _clock.TimestampFrequency), ("tick", _clock.GetTimestamp()));
             var day = now.ToOffset(TimeSpan.FromHours(3)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             reason = (string)Scalar(tx, """
                 SELECT CASE
                   WHEN frozen=1 THEN 'billing_discrepancy'
                   WHEN retry_at>$n OR probe IS NOT NULL THEN 'circuit_open'
                   WHEN (SELECT COUNT(*) FROM charges WHERE deal=$d)>=6 THEN 'deal_limit'
-                  WHEN (SELECT COUNT(*) FROM charges WHERE active=1)>=2 THEN 'external_busy'
+                  WHEN (SELECT COUNT(*) FROM charges WHERE active=1)>=2 THEN
+                    CASE WHEN EXISTS(SELECT 1 FROM charges WHERE active=1 AND sent IS NOT NULL
+                         AND slot_until IS NULL AND reason<>'awaiting_report') THEN 'slot_held_verify_provider_end_or_final_receipt'
+                         WHEN EXISTS(SELECT 1 FROM charges WHERE active=1 AND slot_until IS NOT NULL) THEN 'slot_held_until_provider_deadline'
+                         ELSE 'external_busy' END
                   WHEN (SELECT COALESCE(SUM(COALESCE(charged,reserved)),0) FROM charges
                         WHERE day=$day OR charged IS NULL)>$available THEN 'budget'
                   ELSE 'reserved' END FROM circuit WHERE id=1
@@ -105,11 +170,12 @@ public sealed class PilotModelLedger
             if (reason == "reserved")
             {
                 Exec(tx, """
-                    INSERT INTO charges(attempt,deal,day,reserved,active,reserved_at,model,tariff,input_bound,output_bound,reason)
-                    VALUES($a,$d,$day,$r,1,$n,$m,$t,$i,$out,'dispatch_pending');
+                    INSERT INTO charges(attempt,deal,day,reserved,active,reserved_at,model,tariff,input_bound,output_bound,reason,generation_max_seconds)
+                    VALUES($a,$d,$day,$r,1,$n,$m,$t,$i,$out,'dispatch_pending',$max);
                     UPDATE circuit SET probe=$a WHERE retry_at>0;
                     """, ("a", attempt), ("d", deal), ("day", day), ("r", reserve), ("n", now.ToUnixTimeMilliseconds()),
-                    ("m", PilotRoutingSettings.Model), ("t", tariff), ("i", input), ("out", PilotRoutingSettings.MaxOutput));
+                    ("m", PilotRoutingSettings.Model), ("t", tariff), ("i", input), ("out", PilotRoutingSettings.MaxOutput),
+                    ("max", generationMaxSeconds is > 0 ? generationMaxSeconds : null));
             }
         }
         ct.ThrowIfCancellationRequested();
@@ -120,7 +186,7 @@ public sealed class PilotModelLedger
     internal bool MarkDispatch(string attempt, CancellationToken ct)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = BeginChecked(db);
         if (ct.IsCancellationRequested)
         {
             Release(tx, attempt);
@@ -143,7 +209,7 @@ public sealed class PilotModelLedger
     internal void CancelBeforeSend(string attempt)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = BeginChecked(db);
         Release(tx, attempt);
         tx.Commit();
     }
@@ -158,20 +224,26 @@ public sealed class PilotModelLedger
     internal void Record(string attempt, PilotProviderReply reply)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = BeginChecked(db);
         if (reply.Receipt is { } receipt)
         {
-            if (reply.CostRub is decimal cost) Settle(tx, attempt, receipt, cost);
+            if (reply.ResponseEnded && reply.CostRub is decimal cost) Settle(tx, attempt, receipt, cost);
             else if (Scalar(tx, "SELECT 1 FROM charges WHERE receipt=$r AND attempt<>$a", ("a", attempt), ("r", receipt)) == null)
                 Exec(tx, "UPDATE charges SET receipt=$r WHERE attempt=$a AND receipt IS NULL", ("a", attempt), ("r", receipt));
             else Exec(tx, "UPDATE circuit SET frozen=1");
         }
         Exec(tx, """
             UPDATE charges SET reason=$r, active=CASE WHEN $ended=1 THEN 0 ELSE active END,
+                slot_until=CASE WHEN $ended=0 AND generation_max_seconds>0
+                    THEN $observed + 1000 * generation_max_seconds ELSE slot_until END,
+                slot_until_tick=CASE WHEN $ended=0 AND generation_max_seconds>0
+                    THEN $tick + $frequency * generation_max_seconds ELSE slot_until_tick END, slot_boot=$boot,
                 prompt_tokens=$i,completion_tokens=$o WHERE attempt=$a;
             UPDATE circuit SET frozen=1 WHERE $r='provider_model' OR EXISTS
                 (SELECT 1 FROM charges WHERE attempt=$a AND ($i>input_bound OR $o>output_bound));
-            """, ("r", reply.Reason), ("ended", reply.ResponseEnded), ("i", reply.InputTokens), ("o", reply.OutputTokens), ("a", attempt));
+            """, ("r", reply.Reason), ("ended", reply.ResponseEnded), ("i", reply.InputTokens), ("o", reply.OutputTokens), ("a", attempt),
+            ("observed", _clock.GetUtcNow().ToUnixTimeMilliseconds()), ("tick", _clock.GetTimestamp()),
+            ("frequency", _clock.TimestampFrequency), ("boot", BootId));
         if (reply.Reason == "ok")
             Exec(tx, "UPDATE circuit SET failures=0,retry_at=0,probe=NULL WHERE retry_at=0 OR probe=$a", ("a", attempt));
         else
@@ -192,10 +264,28 @@ public sealed class PilotModelLedger
     public bool ReconcileVerified(Guid attemptId, string providerReceipt, decimal finalRub)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = BeginChecked(db);
         var accepted = Settle(tx, attemptId.ToString("N"), providerReceipt, finalRub);
         if (accepted)
             Exec(tx, "UPDATE circuit SET probe=NULL WHERE probe=$a", ("a", attemptId.ToString("N")));
+        tx.Commit();
+        return accepted;
+    }
+
+    /// <summary>Trusted importer only. A provider-confirmed terminal generation frees a slot
+    /// without releasing any money. The importer verifies the account, attempt ID and receipt.</summary>
+    public bool ConfirmGenerationEndedVerified(Guid attemptId, string providerReceipt)
+    {
+        if (string.IsNullOrWhiteSpace(providerReceipt) || providerReceipt.Length > 200) return false;
+        using var db = Open();
+        using var tx = BeginChecked(db);
+        using var update = Command(tx, """
+            UPDATE charges SET active=0,receipt=$r
+            WHERE attempt=$a AND sent IS NOT NULL AND (receipt IS NULL OR receipt=$r)
+                AND NOT EXISTS(SELECT 1 FROM charges WHERE receipt=$r AND attempt<>$a)
+            """, ("r", providerReceipt), ("a", attemptId.ToString("N")));
+        var accepted = update.ExecuteNonQuery() == 1;
+        if (accepted) Exec(tx, "UPDATE circuit SET probe=NULL WHERE probe=$a", ("a", attemptId.ToString("N")));
         tx.Commit();
         return accepted;
     }
@@ -233,7 +323,7 @@ public sealed class PilotModelLedger
     internal PilotModelResult Finish(string attempt, PilotModelResult result)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = BeginChecked(db);
         if (!StoreResult(tx, attempt, result))
             result = JsonSerializer.Deserialize<PilotModelResult>((string)Scalar(tx,
                 "SELECT result FROM operations WHERE attempt=$a", ("a", attempt))!)!;
@@ -251,7 +341,7 @@ public sealed class PilotModelLedger
     internal bool TryStartLocal(string attempt)
     {
         using var db = Open();
-        using var tx = db.BeginTransaction();
+        using var tx = BeginChecked(db);
         using var c = Command(tx, "UPDATE operations SET local_started=$n WHERE attempt=$a AND result IS NULL AND local_started IS NULL",
             ("n", _clock.GetUtcNow().ToUnixTimeMilliseconds()), ("a", attempt));
         var started = c.ExecuteNonQuery() == 1;
@@ -259,24 +349,62 @@ public sealed class PilotModelLedger
         return started;
     }
 
-    private SqliteConnection Open(bool create = false)
+    private void CheckPaths()
     {
-        if (string.IsNullOrWhiteSpace(_path) || !Path.IsPathFullyQualified(_path))
-            throw new IOException("Pilot ledger path is unavailable.");
+        if (!Path.IsPathFullyQualified(_path ?? "") || !Path.IsPathFullyQualified(_witnessPath ?? "") ||
+            Path.GetFullPath(_path!) == Path.GetFullPath(_witnessPath!))
+            throw new IOException("Configure separate absolute LedgerPath and WitnessPath on independent persistent volumes.");
+    }
+
+    private SqliteConnection Open()
+    {
+        CheckPaths();
         var db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = _path, Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+            DataSource = new Uri(_path!).AbsoluteUri, Mode = SqliteOpenMode.ReadWrite,
             Pooling = false, DefaultTimeout = 2, ForeignKeys = true
         }.ToString());
         try
         {
             db.Open();
             using var durability = db.CreateCommand();
-            durability.CommandText = "PRAGMA synchronous=FULL";
+            durability.CommandText = "ATTACH DATABASE $witness AS witness";
+            durability.Parameters.AddWithValue("$witness", new Uri(_witnessPath!).AbsoluteUri + "?mode=rw");
             durability.ExecuteNonQuery();
+            durability.Parameters.Clear();
+            // Multi-file commits require on-disk rollback journals and durable sync on BOTH volumes.
+            foreach (var schema in new[] { "main", "witness" })
+            {
+                durability.CommandText = $"PRAGMA {schema}.journal_mode";
+                if (!Equals(durability.ExecuteScalar(), "delete")) throw new IOException("Pilot ledger and witness require DELETE journals.");
+                durability.CommandText = $"PRAGMA {schema}.synchronous=EXTRA";
+                durability.ExecuteNonQuery();
+            }
             return db;
         }
         catch { db.Dispose(); throw; }
+    }
+
+    // SQLite's super-journal commits both heads and the business mutation as one transaction.
+    // BEGIN IMMEDIATE serializes replicas. A restored main file cannot advance past the independent witness.
+    private static SqliteTransaction BeginChecked(SqliteConnection db, bool readOnly = false)
+    {
+        var tx = db.BeginTransaction(deferred: readOnly);
+        try
+        {
+            if (Scalar(tx, """
+                SELECT 1 FROM main.ledger_head l JOIN witness.witness_head w
+                    ON l.id=w.id AND l.lineage=w.lineage AND l.seq=w.seq WHERE l.id=1
+                """) == null)
+                throw new PilotLedgerMismatchException();
+            if (!readOnly)
+                Exec(tx, """
+                    UPDATE main.ledger_head SET seq=seq+1 WHERE id=1;
+                    UPDATE witness.witness_head SET seq=seq+1 WHERE id=1;
+                    """);
+            return tx;
+        }
+        catch { tx.Dispose(); throw; }
     }
 
     private static SqliteCommand Command(SqliteTransaction tx, string sql, params (string Name, object? Value)[] args)

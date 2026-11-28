@@ -22,14 +22,19 @@ function Review({ path }: { path: string }) {
     if (!response.ok) { refresh(); throw new Error('Документ недоступен. Обновите досье.'); }
     return response.blob();
   }
-  const decide = async (decision: string, key: string, question?: string) => {
-    await call(path + '/decisions', 'POST', { version: data.version, decision, question }, { 'Idempotency-Key': key });
+  const decide = async (decision: string, key: string, question?: string, field?: string) => {
+    await call(path + '/decisions', 'POST', { version: data.version, decision, question, field }, { 'Idempotency-Key': key });
     navigate('/agent/collections');
   };
   return <><DossierDetails row={data} download={download} />
     {data.status === 'queued' && <section className="card" key={data.version}><h2>Решение по редакции {data.version}</h2>
       <CommandForm label="Подтвердить комплект" refresh={refresh} submit={async (_fields, key) => decide('accept', key)} />
-      <CommandForm label="Вернуть с вопросом" refresh={refresh} submit={async (fields, key) => decide('return', key, String(fields.get('question')).trim())}>
+      <CommandForm label="Вернуть с вопросом" refresh={refresh} submit={async (fields, key) => decide('return', key, String(fields.get('question')).trim(), String(fields.get('field')))}>
+        <label>Что уточнить<select name="field" required defaultValue="">
+          <option value="" disabled>Выберите пункт</option>
+          <option value="termMonths">Срок кредита</option><option value="requestedAmount">Сумма кредита</option>
+          <option value="contributionAmount">Собственные средства</option><option value="invoice">Счёт</option><option value="contract">Договор</option>
+        </select></label>
         <label>Вопрос клиенту<textarea name="question" rows={2} required maxLength={400} /></label>
       </CommandForm>
     </section>}

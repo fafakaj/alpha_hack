@@ -1,22 +1,47 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using AlfaVovremya.Domain.Common;
 
 namespace AlfaVovremya.Application.Collection;
 
 public sealed record CollectionRegistry(string Inn, string Name, string Form, string Ogrn, string Okved,
     string Source, string Edition, DateTimeOffset At);
-public sealed record CollectionEvidence(string Field, string Value, Guid SourceId, int? Page, string Quote);
+public sealed record CollectionEvidence(string Field, string Value, Guid SourceId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Page, string Quote);
 public sealed record CollectionQuestion(Guid Id, string Text, int Version, DateTimeOffset At);
 public sealed record CollectionMessage(Guid Id, string Text, string Actor, DateTimeOffset At);
 public sealed record CollectionPage(int Page, string Method, string? Issue);
-public sealed record CollectionDocument(Guid SourceId, string Name, string Role, string Status, List<CollectionPage> Pages);
+public sealed record CollectionSection(string Role, int FirstPage, int LastPage);
+public sealed record CollectionDocument(Guid SourceId, string Name, string Role, string Status, List<CollectionPage> Pages,
+    CollectionSection[]? Sections = null);
 public sealed record CollectionAttachment(CollectionDocument Document, string Hash, long Size, DateTimeOffset At,
     List<CollectionEvidence> Evidence)
 {
     public bool Active { get; set; } = true;
+
+    public CollectionAttachment? ForRole(string role)
+    {
+        if (Document.Role == role) return this;
+        var section = Document.Sections?.SingleOrDefault(s => s.Role == role);
+        return section == null ? null : this with {
+            Document = Document with { Role = role },
+            Evidence = Evidence.Where(e => e.Page >= section.FirstPage && e.Page <= section.LastPage).ToList()
+        };
+    }
 }
 public sealed record CollectionInput(string? Text, decimal? RequestedAmount, int? TermMonths,
     decimal? ContributionAmount, DateOnly? PromiseContractOn);
+
+public sealed record CollectionCard(Guid Id, string CompanyInn, Guid MandateId, string AgentId, int Version, string Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? RequestedAmount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? Price,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? Difference,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? ContributionAmount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? TermMonths,
+    string RuleVersion, List<string> OpenItems, List<CollectionQuestion> Inbox, List<string> Changes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] CollectionRegistry? Registry, string RegistryStatus,
+    DateOnly? PromiseContractOn, int? ConfirmedVersion, List<CollectionMessage> Messages, string? ModelRoute,
+    CollectionDocument[] Documents, CollectionEvidence[] Evidence);
 
 public sealed class CollectionDossier
 {
@@ -40,8 +65,10 @@ public sealed class CollectionDossier
     public bool Shared { get; set; }
     public int? ConfirmedVersion { get; set; }
     public string? ReturnQuestion { get; set; }
+    public string? ReturnField { get; set; }
     public List<string> OpenItems { get; set; } = [];
     public List<string> Changes { get; set; } = [];
+    public List<string>? ChangesAfterReturn { get; set; }
     public List<CollectionQuestion> Inbox { get; init; } = [];
     public List<CollectionEvidence> Statements { get; init; } = [];
     public List<CollectionMessage> Messages { get; init; } = [];
@@ -99,7 +126,6 @@ public sealed class CollectionDossier
         if (lines.Count == 0) return;
         Messages.Add(new(sourceId, string.Join("\n", lines), CompanyInn, now));
         if (Changes.Count == 0) Changes.Add("Получено сообщение клиента");
-        ReturnQuestion = null;
     }
 
     public static void CheckMoney(decimal? amount, bool allowZero)
@@ -113,8 +139,8 @@ public sealed class CollectionDossier
     {
         OpenItems = [];
         var active = Files.Where(f => f.Active).ToList();
-        var invoice = active.SingleOrDefault(f => f.Document.Role == "invoice");
-        var contract = active.SingleOrDefault(f => f.Document.Role == "contract");
+        var invoice = active.Select(f => f.ForRole("invoice")).SingleOrDefault(f => f != null);
+        var contract = active.Select(f => f.ForRole("contract")).SingleOrDefault(f => f != null);
         Price = DocumentPrice(invoice, PilotDocumentFields.InvoiceTotal);
         Shared = false;
         ConfirmedVersion = null;
@@ -131,6 +157,11 @@ public sealed class CollectionDossier
         if (active.Any(f => f.Document.Role == "unknown")) OpenItems.Add("Уточните назначение или замените нечитаемый файл");
         if (invoice?.Document.Status == "complete" && contract?.Document.Status == "complete" &&
             (DocumentPrice(contract, PilotDocumentFields.ContractPrice) != Price ||
+             Value(invoice, PilotDocumentFields.Quantity) != Value(contract, PilotDocumentFields.Quantity) ||
+             Value(invoice, PilotDocumentFields.VatTerms) != Value(contract, PilotDocumentFields.VatTerms) ||
+             Value(invoice, PilotDocumentFields.BuyerName) is { } invoiceBuyer &&
+             Value(contract, PilotDocumentFields.BuyerName) is { } contractBuyer &&
+             !string.Equals(invoiceBuyer, contractBuyer, StringComparison.OrdinalIgnoreCase) ||
              !string.Equals(Value(invoice, PilotDocumentFields.Item), Value(contract, PilotDocumentFields.Item), StringComparison.OrdinalIgnoreCase) ||
              !string.Equals(Value(invoice, PilotDocumentFields.BuyerInn), Value(contract, PilotDocumentFields.BuyerInn), StringComparison.Ordinal)))
             OpenItems.Add("В счёте и договоре расходятся реквизиты, предмет или цена");
@@ -160,12 +191,10 @@ public sealed class CollectionDossier
         file?.Document.Status == "complete" && long.TryParse(Value(file, field), NumberStyles.None,
             CultureInfo.InvariantCulture, out var minor) ? minor / 100m : null;
 
-    public object Card() => new
-    {
+    public CollectionCard Card() => new(
         Id, CompanyInn, MandateId, AgentId, Version, Status, RequestedAmount, Price, Difference,
         ContributionAmount, TermMonths, RuleVersion, OpenItems, Inbox, Changes, Registry, RegistryStatus,
         PromiseContractOn, ConfirmedVersion, Messages, ModelRoute,
-        documents = Files.Where(f => f.Active).Select(f => f.Document),
-        evidence = Statements.Concat(Files.Where(f => f.Active).SelectMany(f => f.Evidence))
-    };
+        Files.Where(f => f.Active).Select(f => f.Document).ToArray(),
+        Statements.Concat(Files.Where(f => f.Active).SelectMany(f => f.Evidence)).ToArray());
 }

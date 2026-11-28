@@ -40,7 +40,7 @@ internal static class PilotPdf
                     throw new PilotReadException("page_pixel_limit");
                 return (int)Math.Ceiling(n * 150 / 72);
             }
-            return new PilotPdfPage(Raster(m.Groups[2].Value), Raster(m.Groups[3].Value), imagePixels[i] >= 100_000);
+            return new PilotPdfPage(Raster(m.Groups[2].Value), Raster(m.Groups[3].Value), imagePixels[i] > 0);
         }).ToArray();
     }
 }

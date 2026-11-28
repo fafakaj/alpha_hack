@@ -5837,7 +5837,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/mandates/00000000-0000-0000-0000-000000000000/renewals/{renewalId}",
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/mandates/00000000-0000-0000-0000-000000000000/renewals/00000000-0000-0000-0000-000000000000",
             "description": "",
             "body": {
               "mode": "raw",
@@ -5903,7 +5903,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/loans/00000000-0000-0000-0000-000000000000/plan-changes/{proposal}/sign",
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/loans/00000000-0000-0000-0000-000000000000/plan-changes/00000000-0000-0000-0000-000000000000/sign",
             "description": "",
             "body": {
               "mode": "raw",
@@ -6217,7 +6217,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/collection/00000000-0000-0000-0000-000000000000/sources/{sourceId}/remove",
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/collection/00000000-0000-0000-0000-000000000000/sources/00000000-0000-0000-0000-000000000000/remove",
             "description": "",
             "body": {
               "mode": "raw",
@@ -6246,7 +6246,7 @@
                 "value": "Bearer {{tokenCoffee}}"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/collection/00000000-0000-0000-0000-000000000000/sources/{sourceId}",
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/collection/00000000-0000-0000-0000-000000000000/sources/00000000-0000-0000-0000-000000000000",
             "description": ""
           },
           "event": [
@@ -6321,7 +6321,7 @@
                 "value": "Bearer {{agentToken}}"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/agent/collection/00000000-0000-0000-0000-000000000000/sources/{sourceId}",
+            "url": "{{baseUrl}}/api/v1/agent/collection/00000000-0000-0000-0000-000000000000/sources/00000000-0000-0000-0000-000000000000",
             "description": ""
           },
           "event": [

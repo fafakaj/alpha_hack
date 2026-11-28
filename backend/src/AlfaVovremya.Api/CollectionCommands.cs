@@ -10,6 +10,14 @@ namespace AlfaVovremya.Api;
 internal sealed record CollectionUpload(string Name, string Type, byte[] Bytes, string Hash);
 internal sealed record CollectionSubmission(int Version, CollectionInput Input, CollectionUpload? Upload, bool AllowExternalTerm)
 {
+    private Task<PilotDocumentReadResult>? parsed;
+
+    // A transaction retry may see a newer storage ETag. Reuse only the local result from this authorized request.
+    internal Task<PilotDocumentReadResult> ReadOnceAsync(IPilotDocumentReader reader, string inn, CancellationToken ct)
+    {
+        var file = Upload ?? throw new InvalidOperationException("Отсутствует файл для разбора");
+        return parsed ??= reader.ReadAsync(file.Name, file.Type, file.Bytes, inn, ct);
+    }
     public object Fingerprint => new { Input, AllowExternalTerm, name = Upload?.Name, type = Upload?.Type, hash = Upload?.Hash };
 
     public static async Task<CollectionSubmission> ReadAsync(HttpRequest request, CancellationToken ct)
@@ -57,11 +65,14 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
         var sourceId = new Guid(ids[..16]);
         var operationId = new Guid(ids[16..]);
         var input = request.Input;
+        CollectionAttachment? newAttachment = null;
         d.Apply(input, sourceId, now);
         if (input.Text is { } text && input.TermMonths == null && TermPassage().IsMatch(text))
         {
             var result = await router.RouteAsync(new(d.Id, request.Version, operationId, PilotModelTask.InterpretTerm,
                 [new(sourceId, text)], request.AllowExternalTerm && store.PermitsExternalTerms(d.CompanyInn)), ct);
+            if (result.Reason is "operation_pending" or "operation_conflict")
+                throw new StaleVersionException("Уточнение этой редакции уже обрабатывается. Обновите досье и повторите команду.");
             d.ModelRoute = result.Route.ToString();
             if (result.Candidate is { Months: >= 1 and <= 600 } candidate && candidate.SourceId == sourceId && candidate.Quote == text)
             {
@@ -74,7 +85,7 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
         if (request.Upload is { } upload)
         {
             // A retry with another filename is a receipt, not a second document or a new material change.
-            if (d.Files.Any(f => f.Hash == upload.Hash))
+            if (d.Files.Any(f => f.Active && f.Hash == upload.Hash))
             {
                 if (d.Changes.Count == 0)
                 {
@@ -85,19 +96,27 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
             else
             {
                 var today = MoscowDay(now);
-                var batch = d.Files.Where(f => MoscowDay(f.At) == today).ToList();
-                if (batch.Count >= 10 || batch.Sum(f => f.Size) + upload.Bytes.Length > 25 * 1024 * 1024)
+                var batch = d.Files.Where(f => MoscowDay(f.At) == today).DistinctBy(f => f.Hash).ToList();
+                if (batch.All(f => f.Hash != upload.Hash) && (batch.Count >= 10 || batch.Sum(f => f.Size) + upload.Bytes.Length > 25 * 1024 * 1024))
                     throw new DomainException("Дневной лимит вложений по досье исчерпан");
-                var read = await reader.ReadAsync(upload.Name, upload.Type, upload.Bytes, d.CompanyInn, ct);
-                var fileId = Guid.NewGuid();
+                var read = await request.ReadOnceAsync(reader, d.CompanyInn, ct);
+                var fileId = new Guid(Convert.FromHexString(CollectionStore.Hash(new { d.Id, key, upload.Hash }))[..16]);
                 var attachment = CollectionDocuments.FromReader(read, d.CompanyInn, upload.Hash, fileId, upload.Name, upload.Bytes.Length, now);
-                if (attachment.Document.Role != "unknown")
-                    foreach (var old in d.Files.Where(f => f.Active && f.Document.Role == attachment.Document.Role)) old.Active = false;
+                foreach (var role in new[] { "invoice", "contract" }.Where(role => attachment.ForRole(role) != null))
+                    foreach (var old in d.Files.Where(f => f.Active && f.ForRole(role) != null)) old.Active = false;
                 using var stream = new MemoryStream(upload.Bytes, writable: false);
                 await files.AddAsync(d.Id, fileId, stream, upload.Type, ct);
                 d.Files.Add(attachment);
+                newAttachment = attachment;
                 d.Changes.Add("Получен файл: " + upload.Name);
             }
+        }
+        if (d.ReturnQuestion != null && d.ReturnField is { } field &&
+            (d.Statements.Any(s => s.SourceId == sourceId && s.Field == field) ||
+             newAttachment?.ForRole(field)?.Document.Status == "complete"))
+        {
+            d.ReturnField = null;
+            d.ReturnQuestion = null;
         }
         d.Evaluate(now, store.AutoQuestions);
     }
@@ -116,10 +135,11 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
         d.ConfirmedVersion = d.Version - 1;
         d.Shared = true;
         d.Status = "queued";
+        if (d.ChangesAfterReturn is { } changes) d.Changes = [.. changes];
         d.Changes.Add("Клиент подтвердил условия и передачу агенту");
     }
 
-    internal static void Decision(CollectionDossier d, string? decision, string? question, DateTimeOffset now)
+    internal static void Decision(CollectionDossier d, string? decision, string? question, DateTimeOffset now, string? field = null)
     {
         if (d.Status != "queued" || !d.Shared || d.ConfirmedVersion == null) throw CollectionStore.Stale();
         switch (decision)
@@ -131,6 +151,10 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
             case "return" when question?.Trim() is { Length: > 0 and <= 400 } q && !q.Any(char.IsControl) &&
                 q.Count(c => c == '?') <= 1:
                 d.Status = "returned";
+                d.ReturnField = field ?? (q.Contains("срок", StringComparison.OrdinalIgnoreCase) ? "termMonths" : null);
+                if (d.ReturnField is not ("termMonths" or "contributionAmount" or "requestedAmount" or "invoice" or "contract"))
+                    throw new DomainException("Выберите поле или документ для уточнения");
+                d.ChangesAfterReturn = [];
                 d.ReturnQuestion = q;
                 d.OpenItems = [q];
                 d.Deliver(q, now);

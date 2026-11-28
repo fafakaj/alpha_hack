@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AlfaVovremya.Api;
 
-internal sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvider clock, ILogger<CollectionReminders> log) : BackgroundService
+public sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvider clock, ILogger<CollectionReminders> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -19,7 +19,7 @@ internal sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvi
         }
     }
 
-    internal async Task TickAsync(CancellationToken ct)
+    public async Task TickAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<CollectionStore>();
@@ -39,7 +39,7 @@ internal sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvi
                             var now = clock.GetUtcNow();
                             if (!fresh.AutoQuestions || d.ReminderDelivered || d.Status != "collecting" ||
                                 d.PromiseContractOn is not { } due || CollectionCommands.MoscowDay(now) <= due ||
-                                d.Files.Any(f => f.Active && f.Document is { Role: "contract", Status: "complete" })) throw CollectionStore.Stale();
+                                d.Files.Any(f => f.Active && f.ForRole("contract")?.Document.Status == "complete")) throw CollectionStore.Stale();
                             d.Deliver("Вы обещали договор поставки. Прикрепите его, когда он будет готов.", now);
                             d.ReminderDelivered = true;
                             d.Changes.Add("Доставлено напоминание о договоре");

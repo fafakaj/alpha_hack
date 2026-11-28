@@ -16,7 +16,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out/api ./
-RUN install -d -m 0700 -o "$APP_UID" /var/lib/credit-pilot
+RUN install -d -m 0700 -o "$APP_UID" /var/lib/credit-pilot /var/lib/credit-pilot-witness
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_gcServer=0
 EXPOSE 8080
