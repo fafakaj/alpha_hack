@@ -21,6 +21,7 @@ export function Applications() {
         <Typography.Title tag="h1" view="medium">
           Мои заявки
         </Typography.Title>
+        <Link to="/app/collection">Подготовить досье с помощником</Link>
       </div>
       <div className="card table-scroll">
         {mine.length === 0 ? (

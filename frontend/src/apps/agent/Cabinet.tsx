@@ -208,6 +208,7 @@ export function Home({ data }: { data: Portfolio }) {
       </div>
       <section className="card">
         <h2>Требуют действия</h2>
+        <Link to="/agent/collections">Досье на проверку</Link>
         {data.tasks.length ? (
           <ul className="agent-list">
             {data.tasks.map((t) => (

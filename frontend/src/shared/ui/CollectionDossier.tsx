@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { requestId } from '../api/requestId';
+import { formatMoment, monthsWord } from '../domain/money';
+import './collection.css';
+
+const states = {
+  collecting: 'Сбор документов', requirementsReview: 'Уточняем требования',
+  awaitingConfirmation: 'Проверьте условия', queued: 'На проверке агента',
+  returned: 'Агент задал вопрос', accepted: 'Комплект подтверждён агентом',
+} as const;
+export interface Dossier {
+  id: string; companyInn: string; version: number; status: keyof typeof states; ruleVersion: string;
+  requestedAmount: number | null; price: number | null; contributionAmount: number | null;
+  difference: number | null; termMonths: number | null;
+  modelRoute?: string | null;
+  openItems: string[]; changes: string[];
+  inbox: { id: string; text: string; at: string }[];
+  evidence: { field: string; value: string; sourceId: string; page: number | null; quote: string }[];
+  documents: { sourceId: string; name: string; role: string; status: string;
+    pages?: { page: number; method: string; issue: string | null }[] }[];
+  registry?: { inn: string; name: string; ogrn: string; okved: string; source: string; at: string } | null;
+  messages?: { id: string; text: string; at: string }[];
+}
+const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
+const rubles = (value: number | null) => value == null ? 'Пока неизвестно' : money.format(value);
+const labels: Record<string, string> = {
+  buyer_inn: 'ИНН покупателя', buyer_name: 'Покупатель', asset: 'Предмет сделки',
+  currency: 'Валюта', invoice_total_minor: 'Сумма счёта', contract_price_minor: 'Цена договора',
+  requestedAmount: 'Сумма кредита', termMonths: 'Срок', contributionAmount: 'Собственные средства',
+};
+const documentStates: Record<string, string> = {
+  complete: 'Проверен', partial: 'Нужна проверка', rejected: 'Требуется замена',
+};
+
+export function DossierList({ rows, base, empty }: { rows: Dossier[]; base: string; empty: string }) {
+  if (!rows.length) return <p>{empty}</p>;
+  return <ul className="agent-list">{rows.map(row => <li key={row.id}>
+    <Link to={base + '/' + row.id}>ИНН {row.companyInn} · досье {row.id.slice(0, 8)}</Link>
+    <span>{states[row.status]} · редакция {row.version}</span>
+  </li>)}</ul>;
+}
+
+export function DossierDetails({ row, download }: { row: Dossier; download(id: string): Promise<Blob> }) {
+  const [error, setError] = useState('');
+  async function original(id: string, name: string) {
+    setError('');
+    try {
+      const url = URL.createObjectURL(await download(id));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) { setError((err as Error).message); }
+  }
+  return <>
+    <section className="card">
+      <h2>{states[row.status]}</h2>
+      <p>ИНН {row.companyInn} · редакция {row.version} · {row.ruleVersion}</p>
+      {row.modelRoute && <p>Разбор срока: {({ Rules: 'правила', LocalQwen: 'локальная Qwen', RouterAi: 'RouterAI' } as Record<string, string>)[row.modelRoute] ?? row.modelRoute}</p>}
+      {row.registry && <details><summary>{row.registry.name}</summary>
+        <p>ОГРН {row.registry.ogrn} · ОКВЭД {row.registry.okved}</p>
+        <p>{row.registry.source} · {formatMoment(row.registry.at)}</p>
+      </details>}
+      <dl className="collection-terms">
+        <div><dt>Сумма кредита</dt><dd>{rubles(row.requestedAmount)}</dd></div>
+        <div><dt>Цена покупки</dt><dd>{rubles(row.price)}</dd></div>
+        <div><dt>Разница</dt><dd>{rubles(row.difference)}</dd></div>
+        <div><dt>Собственные средства со слов клиента</dt><dd>{rubles(row.contributionAmount)}</dd></div>
+        <div><dt>Срок</dt><dd>{row.termMonths == null ? 'Пока неизвестно' : row.termMonths + ' ' + monthsWord(row.termMonths)}</dd></div>
+      </dl>
+      {row.openItems.length > 0 && <><h3>Что осталось уточнить</h3><ul>{row.openItems.map(item => <li key={item}>{item}</li>)}</ul></>}
+      {row.changes.length > 0 && <><h3>Изменения редакции</h3><ul>{row.changes.map(item => <li key={item}>{item}</li>)}</ul></>}
+    </section>
+    {row.messages && row.messages.length > 0 && <details className="card"><summary>Сообщения клиента</summary>
+      {row.messages.map(message => <p key={message.id}><time dateTime={message.at}>{formatMoment(message.at)}</time> · {message.text}</p>)}
+    </details>}
+    {row.inbox.length > 0 && <section className="card"><h2>Вопросы помощника</h2>
+      <ol>{row.inbox.map(msg => <li key={msg.id}><time dateTime={msg.at}>{formatMoment(msg.at)}</time> · {msg.text}</li>)}</ol>
+    </section>}
+    {(row.documents.length > 0 || row.evidence.length > 0) && <section className="card">
+      <h2>Документы и основания</h2>
+      {row.documents.map(doc => <p key={doc.sourceId}>
+        <button type="button" className="link-btn" onClick={() => void original(doc.sourceId, doc.name)}>{doc.name}</button>
+        {' · '}{documentStates[doc.status] ?? doc.status}
+      </p>)}
+      {row.evidence.map((fact, i) => <details key={fact.sourceId + ':' + i}>
+        <summary>{labels[fact.field] ?? fact.field} · {fact.field.endsWith('_minor') ? money.format(Number(fact.value) / 100) : fact.value}</summary>
+        <p>{row.documents.find(doc => doc.sourceId === fact.sourceId)?.name ?? 'Сообщение клиента'}{fact.page ? ' · стр. ' + fact.page : ''}</p>
+        <blockquote>{fact.quote}</blockquote>
+      </details>)}
+      {error && <p role="alert">{error}</p>}
+    </section>}
+  </>;
+}
+
+/** Keep the key when a response is lost. A field change starts a new command. */
+export function CommandForm({ children, label, submit, refresh }: {
+  children?: ReactNode; label: string; submit(data: FormData, key: string): Promise<void>; refresh(): void;
+}) {
+  const key = useRef<string | null>(null);
+  const active = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (active.current) return;
+    const form = event.currentTarget;
+    active.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await submit(new FormData(form), key.current ??= requestId());
+      key.current = null;
+      form.reset();
+      refresh();
+    } catch (err) {
+      setError((err as Error).message);
+      if ([401, 403, 404, 409].includes((err as { status?: number }).status ?? 0)) refresh();
+    } finally { active.current = false; setBusy(false); }
+  }
+  return <form onSubmit={send} onChange={() => { key.current = null; }} className="collection-form">
+    <fieldset disabled={busy}>{children}<button className="primary" type="submit">{label}</button></fieldset>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
+/** Refresh the current view on focus. Drop protected data after access expires. */
+export function useDossierRead<T>(path: string, read: (path: string) => Promise<T>) {
+  const [state, setState] = useState<{ path: string; data?: T; error?: string }>();
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion(v => v + 1), []);
+  useEffect(() => {
+    let current = true;
+    read(path).then(data => { if (current) setState({ path, data }); })
+      .catch(err => { if (current) setState({ path, error: (err as Error).message }); });
+    const timer = window.setTimeout(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => { current = false; window.clearTimeout(timer); window.removeEventListener('focus', refresh); };
+  }, [path, read, refresh, version]);
+  return { ...(state?.path === path ? state : undefined), refresh };
+}

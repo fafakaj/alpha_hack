@@ -20,6 +20,8 @@ x-backend-env: &backend-env
   Logging__MaskedJson: "true"
   Otel__Endpoint: ${OTEL_ENDPOINT:-}
   Ai__MaxAutonomy: ${AI_MAX_AUTONOMY:-3}
+  Collection__Enabled: ${CREDIT_COLLECTION_ENABLED:-${VITE_DEMO:-true}}
+  Collection__AutoQuestions: ${CREDIT_AUTO_QUESTIONS:-true}
 
 x-backend: &backend
   networks: [data, integration]

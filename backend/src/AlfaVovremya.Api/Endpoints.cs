@@ -66,6 +66,7 @@ public static class Endpoints
     public static void MapApi(this WebApplication app, HostSurfaces surfaces)
     {
         var api = app.MapGroup("/api/v1");
+        api.MapCollection(surfaces);
         if (surfaces.Client) MapClientApi(api);
         if (surfaces.Agent) api.MapAgentApi();
         if (surfaces.Bank) MapBankApi(api);

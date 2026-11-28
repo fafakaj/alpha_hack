@@ -23,6 +23,28 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.CollectionRevision", b =>
+                {
+                    b.Property<Guid>("DossierId").HasColumnType("uuid");
+                    b.Property<int>("Revision").HasColumnType("integer");
+                    b.Property<string>("Actor").IsRequired().HasColumnType("text");
+                    b.Property<string>("AgentId").IsRequired().HasColumnType("text");
+                    b.Property<DateTimeOffset>("At").HasColumnType("timestamp with time zone");
+                    b.Property<string>("CompanyInn").IsRequired().HasColumnType("text");
+                    b.Property<string>("Fingerprint").IsRequired().HasColumnType("text");
+                    b.Property<Guid>("MandateId").HasColumnType("uuid");
+                    b.Property<string>("OperationKey").IsRequired().HasColumnType("text");
+                    b.Property<DateTimeOffset?>("ReminderAt").HasColumnType("timestamp with time zone");
+                    b.Property<string>("Snapshot").IsRequired().HasColumnType("text");
+                    b.Property<string>("Status").IsRequired().HasColumnType("text");
+                    b.HasKey("DossierId", "Revision");
+                    b.HasIndex("ReminderAt");
+                    b.HasIndex("Actor", "OperationKey").IsUnique();
+                    b.HasIndex("AgentId", "Status");
+                    b.HasIndex("CompanyInn", "DossierId");
+                    b.ToTable("collection_revisions");
+                });
+
             modelBuilder.HasSequence("application_number_seq")
                 .StartsAt(1001L);
 

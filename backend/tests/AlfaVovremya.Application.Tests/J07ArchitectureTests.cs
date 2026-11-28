@@ -8,7 +8,7 @@ public class J07ArchitectureTests
 {
     private static readonly string Src = FindSrc();
 
-    private static readonly string[] Modules = ["Agents", "Ai", "Applications", "Autonomy", "Companies", "DraftChecks", "Feed", "Lending", "Metrics", "Notifications", "Offers", "Pipeline", "Recommendations"];
+    private static readonly string[] Modules = ["Agents", "Ai", "Applications", "Autonomy", "Collection", "Companies", "DraftChecks", "Feed", "Lending", "Metrics", "Notifications", "Offers", "Pipeline", "Recommendations"];
 
     /// <summary>Чьими хранилищами кто пользуется. Своим — всегда можно.</summary>
     private static readonly Dictionary<string, string[]> ForeignPorts = new()
