@@ -175,11 +175,6 @@ function BalancePlot({ data }: { data: CashflowForecast }) {
         )}
         <rect x={PAD.left} y={0} width={W - PAD.left - PAD.right} height={H} fill="transparent" />
       </svg>
-      {low && (
-        <p className="chart-low">
-          Минимум прогноза: <b className={low.balance < 0 ? 'neg' : undefined}>{formatRubShort(low.balance)}</b>, {dayMonth(low.date)}
-        </p>
-      )}
       {hp && hover !== null && (
         <div className="tip" aria-hidden="true" style={{ left: `${Math.min(80, Math.max(20, (x(hover) / W) * 100))}%`, top: `${(y(hp.balance) / H) * 100}%` }}>
           <b>{dayMonth(hp.date)}</b> · {hp.forecast ? 'прогноз' : 'факт'}

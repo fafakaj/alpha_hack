@@ -299,9 +299,6 @@ textarea:disabled {
   margin: 6px 0 0;
   font-size: 14px;
 }
-.chart-low .neg {
-  color: var(--accent-text);
-}
 .chart .tip {
   position: absolute;
   pointer-events: none;

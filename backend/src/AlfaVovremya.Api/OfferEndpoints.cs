@@ -115,7 +115,7 @@ public static class OfferEndpoints
             })
             .Problems(BadRequest, Unavailable).WithSummary("Пересчитать предложения: компания или все демо-компании. Почему нет — в ответе");
         act.MapPost("/{id:guid}/send", async (Guid id, ClaimsPrincipal user, OfferService s, CancellationToken ct) => ManagerOfferDto.From(await s.SendAsync(id, Manager(user), ct)))
-            .WithSummary("Показать клиенту. Не больше двух за 30 дней; контрольной группе — нельзя");
+            .WithSummary("Показать клиенту. Не больше пяти за 30 дней; контрольной группе — нельзя");
         act.MapPost("/{id:guid}/withdraw", async (Guid id, OfferService s, CancellationToken ct) => ManagerOfferDto.From(await s.WithdrawAsync(id, ct)))
             .WithSummary("Отозвать");
         act.MapPost("/{id:guid}/assign", async (Guid id, AssignOfferRequest r, ClaimsPrincipal user, OfferService s, CancellationToken ct) => ManagerOfferDto.From(await s.AssignAsync(id, r.AgentId, Manager(user), ct)))

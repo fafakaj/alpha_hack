@@ -17,6 +17,7 @@ import { AnimatedNumber, useFlip } from '../../shared/ui/Motion';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { useFeed, type FeedItem } from '../../shared/domain/feed';
 import { formatDate, formatRubShort } from '../../shared/domain/money';
+import { isFinalStatus } from '../../shared/domain/status';
 import { productById } from '../../shared/domain/products';
 import { INDUSTRY_LABEL } from '../../shared/domain/types';
 import { WELCOME_KEY, useStore } from '../../shared/state/store';
@@ -49,6 +50,7 @@ export function Home() {
   const { applications } = useStore();
   const navigate = useNavigate();
   const mine = applications.filter((a) => a.companyInn === persona.company.inn);
+  const active = mine.filter((a) => !isFinalStatus(a.status));
   // Лента собирается на сервере; перечитываем её, когда меняются заявки (статус, новая заявка)
   const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join());
   const items = feed.items ?? [];
@@ -225,9 +227,6 @@ export function Home() {
             <div style={{ marginTop: 12 }}>
               {forecast ? <CashflowChart data={forecast} /> : <div className="chart-placeholder" aria-busy="true" />}
             </div>
-            <p className="small muted" style={{ margin: '8px 0 0' }}>
-              Сплошная линия — факт по выписке, пунктир — прогноз по сезонности и регулярным платежам. Точка — худший день прогноза, та же цифра, что в блоке «Прогноз денег». Платежи дня — по нажатию на график или стрелками с клавиатуры.
-            </p>
           </div>
 
           <div className="card">
@@ -237,11 +236,11 @@ export function Home() {
                 Новая заявка
               </Link>
             </div>
-            {mine.length === 0 ? (
-              <p className="muted small">Пока нет заявок. Подберите продукт или откройте калькулятор.</p>
+            {active.length === 0 ? (
+              <p className="muted small">Активных заявок нет. Подберите продукт или откройте калькулятор.</p>
             ) : (
               <div className="stack" style={{ gap: 10, marginTop: 10 }}>
-                {mine.map((a) => (
+                {active.map((a) => (
                   <Link key={a.id} to={`/app/applications/${a.id}`} className="row between" style={{ textDecoration: 'none' }}>
                     <span>
                       <b>{productById(a.productId).name}</b>

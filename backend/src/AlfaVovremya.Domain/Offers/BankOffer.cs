@@ -43,7 +43,7 @@ public enum OfferChannel
 /// <summary>Правила предложений. Всё здесь — ДОПУЩЕНИЯ прототипа (docs/jury-spec.md, J1).</summary>
 public static class OfferPolicy
 {
-    public const int ValidDays = 30, DismissedPauseDays = 60, MaxSentPer30Days = 2, LimitExpiringDays = 60, GapHorizonDays = 30;
+    public const int ValidDays = 30, DismissedPauseDays = 60, MaxSentPer30Days = 5, LimitExpiringDays = 60, GapHorizonDays = 30;
     public const decimal RevenueGrowth = 1.15m;
 
     /// <summary>До этого числа наблюдений в группе эффект не показываем: «данных мало».</summary>

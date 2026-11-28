@@ -269,14 +269,32 @@ public sealed class J01OfferTests(PostgresFixture postgres)
         await PostAsync(client, $"/companies/{Coffee}/offers/{overdraft}/dismiss", new { reason = "Не нужно сейчас" });
         Assert.Contains("Клиент закрыл предложение", await SkipsAsync(), StringComparison.Ordinal);
 
-        // Не больше двух отправок за 30 дней: одна уже была
-        var others = (await GetAsync(manager, "/backoffice/offers")).EnumerateArray().Where(o => o.GetProperty("companyInn").GetString() == Coffee && o.GetProperty("status").GetString() == "NEW").Select(o => o.GetProperty("id").GetGuid()).ToList();
-        if (others.Count > 0) await PostAsync(manager, $"/backoffice/offers/{others[0]}/send");
-        if (others.Count > 1) await PostAsync(manager, $"/backoffice/offers/{others[1]}/send", expected: HttpStatusCode.UnprocessableEntity);
-
         await SendAsync(client, HttpMethod.Put, $"/companies/{Coffee}/offer-preferences", new { enabled = false, softBureau = false });
         Assert.Contains("отключил", await SkipsAsync(), StringComparison.Ordinal);
         Assert.Empty((await GetAsync(client, $"/companies/{Coffee}/offers")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task J1_R5_allows_five_offers_per_company_in_30_days()
+    {
+        await using var api = await ApiAsync();
+        using var manager = await StaffAsync(api, "manager");
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            await PostAsync(manager, "/backoffice/offers/scan", new { inn = Coffee });
+            var offer = await FirstAsync(manager, Coffee, "OVERDRAFT");
+            var path = $"/backoffice/offers/{offer.GetProperty("id").GetGuid()}";
+            if (attempt == 6)
+            {
+                var error = await PostAsync(manager, path + "/send", expected: HttpStatusCode.UnprocessableEntity);
+                Assert.Contains("5 предложений за 30 дней", error.ToString(), StringComparison.Ordinal);
+            }
+            else
+            {
+                await PostAsync(manager, path + "/send");
+                await PostAsync(manager, path + "/withdraw");
+            }
+        }
     }
 
     [Fact]

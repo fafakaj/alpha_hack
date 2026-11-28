@@ -261,7 +261,7 @@ public sealed class OfferService(
         var now = clock.GetUtcNow();
         if (await offers.FindPreferenceAsync(inn, ct) is { Enabled: false }) throw new DomainException("Клиент отключил предложения");
         if ((await offers.ListByCompanyAsync(inn, ct)).Count(o => o.SentAt > now.AddDays(-30)) >= OfferPolicy.MaxSentPer30Days)
-            throw new DomainException($"Клиент уже получил {OfferPolicy.MaxSentPer30Days} предложения за 30 дней");
+            throw new DomainException($"Клиент уже получил {OfferPolicy.MaxSentPer30Days} предложений за 30 дней");
     }
 
     private async Task<BankOffer> OwnAsync(string inn, Guid id, CancellationToken ct)

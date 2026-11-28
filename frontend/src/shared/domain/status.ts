@@ -24,6 +24,10 @@ export function canMove(from: AppStatus, to: AppStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }
 
+export function isFinalStatus(status: AppStatus): boolean {
+  return TRANSITIONS[status].length === 0;
+}
+
 export function assertCanMove(from: AppStatus, to: AppStatus): void {
   if (!canMove(from, to)) throw new Error(`Недопустимый переход ${from} → ${to}`);
 }
