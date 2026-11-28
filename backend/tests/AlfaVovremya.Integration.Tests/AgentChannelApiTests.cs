@@ -395,6 +395,8 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
             form.Add(file, "file", "тест.pdf");
             request.Content = form;
         }
+        else if (url.EndsWith("/contact", StringComparison.Ordinal))
+            request.Content = JsonContent.Create(new { expectedUpdate = DateTimeOffset.UnixEpoch, agreement = (object?)null });
         else if (url.EndsWith("/impressions", StringComparison.Ordinal))
             request.Content = JsonContent.Create(new { impressionId = Guid.NewGuid() });
         else if (url.EndsWith("/renewals", StringComparison.Ordinal))
