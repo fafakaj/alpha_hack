@@ -65,14 +65,16 @@ export function usePolled<T>(key: string, load: () => Promise<T>, everyMs = 4000
 }
 
 export function LoanProgress({ loan }: { loan: LoanDto }) {
-  const share = loan.paymentsTotal ? loan.paymentsPaid / loan.paymentsTotal : 0;
+  if (!loan.paymentsTotal) return null;
+  const share = loan.paymentsPaid / loan.paymentsTotal;
+  const label = `Погашено платежей по графику: ${loan.paymentsPaid} из ${loan.paymentsTotal}`;
   return (
     <div className="loan-progress">
-      <div className="loan-bar" role="img" aria-label={`Внесено платежей: ${loan.paymentsPaid} из ${loan.paymentsTotal}`}>
+      <div className="loan-bar" role="img" aria-label={label}>
         <span style={{ width: `${share * 100}%` }} />
       </div>
       <span className="small muted">
-        Внесено платежей: {loan.paymentsPaid} из {loan.paymentsTotal}
+        {label}
       </span>
     </div>
   );
