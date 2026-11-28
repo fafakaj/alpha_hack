@@ -1,0 +1,59 @@
+# Стенд без демо. Закрытый env-файл создаёт deploy/storage/create-policy.py --release.
+x-data-env: &data-env
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=alfa;Username=alfa;Password=${RELEASE_DB_PASSWORD:?missing release DB password};Maximum Pool Size=${DB_POOL_SIZE:-8}
+  Documents__Store: s3
+  Documents__AccessKey: ${STORAGE_ACCESS_KEY:?missing storage access key}
+  Documents__SecretKey: ${STORAGE_SECRET_KEY:?missing storage secret}
+  Demo__Seed: "false"
+x-api-env: &api-env
+  <<: *data-env
+  Demo__AllowReset: "false"
+  Demo__AllowStatement: "false"
+  Demo__AllowTimeTravel: "false"
+  ClientAuth__DemoPassword: ""
+  Agents__Users__0__Password: ${RELEASE_AGENT_PASSWORD:?missing agent password}
+  Agents__Users__1__Password: ${RELEASE_AGENT2_PASSWORD:?missing second agent password}
+  Backoffice__Users__0__Password: ${RELEASE_ANALYST_PASSWORD:?missing analyst password}
+  Backoffice__Users__1__Password: ${RELEASE_ANALYST2_PASSWORD:?missing second analyst password}
+  Backoffice__Users__2__Password: ${RELEASE_MARKETING_PASSWORD:?missing marketing password}
+  Backoffice__Users__3__Password: ${RELEASE_MANAGER_PASSWORD:?missing manager password}
+x-gateway-build: &gateway-build
+  args:
+    VITE_CLIENT_DEMO_PASSWORD: ""
+    VITE_DEMO: "false"
+    VITE_DEMO_CONTROLS: "false"
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${RELEASE_DB_PASSWORD:?missing release DB password}
+  storage:
+    volumes:
+      - ${STORAGE_POLICY_FILE:?missing storage policy}:/etc/seaweedfs/s3.json:ro
+  mock-external:
+    environment:
+      Seed__Synthesize: "false"
+    volumes:
+      - ./deploy/storage/no-personas.json:/app/seed/personas.json:ro
+  migrator:
+    environment: *data-env
+  worker:
+    environment: *data-env
+  jobs:
+    environment: *data-env
+  api:
+    environment: *api-env
+  api-client:
+    environment: *api-env
+  api-agent:
+    environment: *api-env
+  api-bank:
+    environment: *api-env
+  gateway-public:
+    build: *gateway-build
+  gateway-bank:
+    build: *gateway-build
+  gateway-integration:
+    build: *gateway-build
+  grafana:
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${RELEASE_GRAFANA_PASSWORD:?missing Grafana password}

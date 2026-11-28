@@ -79,13 +79,21 @@ docker compose up -d --build --wait && {
 
 ### Сервер с HTTPS
 
-Задайте `VITE_PUBLIC_URL` и `VITE_BANK_URL` с протоколом и внешним портом. В `PUBLIC_TLS_DIR` и `BANK_TLS_DIR` положите `fullchain.pem` и `privkey.pem`, доступные uid 101. Адреса привязки задают `WEB_BIND` и `BANK_BIND`, сети команды и жюри для банковского входа перечисляются через запятую в `BANK_ALLOW_CIDRS`. Стек поднимается так:
+Задайте в `.env` значения `VITE_PUBLIC_URL` и `VITE_BANK_URL` с протоколом и внешним портом. В `PUBLIC_TLS_DIR` и `BANK_TLS_DIR` положите `fullchain.pem` и `privkey.pem`, доступные uid 101. Адреса привязки задают `WEB_BIND` и `BANK_BIND`, сети команды и жюри для банковского входа перечисляются через запятую в `BANK_ALLOW_CIDRS`.
+
+Для новой установки создайте политику S3 и закрытый env-файл. Выполните команды из корня проекта. Для существующей установки задайте `PRIVATE_ENV` путём к её сохранённому файлу. При обновлении используйте ту же политику и ключи.
 
 ```bash
-docker compose -f docker-compose.yml -f deploy/compose.tls.yml up -d --build
+install -d -m 0700 "$HOME/.config/alfa"
+PRIVATE_ENV=$(python3 deploy/storage/create-policy.py "$HOME/.config/alfa")
+dc=(docker compose --env-file .env --env-file "$PRIVATE_ENV" -f docker-compose.yml -f deploy/compose.tls.yml)
+"${dc[@]}" config -q
+"${dc[@]}" up -d --build
 ```
 
 HTTP перенаправляет на HTTPS. Банковский вход по умолчанию слушает только localhost.
+
+Для установки без демо используйте [закрытую конфигурацию и порядок обновления](docs/operations.md#установка-без-демо).
 
 Банковский кабинет можно открыть и через SSH-туннель. Добавьте после TLS файл `-f deploy/compose.bank-ssh.yml` и создайте на сервере каталог `install -d -m 0700 -o 101 -g 101 /srv/alfa-tls/bank-tunnel`. На своём компьютере выполните `ssh -NT -L 127.0.0.1:3001:/srv/alfa-tls/bank-tunnel/bank.sock пользователь@сервер`, и кабинет откроется на `http://localhost:3001/backoffice/`. Пользователю SSH нужен доступ к сокету. Чтобы демо-панель вела в этот кабинет, задайте `VITE_BANK_URL=http://localhost:3001` и отдельно `BANK_TLS_ORIGIN` с банковским HTTPS-адресом.
 

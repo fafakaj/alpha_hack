@@ -75,7 +75,7 @@ export function BackofficeLoan() {
           <SignalList signals={loan.signals} />
           <LoanProgress loan={loan} />
         </section>
-        {actionOf(availableActions, 'ADVANCE')?.allowed && <TimeTravel key={loan.id} loan={loan} inn={data.companyInn} reload={reload} />}
+        {import.meta.env.VITE_DEMO !== 'false' && actionOf(availableActions, 'ADVANCE')?.allowed && <TimeTravel key={loan.id} loan={loan} inn={data.companyInn} reload={reload} />}
       </div>
       <RestructuringDecision data={data} onDone={set} />
       <TrancheDecision data={data} onDone={set} />

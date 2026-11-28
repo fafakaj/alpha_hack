@@ -266,7 +266,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
     let active = true;
     setDemoInn(undefined);
     setDemoError('');
-    if (needsStatement) {
+    if (needsStatement && import.meta.env.VITE_DEMO !== 'false') {
       void api.clientCapabilities(app.companyInn).then(flags => {
         if (active && flags.demoStatement) setDemoInn(app.companyInn);
       }).catch(() => undefined);

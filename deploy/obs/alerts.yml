@@ -31,7 +31,7 @@ groups:
         labels: { severity: warn }
         annotations: { summary: "Хранилище документов недоступно", runbook: "docs/observability.md#storagedown" }
       - alert: ApiDown
-        expr: up{job="alfa"} == 0
+        expr: up{job=~"alfa|alfa-role"} == 0
         for: 1m
         labels: { severity: page }
-        annotations: { summary: "API не отвечает на /metrics", runbook: "docs/observability.md#apidown" }
+        annotations: { summary: "API {{ $labels.instance }} недоступен для Prometheus", runbook: "docs/observability.md#apidown" }

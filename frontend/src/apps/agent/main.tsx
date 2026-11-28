@@ -101,9 +101,9 @@ function Login({ onLogin }: { onLogin(): void }) {
             {busy && <span className="btn-spin" aria-hidden="true" />}
             {busy ? 'Входим…' : 'Войти'}
           </button>
-          <p className="agent-demo-hint">
+          {import.meta.env.VITE_DEMO !== 'false' && <p className="agent-demo-hint">
             Демо-стенд: логин <b>sokolova</b> или <b>demin</b>, пароль <b>alfa-demo</b>.
-          </p>
+          </p>}
         </form>
       </div>
     </main>

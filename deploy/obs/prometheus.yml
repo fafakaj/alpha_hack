@@ -4,6 +4,9 @@ scrape_configs:
   - job_name: alfa
     metrics_path: /metrics
     static_configs: [{ targets: ["api:8080"] }]
+  - job_name: alfa-role
+    metrics_path: /health/ready/prometheus
+    static_configs: [{ targets: ["api-client:8080", "api-agent:8080", "api-bank:8080"] }]
   # Свои у worker — только предохранители: источники вызывает он. Остальное — из базы, его отдаёт api
   - job_name: alfa-worker
     metrics_path: /metrics

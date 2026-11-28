@@ -3,7 +3,7 @@ import { requestId } from '../api/requestId';
 // Локально храним «сессию» (какая компания зашла); токен кабинета компании — в api/client.ts.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, clearClientSession, BANK_AUTH_EVENT, CLIENT_AUTH_EVENT, hasBankToken, setActor, setBankToken, startClientSession, type SubmitInput, type UnderwriterTerms, type Verdict } from '../api/client';
-import { PERSONAS, personaById } from '../domain/personas';
+import { PERSONAS, demoPersonas, personaById } from '../domain/personas';
 import type { LoanApplication, Persona } from '../domain/types';
 
 export interface Session {
@@ -61,7 +61,7 @@ function loadSession(): Session | null {
       const p = session.registeredPersona;
       return p.id === session.personaId && p.company.inn === p.id && p.company.name ? session : null;
     }
-    return PERSONAS.some((p) => p.id === session.personaId) ? session : null;
+    return demoPersonas.some((p) => p.id === session.personaId) ? session : null;
   } catch {
     return null;
   }

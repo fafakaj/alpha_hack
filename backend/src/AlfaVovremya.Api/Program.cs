@@ -202,6 +202,17 @@ if (surfaces.Api)
 }
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+// Prometheus записывает up по HTTP-коду. Пустой набор метрик позволяет проверять каждую
+// роль, не пересчитывая для неё общий кредитный портфель и очереди из PostgreSQL.
+app.MapHealthChecks("/health/ready/prometheus", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = (context, _) =>
+    {
+        context.Response.ContentType = PrometheusText.ContentType;
+        return Task.CompletedTask;
+    }
+});
 // Метрики для Prometheus: очередь конвейера, dead letter, предохранители источников, решения по исходам.
 // Как /health — вне /api: nginx веб-контейнера проксирует только /api/, наружу метрики не попадают
 app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct) =>

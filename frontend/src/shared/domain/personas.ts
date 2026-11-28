@@ -116,6 +116,8 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
+export const demoPersonas = import.meta.env.VITE_DEMO === 'false' ? [] : PERSONAS;
+
 export function personaById(id: string): Persona {
   return PERSONAS.find((p) => p.id === id) ?? PERSONAS[0];
 }
