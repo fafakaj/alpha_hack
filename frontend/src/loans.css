@@ -284,6 +284,9 @@
 .offer-card {
   border-left: 4px solid #0b7a33;
 }
+.home-offer .offer-card {
+  border-left-color: var(--accent);
+}
 .table td [class*='status__component'] {
   white-space: nowrap;
 }
