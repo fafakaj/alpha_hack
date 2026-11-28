@@ -183,6 +183,8 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
             await using (var connection = new SqliteConnection(ConnectionString))
             {
                 await connection.OpenAsync(ct);
+                changed = await Migrations.CollectionDossiers.UpgradeSqliteAsync(connection, ct);
+                changed |= await Migrations.CollectionUploadWindows.UpgradeSqliteAsync(connection, ct);
                 foreach (var (table, column, type) in additions)
                 {
                     await using var command = connection.CreateCommand();

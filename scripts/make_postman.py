@@ -531,7 +531,10 @@ for path, operations in OPENAPI["paths"].items():
             continue
         short = path.removeprefix("/api/v1")
         target = re.sub(r"\{inn\}", "{{innCoffee}}", short)
-        target = re.sub(r"\{no\}", "2", re.sub(r"\{(id|rid|oid|documentId)\}", NO_ID, target))
+        target = target.replace("{no}", "2")
+        for param in operation.get("parameters", []):
+            if param["in"] == "path" and param.get("schema", {}).get("format") == "uuid":
+                target = target.replace("{" + param["name"] + "}", NO_ID)
         headers = None
         if target.startswith("/backoffice/") or target.startswith("/demo/income"):
             headers = {"Authorization": "Bearer {{managerToken}}" if "/offers" in target or "/campaigns" in target else "Bearer {{bankToken}}"}

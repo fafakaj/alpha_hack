@@ -56,7 +56,8 @@ def facts(with_tests: bool) -> dict[str, str]:
     status = re.search(r"enum ApplicationStatus\s*\{(.*?)\n\}", read(f"{domain}/Applications/ApplicationStatus.cs"), re.S).group(1)
     postman = read("docs/api/alfa-vovremya.postman_collection.json")
     packages = json.loads(read("frontend/package.json"))["dependencies"]
-    migrations = sorted((ROOT / "backend/src/AlfaVovremya.Infrastructure/Persistence/Migrations").glob("*_*.Designer.cs"))
+    folder = ROOT / "backend/src/AlfaVovremya.Infrastructure/Persistence/Migrations"
+    migrations = sorted(path for path in folder.glob("[0-9]*_*.cs") if not path.name.endswith(".Designer.cs"))
     result = {
         "api_methods": len([m for ops in api["paths"].values() for m in ops]),
         "api_schemas": len(api["components"]["schemas"]),
@@ -65,7 +66,7 @@ def facts(with_tests: bool) -> dict[str, str]:
         "postman_requests": postman.count('"request":'),
         "tables": len(set(re.findall(r'ToTable\("(\w+)"', snapshot))),
         "migrations": len(migrations),
-        "last_migration": migrations[-1].name.split("_", 1)[1].removesuffix(".Designer.cs"),
+        "last_migration": migrations[-1].name.split("_", 1)[1].removesuffix(".cs"),
         "containers": len(services) - ai,
         "containers_ai": ai,
         "statuses": len(re.findall(r"^\s*([A-Z]\w+),", status, re.M)),

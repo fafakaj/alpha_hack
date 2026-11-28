@@ -129,6 +129,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        CollectionUploadWindow.Configure(modelBuilder);
+        CollectionRevision.Configure(modelBuilder);
         DraftCheckStore.Configure(modelBuilder);
         var sqlite = Database.IsSqlite();
         if (!sqlite) modelBuilder.HasSequence<long>("application_number_seq").StartsAt(1001);

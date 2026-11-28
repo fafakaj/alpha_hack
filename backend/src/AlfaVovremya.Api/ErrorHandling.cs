@@ -23,6 +23,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
             DuplicateRequestException => (StatusCodes.Status409Conflict, "Такой запрос уже обрабатывается"),
             // Тело больше лимита: заявленный Content-Length или лимит Kestrel (RequestBodyLimit)
             BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => (StatusCodes.Status413PayloadTooLarge, "Слишком большой запрос"),
+            BadHttpRequestException { StatusCode: 429 } => (429, "Слишком много загрузок"),
+            BadHttpRequestException { StatusCode: 408 } => (408, "Истекло время загрузки"),
             BadHttpRequestException => (StatusCodes.Status400BadRequest, "Некорректный запрос"),
             _ => (StatusCodes.Status500InternalServerError, "Внутренняя ошибка"),
         };
@@ -30,6 +32,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError(exception, "Необработанная ошибка {Path}", context.Request.Path);
 
+        if (status == 429 && !context.Response.Headers.ContainsKey("Retry-After"))
+            context.Response.Headers.RetryAfter = "3";
         if (exception is DraftChecksPendingException) context.Response.Headers.RetryAfter = "2";
         context.Response.StatusCode = status;
         var details = new ProblemDetailsContext

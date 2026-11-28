@@ -1,0 +1,11 @@
+.collection-sections { display: grid; gap: 1rem; }
+.collection-form fieldset { display: grid; gap: .85rem; margin: 1rem 0; padding: 0; border: 0; }
+.collection-form label { display: block; }
+.collection-form label > :is(textarea, select, input:not([type="checkbox"])) { display: block; width: 100%; margin-top: .3rem; }
+.collection-form summary, .collection-sections details > summary { cursor: pointer; }
+.collection-form details label { margin-block: .65rem; }
+.collection-form button { justify-self: start; }
+.collection-terms { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.collection-terms dt { color: var(--muted); }
+.collection-terms dd { margin: .25rem 0 0; font-weight: 600; }
+.collection-sections blockquote { white-space: pre-wrap; overflow-wrap: anywhere; }

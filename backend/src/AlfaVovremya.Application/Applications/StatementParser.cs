@@ -13,7 +13,7 @@ namespace AlfaVovremya.Application.Applications;
 /// Проверки: выписка этой компании, период не меньше 3 месяцев и не старше 45 дней, итоги и остатки выписки сходятся
 /// с операциями. Выручка — без переводов со своих счетов и выдач кредитов.
 /// </summary>
-public sealed class StatementParser
+public sealed partial class StatementParser
 {
     public const string ClientBankHeader = "1CClientBankExchange";
 

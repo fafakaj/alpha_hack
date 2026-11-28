@@ -14,4 +14,7 @@
     <!-- Интеграционные тесты вызывают шаги worker-а (аренда, обработка пачки) напрямую -->
     <InternalsVisibleTo Include="AlfaVovremya.Integration.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Documents/decoder_sandbox.py" Link="decoder_sandbox.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

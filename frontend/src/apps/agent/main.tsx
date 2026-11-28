@@ -34,6 +34,7 @@ const Clients = lazy(() => import('./Cabinet').then(module => ({ default: module
 const Commissions = lazy(() => import('./Cabinet').then(module => ({ default: module.Commissions })));
 const Notifications = lazy(() => import('./Cabinet').then(module => ({ default: module.Notifications })));
 const DraftEditor = lazy(() => import('./ApplicationScreen').then(module => ({ default: module.DraftEditor })));
+const Collection = lazy(() => import('./Collection'));
 const ApplicationScreen = lazy(() => import('./ApplicationScreen').then(module => ({ default: module.ApplicationScreen })));
 
 export interface Portfolio {
@@ -234,6 +235,7 @@ function Cabinet() {
             <div key={pathname} className="route-in">
               <Routes>
               <Route path="/agent" element={<Home data={data} />} />
+              <Route path="/agent/collections/:id?" element={<Collection />} />
               <Route path="/agent/clients" element={<Clients data={data} refresh={refresh} />} />
               <Route path="/agent/clients/:inn" element={<Clients data={data} refresh={refresh} />} />
               <Route path="/agent/clients/:inn/new" element={<DraftEditor data={data} refresh={refresh} />} />

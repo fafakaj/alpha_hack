@@ -353,6 +353,8 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
 
     private static readonly (string Method, string Path)[] AgentMethods =
     [
+        ("GET", "collection"), ("GET", "collection/{0}"), ("GET", "collection/{0}/sources/{0}"),
+        ("POST", "collection/{0}/decisions"), ("PUT", "clients/{1}/applications/{0}/contact"),
         ("GET", "me"), ("GET", "tasks"), ("GET", "clients"), ("POST", "mandates"), ("GET", "applications"), ("GET", "commissions"), ("GET", "notifications"),
         ("POST", "clients/{1}/recommendations"), ("POST", "clients/{1}/simulations"), ("POST", "clients/{1}/applications"),
         ("GET", "clients/{1}/applications/{0}"), ("PUT", "clients/{1}/applications/{0}"), ("GET", "clients/{1}/applications/{0}/hint"), ("POST", "clients/{1}/applications/{0}/send"),
@@ -393,6 +395,8 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
             form.Add(file, "file", "тест.pdf");
             request.Content = form;
         }
+        else if (url.EndsWith("/contact", StringComparison.Ordinal))
+            request.Content = JsonContent.Create(new { expectedUpdate = DateTimeOffset.UnixEpoch, agreement = (object?)null });
         else if (url.EndsWith("/impressions", StringComparison.Ordinal))
             request.Content = JsonContent.Create(new { impressionId = Guid.NewGuid() });
         else if (url.EndsWith("/renewals", StringComparison.Ordinal))
