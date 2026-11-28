@@ -18,7 +18,7 @@
 | Интеграции | HTTP-адаптер с retry, timeout и circuit breaker к mock-external (ЕГРЮЛ, ПБ, ГИР БО, БКИ, РКО, имитация сбоев) | `Infrastructure/External`, `AlfaVovremya.MockExternal` |
 | ИИ | Ollama + Qwen3-4B-Instruct (open weights): роутер инструментов, пересказ проверенного черновика с проверкой фактов, агентный tool calling для нераспознанных вопросов, объяснение решения, сводка андеррайтеру; режим правил без LLM | `Application/Ai`, `Infrastructure/Ai` |
 | Данные | PostgreSQL 17, миграции EF Core, jsonb-снимки, xmin, частичный уникальный индекс «одна открытая заявка на продукт», SHA-256 документов; сами файлы и архив снимков лежат в S3-совместимом хранилище (SeaweedFS) | `Infrastructure/Persistence`, `Infrastructure/Documents` |
-| Тесты | <!--f:tests-->1008<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->207<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->109<!--/f--> тестов фронта (Vitest); <!--f:e2e-->117<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
+| Тесты | <!--f:tests-->1132<!--/f--> тестов бэкенда (xUnit v3), из них <!--f:tests_integration-->288<!--/f--> интеграционных: PostgreSQL в Testcontainers и HTTP-тесты API; <!--f:tests_frontend-->146<!--/f--> тестов фронта (Vitest); <!--f:e2e-->119<!--/f--> e2e-сценариев. Контракт OpenAPI сверяет `OpenApiContractTests` | `backend/tests`, `scripts/`, `docs/api/` |
 | Спроектировано, не реализовано | Вход клиента через OIDC и step-up при подписи (сейчас кабинет закрыт паролем компании и токеном с ИНН), OIDC банка вместо демо-учётки аналитика, hash-chain аудит, антивирусная проверка файлов, разбор PDF-выписок, проверка поручительства через API Корпорации МСП, отчёт оценщика залога | §3 |
 
 ---
@@ -281,7 +281,7 @@ stateDiagram-v2
 
 ### 2.5 Модель данных (как реализовано)
 
-Таблиц — <!--f:tables-->26<!--/f-->, миграций — <!--f:migrations-->26<!--/f-->, последняя — <!--f:last_migration-->ApplicationContactAgreement<!--/f-->.
+Таблиц — <!--f:tables-->28<!--/f-->, миграций — <!--f:migrations-->26<!--/f-->, последняя — <!--f:last_migration-->ApplicationContactAgreement<!--/f-->.
 
 ```mermaid
 erDiagram
@@ -579,7 +579,7 @@ erDiagram
 
 Полная спецификация — [`docs/api/openapi.json`](api/openapi.json) (OpenAPI 3.1; живая — `/openapi/v1.json`, UI — `/docs`) и [`docs/api/openapi-3.0.json`](api/openapi-3.0.json) для инструментов, которые 3.1 не читают (живая — `/openapi/v1-3.0.json`), коллекция запросов — [`docs/api/alfa-vovremya.postman_collection.json`](api/alfa-vovremya.postman_collection.json).
 
-Методов — <!--f:api_methods-->137<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
+Методов — <!--f:api_methods-->149<!--/f-->. Таблицу строит `scripts/docs_facts.py` из контракта. Маршруты кабинета агента входят в контракт. Полномочия каждой роли перечислены в `docs/roles.md`.
 
 <!--b:api-->
 | Метод | Путь | Вход | Что делает |
@@ -608,6 +608,10 @@ erDiagram
 | POST | `/agent/clients/{inn}/simulations` | агент, действующий доступ | Предварительный расчёт условий |
 | POST | `/agent/clients/{inn}/tranche-advice` | агент, действующий доступ | Рассчитать и объяснить клиенту план траншей |
 | POST | `/agent/clients/{inn}/tranche-advice/impressions` | агент, действующий доступ | Учесть видимый агенту совет по траншам |
+| GET | `/agent/collection` | агент, действующий доступ |  |
+| GET | `/agent/collection/{id}` | агент, действующий доступ |  |
+| POST | `/agent/collection/{id}/decisions` | агент, действующий доступ |  |
+| GET | `/agent/collection/{id}/sources/{sourceId}` | агент, действующий доступ |  |
 | GET | `/agent/commissions` | агент, действующий доступ | Начисленные вознаграждения агента |
 | POST | `/agent/login` | без входа | Вход в кабинет агента |
 | POST | `/agent/mandates` | агент, действующий доступ | Запросить доступ у действующего клиента банка |
@@ -678,6 +682,14 @@ erDiagram
 | POST | `/companies/{inn}/applications/{id}/sign` | клиент, своя компания | Подписать оферту (в прототипе без step-up подтверждения) |
 | POST | `/companies/{inn}/assistant` | клиент, своя компания | Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам |
 | GET | `/companies/{inn}/cashflow` | клиент, своя компания | Остаток: история 60 дней + прогноз 60 дней, кассовый разрыв и предложение радара |
+| GET | `/companies/{inn}/collection` | клиент, своя компания |  |
+| POST | `/companies/{inn}/collection` | клиент, своя компания |  |
+| GET | `/companies/{inn}/collection/{id}` | клиент, своя компания |  |
+| POST | `/companies/{inn}/collection/{id}/confirm` | клиент, своя компания |  |
+| POST | `/companies/{inn}/collection/{id}/messages` | клиент, своя компания |  |
+| GET | `/companies/{inn}/collection/{id}/sources/{sourceId}` | клиент, своя компания |  |
+| POST | `/companies/{inn}/collection/{id}/sources/{sourceId}/remove` | клиент, своя компания |  |
+| POST | `/companies/{inn}/collection/{id}/withdraw` | клиент, своя компания |  |
 | GET | `/companies/{inn}/demo-statement` | клиент, своя компания | Демо-выписка компании в формате 1CClientBankExchange за 6 месяцев (как выгрузка из банк-клиента) |
 | GET | `/companies/{inn}/feed` | клиент, своя компания | Персональная лента: сигналы профиля и карточки с причинами «почему я это вижу» |
 | POST | `/companies/{inn}/feed/events` | клиент, своя компания | События ленты: IMPRESSION, CLICK, DISMISS (карточка больше не показывается), APPLY (заявка из карточки, applicationId) |
@@ -885,7 +897,7 @@ sequenceDiagram
 - **Интеграционные** (`AlfaVovremya.Integration.Tests`, Testcontainers, PostgreSQL 17): outbox в той же транзакции, аренда и два worker-а, xmin, гонки подач, dead letter → retry, миграции на старых данных, старт на пустой базе.
 - **Фронт** (`frontend/tests`, Vitest): правила калькулятора, причины недоступности.
 - **Документы** (`scripts/docs_check.py`, `scripts/docs_facts.py`): имена, пути, маршруты, статусы, таблицы, контейнеры, ссылки, команды и числа.
-- **Сквозные** (`tests/e2e`): <!--f:e2e-->117<!--/f--> тестовых функций против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
+- **Сквозные** (`tests/e2e`): <!--f:e2e-->119<!--/f--> тестовых функций против поднятого стенда, включая BOLA (чужая заявка — 404, токен другой компании — 403, без токена — 401), 401 бэк-офиса, подмену файла, сбой БКИ и сверку живого OpenAPI с файлом и с Postman.
 - **Коллекция Postman** (`docs/api/`) — генерируется `scripts/make_postman.py`, проверки на каждый запрос.
 - **Нагрузочные** (`scripts/load_test.py`, только стандартная библиотека): 200 компаний подают заявки по 20 параллельно, результат — ниже.
 - **Не сделано:** архитектурные тесты границ модулей, проверки в браузере в CI (они делались вручную скриптами Playwright: `docs/jury/tools`).
