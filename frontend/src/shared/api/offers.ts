@@ -14,6 +14,8 @@ export interface ClientOffer {
   rate: number;
   monthlyPayment: number;
   collateral: boolean;
+  collateralType?: string | null;
+  collateralValue?: number | null;
   why: string;
   reasons: string[];
   needsAnalyst: boolean;

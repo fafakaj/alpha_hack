@@ -10,7 +10,7 @@ public static class ClientHistory
     public const string ManualReviewNote = "Заявку передали кредитному аналитику";
 
     public static IReadOnlyList<ApplicationEvent> Of(LoanApplication application) =>
-        application.History.OrderBy(h => h.At).Select(ForClient).ToList();
+        application.History.Where(e => e.Contact is null && e.ContactClosed != true).OrderBy(h => h.At).Select(ForClient).ToList();
 
     public static ApplicationEvent ForClient(ApplicationEvent e) =>
         // Идентификаторы (логин сотрудника, ID агента) — внутренние: клиенту хватает имени и роли

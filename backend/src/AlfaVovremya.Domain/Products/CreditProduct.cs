@@ -70,6 +70,7 @@ public sealed record CreditProduct(
 
     public void EnsureTermsAllowed(decimal amount, int termMonths)
     {
+        if (decimal.Round(amount, 2) != amount) throw new DomainException("Сумма — с точностью до копейки");
         if (amount < MinAmount || amount > MaxAmount)
             throw new DomainException($"Сумма для продукта «{Name}» — от {MinAmount:N0} до {MaxAmount:N0} ₽");
         if (termMonths < MinTerm || termMonths > MaxTerm)

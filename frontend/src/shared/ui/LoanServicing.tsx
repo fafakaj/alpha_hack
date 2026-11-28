@@ -1,8 +1,8 @@
 import { requestId } from '../api/requestId';
-import { ApiError } from '../api/client';
 import { Button } from '@alfalab/core-components/button';
 import { Status } from '@alfalab/core-components/status';
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '../api/client';
 import { loansApi, type EarlyMode, type EarlyQuote, type LoanDetailsDto, type RestructuringPreview, type TrancheCheck, type TrancheDto } from '../api/loans';
 import { TRANCHE_STATUS, actionOf, formatDay, formatMoney, parseMoney } from '../domain/loans';
 import { GatedButton } from '../access/Gated';
@@ -18,26 +18,24 @@ interface Props {
 export function useLoanSubmit(onDone: (d: LoanDetailsDto) => void) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const key = useRef<{ intent: string; id: string } | null>(null);
-  const sending = useRef(false);
-  const send = async (call: (key: string) => Promise<LoanDetailsDto>, done: string, intent = '') => {
-    if (sending.current) return false;
-    sending.current = true;
-    if (key.current?.intent !== intent) key.current = { intent, id: requestId() };
+  const key = useRef<{ intent: string; value: string }>();
+  const pending = useRef(false);
+  const send = async (call: (key: string) => Promise<LoanDetailsDto>, done: string, intent = done) => {
+    if (pending.current) return false;
+    pending.current = true;
+    if (key.current?.intent !== intent) key.current = { intent, value: requestId() };
     setBusy(true);
     setNote(null);
     try {
-      onDone(await call(key.current.id));
-      key.current = null;
+      onDone(await call(key.current.value));
+      key.current = undefined;
       setNote({ ok: true, text: done });
       return true;
     } catch (e) {
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 409 && e.status !== 408)
-        key.current = null;
       setNote({ ok: false, text: (e as Error).message });
       return false;
     } finally {
-      sending.current = false;
+      pending.current = false;
       setBusy(false);
     }
   };
@@ -66,7 +64,7 @@ export function DrawForm({ inn, details, onDone }: Props) {
           <span className="label">Сумма, ₽</span>
           <input inputMode="decimal" value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
         </label>
-        <GatedButton view="accent" size={48} reason={problem} loading={busy} onClick={() => void send((key) => loansApi.draw(inn, loan.id, amount!, key), 'Деньги на счёте', JSON.stringify([inn, loan.id, amount])).then(ok => { if (ok) setText(''); })}>
+        <GatedButton view="accent" size={48} reason={problem} loading={busy} onClick={() => void send((key) => loansApi.draw(inn, loan.id, amount!, key), 'Деньги на счёте', JSON.stringify([inn, loan.id, 'draw', amount])).then(ok => { if (ok) setText(''); })}>
           Занять
         </GatedButton>
       </div>
@@ -89,7 +87,8 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
   const { busy, send, view } = useLoanSubmit(onDone);
   const amount = full ? null : parseMoney(text);
   const ready = open && !!action?.allowed && (full || amount !== null);
-  const stamp = `${loan.businessDate}|${loan.principalOutstanding}`;
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const stamp = `${loan.businessDate}|${loan.principalOutstanding}|${loan.advanceBalance}|${loan.penaltyDue}|${details.operations.length}`;
   useEffect(() => {
     setQuote(null);
     setError(null);
@@ -105,7 +104,7 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [inn, loan.id, ready, amount, mode, stamp]);
+  }, [inn, loan.id, ready, amount, mode, stamp, quoteAttempt]);
   if (!action) return null;
   return (
     <section className="card loan-pay">
@@ -152,7 +151,9 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
           )}
           {quote && (
             <dl className="loan-list" aria-live="polite">
-              <Row name="Спишем сегодня" value={formatMoney(quote.total)} />
+              <Row name={`Спишем на ${formatDay(quote.businessDate)}`} value={formatMoney(quote.total)} />
+              <Row name="Основной долг" value={formatMoney(quote.principal)} />
+              {quote.fee > 0 && <Row name="Плата" value={formatMoney(quote.fee)} />}
               <Row name="Из них проценты за дни" value={formatMoney(quote.interest)} />
               {quote.fromAdvance > 0 && <Row name="Из внесённого вперёд" value={formatMoney(quote.fromAdvance)} />}
               <Row name="Сэкономите" value={formatMoney(quote.saving)} />
@@ -166,7 +167,13 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
             size={48}
             loading={busy}
             reason={quote ? null : (error ?? 'Сначала посчитаем сумму')}
-            onClick={() => void send((key) => loansApi.repayEarly(inn, loan.id, amount, mode, quote!.total, key), 'Погашено, график пересчитан', JSON.stringify([inn, loan.id, amount, mode, quote!.total]))}
+            onClick={() => quote && void send(async key => {
+              try { return await loansApi.repayEarly(inn, loan.id, amount, mode, quote.total, key, quote.businessDate); }
+              catch (e) {
+                if (e instanceof ApiError && e.status === 409) { setQuote(null); setQuoteAttempt(n => n + 1); }
+                throw e;
+              }
+            }, 'Погашение принято', JSON.stringify([inn, loan.id, amount, mode, quote.total, quote.businessDate]))}
           >
             {quote ? `Погасить ${formatMoney(quote.total)}` : 'Погасить'}
           </GatedButton>

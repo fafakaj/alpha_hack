@@ -116,6 +116,34 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
+const companyProfiles = new Map<string, Persona>();
+
+export function companyPersona(inn: string): Persona {
+  const form = inn.length === 12 ? 'ИП' : 'ООО';
+  const name = `${form}, ИНН ${inn}`;
+  return {
+    id: 'company-' + inn, shortName: name, story: '', user: {name: 'Представитель компании', role: 'Владелец'},
+    company: {inn, name, form, ogrn: '', okved: '', industry: 'retail', region: '', registeredAt: '', director: '',
+      employees: 0, revenueLastYear: 0, revenuePrevYear: 0},
+    hasStatements: false, demoRequest: {productId: 'express', amount: 500000, termMonths: 12, purpose: 'Пополнение оборотных средств'},
+  };
+}
+
+export function rememberCompany(persona: Persona) {
+  companyProfiles.set(persona.id, persona);
+  try { sessionStorage.setItem('alfa-profile-' + persona.id, JSON.stringify(persona)); } catch { /* вкладка без хранилища */ }
+}
+
 export function personaById(id: string): Persona {
+  if (/^(?:\d{10}|\d{12})$/.test(id)) return personaById('company-' + id);
+  if (/^company-(?:\d{10}|\d{12})$/.test(id)) {
+    const cached = companyProfiles.get(id);
+    if (cached) return cached;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem('alfa-profile-' + id) ?? 'null') as Persona | null;
+      if (stored?.id === id && stored.company.inn === id.slice(8)) return stored;
+    } catch { /* профиль будет обновлён после входа */ }
+    return companyPersona(id.slice(8));
+  }
   return PERSONAS.find((p) => p.id === id) ?? PERSONAS[0];
 }

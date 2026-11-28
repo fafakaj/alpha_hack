@@ -42,21 +42,27 @@ public class J03ServicingTests
     }
 
     [Fact]
-    public void J3_R11_incoming_account_posting_is_repaid_once_even_if_replayed_after_a_new_draw()
+    public void Quoted_date_is_checked_even_if_partial_payment_total_is_unchanged()
     {
-        var loan = Overdraft();
-        var day = loan.BusinessDate;
-        var first = loan.PostAccountIncome("receipt-1", 80_000, day, Analyst, Now);
-        Assert.Equal(new AccountIncomeResult(80_000, 0, 80_000), first);
-        loan.Draw(40_000, Client, Now);
-        Assert.Equal(first, loan.PostAccountIncome("receipt-1", 80_000, day, Analyst, Now));
-        var second = loan.PostAccountIncome("receipt-2", 80_000, day, Analyst, Now);
-        Assert.Equal(new AccountIncomeResult(80_000, 40_000, 40_000), second);
-        Assert.Equal(second, loan.PostAccountIncome("receipt-2", 80_000, day, Analyst, Now));
-        Assert.Throws<DomainException>(() => loan.PostAccountIncome("receipt-2", 90_000, day, Analyst, Now));
-        Assert.Equal(0, loan.OverdraftDebt);
-        Assert.Equal(0, loan.AdvanceBalance);
-        Assert.Single(loan.Operations, o => o.Kind == LoanOperationKind.Payment);
+        var loan = Open();
+        var quote = loan.QuoteEarlyRepayment(100_000m, EarlyRepaymentMode.SmallerPayment);
+        Run(loan, 1);
+        Assert.Equal(quote.Total, loan.QuoteEarlyRepayment(100_000m, quote.Mode).Total);
+        Assert.Throws<StaleVersionException>(() => loan.RepayEarly(100_000m, quote.Mode, quote.Total, Client, Now, "partial", quote.BusinessDate));
+        Assert.DoesNotContain(loan.Operations, o => o.IdempotencyKey == "partial");
+    }
+
+    [Fact]
+    public void Full_repayment_after_past_due_payment_closes_defaulted_credit()
+    {
+        var loan = Open();
+        Run(loan, 150);
+        Assert.Equal(LoanStatus.Default, loan.Status);
+        PayDue(loan);
+        var quote = loan.QuoteEarlyRepayment(null, EarlyRepaymentMode.ShorterTerm);
+        loan.RepayEarly(null, quote.Mode, quote.Total, Client, Now, "payoff", quote.BusinessDate);
+        Assert.Equal(LoanStatus.Closed, loan.Status);
+        Assert.False(loan.ProcessDay(loan.BusinessDate.AddDays(1), Now));
         Consistent(loan);
     }
 

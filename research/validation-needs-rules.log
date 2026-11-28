@@ -1,0 +1,27 @@
+Running tests from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Application.Tests/bin/Debug/net10.0/AlfaVovremya.Application.Tests.dll (net10.0|x64)
+passed AlfaVovremya.Application.Tests.PublishedNeedTests.Parse_the_borrowers_purpose_without_the_outcome(text: "4 млн рублей на открытие второго хостела тоже в ар"···, purpose: NewLocation, rubles: 4000000) (137ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Application.Tests/bin/Debug/net10.0/AlfaVovremya.Application.Tests.dll (net10.0|x64)
+  Standard output
+    rules: цель NewLocation, сумма 4000000, срок не указан
+    
+  Error output
+passed AlfaVovremya.Application.Tests.PublishedNeedTests.Parse_the_borrowers_purpose_without_the_outcome(text: "5 млн ₽ мы хотели взять в кредит, чтобы купить под"···, purpose: Vehicle, rubles: 5000000) (3ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Application.Tests/bin/Debug/net10.0/AlfaVovremya.Application.Tests.dll (net10.0|x64)
+  Standard output
+    rules: цель Vehicle, сумма 5000000, срок не указан
+    
+  Error output
+passed AlfaVovremya.Application.Tests.PublishedNeedTests.Parse_the_borrowers_purpose_without_the_outcome(text: "6 млн на закупку новой коллекции", purpose: Inventory, rubles: 6000000) (0ms)
+  from /home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Application.Tests/bin/Debug/net10.0/AlfaVovremya.Application.Tests.dll (net10.0|x64)
+  Standard output
+    rules: цель Inventory, сумма 6000000, срок не указан
+    
+  Error output
+/home/fafakaj/Documents/hacks/alpha_hack/backend/tests/AlfaVovremya.Application.Tests/bin/Debug/net10.0/AlfaVovremya.Application.Tests.dll (net10.0|x64) passed (2s 664ms)
+
+Test run summary: Passed!
+  total: 3
+  failed: 0
+  succeeded: 3
+  skipped: 0
+  duration: 3s 495ms

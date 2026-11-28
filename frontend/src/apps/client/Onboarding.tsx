@@ -14,15 +14,8 @@ import { ProgressBar } from '../../shared/ui/Loading';
 import { Mascot } from '../../shared/ui/Mascot';
 import { Simulated } from '../../shared/ui/Simulated';
 
-const K10 = [2, 4, 10, 3, 5, 9, 4, 6, 8];
-const K11 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
-const K12 = [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
-
-/** Та же проверка контрольной суммы ИНН, что и в домене бэкенда (Inn.cs) */
 export function isValidInn(v: string): boolean {
-  if (!/^\d{10}$|^\d{12}$/.test(v)) return false;
-  const digit = (k: number[]) => (k.reduce((s, w, i) => s + w * Number(v[i]), 0) % 11) % 10;
-  return v.length === 10 ? digit(K10) === Number(v[9]) : digit(K11) === Number(v[10]) && digit(K12) === Number(v[11]);
+  return innReason(v) === null;
 }
 
 const ROLES = ['Владелец', 'Генеральный директор', 'Финансовый директор', 'Бухгалтер'];
@@ -33,7 +26,7 @@ type Lookup = 'idle' | 'loading' | 'done' | 'failed';
 
 export function Onboarding() {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
   const { login } = useStore();
   const [step, setStepRaw] = useState(0);
   // Направление перехода: вперёд карточка въезжает справа, назад — слева
@@ -44,7 +37,7 @@ export function Onboarding() {
   };
   // Какую демо-компанию нажали: на её чипе — индикатор входа
   const [pressed, setPressed] = useState<string | null>(null);
-  const [inn, setInn] = useState('');
+  const [inn, setInn] = useState(() => new URLSearchParams(search).get('inn') ?? '');
   const [error, setError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>('idle');
   const [selectedInn, setSelectedInn] = useState<string | null>(null);
@@ -81,7 +74,7 @@ export function Onboarding() {
   }, [lookup]);
 
   const find = (value = inn, demo = false) => {
-    const clean = value.replace(/\D/g, '');
+    const clean = value.replace(/\s/g, '');
     setInn(clean);
     setError(null);
     setAuthError(null);
@@ -102,7 +95,7 @@ export function Onboarding() {
     setRole(found && ROLES.includes(found.user.role) ? found.user.role : ROLES[0]);
     setMode(found ? 'login' : 'register');
     setPressed(demo && found ? clean : null);
-    if (demo && found) void enter(clean, 'login', DEMO_PASSWORD);
+    if (demo && found && import.meta.env.VITE_DEMO === 'true') void enter(clean, 'login', DEMO_PASSWORD);
     else setPassword('');
   };
 
@@ -132,7 +125,7 @@ export function Onboarding() {
       if (!PERSONAS.some((p) => p.company.inn === accountInn)) {
         setPersona({
           id: accountInn, shortName: reg.name, story: '', user: { name: reg.director, role: ROLES[0] },
-          company: { ...reg, industry: reg.industry.toLowerCase() as Industry },
+          company: { ...reg, form: reg.form === 'ИП' ? 'ИП' : 'ООО', industry: reg.industry.toLowerCase() as Industry },
           hasStatements: company.bankSeesTurnover,
         });
         setName(reg.director);
@@ -213,8 +206,8 @@ export function Onboarding() {
               <label htmlFor="ob-inn" className="inn-label">
                 ИНН компании или ИП
               </label>
-              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} aria-invalid={error ? true : undefined} value={inn} maxLength={12} onChange={(e) => {
-                setInn(e.target.value.replace(/\D/g, ''));
+              <input id="ob-inn" inputMode="numeric" autoComplete="username" autoFocus placeholder="10 или 12 цифр" aria-describedby={error ? 'ob-inn-error' : undefined} aria-invalid={error ? true : undefined} value={inn} maxLength={24} onChange={(e) => {
+                setInn(e.target.value.replace(/\s/g, ''));
                 setSelectedInn(null);
                 setPersona(null);
                 setAuthError(null);
@@ -252,7 +245,7 @@ export function Onboarding() {
                 <p className="small muted" id="ob-password-hint" style={{ margin: 0 }}>
                   {mode === 'login' ? (
                     <>
-                      {persona && <>Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}</>}
+                      {persona && import.meta.env.VITE_DEMO === 'true' && <>Демо-пароль: <b>{DEMO_PASSWORD}</b>.{' '}</>}
                       <button type="button" disabled={authBusy} className="link-btn" onClick={() => setMode('register')}>
                         Кабинета ещё нет — создать
                       </button>
@@ -301,7 +294,7 @@ export function Onboarding() {
               </ul>
               </div>
             ) : (
-              <div className="demo-inns">
+              import.meta.env.VITE_DEMO === 'true' && <div className="demo-inns">
                 <span className="small muted">Демо-компании:</span>
                 {PERSONAS.map((p, i) => (
                   <button

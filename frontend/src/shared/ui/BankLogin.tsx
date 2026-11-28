@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 
 /** Вход сотрудника банка. Права на экраны определяет сервер после входа. */
 export function BankLogin({ onLogin }: { onLogin: (login: string, password: string) => Promise<void> }) {
-  const [login, setLogin] = useState('analyst');
+  const [login, setLogin] = useState(import.meta.env.VITE_DEMO === 'true' ? 'analyst' : '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,9 +41,9 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
         <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
           Войти
         </GatedButton>
-        <p className="small muted">
+        {import.meta.env.VITE_DEMO === 'true' && <p className="small muted">
           Демо-стенд: логин <b>analyst</b>, пароль <b>alfa-demo</b> (задаются в .env). В банке здесь будет единый вход сотрудника (OIDC).
-        </p>
+        </p>}
       </form>
     </main>
   );

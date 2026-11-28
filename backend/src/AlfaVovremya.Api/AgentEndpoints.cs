@@ -123,7 +123,7 @@ public static class AgentEndpoints
         client.MapPost("/recommendations", async (string inn, RecommendationRequest r, HttpContext http, AgentMandateService mandates, ProductRecommender recommender, CancellationToken ct) =>
         {
             await mandates.EnsureAsync(AgentAuth.Current(http), inn, MandateRights.PrepareApplications, ct);
-            var text = r.Text is { Length: > NeedParser.MaxTextLength } longText ? longText[..NeedParser.MaxTextLength] : r.Text;
+            var text = Endpoints.CheckedText(r.Text, NeedParser.MaxTextLength);
             var result = await recommender.RecommendAsync(inn, new NeedRequest(text, r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct);
             // Условия — только если банк согласен ровно на запрошенное: «до N ₽» и контроферта раскрыли бы лимит (P1)
             return new AgentRecommendationDto(result.Need, result.Products.Select(p => new AgentProductDto(p.Product, p.Name, p.Eligible,
@@ -143,10 +143,13 @@ public static class AgentEndpoints
             .WithSummary("Создать черновик заявки");
 
         var app = client.MapGroup("/applications/{id:guid}");
-        app.MapGet("", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            ApplicationDto.ForAgent(await drafts.GetAsync(AgentAuth.Current(http), inn, id, ct))).WithSummary("Карточка заявки агента");
+        app.MapPut("/contact", async (string inn, Guid id, ContactRequest r, HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
+            ApplicationDto.ForAgentAt(await drafts.SetContactAsync(AgentAuth.Current(http), inn, id, r.Agreement, r.ExpectedUpdate, ct), clock.GetUtcNow()))
+            .WithSummary("Записать, перенести или завершить ожидание ответа по конкретной заявке");
+        app.MapGet("", async (string inn, Guid id, HttpContext http, AgentDraftService drafts, TimeProvider clock, CancellationToken ct) =>
+            ApplicationDto.ForAgentAt(await drafts.GetAsync(AgentAuth.Current(http), inn, id, ct), clock.GetUtcNow())).WithSummary("Карточка заявки агента");
         app.MapPut("", async (string inn, Guid id, AgentDraftRequest r, int? expectedRevision, HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
-            ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), expectedRevision, ct))).WithSummary("Изменить условия черновика");
+            ApplicationDto.ForAgent(await drafts.UpdateAsync(AgentAuth.Current(http), inn, id, r.Terms(), r.ExpectedRevision ?? expectedRevision, ct))).WithSummary("Изменить условия черновика");
         app.MapPost("/send", async (string inn, Guid id, int? expectedRevision, string? checkToken, bool? acknowledgeWarnings,
             HttpContext http, AgentDraftService drafts, CancellationToken ct) =>
             ApplicationDto.ForAgent(await drafts.SendAsync(AgentAuth.Current(http), inn, id, ct, acknowledgeWarnings == true,

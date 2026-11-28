@@ -18,8 +18,14 @@ export function consentsReason(checked: boolean[]): string | null {
 }
 
 export function innReason(inn: string): string | null {
-  if (inn.length >= 10) return null;
-  return inn.length === 0 ? 'Введите ИНН' : `ИНН — 10 или 12 цифр, введено ${inn.length}`;
+  if (!inn) return 'Введите ИНН';
+  if (!/^\d+$/.test(inn)) return 'ИНН содержит только цифры';
+  if (inn.length !== 10 && inn.length !== 12) return `ИНН — 10 или 12 цифр, введено ${inn.length}`;
+  const digit = (weights: number[]) => weights.reduce((sum, w, i) => sum + w * Number(inn[i]), 0) % 11 % 10;
+  const valid = inn.length === 10
+    ? digit([2, 4, 10, 3, 5, 9, 4, 6, 8]) === Number(inn[9])
+    : digit([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === Number(inn[10]) && digit([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === Number(inn[11]);
+  return valid ? null : 'Проверьте контрольную сумму ИНН';
 }
 
 export const requiredText = (value: string, reason: string): string | null => (value.trim() ? null : reason);

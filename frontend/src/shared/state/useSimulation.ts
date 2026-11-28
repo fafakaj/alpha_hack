@@ -45,7 +45,7 @@ export function useSimulation(inn: string, r: SimulationRequest, enabled = true)
   const current = remote?.inn === inn ? remote : null;
   const error = failure?.key === key ? failure : null;
   return {
-    decision: current?.decision,
+    decision: remote?.inn === inn && remote.productId === r.productId ? remote.decision : undefined,
     /** К какому продукту относится показанный расчёт */
     decisionProduct: current?.productId,
     fresh: current?.key === key && !error,

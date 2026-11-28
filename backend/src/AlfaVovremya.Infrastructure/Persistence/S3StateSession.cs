@@ -145,6 +145,7 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
         if (await ExistsAsync(ct))
         {
             if (import is not null) throw new InvalidOperationException("В S3 уже есть состояние приложения");
+            await UpgradeExistingSchemaAsync(ct);
             return;
         }
         var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(ConnectionString).Options;
@@ -166,6 +167,41 @@ public sealed class S3StateSession(IAmazonS3 s3, IOptions<DocumentStoreOptions> 
         catch (DbUpdateConcurrencyException) when (import is null && !ct.IsCancellationRequested)
         {
             if (!await ExistsAsync(ct)) throw;
+        }
+    }
+
+    private async Task UpgradeExistingSchemaAsync(CancellationToken ct)
+    {
+        (string Table, string Column, string Type)[] additions = [
+            ("application_documents", "BankReceivedAt", "INTEGER"), ("application_documents", "BankReceivedBy", "TEXT"),
+            ("application_history", "CollateralFinding", "TEXT"), ("application_history", "Contact", "TEXT"),
+            ("application_history", "ContactClosed", "INTEGER")];
+        for (var attempt = 0; ; attempt++)
+        {
+            var (etag, _) = await cache.CopyCurrentAsync(PathName, ct);
+            var changed = false;
+            await using (var connection = new SqliteConnection(ConnectionString))
+            {
+                await connection.OpenAsync(ct);
+                foreach (var (table, column, type) in additions)
+                {
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "SELECT 1 FROM pragma_table_info($table) WHERE name = $column";
+                    command.Parameters.AddWithValue("$table", table);
+                    command.Parameters.AddWithValue("$column", column);
+                    if (await command.ExecuteScalarAsync(ct) is not null) continue;
+                    command.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {type}";
+                    command.Parameters.Clear();
+                    await command.ExecuteNonQueryAsync(ct);
+                    changed = true;
+                }
+            }
+            if (!changed) return;
+            await using var stream = File.OpenRead(PathName);
+            var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
+            stream.Position = 0;
+            try { await PutAsync(stream, digest, etag, ct); return; }
+            catch (S3CommitConflictException) when (attempt < 4 && !ct.IsCancellationRequested) { }
         }
     }
 

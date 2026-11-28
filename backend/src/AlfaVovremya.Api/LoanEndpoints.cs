@@ -26,7 +26,7 @@ public sealed record AdvanceAcceptedDto(Guid LoanId, DateOnly Until, PaymentBeha
 public sealed record EarlyRepaymentQuoteRequest(decimal? Amount = null, EarlyRepaymentMode Mode = EarlyRepaymentMode.ShorterTerm);
 
 /// <summary>ExpectedTotal — сумма из расчёта, которую видел клиент: если она изменилась, сервер откажет, а не спишет другую.</summary>
-public sealed record EarlyRepaymentRequest(decimal ExpectedTotal, decimal? Amount = null, EarlyRepaymentMode Mode = EarlyRepaymentMode.ShorterTerm);
+public sealed record EarlyRepaymentRequest(decimal ExpectedTotal, decimal? Amount = null, EarlyRepaymentMode Mode = EarlyRepaymentMode.ShorterTerm, DateOnly? ExpectedBusinessDate = null);
 
 public sealed record RestructuringRequest(int GraceMonths, int ExtendMonths, string? Reason, Guid? OfferId = null);
 
@@ -196,7 +196,7 @@ public static class LoanEndpoints
             .WithSummary("Расчёт досрочного погашения до подтверждения: сколько спишем, сколько сэкономит, новый график. Ничего не меняет");
         mine.MapPost("/{id:guid}/early-repayment", async (string inn, Guid id, EarlyRepaymentRequest r, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
                 [FromHeader(Name = "X-Demo-User")] string? user, LoanService s, CancellationToken ct) =>
-                LoanDetailsDto.ForClient(await s.RepayEarlyAsync(inn, id, r.Amount, r.Mode, r.ExpectedTotal, Endpoints.Actor(user), idempotencyKey, ct)))
+                LoanDetailsDto.ForClient(await s.RepayEarlyAsync(inn, id, r.Amount, r.Mode, r.ExpectedTotal, Endpoints.Actor(user), idempotencyKey, ct, r.ExpectedBusinessDate)))
             .Problems(BadRequest, NotFound, Conflict)
             .WithSummary("Погасить досрочно на показанных условиях. Комиссии нет. Idempotency-Key обязателен");
         mine.MapPost("/{id:guid}/draws", async (string inn, Guid id, LoanPaymentRequest r, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,

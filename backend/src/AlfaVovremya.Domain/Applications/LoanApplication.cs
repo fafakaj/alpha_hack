@@ -47,14 +47,27 @@ public readonly record struct Author(string Name, ActorRole Role, string? Id = n
 }
 
 /// <summary>Role и ActorId надёжно различают агента, клиента и банк; у записей до агентского канала роль проставила миграция.</summary>
-public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note, ActorRole? Role = null, string? ActorId = null);
+public sealed record ApplicationEvent(DateTimeOffset At, ApplicationStatus? From, ApplicationStatus To, string Actor, string? Note, ActorRole? Role = null, string? ActorId = null,
+    CollateralFinding? CollateralFinding = null, ContactAgreement? Contact = null, bool? ContactClosed = null);
+
+public enum CollateralFinding { LowerValuation, CoverageShortfall, Resolved, LargerAmount, AwaitBank, ClarifyMessage, OptionalStatement, RequiredStatement, RequiredDocument }
 
 /// <summary>Условия заявки, которые готовит агент и проверяет клиент.</summary>
 public sealed record DraftTerms(ProductCode Product, decimal Amount, int TermMonths, string Purpose, bool Collateral, bool Umbrella,
     Pledge? Pledge = null, IReadOnlyList<PlannedTranche>? Tranches = null, TrancheAdviceRecord? TrancheAdvice = null, Guid? OfferId = null);
 
 /// <summary>Statement — итоги разобранной выписки (только у выписки 1С/CSV); сам файл лежит в хранилище документов.</summary>
-public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null);
+public sealed record ApplicationDocument(Guid Id, string FileName, string ContentType, long SizeBytes, DocumentKind Kind, DateTimeOffset UploadedAt, StatementSummary? Statement = null)
+{
+    public DateTimeOffset? BankReceivedAt { get; private set; }
+    public string? BankReceivedBy { get; private set; }
+
+    internal void MarkReceived(string analyst, DateTimeOffset now)
+    {
+        BankReceivedBy = analyst;
+        BankReceivedAt = now;
+    }
+}
 
 /// <summary>Что банк просит у клиента, пока заявка ждёт документы: текст аналитика (ByAnalyst) или проверки полноты.</summary>
 public sealed record InfoRequest(string What, bool ByAnalyst, DateTimeOffset At);
@@ -114,7 +127,6 @@ public sealed class LoanApplication : AggregateRoot
     private EnrichmentSnapshot? _archivedSnapshot;
     public EnrichmentSnapshot? Snapshot { get => _snapshot ?? _archivedSnapshot; private set => _snapshot = value; }
 
-    /// <summary>Восстановленный снимок доступен на время чтения заявки. В строку БД он повторно не записывается.</summary>
     public void LoadArchivedSnapshot(EnrichmentSnapshot snapshot) => _archivedSnapshot = snapshot;
 
     /// <summary>Ответы источников, полученные до сбоя одного из них. После успешного обогащения — пусто, всё в <see cref="Snapshot"/>.</summary>
@@ -156,7 +168,17 @@ public sealed class LoanApplication : AggregateRoot
     public uint Version { get; private set; }
 
     /// <summary>Клиент видит заявку, если она ушла в банк или агент хотя бы раз отправил её клиенту.</summary>
-    public bool VisibleToClient => SubmittedAt is not null || _history.Any(h => h.To == ApplicationStatus.AwaitingClient);
+    public bool VisibleToClient
+    {
+        get
+        {
+            if (SubmittedAt is not null || Channel == ApplicationChannel.Direct) return true;
+            if (Status == ApplicationStatus.AwaitingClient) return true;
+            var sent = _history.Where(h => h.To == ApplicationStatus.AwaitingClient).Max(h => (DateTimeOffset?)h.At);
+            return sent.HasValue && (Status != ApplicationStatus.Draft ||
+                !_history.Any(h => h.At >= sent.Value && h.Role == ActorRole.Agent && h.To == ApplicationStatus.Draft));
+        }
+    }
 
     public IReadOnlyList<ApplicationEvent> History => _history;
     public IReadOnlyList<ApplicationDocument> Documents => _documents;
@@ -203,7 +225,8 @@ public sealed class LoanApplication : AggregateRoot
         string? idempotencyKey,
         DateTimeOffset now,
         Pledge? pledge = null,
-        IReadOnlyList<PlannedTranche>? tranches = null)
+        IReadOnlyList<PlannedTranche>? tranches = null,
+        Guid? bankOfferId = null)
     {
         var catalogProduct = ProductCatalog.Get(product);
         catalogProduct.EnsureTermsAllowed(amount, termMonths);
@@ -214,6 +237,7 @@ public sealed class LoanApplication : AggregateRoot
             Id = Guid.CreateVersion7(now),
             CompanyInn = companyInn.Value,
             Source = source,
+            BankOfferId = bankOfferId,
             Consents = consents,
             Status = ApplicationStatus.Submitted,
             CreatedAt = now,
@@ -285,6 +309,30 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>
     /// Агент меняет условия. Заявка, уже отправленная клиенту, возвращается в черновик: клиент не подтвердит то, чего не видел.
     /// </summary>
+    public static LoanApplication CreateClientDraft(Inn inn, Guid id, DraftTerms terms, ApplicationSource source, string actor, DateTimeOffset now)
+    {
+        var draft = new LoanApplication { Id = id, CompanyInn = inn.Value, Channel = ApplicationChannel.Direct,
+            Status = ApplicationStatus.Draft, Source = source, DraftRevision = 1, BankOfferId = terms.OfferId,
+            CreatedAt = now, UpdatedAt = now };
+        draft.ApplyTerms(terms);
+        draft.Log(new ApplicationEvent(now, null, ApplicationStatus.Draft, actor, "Клиент сохранил черновик", ActorRole.Client, draft.ClientId));
+        if (terms.TrancheAdvice is { } advice) draft.RecordTrancheAdvice(advice, draft.Client(actor), now);
+        return draft;
+    }
+
+    public void EditClientDraft(int revision, DraftTerms terms, string actor, DateTimeOffset now)
+    {
+        if (Channel != ApplicationChannel.Direct || Status != ApplicationStatus.Draft || DraftRevision != revision)
+            throw new StaleVersionException("Черновик изменился. Проверьте текущую редакцию.");
+        if (terms.OfferId != BankOfferId) throw new DomainException("Источник черновика нельзя изменить");
+        ApplyTerms(terms);
+        DraftRevision++;
+        UpdatedAt = now;
+        TrancheAdvice = null;
+        Log(new ApplicationEvent(now, Status, Status, actor, "Клиент изменил условия", ActorRole.Client, ClientId));
+        if (terms.TrancheAdvice is { } advice) RecordTrancheAdvice(advice, Client(actor), now);
+    }
+
     public void UpdateDraft(AgentRef agent, DraftTerms terms, DateTimeOffset now)
     {
         EnsureOwnAgent(agent);
@@ -352,7 +400,12 @@ public sealed class LoanApplication : AggregateRoot
     /// <param name="revision">Редакция, которую клиент видел на экране. Другая — 409: агент успел изменить условия.</param>
     public void ConfirmByClient(ConsentSet consents, int revision, string actor, DateTimeOffset now)
     {
-        EnsureSeenByClient(revision);
+        if (Channel == ApplicationChannel.Direct)
+        {
+            if (DraftRevision == 0) throw new DomainException("Заявка уже отправлена в банк");
+            if (Status != ApplicationStatus.Draft || DraftRevision != revision) throw new StaleVersionException("Проверьте актуальную редакцию черновика");
+        }
+        else EnsureSeenByClient(revision);
         if (!consents.CoversSubmission)
             throw new DomainException("Для отправки заявки нужны согласия на запрос в БКИ, обработку ПДн и получение данных ФНС");
         Consents = consents;
@@ -505,15 +558,16 @@ public sealed class LoanApplication : AggregateRoot
     /// <summary>Документ загружает клиент или агент с доступом к клиенту — автор виден в журнале.</summary>
     public void AttachDocument(ApplicationDocument document, Author author, DateTimeOffset now)
     {
-        var agentDraft = Status == ApplicationStatus.Draft && author.Role == ActorRole.Agent && author.Id == AgentId;
-        if (!agentDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
+        var editableDraft = Status == ApplicationStatus.Draft && (author.Role == ActorRole.Agent && author.Id == AgentId ||
+            author.Role == ActorRole.Client && Channel == ApplicationChannel.Direct);
+        if (!editableDraft && Status is not (ApplicationStatus.NeedInfo or ApplicationStatus.ManualReview or ApplicationStatus.Submitted or ApplicationStatus.Validation))
             throw new DomainException("Документы можно загрузить, пока заявка на рассмотрении");
         if (_documents.Count >= 20)
             throw new DomainException("Слишком много документов в заявке");
         // Документы просил аналитик — заявка возвращается к нему; просила проверка полноты — снова на конвейер
         var backTo = InfoRequest is { ByAnalyst: true } ? ApplicationStatus.ManualReview : ApplicationStatus.Validation;
         _documents.Add(document);
-        if (agentDraft) DraftRevision++;
+        if (editableDraft) DraftRevision++;
         UpdatedAt = now;
         if (Status == ApplicationStatus.NeedInfo)
             MoveTo(backTo, author, $"Загружен документ: {document.FileName}", now);
@@ -602,6 +656,8 @@ public sealed class LoanApplication : AggregateRoot
             return;
         }
         // Клиент увидит этот текст в карточке заявки и в ленте: шаблон «нужны документы» не говорит, что загрузить
+        if (comment?.Length > 500) throw new DomainException("Комментарий — до 500 символов");
+        if (verdict == UnderwriterVerdict.Reject && string.IsNullOrWhiteSpace(comment)) throw new DomainException("Укажите причину отказа");
         if (verdict == UnderwriterVerdict.RequestInfo && string.IsNullOrWhiteSpace(comment))
             throw new DomainException("Напишите клиенту, какие документы нужны");
         // Сначала проверяем условия: на вторую подпись не должно уйти решение, которое политика не пропустит
@@ -759,6 +815,61 @@ public sealed class LoanApplication : AggregateRoot
         _ => "отказать",
     };
 
+    public void RecordCollateralReview(CollateralFinding kind, string? evidence, string analyst, string login, DateTimeOffset now)
+    {
+        EnsureStatus(ApplicationStatus.ManualReview);
+        if (PendingDecision is not null || IsStalled)
+            throw new DomainException("Вернитесь к рассмотрению заявки, чтобы обновить сведения об обеспечении");
+        if (!Enum.IsDefined(kind) || string.IsNullOrWhiteSpace(evidence) || evidence.Trim().Length > 400)
+            throw new DomainException("Укажите результат проверки обеспечения и комментарий до 400 символов");
+        var note = evidence.Trim();
+        ApplicationReference.Check(this, note);
+        if (CurrentCollateralReview() is { } previous && previous.CollateralFinding == kind && previous.Note == note)
+            return;
+        Log(new ApplicationEvent(now, Status, Status, analyst, note, ActorRole.Underwriter, login, kind));
+        UpdatedAt = _history[^1].At;
+    }
+
+    public void ConfirmStatementReceipt(Guid documentId, string analyst, string login, DateTimeOffset now)
+    {
+        var file = _documents.SingleOrDefault(d => d.Id == documentId)
+            ?? throw new DomainException("Файл не найден в этой заявке");
+        if (file.Kind != DocumentKind.BankStatement) throw new DomainException("Выберите выписку по счёту");
+        if (file.BankReceivedAt.HasValue) return;
+        if (Status is not (ApplicationStatus.ManualReview or ApplicationStatus.NeedInfo))
+            throw new DomainException("Получение выписки можно подтвердить на рассмотрении или при запросе документов");
+        file.MarkReceived(analyst, now);
+        Log(new ApplicationEvent(now, Status, Status, analyst, $"Подтверждено получение файла «{file.FileName}» ({file.Id})", ActorRole.Underwriter, login));
+        UpdatedAt = _history[^1].At;
+    }
+
+    internal ApplicationEvent? LatestContactEvent() =>
+        _history.Where(e => e.Contact is not null || e.ContactClosed == true || e.CollateralFinding.HasValue
+            || (e.From != e.To && e.To is not (ApplicationStatus.Validation or ApplicationStatus.Enrichment or ApplicationStatus.Scoring))).MaxBy(e => e.At);
+
+    public ApplicationEvent? CurrentContact() => LatestContactEvent() is { Contact: not null } last ? last : null;
+
+    public void SetContact(AgentRef agent, ContactAgreement? agreement, DateTimeOffset expectedUpdate, DateTimeOffset now)
+    {
+        if (AgentId != agent.Id || Status is ApplicationStatus.Rejected or ApplicationStatus.Cancelled or ApplicationStatus.Disbursed)
+            throw new DomainException("Договорённость доступна для своей незавершённой заявки");
+        var contact = agreement?.Validated();
+        if (contact is not null) ApplicationReference.Check(this, contact.Evidence);
+        var previous = CurrentContact();
+        if (contact == previous?.Contact) return;
+        if (UpdatedAt.UtcTicks / 10 != expectedUpdate.UtcTicks / 10) throw new StaleVersionException("Карточка изменилась. Обновите её перед записью договорённости");
+        var note = contact is null ? "Агент завершил ожидание ответа." : contact.Description();
+        Log(new ApplicationEvent(now, Status, Status, agent.Name, note, ActorRole.Agent, agent.Id, Contact: contact, ContactClosed: contact is null));
+        UpdatedAt = _history[^1].At;
+    }
+
+    public ApplicationEvent? CurrentCollateralReview()
+    {
+        if (Status != ApplicationStatus.ManualReview) return null;
+        var latest = _history.Where(e => e.From != e.To || e.CollateralFinding.HasValue).MaxBy(e => e.At);
+        return latest is { Role: ActorRole.Underwriter, CollateralFinding: not null } ? latest : null;
+    }
+
     private void MoveTo(ApplicationStatus next, Author author, string? note, DateTimeOffset now)
     {
         StatusTransitions.EnsureAllowed(Status, next);
@@ -775,8 +886,11 @@ public sealed class LoanApplication : AggregateRoot
     /// Запись в журнал. Несколько событий одного действия (вторая подпись и одобрение) получают одно и то же «сейчас» —
     /// время чуть сдвигается, чтобы журнал читался в порядке событий и после загрузки из БД.
     /// </summary>
-    private void Log(ApplicationEvent e) =>
-        _history.Add(_history.Count > 0 && e.At <= _history[^1].At ? e with { At = _history[^1].At.AddTicks(10) } : e);
+    private void Log(ApplicationEvent e)
+    {
+        var last = _history.Max(h => (DateTimeOffset?)h.At);
+        _history.Add(last.HasValue && e.At <= last.Value ? e with { At = last.Value.AddTicks(10) } : e);
+    }
 
     private void EnsureStatus(ApplicationStatus expected)
     {

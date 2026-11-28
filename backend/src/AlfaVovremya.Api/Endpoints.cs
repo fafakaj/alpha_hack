@@ -116,7 +116,7 @@ public static class Endpoints
         }).RequiresClient().RequireRateLimiting("client").Produces(204).Problems(BadRequest, Unprocessable, TooManyRequests)
             .WithSummary("Учесть видимый клиенту совет по траншам");
         companies.MapPost("/{inn}/recommendations", (string inn, RecommendationRequest r, ProductRecommender s, CancellationToken ct) =>
-                s.RecommendAsync(inn, new NeedRequest(Limit(r.Text, NeedParser.MaxTextLength), r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct))
+                s.RecommendAsync(inn, new NeedRequest(CheckedText(r.Text, NeedParser.MaxTextLength), r.Purpose, r.Amount, r.TermMonths, r.Collateral), ct))
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests, Unavailable)
             .RequiresClient()
@@ -180,6 +180,19 @@ public static class Endpoints
                 ApplicationDto.ForClient(await s.GetOwnedAsync(inn, id, ct)))
             .Problems(NotFound, Unprocessable)
             .WithSummary("Заявка компании: статус, журнал, паспорт решения, проверки источников");
+        owned.MapPut("/draft", async (string inn, Guid id, int revision, ApplicationSource source, AgentDraftRequest r,
+            [FromHeader(Name = DemoUserHeader)] string? user, LoanApplicationService s, CancellationToken ct) =>
+            ApplicationDto.ForClient(await s.SaveClientDraftAsync(inn, id, revision, r.Terms(), source, Actor(user), ct)))
+            .WithSummary("Сохранить клиентский черновик");
+        static async Task<LoanApplication> OwnDraft(string inn, Guid id, LoanApplicationService s, CancellationToken ct)
+        {
+            var app = await s.GetOwnedAsync(inn, id, ct);
+            return app.Channel == ApplicationChannel.Direct && app.Status == ApplicationStatus.Draft ? app : throw new NotFoundException("Черновик не найден");
+        }
+        owned.MapGet("/draft/checks", async (string inn, Guid id, LoanApplicationService s, AlfaVovremya.Application.Agents.IDraftCheckStore checks, CancellationToken ct) =>
+            await checks.ReadAsync(await OwnDraft(inn, id, s, ct), ct)).WithSummary("Проверки клиентского черновика");
+        owned.MapPost("/draft/checks/retry", async (string inn, Guid id, LoanApplicationService s, AlfaVovremya.Application.Agents.IDraftCheckStore checks, CancellationToken ct) =>
+            await checks.RetryAsync(await OwnDraft(inn, id, s, ct), ct)).WithSummary("Повторить проверки клиентского черновика");
         owned.MapPost("/documents", async (string inn, Guid id, IFormFile file, [FromForm] string? kind, [FromHeader(Name = DemoUserHeader)] string? user, IServiceScopeFactory scopes, CancellationToken ct) =>
             {
                 if (file.Length > DocumentPolicy.MaxSizeBytes) return Results.Problem("Файл больше 5 МБ", statusCode: 413);
@@ -288,7 +301,7 @@ public static class Endpoints
             .Problems(NotFound)
             .WithSummary("Скачать загруженный клиентом документ (выписку) — аналитик сверяет её с итогами разбора");
         backoffice.MapPost("/applications/{id:guid}/decision", async (Guid id, UnderwriterDecisionRequest r, ClaimsPrincipal user, LoanApplicationService s, CancellationToken ct) =>
-                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), Limit(r.Comment, 500), ct, r.Terms, BackofficeAuth.Login(user))))
+                ApplicationDto.From(await s.DecideAsync(id, r.Verdict, BackofficeAuth.Actor(user), r.Comment, ct, r.Terms, BackofficeAuth.Login(user))))
             .Problems(BadRequest, NotFound, Conflict, Unprocessable)
             .WithSummary("Решение андеррайтера по заявке в статусе MANUAL_REVIEW");
         backoffice.MapPost("/applications/{id:guid}/decision/preview", async (Guid id, DecisionPreviewRequest r, LoanApplicationService s, CancellationToken ct) =>
@@ -301,7 +314,21 @@ public static class Endpoints
         ai.MapGet("/backoffice/ai-actions", async (AlfaVovremya.Application.Autonomy.AgentAutopilot autopilot, CancellationToken ct) => (await autopilot.JournalAsync(ct)).Select(AiActionDto.From))
             .RequiresAnalyst()
             .WithSummary("Журнал автономии: что предложил ИИ, на каком уровне и что решил человек");
-
+        ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>
+            {
+                var available = await llm.IsAvailableAsync(ct);
+                return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
+            })
+            .RequireRateLimiting("catalog")
+            .CachedFor(60)
+            .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
+        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
+                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, string.IsNullOrWhiteSpace(r.Message) ? throw new DomainException("Введите вопрос") : CheckedText(r.Message, 1000)! , r.History ?? [], ct, preview), ct))
+            .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
+            .RequireRateLimiting("assistant")
+            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
+            .RequiresClient()
+            .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
             .RequiresAnalyst()
@@ -432,6 +459,9 @@ public static class Endpoints
     }
 
     private const string ClientActor = "Клиент";
+
+    internal static string? CheckedText(string? value, int max) => value?.Length > max
+        ? throw new DomainException($"Текст — до {max} символов") : value;
 
     private static string? Limit(string? value, int max) => value is null ? null : value.Length > max ? value[..max] : value;
 }

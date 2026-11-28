@@ -45,6 +45,7 @@
 | `POST /agent/clients/{inn}/applications/{id:guid}/cancel` |  |  | ✅ |  |  |  |
 | `GET /agent/clients/{inn}/applications/{id:guid}/checks/` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/applications/{id:guid}/checks/retry` |  |  | ✅ |  |  |  |
+| `PUT /agent/clients/{inn}/applications/{id:guid}/contact` |  |  | ✅ |  |  |  |
 | `POST /agent/clients/{inn}/applications/{id:guid}/documents` |  |  | ✅ |  |  |  |
 | `GET /agent/clients/{inn}/applications/{id:guid}/hint` |  |  | ✅ |  |  |  |
 | `GET /agent/clients/{inn}/applications/{id:guid}/loan` |  |  | ✅ |  |  |  |
@@ -78,6 +79,7 @@
 | `GET /companies/{inn}/applications/{id:guid}/draft-checks` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/return` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/mandates/` |  | ✅ |  |  |  |  |
+| `PUT /companies/{inn}/mandates/{id:guid}` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/mandates/{id:guid}/confirm` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/mandates/{id:guid}/renewals/{renewalId:guid}` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/mandates/{id:guid}/revoke` |  | ✅ |  |  |  |  |
@@ -128,6 +130,9 @@
 | `GET /companies/{inn}/applications/{id:guid}/` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/cancel` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/documents` |  | ✅ |  |  |  |  |
+| `PUT /companies/{inn}/applications/{id:guid}/draft` |  | ✅ |  |  |  |  |
+| `GET /companies/{inn}/applications/{id:guid}/draft/checks` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/applications/{id:guid}/draft/checks/retry` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/offer/accept` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/applications/{id:guid}/sign` |  | ✅ |  |  |  |  |
 
@@ -136,9 +141,11 @@
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
 | `GET /ai/status` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `GET /ai/status` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /backoffice/ai-actions` |  |  |  | ✅ |  |  |
 | `GET /backoffice/applications/{id:guid}/copilot` |  |  |  | ✅ |  |  |
 | `GET /companies/{inn}/applications/{id:guid}/explanation` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/assistant` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/assistant` |  | ✅ |  |  |  |  |
 
 ### Каталог

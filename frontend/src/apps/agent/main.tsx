@@ -45,6 +45,7 @@ export interface Portfolio {
 }
 function Login({ onLogin }: { onLogin(): void }) {
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   return (
     <main className="agent-login">
@@ -69,12 +70,13 @@ function Login({ onLogin }: { onLogin(): void }) {
           className="card agent-holo"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (busy) return;
             const fields = new FormData(e.currentTarget);
             setBusy(true);
             setError('');
             try {
               const data = await call<{ accessToken: string }>('/login', 'POST', {
-                login: fields.get('login'),
+                login: String(fields.get('login') ?? '').trim(),
                 password: fields.get('password'),
               });
               saveToken(data.accessToken);
@@ -93,16 +95,17 @@ function Login({ onLogin }: { onLogin(): void }) {
           </label>
           <label>
             Пароль
-            <input name="password" type="password" required autoComplete="current-password" />
+            <input name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password" />
           </label>
+          <button type="button" className="subtle" aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Скрыть пароль' : 'Показать пароль'}</button>
           {error && <p role="alert">{error}</p>}
           <button type="submit" className="primary wide" disabled={busy} aria-busy={busy}>
             {busy && <span className="btn-spin" aria-hidden="true" />}
             {busy ? 'Входим…' : 'Войти'}
           </button>
-          <p className="agent-demo-hint">
+          {import.meta.env.VITE_DEMO === 'true' && <p className="agent-demo-hint">
             Демо-стенд: логин <b>sokolova</b> или <b>demin</b>, пароль <b>alfa-demo</b>.
-          </p>
+          </p>}
         </form>
       </div>
     </main>
@@ -146,7 +149,6 @@ function Cabinet() {
       } catch (err) {
         if (alive) {
           setError((err as Error).message);
-          setData(undefined);
         }
       }
     }
@@ -214,11 +216,12 @@ function Cabinet() {
       </aside>
       <div className="content">
         <main id="agent-content" className="page agent-shell">
-          {error ? (
+          {error && (
             <div role="alert">
               {error} <button onClick={refresh}>Повторить</button>
             </div>
-          ) : !data ? (
+          )}
+          {!data && error ? null : !data ? (
             <MascotLoader title="Загружаем кабинет…" />
           ) : (
             <div key={pathname} className="route-in">

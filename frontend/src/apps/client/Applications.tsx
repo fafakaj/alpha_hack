@@ -13,7 +13,7 @@ export function Applications() {
   const { persona } = usePersona();
   const navigate = useNavigate();
   // Свежие сверху
-  const mine = applications.filter((a) => a.personaId === persona.id).sort((a, b) => b.createdAt - a.createdAt);
+  const mine = applications.filter((a) => a.companyInn === persona.company.inn).sort((a, b) => b.createdAt - a.createdAt);
 
   return (
     <main className="page">

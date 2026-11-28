@@ -4,6 +4,7 @@ import { formatRub } from '../../shared/domain/money';
 import { appUrl, call, type Application } from './api';
 
 interface Proposal {
+  modelVersion?: string;
   id: string;
   product: string;
   amount: number;
@@ -19,6 +20,7 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
   const navigate = useNavigate();
   const path = `/clients/${encodeURIComponent(inn)}/proposals`;
   async function run(action: 'propose' | 'confirm' | 'reject') {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -50,6 +52,7 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
           Что нужно клиенту
           <textarea
             required
+            maxLength={500}
             value={text}
             disabled={busy}
             onChange={(e) => {
@@ -68,7 +71,8 @@ export function ProposalForm({ inn, refresh }: { inn: string; refresh(): void })
             {proposal.purpose} · {proposal.product} · {formatRub(proposal.amount)} · {proposal.termMonths} мес.
           </p>
           <p>{proposal.explanation}</p>
-          <button className="primary" disabled={busy} onClick={() => void run('confirm')}>
+          <small>{!proposal.modelVersion || proposal.modelVersion === 'rules' ? 'Подбор по правилам банка' : `Разбор запроса моделью ${proposal.modelVersion}. Условия рассчитаны банком.`}</small>
+          <button disabled={busy} onClick={() => void run('confirm')}>
             Подтвердить и создать черновик
           </button>
           <button disabled={busy} className="subtle" onClick={() => void run('reject')}>

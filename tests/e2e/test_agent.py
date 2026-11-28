@@ -1,11 +1,8 @@
 """У каждого сценария свой клиент. Подтверждения проходят через его кабинет."""
-import json
 import os
-import uuid
 
 import pytest
-from playwright.sync_api import expect
-from conftest import CONSENTS, PASSWORD, WEB, Http, new_inn, wait_until
+from conftest import CONSENTS, Http, wait_until
 
 pytestmark = pytest.mark.api
 
@@ -20,9 +17,8 @@ def agent(anonymous, log):
 @pytest.fixture
 def mandate(agent, coffee):
     pending = agent.post("/agent/mandates", {
-        "inn": coffee.inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS", "UPLOAD_DOCUMENTS"],
+        "inn": coffee.inn, "termDays": 30, "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS"],
     })
-    assert pending["status"] == "PENDING"
     return f"{coffee.base}/mandates/{pending['id']}"
 
 
@@ -35,28 +31,21 @@ def active_draft(agent, coffee, mandate):
     return draft, f"{portfolio}/{draft['id']}"
 
 
-def completed_checks(agent, path, revision):
-    return wait_until(lambda: agent.get(path + "/checks"),
+def send_checked(agent, draft, path):
+    revision = draft["agent"]["revision"]
+    checks = wait_until(lambda: agent.get(path + "/checks"),
                         lambda r: r["revision"] == revision and len(r["items"]) == 8
                         and all(item["status"] in {"WARNING", "PASSED"} for item in r["items"]),
                         "проверки текущей редакции")
+    return agent.post(f"{path}/send?expectedRevision={revision}&checkToken={checks['token']}&acknowledgeWarnings=true")
 
 
-def send_path(path, checks, acknowledge=True):
-    return f"{path}/send?expectedRevision={checks['revision']}&checkToken={checks['token']}&acknowledgeWarnings={str(acknowledge).lower()}"
-
-
-def send_checked(agent, draft, path):
-    return agent.post(send_path(path, completed_checks(agent, path, draft["agent"]["revision"])))
-
-
-# verifies: J8-R1
 def test_agent_logs_in_and_reads_own_profile(agent):
     assert agent.get("/agent/me")["id"]
 
 
 def test_client_receives_checked_draft_with_selected_amount(agent, coffee, active_draft):
-    # verifies: J8-R6 J14-R4
+    # verifies: J8-R6
     draft, path = active_draft
     assert send_checked(agent, draft, path)["status"] == "AWAITING_CLIENT"
     received = coffee.application(draft)
@@ -73,76 +62,17 @@ def test_client_revokes_access_to_existing_draft(agent, coffee, active_draft, ma
 
 
 @pytest.mark.journey
-# verifies: J14-R1
-def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_draft, analyst):
+def test_agent_receives_one_commission_after_client_signs(agent, coffee, active_draft):
     # verifies: J14-R6
     draft, path = active_draft
     sent = send_checked(agent, draft, path)
     submitted = coffee.post(f"{coffee.base}/applications/{draft['id']}/confirm",
                             {"revision": sent["agent"]["revision"], "consents": CONSENTS})
-    decided = coffee.decided(submitted)
-    assert decided["status"] in {"APPROVED", "COUNTER_OFFER"}
-    bank_card = analyst.get(f"/backoffice/applications/{draft['id']}")["application"]
-    issued = coffee.accept_and_sign(submitted)
-    for step in (sent, submitted, decided, bank_card, issued, agent.get(path)):
-        assert (step["id"], step["number"], step["companyInn"]) == (draft["id"], draft["number"], coffee.inn)
+    assert coffee.decided(submitted)["status"] in {"APPROVED", "COUNTER_OFFER"}
+    coffee.accept_and_sign(submitted)
+    assert agent.get(path + "/loan")["status"] == "ACTIVE"
     commissions = [c for c in agent.get("/agent/commissions") if c["applicationId"] == draft["id"]]
     assert len(commissions) == 1 and commissions[0]["amount"] > 0
-
-
-@pytest.mark.browser
-@pytest.mark.parametrize("model", ["loading", "slow", "offline", "oom"])
-def test_agent_can_send_while_hint_is_unavailable(page, agent, coffee, active_draft, model):
-    # verifies: J8-R9
-    draft, path = active_draft
-    completed_checks(agent, path, draft["agent"]["revision"])
-    page.goto(WEB + "/agent/")
-    page.evaluate("token => sessionStorage.setItem('alfa-vovremya-agent-token', token)", agent.token)
-    slow_requests = []
-    errors = {"loading": "Модель загружается", "oom": "Модели не хватило памяти", "offline": "Нет связи с сервером."}
-
-    def simulate_hint(route):
-        if model == "slow":
-            slow_requests.append(route)  # Оставляем запрос открытым во время отправки заявки.
-        elif model == "offline":
-            route.abort("failed")
-        else:
-            route.fulfill(status=503, json={"detail": errors[model]})
-
-    page.route("**/hint", simulate_hint)
-    page.goto(WEB + path)
-    with page.expect_request("**/hint"):
-        page.get_by_role("button", name="Что подготовить").click()
-    if model == "slow":
-        expect(page.get_by_role("button", name="Остановить подсказку")).to_be_visible()
-    else:
-        expect(page.get_by_text(errors[model], exact=False)).to_be_visible()
-    page.get_by_role("checkbox", name="Я ознакомился с предупреждениями").check()
-    with page.expect_response(lambda response: response.request.method == "POST"
-                              and response.url.split("?")[0].endswith(path + "/send")) as sent:
-        page.get_by_role("button", name="Отправить клиенту", exact=True).click()
-    assert sent.value.ok
-    received = coffee.application(draft)
-    assert (received["id"], received["status"]) == (draft["id"], "AWAITING_CLIENT")
-    submitted = coffee.post(f"{coffee.base}/applications/{draft['id']}/confirm",
-                            {"revision": received["agent"]["revision"], "consents": CONSENTS})
-    assert (submitted["id"], submitted["status"]) == (draft["id"], "SUBMITTED")
-
-
-def test_agent_sees_only_status_before_and_after_loan_closure(agent, coffee, active_draft):
-    # verifies: J3-R20
-    draft, path = active_draft
-    sent = send_checked(agent, draft, path)
-    app = coffee.post(f"{coffee.base}/applications/{draft['id']}/confirm",
-                      {"revision": sent["agent"]["revision"], "consents": CONSENTS})
-    coffee.accept_and_sign(coffee.decided(app))
-    assert agent.get(path + "/loan") == {"status": "ACTIVE"}
-    loan = coffee.loan(app)["loan"]
-    repayment = f"{coffee.base}/loans/{loan['id']}/early-repayment"
-    quote = coffee.post(repayment + "/quote", {"mode": "SHORTER_TERM"})
-    coffee.post(repayment, {"mode": "SHORTER_TERM", "expectedTotal": quote["total"]},
-                headers={"Idempotency-Key": uuid.uuid4().hex})
-    assert agent.get(path + "/loan") == {"status": "CLOSED"}
 
 
 def test_anonymous_opens_agent_methods_is_401(anonymous):

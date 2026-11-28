@@ -27,8 +27,12 @@ export const OFFER_STATUS: Record<OfferStatus, { label: string; tone: StatusTone
 export const DISMISS_REASONS = ['Не нужно сейчас', 'Дорого', 'Мала сумма', 'Есть предложение другого банка', 'Другое'];
 
 /** «Оформить» открывает заявку с условиями предложения; сервер ещё раз проверит владельца, срок и продукт */
-export function applyUrl(o: Pick<ClientOffer, 'id' | 'product' | 'amount' | 'termMonths' | 'collateral'>): string {
+export function applyUrl(o: Pick<ClientOffer, 'id' | 'product' | 'amount' | 'termMonths' | 'collateral' | 'collateralType' | 'collateralValue'>): string {
   const params = new URLSearchParams({ amount: String(o.amount), term: String(o.termMonths), offer: o.id, source: 'bank_offer', ...(o.collateral ? { collateral: '1' } : {}) });
+  if (o.collateral && o.collateralType && o.collateralValue) {
+    params.set('ctype', o.collateralType);
+    params.set('cvalue', String(o.collateralValue));
+  }
   return `/app/apply/${o.product.toLowerCase()}?${params}`;
 }
 

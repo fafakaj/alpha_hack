@@ -42,7 +42,7 @@ export const formatDay = (iso: string) => iso.split('-').reverse().join('.');
 /** «12 345,60» и «12345.6» → 12345.6; null — не сумма */
 export function parseMoney(text: string): number | null {
   const clean = text.replace(/[\s₽]/g, '').replace(',', '.');
-  return /^\d+(\.\d{1,2})?$/.test(clean) ? Number(clean) : null;
+  return /^\d+(\.\d{1,2})?$/.test(clean) && Number.isFinite(Number(clean)) ? Number(clean) : null;
 }
 
 /** Почему платёж нельзя отправить; null — можно */

@@ -235,7 +235,8 @@ def test_four_apps_keep_their_sessions_on_reload(page):
     public, client, agent, bank = [page, *(page.context.new_page() for _ in range(3))]
     public.goto(WEB)
     assert public.get_by_role("link", name="Войти", exact=True).count() == 1
-    assert public.locator("a[href*='backoffice'], a[href^='/agent']").count() == 0
+    assert public.locator("a[href*='backoffice']").count() == 0
+    assert public.get_by_role("link", name="Кабинет агента", exact=True).count() == 1
     as_persona(client)
     client.goto(WEB + "/app/loans")
     agent.goto(WEB + "/agent/clients")

@@ -28,6 +28,7 @@ public sealed class DemoData(
     IAgentRepository agents,
     ILoanApplicationRepository applications,
     AlfaVovremya.Application.Offers.OfferService offers,
+    AlfaVovremya.Application.Offers.OfferScanner scanner,
     AlfaVovremya.Application.Offers.IOfferRepository offerStore,
     IBorrowerDataGateway gateway)
 {
@@ -52,6 +53,8 @@ public sealed class DemoData(
         var marina = Endpoints.Actor("Марина Ларина");
 
         // Демо-компании дали согласие на мягкий запрос в бюро при регистрации (J1-R7); новые компании решают сами
+        await SeedPaidCommissionAsync(anna, ct);
+
         foreach (var company in await gateway.ListDemoCompaniesAsync(ct))
             if (await offerStore.FindPreferenceAsync(company.Inn, ct) is null) await offers.SetPreferenceAsync(company.Inn, true, true, ct);
 
@@ -78,7 +81,16 @@ public sealed class DemoData(
             await mandates.ConfirmAsync(CoffeeInn, denied.Id, anna, ct);
             await mandates.RevokeAsync(CoffeeInn, denied.Id, anna, ct);
         }
-        await SeedPaidCommissionAsync(anna, ct);
+
+        foreach (var company in await gateway.ListDemoCompaniesAsync(ct))
+        {
+            var history = await offerStore.ListByCompanyAsync(company.Inn, ct);
+            if (history.Count != 0) continue;
+            var scan = await scanner.ScanAsync(company.Inn, ct);
+            var candidate = scan.Created.Where(o => !o.Control && !o.NeedsAnalyst)
+                .OrderByDescending(o => o.Priority).ThenBy(o => o.Product).FirstOrDefault();
+            if (candidate is not null) await offers.SendAsync(candidate.Id, "Демонстрационный банк", ct);
+        }
     }
 
     private async Task SeedPaidCommissionAsync(string client, CancellationToken ct)

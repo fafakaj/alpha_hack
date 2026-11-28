@@ -30,15 +30,17 @@ export function usePolled<T>(key: string, load: () => Promise<T>, everyMs = 4000
   const loader = useRef(load);
   loader.current = load;
   const current = useRef(key);
+  const sequence = useRef(0);
   current.current = key;
   const reload = useCallback(async () => {
     const asked = current.current;
+    const order = ++sequence.current;
     try {
       const data = await loader.current();
-      if (current.current === asked) setState({ key: asked, data });
+      if (current.current === asked && order === sequence.current) setState({ key: asked, data });
     } catch (e) {
       // Уже показанные данные не прячем из-за одного сбоя связи
-      if (current.current === asked) setState((old) => ({ key: asked, data: old?.key === asked ? old.data : undefined, error: (e as Error).message }));
+      if (current.current === asked && order === sequence.current) setState((old) => ({ key: asked, data: old?.key === asked ? old.data : undefined, error: (e as Error).message }));
     }
   }, []);
   useEffect(() => {
@@ -54,7 +56,11 @@ export function usePolled<T>(key: string, load: () => Promise<T>, everyMs = 4000
       window.clearTimeout(timer);
     };
   }, [key, everyMs, reload]);
-  const set = useCallback((data: T) => setState({ key: current.current, data }), []);
+  const set = useCallback((data: T) => {
+    if (current.current !== key) return;
+    ++sequence.current;
+    setState({ key, data });
+  }, [key]);
   return { data: state?.key === key ? state.data : undefined, error: state?.key === key ? state.error : undefined, reload, set };
 }
 

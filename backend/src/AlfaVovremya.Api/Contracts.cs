@@ -63,6 +63,10 @@ public static class PledgeInput
     };
 }
 
+public sealed record ContactRequest(DateTimeOffset ExpectedUpdate, [property: System.Text.Json.Serialization.JsonRequired] ContactAgreement? Agreement);
+
+public sealed record CollateralReviewRequest([property: System.Text.Json.Serialization.JsonRequired] CollateralFinding? Kind, string? Evidence);
+
 /// <summary>Amount, TermMonths, Rate — условия контроферты или ставка одобрения; не заданы — из автоматической оценки.</summary>
 public sealed record UnderwriterDecisionRequest(UnderwriterVerdict Verdict, string? Comment, decimal? Amount = null, int? TermMonths = null, decimal? Rate = null, IReadOnlyList<PlannedTranche>? Tranches = null)
 {
@@ -201,7 +205,8 @@ public sealed record ApplicationDto(
     NextStep? NextStep = null,
     IReadOnlyList<PlannedTranche>? Tranches = null,
     TrancheAdviceRecord? TrancheAdvice = null,
-    IReadOnlyList<AvailableApplicationAction>? AvailableActions = null)
+    IReadOnlyList<AvailableApplicationAction>? AvailableActions = null,
+    ContactAgreement? ActiveContact = null)
 {
     public OfferScheduleDto? OfferSchedule { get; init; }
 
@@ -227,7 +232,7 @@ public sealed record ApplicationDto(
         a.IsStalled ? new PipelineDelayDto(a.StalledAt!.Value, a.StallReason!, a.StallMessage!) : null,
         a.Decision is null ? null : DecisionDto.From(a.Decision),
         a.History.OrderBy(h => h.At).ToList(),
-        a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement)).ToList(),
+        a.Documents.Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.UploadedAt, d.Statement, d.BankReceivedAt, d.BankReceivedBy)).ToList(),
         a.Snapshot is null ? [] : SourceCheckDto.From(a.Snapshot, a.ParsedStatement),
         a.PendingDecision is { } p ? new PendingDecisionDto(p.Verdict, p.Terms?.Amount ?? a.Amount, p.Terms?.TermMonths ?? a.TermMonths, p.Terms?.Rate, p.Comment, p.ProposedBy, p.At, p.Terms?.Tranches) : null,
         a.InfoRequest,
@@ -246,11 +251,16 @@ public sealed record ApplicationDto(
     /// Заявка в кабинете клиента: без внутренней оценки банка — в паспорте решения нет балла, PD и грейда,
     /// в журнале вместо них человеческий текст (<see cref="ClientHistory"/>), во второй подписи нет имени сотрудника.
     /// </summary>
+    public int DraftRevision { get; init; }
+    public Guid? OfferId { get; init; }
+
     public static ApplicationDto ForClient(LoanApplication a)
     {
         var dto = From(a);
         return dto with
         {
+            DraftRevision = a.DraftRevision,
+            OfferId = a.BankOfferId,
             Decision = a.Decision is null ? null : DecisionDto.ForClient(a.Decision),
             OfferSchedule = OfferScheduleDto.From(a),
             History = ClientHistory.Of(a),
@@ -264,17 +274,20 @@ public sealed record ApplicationDto(
     /// Заявка в кабинете агента: статус, шаг, условия оферты. Без внутренней оценки банка, без причин решения, разбора выписки
     /// и сведений источников — это данные о клиенте. Файлы агент скачать не может, видит только список.
     /// </summary>
-    public static ApplicationDto ForAgent(LoanApplication a)
+    public static ApplicationDto ForAgent(LoanApplication a) => ForAgentAt(a, DateTimeOffset.UtcNow);
+
+    public static ApplicationDto ForAgentAt(LoanApplication a, DateTimeOffset now)
     {
         var dto = ForClient(a);
         return dto with
         {
             Checks = [],
-            // До решения аналитика расчёт движка — не оферта: агенту его не показываем. Пределы лимита — внутренняя оценка банка
-            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null, Limit = 0, MaxAmountByDscr = 0, MaxAmountByCollateral = null, Offer = a.Status == ApplicationStatus.ManualReview ? null : d.Offer } : null,
-            History = dto.History.Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
+            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null } : null,
+            History = a.History.OrderBy(h => h.At).Select(h => h.Contact is not null || h.ContactClosed == true
+                ? h with { ActorId = null } : ClientHistory.ForClient(h)).Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
+            ActiveContact = a.CurrentContact()?.Contact,
             Documents = dto.Documents.Select(d => d with { Statement = null }).ToList(),
-            NextStep = StepFor(a, ActorRole.Agent),
+            NextStep = NextSteps.For(a, ActorRole.Agent, now),
             AvailableActions = ApplicationActionCatalog.For(a, ActorRole.Agent, DateTimeOffset.UtcNow),
         };
     }
@@ -341,7 +354,7 @@ public sealed record SourceCheckDto(string Source, string Result, bool Ok)
 public sealed record BackofficeApplicationDto(ApplicationDto Application, EnrichmentSnapshot? Snapshot, ClientDebt? Debt = null);
 
 /// <summary>Statement — итоги разобранной выписки: период, обороты, регулярные расходы (у других документов пусто).</summary>
-public sealed record DocumentDto(Guid Id, string FileName, DocumentKind Kind, long SizeBytes, DateTimeOffset UploadedAt, StatementSummary? Statement);
+public sealed record DocumentDto(Guid Id, string FileName, DocumentKind Kind, long SizeBytes, DateTimeOffset UploadedAt, StatementSummary? Statement, DateTimeOffset? BankReceivedAt, string? BankReceivedBy);
 
 public sealed record CompanyProfileDto(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover)
 {

@@ -4,7 +4,7 @@ import { request } from '../api/client';
 import { formatDate } from '../domain/money';
 import { EmptyState, SkeletonRows } from './Loading';
 
-export function useInbox<T>(path: string) {
+export function useInbox<T>(path: string, interval = 30000) {
   const [version, setVersion] = useState(0);
   const [state, setState] = useState<{ path: string; data?: T; error?: string }>();
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
@@ -17,12 +17,12 @@ export function useInbox<T>(path: string) {
       .catch((e: Error) => {
         if (current) setState({ path, error: e.message });
       });
-    const timer = window.setTimeout(refresh, 30000);
+    const timer = window.setTimeout(refresh, interval);
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [path, version, refresh]);
+  }, [path, version, refresh, interval]);
   return { ...((state?.path === path && state) || {}), refresh };
 }
 

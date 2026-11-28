@@ -378,7 +378,7 @@ export function BackofficeCard() {
                     <label className="uw-label" htmlFor="uw-comment">
                       Комментарий — для возврата обязателен, виден в истории заявки
                     </label>
-                    <textarea id="uw-comment" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+                    <textarea id="uw-comment" className="uw-comment" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
                     <Button
                       view="accent"
                       size={48}
@@ -423,7 +423,7 @@ export function BackofficeCard() {
                 <label className="uw-label" htmlFor="uw-comment">
                   Комментарий — виден в истории заявки
                 </label>
-                <textarea id="uw-comment" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+                <textarea id="uw-comment" className="uw-comment" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
                 {/* Частые запросы документов: клиент увидит этот текст в карточке заявки и в ленте */}
                 <div className="chips" style={{ margin: '8px 0' }} aria-label="Добавить в комментарий">
                   {DOCUMENT_PRESETS.map((p) => (
@@ -462,7 +462,7 @@ export function BackofficeCard() {
                   <label className="uw-label" htmlFor="uw-reject-reason">
                     Причина отказа — обязательно
                   </label>
-                  <textarea id="uw-reject-reason" className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+                  <textarea id="uw-reject-reason" maxLength={500} className="uw-comment" value={comment} onChange={(e) => setComment(e.target.value)} />
                   <p className="small muted">Клиент увидит причину в истории заявки. Изменить решение после отказа нельзя.</p>
                 </ConfirmDialog>
                 <p className="small muted" style={{ marginBottom: 0 }}>

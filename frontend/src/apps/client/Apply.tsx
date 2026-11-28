@@ -1,4 +1,5 @@
 import { Button } from '@alfalab/core-components/button';
+import { request } from '../../shared/api/client';
 import { GatedButton } from '../../shared/access/Gated';
 import { LabeledSlider } from '../../shared/ui/LabeledSlider';
 import { Typography } from '@alfalab/core-components/typography';
@@ -6,10 +7,10 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCompanyProfile, usePersona } from '../../shared/state/usePersona';
 import { OverdraftCost } from '../../shared/ui/OverdraftCost';
-import { amountPinned, clamp, counterOfferHint, sliderStep, sliderTop, validValue } from '../../shared/domain/calculator';
+import { clamp, counterOfferHint, sliderStep, parseCreditValue } from '../../shared/domain/calculator';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { consentsReason, pledgeReason } from '../../shared/domain/reasons';
-import { productById } from '../../shared/domain/products';
+import { allProducts, productById } from '../../shared/domain/products';
 import type { LoanApplication, ProductId } from '../../shared/domain/types';
 import { useStore } from '../../shared/state/store';
 import { sendFeedEvents } from '../../shared/domain/feed';
@@ -24,16 +25,32 @@ import { InlineLoader } from '../../shared/ui/Loading';
 const STEPS = ['Параметры', 'Данные о бизнесе', 'Согласия и отправка'];
 
 export function Apply() {
+  const [params] = useSearchParams();
+  const { applications, online } = useStore();
+  const { productId = 'express' } = useParams();
+  const id = params.get('draft');
+  const existing = id ? applications.find(a => a.id === id && a.status === 'DRAFT' && !a.agent) : undefined;
+  if (id && !existing) return <main className="page" role="status">{online === null ? 'Загружаем заявки…' : online ? 'Черновик недоступен для изменения.' : 'Не удалось загрузить заявки. Проверьте соединение.'} <a href="/app/applications">Мои заявки</a></main>;
+  if (!existing && !allProducts().some(p => p.id === productId)) return <main className="page">Такого продукта нет. <a href="/app/products">Выбрать продукт</a></main>;
+  return <ApplyForm key={id ?? 'new'} existing={existing} />;
+}
+
+function ApplyForm({ existing }: { existing?: LoanApplication }) {
   const { productId = 'express' } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { submit } = useStore();
+  const { submit, refresh } = useStore();
+  const [draftId] = useState(() => existing?.id ?? crypto.randomUUID());
+  const [revision] = useState(existing?.draftRevision ?? 0);
+  const [draftError, setDraftError] = useState('');
   const { persona, businessAgeMonths } = usePersona();
   // Обороты и то, видит ли банк счёт, — из API (как их видит конвейер), а не из копии расчёта во фронте
   const profile = useCompanyProfile();
   const bankSeesTurnover = profile?.bankSeesTurnover ?? persona.hasStatements;
-  const product = productById(productId as ProductId);
-  const source = (params.get('source') as LoanApplication['source']) || 'manual';
+  const product = productById(existing?.productId ?? productId as ProductId);
+  const sources = { manual: 'Manual', bank_offer: 'BankOffer', radar: 'Radar', simulator: 'Simulator' } as const;
+  const querySource = params.get('source') as LoanApplication['source'];
+  const source = existing?.source ?? (Object.hasOwn(sources, querySource) ? querySource : 'manual');
   // Из какой карточки ленты пришёл клиент: связь «карточка → заявка» для воронки пилота
   const card = params.get('card');
   // Клиент открыл форму — «начал заявку»: доходимость «начал → отправил» в метриках пилота (повтор за день сервер схлопнет)
@@ -41,34 +58,34 @@ export function Apply() {
 
   const [step, setStep] = useState(0);
   // Поле может временно выходить за границы, пока клиент печатает: сумму нельзя подменять на каждой цифре
-  const [amountInput, setAmountInput] = useState<number | ''>(clamp(Number(params.get('amount')) || (persona.demoRequest?.amount ?? product.minAmount), product.minAmount, product.maxAmount));
-  const [termInput, setTermInput] = useState<number | ''>(clamp(Number(params.get('term')) || (persona.demoRequest?.termMonths ?? product.minTerm), product.minTerm, product.maxTerm));
-  const amount = validValue(amountInput, product.minAmount, product.maxAmount);
-  const term = validValue(termInput, product.minTerm, product.maxTerm);
+  const [amountInput, setAmountInput] = useState<number | string>(existing?.amount ?? clamp(Number(params.get('amount')) || (persona.demoRequest?.amount ?? product.minAmount), product.minAmount, product.maxAmount));
+  const [termInput, setTermInput] = useState<number | string>(existing?.termMonths ?? clamp(Number(params.get('term')) || (persona.demoRequest?.termMonths ?? product.minTerm), product.minTerm, product.maxTerm));
+  const enteredAmount = parseCreditValue(amountInput, product.minAmount, product.maxAmount, true);
+  const enteredTerm = parseCreditValue(termInput, product.minTerm, product.maxTerm);
+  const amountError = enteredAmount === null ? `Введите сумму от ${formatRubShort(product.minAmount)} до ${formatRubShort(product.maxAmount)}, максимум две цифры после запятой` : undefined;
+  const termError = enteredTerm === null ? `Введите целое число от ${product.minTerm} до ${product.maxTerm}` : undefined;
+  const termsError = amountError ?? termError;
+  const amount = enteredAmount ?? 0;
+  const term = enteredTerm ?? 0;
   const [purpose, setPurpose] = useState(
-    params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : persona.demoRequest && product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
+    existing?.purpose ?? params.get('purpose') ?? (source === 'radar' ? 'Кассовый разрыв' : persona.demoRequest && product.purposes.includes(persona.demoRequest.purpose) ? persona.demoRequest.purpose : product.purposes[0]),
   );
   const [sending, setSending] = useState(false);
-  const [umbrella] = useState(params.get('umbrella') === '1');
-  const [collateral] = useState(params.get('collateral') === '1' || product.collateral === 'required');
+  const [umbrella] = useState(existing?.umbrella ?? (params.get('umbrella') === '1'));
+  const [collateral] = useState(existing?.collateral ?? (params.get('collateral') === '1' || product.collateral === 'required'));
   // Заявку с залогом сервер не примет без вида и оценки залога (422)
-  const [pledge, setPledge] = useState<PledgeDraft>(() => pledgeFromParams(params) ?? persona.demoRequest?.pledge ?? {});
+  const [pledge, setPledge] = useState<PledgeDraft>(() => existing?.pledge ?? pledgeFromParams(params) ?? persona.demoRequest?.pledge ?? {});
   const fullPledge = collateral ? completePledge(pledge) : undefined;
   const pledgeMissing = collateral && !fullPledge;
   // Платёж считает сервер — тот же расчёт, что в калькуляторе; без полной оценки залога он его не примет
-  const sim = useSimulation(persona.company.inn, { productId: product.id, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, step === 0 && !pledgeMissing);
-  const top = sliderTop(product, sim.decision?.limit);
-  // Лимит клиента не выше минимума продукта: сумма одна, ползунок по шкале продукта не менял бы платёж
-  const pinned = amountPinned(product, sim.decision);
-  useEffect(() => {
-    if (pinned && amountInput !== product.minAmount) setAmountInput(product.minAmount);
-  }, [pinned, amountInput, product.minAmount]);
+  const sim = useSimulation(persona.company.inn, { productId: product.id, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, step === 0 && !termsError && !pledgeMissing);
+  const top = product.maxAmount;
   // Транши: опция клиента. Совет считает сервер по ставке предварительного решения
   const [suggestedPlan, setSuggestedPlan] = useState<PlannedTranche[]>([]);
   const [changedPlan, setChangedPlan] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
   const [confirmedAdvice, setConfirmedAdvice] = useState<TrancheAdviceRecord>();
-  const [plan, setPlan] = useState<PlannedTranche[] | null>(null);
+  const [plan, setPlan] = useState<PlannedTranche[] | null>(existing?.tranches ?? null);
   const [needAllNow, setNeedAllNow] = useState(false);
   const minTranche = Math.max(product.minAmount, amount * 0.1);
   const badPlan = plan ? planProblem(plan, amount, minTranche, term) : null;
@@ -101,7 +118,23 @@ export function Apply() {
   // Что банк действительно заполнил сам: поле с источником (обороты клиента другого банка придут только с выпиской)
   const filledByBank = autofilled.filter(([, , src]) => src !== '—');
 
+  async function saveDraft() {
+    if (sending || termsError) return;
+    setSending(true);
+    setDraftError('');
+    try {
+      await request('PUT', `/companies/${persona.company.inn}/applications/${draftId}/draft?revision=${revision}&source=${sources[source]}`, {
+        product: product.id.toUpperCase(), amount, termMonths: term, purpose, collateral, umbrella, collateralType: fullPledge?.type,
+        collateralValue: fullPledge?.value, tranches: plan ?? undefined, trancheAdvice: choice, offerId: existing?.offerId ?? params.get('offer'),
+      });
+      await refresh();
+      navigate('/app/applications/' + draftId);
+    } catch (e) { setDraftError((e as Error).message); }
+    finally { setSending(false); }
+  }
+
   const send = async () => {
+    if (sending || termsError) return;
     setSending(true);
     try {
       const id = await submit({
@@ -161,32 +194,26 @@ export function Apply() {
         {step === 0 && (
           <div>
             <div className="apply-fields">
-              {pinned ? (
-                <div className="calc-fixed">
-                  <span>Сумма</span>
-                  <b>{formatRub(product.minAmount)}</b>
-                  <small>Больше на этих условиях банк не даст — это минимум продукта. Можно изменить срок или выбрать другой продукт.</small>
-                </div>
-              ) : (
-                <LabeledSlider
-                  block
-                  size={56}
-                  label="Сумма"
-                  valueText={formatRub(amount)}
-                  value={amountInput === '' ? '' : amountInput.toLocaleString('ru-RU')}
-                  sliderValue={Math.min(amount, top)}
-                  min={product.minAmount}
-                  max={top}
-                  step={sliderStep(top)}
-                  rightAddons="₽"
-                  steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
-                  onBlur={() => setAmountInput(amount)}
-                  onChange={(_, { value }) => {
-                    setAmountInput(value);
-                    setTyped((t) => Math.max(t, 1));
-                  }}
-                />
-              )}
+              <LabeledSlider
+                block
+                size={56}
+                label="Сумма"
+                money
+            error={amountError}
+            valueText={formatRub(amount)}
+                value={typeof amountInput === 'number' ? amountInput.toLocaleString('ru-RU') : amountInput}
+                sliderValue={enteredAmount ?? undefined}
+                min={product.minAmount}
+                max={top}
+                step={sliderStep(top)}
+                rightAddons="₽"
+                steps={[formatRubShort(product.minAmount), formatRubShort(top)]}
+
+                onValueChange={value => {
+                  setAmountInput(value);
+                  setTyped((t) => Math.max(t, 1));
+                }}
+              />
               {product.minTerm === product.maxTerm ? (
                 <div className="calc-fixed">
                   <span>Срок лимита</span>
@@ -200,14 +227,15 @@ export function Apply() {
                   label="Срок"
                   valueText={`${term} мес.`}
                   value={termInput}
-                  onBlur={() => setTermInput(term)}
-                  sliderValue={term}
+
+                  error={termError}
+              sliderValue={enteredTerm ?? undefined}
                   min={product.minTerm}
                   max={product.maxTerm}
-                  step={6}
+                  step={1}
                   rightAddons="мес."
                   steps={[`${product.minTerm} мес.`, `${product.maxTerm} мес.`]}
-                  onChange={(_, { value }) => {
+                  onValueChange={value => {
                     setTermInput(value);
                     setTyped((t) => Math.max(t, 2));
                   }}
@@ -233,7 +261,7 @@ export function Apply() {
                 </Button>
               ))}
             </div>
-            <ApplyEstimate sim={sim} amount={amount} term={term} pledgeMissing={pledgeMissing} />
+            {!termsError && <ApplyEstimate sim={sim} amount={amount} term={term} pledgeMissing={pledgeMissing} />}
             {umbrella && <p className="small muted">С поручительством Корпорации МСП.</p>}
             {collateral && <CollateralFields value={pledge} onChange={setPledge} />}
             {canSplit(product.id) && (
@@ -303,11 +331,11 @@ export function Apply() {
           <Button view="secondary" size={48} onClick={() => (step === 0 ? navigate(-1) : setStep(step - 1))}>
             Назад
           </Button>
-          {step < 2 ? (
-            <GatedButton view="accent" size={48} reason={step === 0 ? (pledgeReason(collateral, pledge) ?? badPlan ?? missingReason ?? (canSplit(product.id) && !tranche.fresh ? 'Рассчитываем совет по траншам' : null)) : null} onClick={() => {
-              if (step === 0) setConfirmedAdvice(choice);
-              setStep(step + 1);
-            }}>
+          {step === 0 && <GatedButton view="secondary" size={48} loading={sending} reason={termsError ?? pledgeReason(collateral, pledge) ?? badPlan}
+            onClick={() => void saveDraft()}>Сохранить черновик</GatedButton>}
+          {draftError && <p role="alert">{draftError}</p>}
+          {existing ? null : step < 2 ? (
+            <GatedButton view="accent" size={48} reason={step === 0 ? (termsError ?? pledgeReason(collateral, pledge) ?? badPlan ?? missingReason ?? (canSplit(product.id) && !tranche.fresh ? 'Рассчитываем совет по траншам' : null)) : null} onClick={() => { if (step === 0) setConfirmedAdvice(choice); setStep(step + 1); }}>
               Далее
             </GatedButton>
           ) : (

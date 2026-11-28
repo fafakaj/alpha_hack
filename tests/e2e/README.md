@@ -4,8 +4,6 @@
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r tests/e2e/requirements.txt && .venv/bin/playwright install chromium
-export COMPOSE_PROJECT_NAME=alfa-e2e
-export COMPOSE_PROJECT="$COMPOSE_PROJECT_NAME"
 DEMO_ALLOW_RESET=true DEMO_ALLOW_TIME_TRAVEL=true RATE_SUBMISSIONS=2000 RATE_LOGIN=500 docker compose up -d --build --wait
 .venv/bin/pytest tests/e2e -n 4 -m "not chaos"        # случайный порядок, четыре потока
 .venv/bin/pytest tests/e2e -m chaos  # останавливает контейнеры выбранного стенда

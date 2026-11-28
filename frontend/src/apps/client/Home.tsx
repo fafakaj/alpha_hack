@@ -48,7 +48,7 @@ export function Home() {
   const low = forecast ? lowestPoint(forecast) : null;
   const { applications } = useStore();
   const navigate = useNavigate();
-  const mine = applications.filter((a) => a.personaId === persona.id);
+  const mine = applications.filter((a) => a.companyInn === persona.company.inn);
   // Лента собирается на сервере; перечитываем её, когда меняются заявки (статус, новая заявка)
   const feed = useFeed(persona.company.inn, mine.map((a) => a.id + a.status).join());
   const items = feed.items ?? [];

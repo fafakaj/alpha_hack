@@ -60,7 +60,7 @@ class Http:
         # Для входа и регистрации достаточно статуса и идентификатора запроса.
         auth = path.endswith(("/login", "/registration", "/session"))
         self.log.append({"method": method, "path": path, "body": None if auth else body,
-                         "status": r.status_code, "requestId": r.headers.get("X-Request-Id", request_id), "traceId": r.headers.get("X-Request-Id", request_id), "answer": None if auth else out})
+                         "status": r.status_code, "requestId": request_id, "answer": None if auth else out})
         if expect is not None:
             details = "" if auth else str(out)[:400]
             assert r.status_code == expect, f"{method} {path}: {r.status_code}, ждали {expect}: {details}"

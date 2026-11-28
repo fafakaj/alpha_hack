@@ -379,6 +379,7 @@ agent_company = "/agent/clients/{{innCoffee}}"
 applications = agent_company + "/applications"
 draft = applications + "/{{workingDraft}}"
 client_draft = company + "/applications/{{workingDraft}}"
+own_draft = company + "/applications/{{ownDraftId}}/draft"
 proposal = agent_company + "/proposals/{{proposalId}}"
 grant = company + "/mandates/{{requestedGrant}}"
 terms = {"product": "EXPRESS", "amount": 500000, "termMonths": 24, "purpose": "Кофемашина для второй стойки",
@@ -407,7 +408,13 @@ folders.append({
             "pm.collectionVariables.unset('checkWaitStart');", "pm.collectionVariables.set('tries', 0);",
         ])),
         req("Клиент входит для согласований", "POST", company + "/session", {"password": "{{clientPassword}}"},
-            tests=status_is(200, ["pm.collectionVariables.set('tokenCoffee', pm.response.json().accessToken);"])),
+            tests=status_is(200, ["pm.collectionVariables.set('tokenCoffee', pm.response.json().accessToken);",
+                                  "pm.collectionVariables.set('ownDraftId', pm.variables.replaceIn('{{$guid}}'));"])),
+        req("Клиент сохраняет собственный черновик", "PUT", own_draft + "?revision=0&source=Manual", terms,
+            tests=status_is(200, ["pm.test('Первая редакция', () => pm.expect(pm.response.json().draftRevision).to.eql(1));"])),
+        req("Клиент видит проверки своей редакции", "GET", own_draft + "/checks",
+            tests=status_is(200, ["pm.test('Проверки первой редакции', () => pm.expect(pm.response.json().revision).to.eql(1));"])),
+        req("Клиент повторяет проверки", "POST", own_draft + "/checks/retry", tests=status_is(200)),
         *[req(f"Вход агента {login}", "POST", "/agent/login", {"login": login, "password": "{{agentPassword}}"},
               tests=status_is(200, [f"pm.collectionVariables.set('{token}', pm.response.json().accessToken);",
                                    "pm.test('Срок токена — 8 часов', () => pm.expect(pm.response.json().expiresIn).to.eql(28800));"]))
@@ -423,10 +430,9 @@ folders.append({
             tests=status_is(200, save_id("requestedGrant"))),
         req("Реквизиты до согласия клиента → 404", "GET", agent_company, tests=status_is(404)),
         req("Клиент подтверждает доступ Дёмину", "POST", grant + "/confirm", tests=status_is(200)),
-        req("Агент просит продлить доступ на 14 дней", "POST", "/agent/mandates/{{requestedGrant}}/renewals",
-            {"days": 14}, tests=status_is(200, ["pm.collectionVariables.set('renewalId', pm.response.json().renewal.id);"])),
-        req("Клиент подтверждает продление", "POST", grant + "/renewals/{{renewalId}}",
-            {"approve": True}, tests=status_is(200)),
+        req("Клиент оставляет агенту просмотр", "PUT", grant, {"rights": ["VIEW_APPLICATIONS"]}, tests=status_is(200)),
+        req("Клиент разрешает подготовку и загрузку", "PUT", grant,
+            {"rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS", "UPLOAD_DOCUMENTS"]}, tests=status_is(200)),
         req("Клиенты агента", "GET", "/agent/clients", tests=status_is(200)),
         req("Реквизиты клиента после согласия", "GET", agent_company, tests=status_is(200, safe_result)),
         req("Агент подбирает продукты", "POST", agent_company + "/recommendations",

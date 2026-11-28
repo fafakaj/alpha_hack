@@ -1,3 +1,4 @@
+import { innReason } from '../../shared/domain/reasons';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatDate, formatMoment, formatPercent, formatRub } from '../../shared/domain/money';
@@ -5,6 +6,8 @@ import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { appUrl, call, clientLabel, clientName, rights, type Application, type Mandate, type MandateStatus, type Right } from './api';
 import type { Portfolio } from './main';
 import { ClientProfileCard } from './ClientProfileCard';
+import { AgentAssistant } from './AgentAssistant';
+import { ProposalForm } from './Proposal';
 import { ActionLog } from './ActionLog';
 import { Mascot } from '../../shared/ui/Mascot';
 import type { AssignedOffer } from './api';
@@ -26,7 +29,7 @@ function BankOffers({offers, clients}: {offers: AssignedOffer[]; clients: Mandat
 
 const turn = { AGENT: 'Ваш ход', CLIENT: 'Ход клиента', BANK: 'Ход банка', NOBODY: 'Завершено' };
 const access: Record<MandateStatus, string> = {
-  PENDING: 'Ожидает подтверждения',
+  PENDING: 'Ожидает подтверждения клиента',
   ACTIVE: 'Действует',
   REVOKED: 'Отозван',
   EXPIRED: 'Истёк',
@@ -178,6 +181,7 @@ function RequestRenewal({ mandate, refresh }: { mandate: Mandate; refresh: () =>
 export function Clients({ data, refresh }: Props) {
   const { inn } = useParams();
   const [msg, setMsg] = useState('');
+  const [innError, setInnError] = useState('');
   const [busy, setBusy] = useState(false);
   const accounts = inn ? data.clients.filter((c) => c.companyInn === inn) : data.clients;
   return (
@@ -199,6 +203,8 @@ export function Clients({ data, refresh }: Props) {
                   <small>
                     {access[c.status]} · до {formatDate(c.validUntil)}
                   </small>
+                  {(c.status === 'REVOKED' || c.status === 'EXPIRED') && <a href={`/agent/clients/${c.companyInn}#mandate-request`}>Запросить доступ снова</a>}
+                  {c.status === 'PENDING' && import.meta.env.VITE_DEMO === 'true' && <a href={'/app/start?inn=' + c.companyInn}>Открыть кабинет клиента в демо</a>}
                   <small>{c.rights.map((r) => rights[r]).join(', ')}</small>
                 </div>
                 {c.status === 'ACTIVE' && <RequestRenewal mandate={c} refresh={refresh} />}
@@ -219,27 +225,33 @@ export function Clients({ data, refresh }: Props) {
         </section>
       )}
       {inn && accounts.some((c) => c.status === 'ACTIVE' && c.rights.includes('PREPARE_APPLICATIONS')) && (
-        <ActionLog key={inn} inn={inn} refresh={refresh} />
+        <AgentAssistant key={inn}><ProposalForm inn={inn} refresh={refresh} /><ActionLog inn={inn} refresh={refresh} /></AgentAssistant>
       )}
       <form
+        id="mandate-request"
         className="card"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (busy) return;
           const f = new FormData(e.currentTarget);
-          const selected = f.getAll('right');
-          if (!selected.length) {
-            setMsg('Выберите хотя бы одно право.');
+          const enteredInn = String(f.get('inn') ?? '').replace(/\s/g, '');
+          const problem = innReason(enteredInn);
+          const selected = ['VIEW_APPLICATIONS', ...f.getAll('right').filter(r => r !== 'VIEW_APPLICATIONS')];
+          if (problem) {
+            setMsg('');
+            setInnError(problem);
+            e.currentTarget.querySelector<HTMLInputElement>('[name="inn"]')?.focus();
             return;
           }
           setBusy(true);
           setMsg('');
           try {
-            await call('/mandates', 'POST', {
-              inn: String(f.get('inn')).trim(),
+            const result = await call<{status: MandateStatus}>('/mandates', 'POST', {
+              inn: enteredInn,
               termDays: Number(f.get('days')),
               rights: selected,
             });
-            setMsg('Запрос отправлен клиенту.');
+            setMsg(result.status === 'ACTIVE' ? 'Доступ уже действует. Права указаны в списке.' : 'Ожидает подтверждения клиента. Клиент найдёт запрос в разделе «Агенты».');
             refresh();
           } catch (err) {
             setMsg((err as Error).message);
@@ -257,10 +269,13 @@ export function Clients({ data, refresh }: Props) {
               defaultValue={inn}
               name="inn"
               required
-              pattern="[0-9]{10}|[0-9]{12}"
+              onInput={e => { e.currentTarget.value = e.currentTarget.value.replace(/\s/g, ''); setInnError(''); }}
+              aria-invalid={innError ? true : undefined}
+              aria-describedby={innError ? 'agent-inn-error' : undefined}
               inputMode="numeric"
-              maxLength={12}
+              maxLength={24}
             />
+            {innError && <small id="agent-inn-error" role="alert">{innError}</small>}
           </label>
           <label>
             Срок, дней
@@ -271,7 +286,7 @@ export function Clients({ data, refresh }: Props) {
           <legend>Запрашиваемые права</legend>
           {(Object.keys(rights) as Right[]).map((r) => (
             <label className="agent-check" key={r}>
-              <input name="right" type="checkbox" value={r} defaultChecked />
+              <input name="right" type="checkbox" value={r} disabled={r === 'VIEW_APPLICATIONS'} defaultChecked />
               {rights[r]}
             </label>
           ))}

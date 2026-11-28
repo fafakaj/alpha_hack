@@ -29,7 +29,7 @@ public static class StatusTransitions
 {
     private static readonly Dictionary<ApplicationStatus, ApplicationStatus[]> Allowed = new()
     {
-        [ApplicationStatus.Draft] = [ApplicationStatus.AwaitingClient, ApplicationStatus.Cancelled],
+        [ApplicationStatus.Draft] = [ApplicationStatus.Submitted, ApplicationStatus.AwaitingClient, ApplicationStatus.Cancelled],
         [ApplicationStatus.AwaitingClient] = [ApplicationStatus.Draft, ApplicationStatus.Submitted, ApplicationStatus.Cancelled],
         [ApplicationStatus.Submitted] = [ApplicationStatus.Validation, ApplicationStatus.Cancelled],
         [ApplicationStatus.Validation] = [ApplicationStatus.NeedInfo, ApplicationStatus.Enrichment, ApplicationStatus.Cancelled],

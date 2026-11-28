@@ -25,13 +25,13 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
     public static async Task<List<(Guid Id, int Revision)>> TrackDraftsAsync(AppDbContext db, List<OutboxMessage> work, CancellationToken ct)
     {
         var changed = db.ChangeTracker.Entries<LoanApplication>()
-            .Where(e => e.Entity.Channel == ApplicationChannel.Agent && e.Entity.Status == ApplicationStatus.Draft &&
+            .Where(e => e.Entity.Status == ApplicationStatus.Draft &&
                 (e.State == EntityState.Added || e.Property(a => a.DraftRevision).IsModified))
             .ToList();
         foreach (var entry in changed)
         {
             var draft = entry.Entity;
-            foreach (var gate in DraftGates.Types.Keys)
+            foreach (var gate in DraftGates.For(draft.Channel))
             {
                 var row = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = gate };
                 db.DraftChecks.Add(row);
@@ -41,7 +41,8 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
 
         var grants = db.ChangeTracker.Entries<AgentMandate>()
             .Where(e => e.Entity.DomainEvents.OfType<MandateChanged>().Any(m => m.Status == MandateStatus.Active &&
-                m.Change is MandateChange.StatusChanged or MandateChange.RenewalConfirmed))
+                m.Change is MandateChange.StatusChanged or MandateChange.RenewalConfirmed) ||
+                e.Entity.DomainEvents.OfType<MandateTermsChanged>().Any())
             .Select(e => e.Entity).ToList();
         foreach (var grant in grants)
         {
@@ -113,7 +114,7 @@ public sealed class DraftCheckStore(AppDbContext db, TimeProvider clock) : IDraf
             c.Status is not (CheckStatus.Queued or CheckStatus.Running or CheckStatus.Superseded) &&
             (c.FinishedAt <= now.AddDays(-1) || retry && c.Status is (CheckStatus.Warning or CheckStatus.Blocked or CheckStatus.Failed)))
             .ToList();
-        foreach (var code in DraftGates.Types.Keys.Except(rows.Select(c => c.Gate)))
+        foreach (var code in DraftGates.For(draft.Channel).Except(rows.Select(c => c.Gate)))
         {
             var missing = new DraftCheck { ApplicationId = draft.Id, Revision = draft.DraftRevision, Gate = code };
             db.DraftChecks.Add(missing);

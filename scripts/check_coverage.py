@@ -49,7 +49,6 @@ def meets(label, hits, target):
     return covered * 100 >= target * total
 
 
-# verifies: J15-R2
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)

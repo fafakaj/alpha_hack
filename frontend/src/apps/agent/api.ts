@@ -49,10 +49,18 @@ export interface Step {
   hint: string;
   yours: boolean;
 }
+export interface ContactAgreement {
+  owner: 'BANK' | 'CLIENT' | 'AGENT';
+  channel: string;
+  evidence: string;
+  promisedAt?: string;
+  checkAt?: string;
+}
 export type Application = Omit<ApplicationDto, 'agent' | 'nextStep'> & {
   nextStep: Step;
   agent: { revision: number };
   submittedAt?: string;
+  activeContact?: ContactAgreement;
 };
 export interface Task {
   application: Application;

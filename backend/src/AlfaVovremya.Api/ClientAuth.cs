@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using AlfaVovremya.Application;
 using AlfaVovremya.Application.Companies;
 using AlfaVovremya.Domain.Common;
 using AlfaVovremya.Infrastructure.Persistence;
@@ -75,7 +76,7 @@ public static class ClientAuth
                 var credential = await db.ClientCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.Inn == company, ct);
                 var ok = credential is not null
                     ? Hasher.VerifyHashedPassword(company, credential.PasswordHash, password) != PasswordVerificationResult.Failed
-                    : await IsDemoAsync(company, companies, ct) && config["ClientAuth:DemoPassword"] is { Length: > 0 } demo
+                    : config.GetValue<bool>("Demo:Enabled") && config["ClientAuth:DemoPassword"] is { Length: > 0 } demo && await IsDemoAsync(company, companies, config, ct)
                         ? BackofficeAuth.SameText(demo, password)
                         : Hasher.VerifyHashedPassword(company, DummyHash, password) == PasswordVerificationResult.Success;
                 if (ok)
@@ -92,14 +93,16 @@ public static class ClientAuth
             .Problems(StatusCodes.Status401Unauthorized, StatusCodes.Status422UnprocessableEntity, StatusCodes.Status429TooManyRequests)
             .WithSummary("Вход в кабинет компании по паролю: bearer-токен клиента на 8 часов, привязанный к ИНН (у демо-компаний — пароль стенда)");
 
-        api.MapPost("/companies/{inn}/registration", async (string inn, RegistrationRequest r, IServiceScopeFactory scopes, CompanyInsightsService companies, TimeProvider clock, CancellationToken ct) =>
+        api.MapPost("/companies/{inn}/registration", async (string inn, RegistrationRequest r, IServiceScopeFactory scopes, CompanyInsightsService companies, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
                 var company = new Inn(inn).Value;
                 var password = RequirePassword(r.Password);
                 if (password.Length < MinPasswordLength)
                     throw new DomainException($"Пароль — не короче {MinPasswordLength} символов");
                 await companies.FindAsync(company, ct);
-                if (await IsDemoAsync(company, companies, ct)) return AlreadyRegistered();
+                if (await IsDemoAsync(company, companies, config, ct) ||
+                    !config.GetValue<bool>("Demo:Enabled") && (await gateway.GetAccountProfileAsync(company, ct)).HasStatements)
+                    return AlreadyRegistered();
                 var hash = Hasher.HashPassword(company, password);
                 for (var attempt = 0; ; attempt++)
                 {
@@ -147,8 +150,13 @@ public static class ClientAuth
     private static string RequirePassword(string? password) =>
         string.IsNullOrEmpty(password) ? throw new DomainException("Укажите пароль кабинета") : password;
 
-    private static async Task<bool> IsDemoAsync(string inn, CompanyInsightsService companies, CancellationToken ct) =>
-        (await companies.ListDemoCompaniesAsync(ct)).Any(c => c.Inn == inn);
+    private static async Task<bool> IsDemoAsync(string inn, CompanyInsightsService companies, IConfiguration config, CancellationToken ct)
+    {
+        if ((await companies.ListDemoCompaniesAsync(ct)).Any(c => c.Inn == inn)) return true;
+        if (!config.GetValue<bool>("Demo:SyntheticClients")) return false;
+        try { return (await companies.FindAsync(inn, ct)).Synthetic; }
+        catch (NotFoundException) { return false; }
+    }
 
     private static IResult AlreadyRegistered() =>
         Results.Problem("Кабинет этой компании уже создан — войдите с паролем", statusCode: StatusCodes.Status409Conflict);

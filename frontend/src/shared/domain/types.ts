@@ -189,6 +189,8 @@ export interface OfferSchedule {
 
 export interface LoanApplication {
   offerSchedule?: OfferSchedule | null;
+  draftRevision?: number;
+  offerId?: string;
   agent?: ApplicationAgent;
   id: string;
   /** Человекочитаемый номер «A-1001» */

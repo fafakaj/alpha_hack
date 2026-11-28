@@ -12,7 +12,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseUpper));
 });
-builder.Services.AddSingleton(_ => PersonaStore.Load(builder.Configuration["Seed:Path"] ?? "seed/personas.json", builder.Configuration.GetValue("Seed:Synthesize", false)));
+builder.Services.AddSingleton(_ => PersonaStore.Load(builder.Configuration["Seed:Path"] ?? "seed/personas.json", builder.Configuration.GetValue("Seed:Synthesize", false), builder.Configuration.GetValue("Seed:SyntheticBankClient", false)));
 builder.Services.AddSingleton<FaultRegistry>();
 builder.Services.AddSingleton<IncomeRegistry>();
 builder.Services.AddHealthChecks();
@@ -45,6 +45,7 @@ app.MapGet("/egrul/{inn}", (string inn, PersonaStore store) => store.Find(inn) i
     {
         p.Company.Inn,
         p.Company.Ogrn,
+        Synthetic = p.Id == "synthetic-" + inn,
         p.Company.Name,
         p.ShortName,
         p.Company.Form,
@@ -190,7 +191,7 @@ namespace AlfaVovremya.MockExternal
     }
 
     /// <summary>Демо-персоны, компании тестов и — если включено — новые компании: профиль по ИНН, всегда один и тот же (J16-R5).</summary>
-    public sealed class PersonaStore(IReadOnlyList<PersonaSeed> all, bool synthesize)
+    public sealed class PersonaStore(IReadOnlyList<PersonaSeed> all, bool synthesize, bool syntheticBankClient = false)
     {
         private readonly ConcurrentDictionary<string, PersonaSeed> _added = new();
 
@@ -208,7 +209,7 @@ namespace AlfaVovremya.MockExternal
         }
 
         /// <summary>Для нового ИНН строим отдельную синтетическую запись. Выписку клиент предоставляет сам.</summary>
-        private static PersonaSeed Synthesize(string inn)
+        private PersonaSeed Synthesize(string inn)
         {
             var individual = inn.Length == 12;
             var form = individual ? "ИП" : "ООО";
@@ -223,7 +224,7 @@ namespace AlfaVovremya.MockExternal
                 director, revenue, revenue * 0.9m, size);
             return new PersonaSeed("synthetic-" + inn, name, new UserSeed(director, "Владелец"), company,
                 new BureauSeed([], false, 0, 0), new FlagsSeed("ACTIVE", false, false),
-                new CashSeed(revenue / 12m, revenue / 365m, Enumerable.Repeat(1m, 12).ToList(), [], 0m), false);
+                new CashSeed(revenue / 12m, revenue / 365m, Enumerable.Repeat(1m, 12).ToList(), [], 0m), syntheticBankClient);
         }
 
         private static PersonaSeed Clone(PersonaSeed sample, string inn, string name) => sample with { Company = sample.Company with { Inn = inn, Name = name }, ShortName = name };
@@ -237,12 +238,12 @@ namespace AlfaVovremya.MockExternal
                 : Control(inn, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8) == inn[10] - '0' && Control(inn, 3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8) == inn[11] - '0';
         }
 
-        public static PersonaStore Load(string path, bool synthesize)
+        public static PersonaStore Load(string path, bool synthesize, bool syntheticBankClient = false)
         {
             var json = File.ReadAllText(path);
             var personas = JsonSerializer.Deserialize<List<PersonaSeed>>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))
                 ?? throw new InvalidOperationException($"Пустой seed: {path}");
-            return new PersonaStore(personas, synthesize);
+            return new PersonaStore(personas, synthesize, syntheticBankClient);
         }
     }
 

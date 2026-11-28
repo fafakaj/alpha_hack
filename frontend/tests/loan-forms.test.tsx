@@ -90,14 +90,14 @@ it('J3-R10. После ошибки запроса изменения графи
 });
 
 it('J3-R9. Перед досрочным погашением клиент подтверждает показанную сумму', async () => {
-  vi.spyOn(loansApi, 'quoteEarly').mockResolvedValue({ full: true, mode: 'SHORTER_TERM', total: 20110, interest: 110, principal: 20000,
+  vi.spyOn(loansApi, 'quoteEarly').mockResolvedValue({ businessDate: '2026-04-01', fee: 0, full: true, mode: 'SHORTER_TERM', total: 20110, interest: 110, principal: 20000,
     fromAdvance: 50, saving: 1200, oldPayment: 500, newPayment: 0, oldLastPayment: '2026-12-01', newLastPayment: '2026-04-01', paymentsLeft: 0 });
   const repay = vi.spyOn(loansApi, 'repayEarly').mockResolvedValue(details);
   render(<EarlyRepayment {...props} />);
   fireEvent.click(screen.getByRole('button', { name: 'Рассчитать' }));
   fireEvent.click(await screen.findByRole('button', { name: /Погасить 20/ }));
-  await screen.findByText('Погашено, график пересчитан');
-  expect(repay).toHaveBeenCalledWith('company', 'loan-1', null, 'SHORTER_TERM', 20110, expect.any(String));
+  await screen.findByText('Погашение принято');
+  expect(repay).toHaveBeenCalledWith('company', 'loan-1', null, 'SHORTER_TERM', 20110, expect.any(String), '2026-04-01');
 });
 
 it('J2-R12. Новую редакцию плана подписывают по идентификатору из карточки', async () => {

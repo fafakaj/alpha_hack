@@ -4,6 +4,8 @@ import { api, clearClientSession, CLIENT_AUTH_EVENT, hasBankToken, hasClientToke
 import { PERSONAS } from '../src/shared/domain/personas';
 import { sessionCached } from '../src/shared/api/sessionCache';
 
+vi.hoisted(() => { vi.stubEnv('VITE_DEMO', 'true'); });
+
 const inn = '9801234567';
 const demoInn = PERSONAS[0].company.inn;
 const http = vi.fn<typeof fetch>();

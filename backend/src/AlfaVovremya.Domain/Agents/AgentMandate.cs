@@ -32,6 +32,9 @@ public enum MandateRights
     All = ViewApplications | PrepareApplications | UploadDocuments,
 }
 
+public sealed record MandateTermsChanged(MandateRights Before, MandateRights After, DateTimeOffset OldUntil,
+    DateTimeOffset NewUntil, string Actor, DateTimeOffset OccurredAt) : IDomainEvent;
+
 public sealed record MandateRenewal(Guid Id, int Days, DateTimeOffset RequestedAt, DateTimeOffset ProposedUntil);
 public enum MandateChange { StatusChanged, RenewalRequested, RenewalConfirmed, RenewalDeclined }
 public sealed record MandateChanged(Guid MandateId, MandateStatus Status, DateTimeOffset OccurredAt,
@@ -112,8 +115,8 @@ public sealed class AgentMandate : AggregateRoot
 
     public static AgentMandate Request(AgentRef agent, Inn companyInn, MandateRights rights, int termDays, DateTimeOffset now)
     {
-        if (rights == MandateRights.None || (rights & ~MandateRights.All) != 0)
-            throw new DomainException("Укажите, какой доступ нужен агенту");
+        if (!rights.HasFlag(MandateRights.ViewApplications) || (rights & ~MandateRights.All) != 0)
+            throw new DomainException("Укажите право просмотра заявок и нужные дополнительные права");
         if (termDays is < 1 or > MaxTermDays)
             throw new DomainException($"Срок доступа — от 1 до {MaxTermDays} дней");
         var mandate = new AgentMandate
@@ -141,9 +144,14 @@ public sealed class AgentMandate : AggregateRoot
         StatusAt(now) == MandateStatus.Active && (Rights & right) == right;
 
     /// <summary>Клиент подтверждает доступ: срок считается с этого момента.</summary>
-    public void Confirm(string actor, DateTimeOffset now)
+    public void Confirm(string actor, DateTimeOffset now, MandateRights? rights = null, int? days = null)
     {
         Ensure(MandateStatus.Pending, now, "Подтвердить можно только новый запрос доступа");
+        if (rights is { } selected && (!selected.HasFlag(MandateRights.ViewApplications) || (selected & ~Rights) != 0))
+            throw new DomainException("Можно подтвердить только запрошенные права, включая просмотр");
+        if (days.HasValue && (days < 1 || days > TermDays)) throw new DomainException("Срок превышает запрошенный или меньше дня");
+        Rights = rights ?? Rights;
+        TermDays = days ?? TermDays;
         Status = MandateStatus.Active;
         ConfirmedAt = now;
         ValidUntil = now.AddDays(TermDays);
@@ -172,6 +180,20 @@ public sealed class AgentMandate : AggregateRoot
         Status = MandateStatus.Expired;
         ClosedAt = ValidUntil;
         Raise(new MandateChanged(Id, Status, now));
+    }
+
+    public void ChangeTerms(MandateRights rights, int? days, string actor, DateTimeOffset now)
+    {
+        Ensure(MandateStatus.Active, now, "Изменить можно только действующий доступ");
+        if (!rights.HasFlag(MandateRights.ViewApplications) || (rights & ~MandateRights.All) != 0)
+            throw new DomainException("Выберите права агента, включая просмотр");
+        if (days is < 1 or > MaxTermDays) throw new DomainException("Срок доступа — от 1 до 365 дней");
+        var until = days.HasValue ? now.AddDays(days.Value) : ValidUntil;
+        Raise(new MandateTermsChanged(Rights, rights, ValidUntil, until, actor, now));
+        Rights = rights;
+        ValidUntil = until;
+        TermDays = days ?? TermDays;
+        DecidedBy = actor;
     }
 
     private void Ensure(MandateStatus expected, DateTimeOffset now, string error)

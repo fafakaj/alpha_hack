@@ -18,7 +18,10 @@ public enum EarlyRepaymentMode
 /// <param name="FromAdvance">Сколько возьмём из внесённого вперёд (только при полном погашении).</param>
 /// <param name="Saving">На сколько меньше процентов и платы клиент заплатит до конца срока.</param>
 public sealed record EarlyRepaymentQuote(bool Full, EarlyRepaymentMode Mode, decimal Total, decimal Interest, decimal Principal, decimal FromAdvance, decimal Saving,
-    decimal OldPayment, decimal NewPayment, DateOnly OldLastPayment, DateOnly NewLastPayment, int PaymentsLeft, decimal Fee = 0);
+    decimal OldPayment, decimal NewPayment, DateOnly OldLastPayment, DateOnly NewLastPayment, int PaymentsLeft, decimal Fee = 0)
+{
+    public DateOnly BusinessDate { get; init; }
+}
 
 /// <summary>Переход кредита между корзинами просрочки — для миграции портфеля.</summary>
 public sealed class LoanBucketMove
@@ -89,7 +92,6 @@ public sealed partial class Loan
     public string? EarlyRepaymentProblem =>
         Status == LoanStatus.Closed ? "Кредит закрыт"
         : IsRevolving ? "Овердрафт гасится обычным платежом в любой день"
-        : Status == LoanStatus.Default ? "Кредит в дефолте: внесите долг обычным платежом"
         : DueNow > 0 ? $"Сначала внесите {DueNow:N2} ₽ — наступивший платёж и пени"
         : FuturePrincipal <= 0 ? "Досрочно гасить нечего"
         : null;
@@ -110,21 +112,23 @@ public sealed partial class Loan
             if (amount > full) throw new DomainException($"Для полного погашения достаточно {full:N2} ₽");
             if (UndrawnAmount > 0) throw new DomainException("Есть невыбранные транши: сначала откажитесь от них");
             var fromAdvance = Math.Min(AdvanceBalance, full);
-            return new(true, mode, full - fromAdvance, interest + foldedInterest, FuturePrincipal, fromAdvance, charges - interest - foldedInterest - foldedFee, oldPayment, 0, left[^1].DueOn, BusinessDate, 0, foldedFee);
+            return new(true, mode, full - fromAdvance, interest + foldedInterest, FuturePrincipal, fromAdvance, charges - interest - foldedInterest - foldedFee, oldPayment, 0, left[^1].DueOn, BusinessDate, 0, foldedFee) { BusinessDate = BusinessDate };
         }
         if (amount != LendingPolicy.Round(amount.Value)) throw new DomainException("Сумма — с точностью до копейки");
         if (amount <= interest) throw new DomainException($"Больше {interest:N2} ₽: столько процентов набежало с прошлого платежа, в долг ушло бы ноль");
         var principal = amount.Value - interest;
         var tail = EarlyTail(FuturePrincipal - principal, mode, oldPayment);
-        return new(false, mode, amount.Value, interest, principal, 0, charges - interest - tail.Sum(r => r.Interest + r.Fee), oldPayment, RegularPayment(tail), left[^1].DueOn, tail[^1].DueOn, tail.Count);
+        return new(false, mode, amount.Value, interest, principal, 0, charges - interest - tail.Sum(r => r.Interest + r.Fee), oldPayment, RegularPayment(tail), left[^1].DueOn, tail[^1].DueOn, tail.Count) { BusinessDate = BusinessDate };
     }
 
     /// <summary>Погасить досрочно ровно на показанных условиях; если расчёт с тех пор изменился — ошибка, а не другая сумма.</summary>
-    public LoanOperation RepayEarly(decimal? amount, EarlyRepaymentMode mode, decimal expectedTotal, LoanActor actor, DateTimeOffset now, string? idempotencyKey = null)
+    public LoanOperation RepayEarly(decimal? amount, EarlyRepaymentMode mode, decimal expectedTotal, LoanActor actor, DateTimeOffset now, string? idempotencyKey = null, DateOnly? expectedBusinessDate = null)
     {
         if (idempotencyKey is not null && _operations.FirstOrDefault(o => o.IdempotencyKey == idempotencyKey) is { } done)
-            return done.Amount == expectedTotal ? done : throw new DomainException("Этот ключ уже использован для другой суммы");
+            return done.Kind == LoanOperationKind.EarlyRepayment && done.Amount == expectedTotal ? done : throw new DomainException("Этот ключ уже использован для другой суммы");
         var quote = QuoteEarlyRepayment(amount, mode);
+        if (expectedBusinessDate is { } date && (date != BusinessDate || quote.Total != expectedTotal))
+            throw new StaleVersionException($"Расчёт изменился. На {BusinessDate:dd.MM.yyyy} требуется {quote.Total:N2} ₽. Подтвердите новый расчёт.");
         if (quote.Total != expectedTotal) throw new DomainException($"Расчёт изменился: сейчас нужно {quote.Total:N2} ₽. Посмотрите его ещё раз");
         var tail = quote.Full ? [] : EarlyTail(FuturePrincipal - quote.Principal, mode, quote.OldPayment);
         if (AccruedToday is > 0 and var accrued)
@@ -188,7 +192,7 @@ public sealed partial class Loan
     public LoanOperation Draw(decimal amount, LoanActor actor, DateTimeOffset now, string? idempotencyKey = null)
     {
         if (idempotencyKey is not null && _operations.FirstOrDefault(o => o.IdempotencyKey == idempotencyKey) is { } done)
-            return done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для другой суммы");
+            return done.Kind == LoanOperationKind.Draw && done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для другой суммы");
         if (DrawProblem is { } problem) throw new DomainException(problem);
         if (amount <= 0 || amount != LendingPolicy.Round(amount)) throw new DomainException("Сумма — больше нуля и с точностью до копейки");
         if (amount > AvailableLimit) throw new DomainException($"В лимите осталось {AvailableLimit:N2} ₽");

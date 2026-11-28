@@ -24,6 +24,8 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
         var application = await drafts.GetAsync(agent, inn, id, ct);
         var rules = await RulesAsync(application, ct);
         if (preview is not null) await preview(new AiPoints(rules, "rules", null));
+        // Следующий ход, согласия и условия сделки формирует домен. Пересказ может поменять их смысл даже с теми же числами.
+        if (rules.Count == 1) return new AiPoints(rules, "rules", null);
         if (await llm.IsAvailableAsync(ct))
         {
             try
@@ -32,7 +34,8 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
                 [
                     LlmMessage.System("""
                         Ты помогаешь кредитному агенту подготовить заявку клиента. Перепиши пункты из JSON короче и понятнее: столько же пунктов,
-                        каждый — одна строка, начинается с «- ». Только факты из JSON, без новых цифр, советов и обещаний одобрения.
+                        каждый — одна строка, начинается с «- ». Первый пункт скопируй дословно.
+                        Только факты из JSON, без новых цифр, советов и обещаний одобрения.
                         Решение принимает банк, подтверждает и подписывает клиент. /no_think
                         """),
                     LlmMessage.User(JsonSerializer.Serialize(rules, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })),
@@ -45,7 +48,7 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
                     .ToList();
                 var source = string.Join('\n', rules);
                 // Пункты не потеряны, цифры не потеряны и не выдуманы — иначе показываем проверенные правила
-                if (points.Count == rules.Count && FactGuard.KeepsNumbers(source, text) && FactGuard.KeepsNumbers(text, source)
+                if (points.Count == rules.Count && points[0] == rules[0] && FactGuard.KeepsNumbers(source, text) && FactGuard.KeepsNumbers(text, source)
                     && points.Zip(rules).All(pair => !TrancheExplanation.Mentions(pair.First) && !TrancheExplanation.Mentions(pair.Second)
                         || TrancheExplanation.Preserves(pair.Second, pair.First)))
                     return new AiPoints(points, "llm", llm.Model);
@@ -64,7 +67,7 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
         var step = NextSteps.For(a, ActorRole.Agent, clock.GetUtcNow());
         var points = new List<string> { $"{step.Title}: {step.Hint}" };
         if (TrancheExplanation.For(a) is { } explanation) points.Add(explanation);
-        if (StatusTransitions.NotSent.Contains(a.Status))
+        if (a.Status == ApplicationStatus.Draft)
         {
             var product = ProductCatalog.Get(a.Product);
             points.AddRange(await PreliminaryAsync(a, ct));
@@ -88,7 +91,7 @@ public sealed class AgentCopilot(AgentDraftService drafts, CompanyInsightsServic
                 d.Outcome switch
                 {
                     Outcome.Approved => "Предварительный расчёт: условия проходят. Это оценка, решение принимает банк",
-                    Outcome.CounterOffer => $"Предварительный расчёт: на {a.Amount:N0} ₽ не хватает лимита, банк может предложить {d.Offer?.Amount ?? d.Limit:N0} ₽ — обсудите сумму с клиентом",
+                    Outcome.CounterOffer => $"Предварительный расчёт: запрошено {a.Amount:N0} ₽, расчётная сумма {d.Offer?.Amount ?? d.Limit:N0} ₽. Хватит ли её для цели клиента?",
                     Outcome.ManualReview => "Предварительный расчёт: заявку будет смотреть аналитик, могут понадобиться документы",
                     // Почему — сведения о клиенте (просрочки, долги, ФССП): их видит он сам, а не агент
                     _ => "Предварительный расчёт: на таких условиях отказ вероятен — обсудите с клиентом сумму, срок или другой продукт, причины он видит в своём кабинете",

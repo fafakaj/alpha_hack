@@ -1,0 +1,15 @@
+2026-11-28, final/j8-agent-channel, локальная рабочая копия
+PostgreSQL 18.6, SeaweedFS 3.97, отдельные каталоги и сокет, шифрование новых объектов включено.
+Синтетический набор: 120 документов по 102400 байт.
+--migrate-documents: Скопировано 120, сверено 120, удалено из БД 0
+--migrate-documents: Скопировано 0, сверено 120, удалено из БД 0
+--migrate-documents --delete: Скопировано 0, сверено 120, удалено из БД 120
+До копирования: document_contents = 0, document_objects с ключом S3 = 120.
+Оба процесса остановлены, каталоги PostgreSQL и SeaweedFS сохранены в два архива.
+db.tar.gz: OK
+objects.tar.gz: OK
+Архивы распакованы в новые каталоги, запущены восстановленные службы.
+--migrate-documents --restore: Восстановлено в PostgreSQL: 120
+--migrate-documents --restore: Восстановлено в PostgreSQL: 0
+files=120 bytes=12288000 restore_and_verify_seconds=27
+Списки (ID, SHA-256 содержимого, длина) исходных и восстановленных файлов совпали.

@@ -1755,6 +1755,270 @@
         ]
       }
     },
+    "/api/v1/companies/{inn}/applications/{id}/draft": {
+      "put": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Сохранить клиентский черновик",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApplicationSource"
+            }
+          },
+          {
+            "name": "X-Demo-User",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/companies/{inn}/applications/{id}/draft/checks": {
+      "get": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Проверки клиентского черновика",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCheckList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/companies/{inn}/applications/{id}/draft/checks/retry": {
+      "post": {
+        "tags": [
+          "Заявки"
+        ],
+        "summary": "Повторить проверки клиентского черновика",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCheckList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/companies/{inn}/applications/{id}/documents": {
       "post": {
         "tags": [
@@ -2550,15 +2814,141 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      null
+                    ],
+                    "nullable": true
+                  },
+                  {
+                    "$ref": "#/components/schemas/MandateTermsRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MandateDto"
+                }
+              }
+            }
           },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
           {
-            "name": "X-Demo-User",
-            "in": "header",
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/companies/{inn}/mandates/{id}": {
+      "put": {
+        "tags": [
+          "Агенты клиента"
+        ],
+        "summary": "Изменить права или срок доступа агента",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MandateTermsRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -4836,6 +5226,120 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AgentDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agent/clients/{inn}/applications/{id}/contact": {
+      "put": {
+        "tags": [
+          "Агент"
+        ],
+        "summary": "Записать, перенести или завершить ожидание ответа по конкретной заявке",
+        "parameters": [
+          {
+            "name": "inn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactRequest"
               }
             }
           },
@@ -12496,28 +13000,6 @@
             "type": "string",
             "nullable": true
           },
-          "collateralType": {
-            "$ref": "#/components/schemas/CollateralType"
-          },
-          "collateralValue": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              },
-              {
-                "enum": [
-                  null
-                ],
-                "nullable": true
-              }
-            ],
-            "format": "double",
-            "nullable": true
-          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -12600,6 +13082,38 @@
           },
           "status": {
             "$ref": "#/components/schemas/OfferStatus"
+          },
+          "collateralType": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/CollateralType"
+              }
+            ]
+          },
+          "collateralValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "format": "double",
+            "nullable": true
           },
           "renewalLoanId": {
             "type": "string",
@@ -12834,6 +13348,25 @@
           "offerId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "expectedRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "format": "int32",
             "nullable": true
           }
         }
@@ -13961,6 +14494,36 @@
             },
             "nullable": true
           },
+          "activeContact": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ContactAgreement"
+              }
+            ]
+          },
+          "draftRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "offerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "offerSchedule": {
             "oneOf": [
               {
@@ -14028,6 +14591,36 @@
           },
           "actorId": {
             "type": "string",
+            "nullable": true
+          },
+          "collateralFinding": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/CollateralFinding"
+              }
+            ]
+          },
+          "contact": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ContactAgreement"
+              }
+            ]
+          },
+          "contactClosed": {
+            "type": "boolean",
             "nullable": true
           }
         }
@@ -15331,12 +15924,58 @@
           "status": {
             "$ref": "#/components/schemas/OfferStatus"
           },
+          "collateralType": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/CollateralType"
+              }
+            ]
+          },
+          "collateralValue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "format": "double",
+            "nullable": true
+          },
           "renewalLoanId": {
             "type": "string",
             "format": "uuid",
             "nullable": true
           }
         }
+      },
+      "CollateralFinding": {
+        "enum": [
+          "LOWER_VALUATION",
+          "COVERAGE_SHORTFALL",
+          "RESOLVED",
+          "LARGER_AMOUNT",
+          "AWAIT_BANK",
+          "CLARIFY_MESSAGE",
+          "OPTIONAL_STATEMENT",
+          "REQUIRED_STATEMENT",
+          "REQUIRED_DOCUMENT",
+          null
+        ]
       },
       "CollateralPolicy": {
         "enum": [
@@ -15452,6 +16091,10 @@
           "status": {
             "$ref": "#/components/schemas/RegistryStatus"
           },
+          "synthetic": {
+            "type": "boolean",
+            "default": false
+          },
           "shortName": {
             "type": "string",
             "nullable": true
@@ -15520,6 +16163,14 @@
               }
             ],
             "format": "int32"
+          },
+          "acknowledgeWarnings": {
+            "type": "boolean",
+            "default": false
+          },
+          "checkToken": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -15539,6 +16190,63 @@
           },
           "taxData": {
             "type": "boolean"
+          }
+        }
+      },
+      "ContactAgreement": {
+        "required": [
+          "owner",
+          "channel",
+          "evidence",
+          "promisedAt",
+          "checkAt"
+        ],
+        "type": "object",
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Turn"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "promisedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "checkAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "ContactRequest": {
+        "required": [
+          "expectedUpdate",
+          "agreement"
+        ],
+        "type": "object",
+        "properties": {
+          "expectedUpdate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/ContactAgreement"
+              }
+            ]
           }
         }
       },
@@ -16529,7 +17237,9 @@
           "kind",
           "sizeBytes",
           "uploadedAt",
-          "statement"
+          "statement",
+          "bankReceivedAt",
+          "bankReceivedBy"
         ],
         "type": "object",
         "properties": {
@@ -16571,6 +17281,15 @@
                 "$ref": "#/components/schemas/StatementSummary"
               }
             ]
+          },
+          "bankReceivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "bankReceivedBy": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
@@ -16865,6 +17584,10 @@
             ],
             "format": "double",
             "default": 0
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -16934,6 +17657,11 @@
           },
           "mode": {
             "$ref": "#/components/schemas/EarlyRepaymentMode"
+          },
+          "expectedBusinessDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         }
       },
@@ -18810,6 +19538,41 @@
           "REVOKED",
           "EXPIRED"
         ]
+      },
+      "MandateTermsRequest": {
+        "required": [
+          "rights",
+          "termDays"
+        ],
+        "type": "object",
+        "properties": {
+          "rights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MandateRights"
+            },
+            "nullable": true
+          },
+          "termDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "format": "int32",
+            "nullable": true
+          }
+        }
       },
       "MeDto": {
         "required": [
@@ -21797,6 +22560,10 @@
             "format": "double",
             "default": 0
           },
+          "hasDeclaredPeriod": {
+            "type": "boolean",
+            "default": false
+          },
           "days": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "anyOf": [
@@ -21895,7 +22662,8 @@
           "APPLY_AGAIN",
           "DECIDE",
           "SECOND_SIGNATURE",
-          "RETRY_PIPELINE"
+          "RETRY_PIPELINE",
+          "CHECK_CONTACT"
         ]
       },
       "SubmitApplicationRequest": {

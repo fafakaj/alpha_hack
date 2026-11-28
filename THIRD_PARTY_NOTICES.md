@@ -60,7 +60,7 @@
 | node | 24.21.0-alpine | MIT |
 | nginxinc/nginx-unprivileged | 1.30.6-alpine | BSD-2-Clause (nginx) |
 | ollama/ollama | 0.35.1 | MIT |
-| chrislusf/seaweedfs | 3.97 | [Apache-2.0](https://github.com/seaweedfs/seaweedfs/blob/3.97/LICENSE) |
+| chrislusf/seaweedfs | 4.55 (3.97 в проверках старой установки) | [Apache-2.0](https://github.com/seaweedfs/seaweedfs/blob/4.55/LICENSE) |
 | otel/opentelemetry-collector-contrib | 0.133.0 | [Apache-2.0](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.133.0/LICENSE) |
 | prom/prometheus | v3.5.0 | [Apache-2.0](https://github.com/prometheus/prometheus/blob/v3.5.0/LICENSE) |
 | grafana/tempo | 2.8.2 | [GNU AGPL v3](https://github.com/grafana/tempo/blob/v2.8.2/LICENSE) |

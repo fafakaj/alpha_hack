@@ -1108,6 +1108,12 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("ApplicationId")
                                 .HasColumnType("uuid");
 
+                            b1.Property<DateTimeOffset?>("BankReceivedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("BankReceivedBy")
+                                .HasColumnType("text");
+
                             b1.Property<string>("ContentType")
                                 .IsRequired()
                                 .HasMaxLength(100)
@@ -1164,6 +1170,16 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset>("At")
                                 .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("CollateralFinding")
+                                .HasMaxLength(30)
+                                .HasColumnType("character varying(30)");
+
+                            b1.Property<string>("Contact")
+                                .HasColumnType("jsonb");
+
+                            b1.Property<bool?>("ContactClosed")
+                                .HasColumnType("boolean");
 
                             b1.Property<string>("From")
                                 .HasMaxLength(20)

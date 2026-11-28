@@ -1,3 +1,6 @@
+.agent-assistant summary { cursor: pointer; font-weight: 650; }
+.agent-assistant summary svg, .agent-assistant summary img { vertical-align: middle; }
+.agent-assistant summary:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 /* =====================================================================
    Кабинет агента — в стилистике бэк-офиса и кабинета клиента:
    тёмное боковое меню, белые карточки на сером фоне, красный — главные действия,

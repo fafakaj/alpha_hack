@@ -30,7 +30,8 @@ public sealed record CompanyRegistration(
     string Director,
     int Employees,
     RegistryStatus Status,
-    string? ShortName = null);
+    string? ShortName = null,
+    bool Synthetic = false);
 
 /// <summary>
 /// «Прозрачный бизнес» ФНС, ЕФРСБ, сервис ФНС о приостановке операций по счетам, ФССП (research/01 §A).
