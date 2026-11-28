@@ -210,10 +210,16 @@ public static class CreditPolicy
     /// <summary>Сумма вниз до шага 100 тыс. ₽ — так лимиты выглядят в оферте.</summary>
     public static decimal RoundDown(decimal amount) => Math.Max(0, Math.Floor(amount / 100_000m) * 100_000m);
 
-    /// <summary>Сроки, которые пробуем при подборе контрпредложения: запрошенный и до двух более длинных.</summary>
+    /// <summary>
+    /// Сроки, которые пробуем при подборе контрпредложения: до двух ближайших более длинных и максимальный срок продукта.
+    /// Без максимального срока заявка, которая проходит только на долгом сроке (залоговый кредит на 10 лет), получала бы отказ.
+    /// </summary>
     public static IReadOnlyList<int> LongerTerms(CreditProduct product, int requested) =>
         new[] { 12, 24, 36, 48, 60, 84, 120 }
             .Where(t => t > requested && t >= product.MinTerm && t <= product.MaxTerm)
             .Take(2)
+            .Append(product.MaxTerm)
+            .Where(t => t > requested)
+            .Distinct()
             .ToList();
 }

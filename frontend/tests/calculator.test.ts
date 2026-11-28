@@ -132,3 +132,15 @@ describe('Лимит быстрого решения: путь подачи ви
     expect(limitZones({ ...growthAuto, autoDecisionLimit: 30_000_000 }, decision({ offer: offer(5_000_000, 24), limit: 30_000_000 }))).toBeNull();
   });
 });
+
+describe('Остаток лимита авторешения из API', () => {
+  const p = product({ ...growth, autoDecisionLimit: 10_000_000 });
+  const withAuto = (autoLimit: number) => decision({ outcome: 'MANUAL_REVIEW', limit: 15_000_000, offer: offer(12_000_000, 36), breakdown: { autoLimit } as Decision['breakdown'] });
+  it('пересчитывает на свободные 6 млн, а не на общие 10 млн', () => {
+    expect(fastProbeAmount(p, withAuto(6_000_000), { amount: 12_000_000, termMonths: 36 })).toBe(6_000_000);
+    expect(limitZones(p, { ...withAuto(6_000_000), outcome: 'APPROVED' })?.fast).toBe(6_000_000);
+  });
+  it('не предлагает автоматическую выдачу при исчерпанном лимите', () => {
+    expect(fastProbeAmount(p, withAuto(0), { amount: 12_000_000, termMonths: 36 })).toBeNull();
+  });
+});

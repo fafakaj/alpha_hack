@@ -113,7 +113,8 @@ public sealed record DecisionDto(
     double? Pd = null,
     LimitReason? LimitReason = null,
     double? OfferDscr = null,
-    double? OfferPd = null)
+    double? OfferPd = null,
+    LimitBreakdown? Breakdown = null)
 {
     public static DecisionDto From(Decision d) => ForClient(d) with
     {
@@ -141,7 +142,8 @@ public sealed record DecisionDto(
         d.NeedsStatement,
         d.MaxAmountByCollateral,
         LimitReason: d.LimitReason,
-        OfferDscr: d.OfferDscr);
+        OfferDscr: d.OfferDscr,
+        Breakdown: d.Breakdown);
 
     /// <summary>Класс риска простыми словами — то, что клиент видит вместо грейда.</summary>
     private static string ReliabilityOf(RiskClass riskClass) => riskClass switch
@@ -282,7 +284,7 @@ public sealed record ApplicationDto(
         return dto with
         {
             Checks = [],
-            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null } : null,
+            Decision = dto.Decision is { } d ? d with { Reliability = "", Reasons = [], StopFactors = [], Advice = [], Alternatives = null, Dscr = 0, LimitReason = null, OfferDscr = null, Breakdown = null } : null,
             History = a.History.OrderBy(h => h.At).Select(h => h.Contact is not null || h.ContactClosed == true
                 ? h with { ActorId = null } : ClientHistory.ForClient(h)).Select(h => h.To == ApplicationStatus.Rejected ? h with { Note = null } : h).ToList(),
             ActiveContact = a.CurrentContact()?.Contact,

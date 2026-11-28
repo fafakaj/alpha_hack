@@ -244,7 +244,8 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             UmbrellaHelps: umbrellaGain is { Rate: not null } or { Amount: not null },
             LimitReason: limitReason,
             OfferPd: offered?.Pd,
-            OfferDscr: offered?.Dscr);
+            OfferDscr: offered?.Dscr,
+            Breakdown: assessment.Breakdown(effective));
     }
 
     /// <summary>
@@ -390,6 +391,49 @@ public sealed class DecisionEngine(Scorecard scorecard, IReadOnlyList<IStopRule>
             (Scoring.LimitedBy.ClientLimit, CreditPolicy.ClientLimitLeft(cfads, borrower.Bureau.TotalDebt, exposures)),
             (Scoring.LimitedBy.ProductMax, product.MaxAmount),
         ];
+
+        /// <summary>Сроки для таблицы «лимит по сроку»: стандартные в границах продукта и запрошенный.</summary>
+        private static readonly int[] LadderTerms = [6, 12, 24, 36, 48, 60, 84, 120];
+
+        /// <summary>Разбор лимита для клиента: каждый потолок с исходными цифрами, потолок по срокам и граница авторешения.</summary>
+        public LimitBreakdown Breakdown(LoanRequest request)
+        {
+            var ceilings = Ceilings(request);
+            var cap = Cap(request);
+            var minDscr = CreditPolicy.MinDscrFor(request);
+            var payment = DebtCapacity.MaxNewPayment(cfads, _existingPayments, minDscr);
+            var own = exposures.Sum(e => e.Amount);
+            var items = ceilings
+                .Where(c => c.Amount < decimal.MaxValue)
+                .Select(c => new LimitCeiling(c.By, CreditPolicy.RoundDown(c.Amount), BasisOf(c.By, request, payment, own)))
+                .ToList();
+            var terms = LadderTerms.Append(request.TermMonths).Where(t => t >= product.MinTerm && t <= product.MaxTerm).Distinct().Order();
+            var byTerm = terms.Select(t => new TermLimit(t, Cap(request with { TermMonths = t }))).ToList();
+            var autoLimit = Math.Min(CreditPolicy.RoundDown(Math.Max(0, product.AutoDecisionLimit - own)), cap);
+            return new LimitBreakdown(items, ceilings.MinBy(c => c.Amount).By, cap, byTerm, product.AutoDecisionLimit, own,
+                autoLimit < product.MinAmount ? 0 : autoLimit, Applications.LoanApplication.FourEyesThreshold,
+                Math.Round(cfads, 0), Math.Round(_existingPayments, 0), Math.Round(payment, 0), CreditPolicy.StressRate(product, request), minDscr);
+        }
+
+        private string BasisOf(LimitedBy by, LoanRequest request, decimal payment, decimal own) => by switch
+        {
+            Scoring.LimitedBy.Cashflow => product.IsRevolving
+                ? $"Бизнес зарабатывает на платежи {Text.RubShort(cfads)} в месяц, уже платит по кредитам {Text.RubShort(_existingPayments)}. "
+                  + $"С запасом ×{Text.Ratio((double)CreditPolicy.MinDscrFor(request))} на новый лимит остаётся {Text.RubShort(payment)} в месяц — "
+                  + $"столько стоят проценты по стресс-ставке {Text.Percent((double)CreditPolicy.StressRate(product, request))} и комиссия при полностью выбранном лимите"
+                : $"Бизнес зарабатывает на платежи {Text.RubShort(cfads)} в месяц, уже платит по кредитам {Text.RubShort(_existingPayments)}. "
+                  + $"С запасом ×{Text.Ratio((double)CreditPolicy.MinDscrFor(request))} на новый платёж остаётся {Text.RubShort(payment)} в месяц — "
+                  + $"такой платёж по стресс-ставке {Text.Percent((double)CreditPolicy.StressRate(product, request))} на {request.TermMonths} мес. обслуживает эту сумму",
+            Scoring.LimitedBy.Turnover => product.IsRevolving
+                ? $"{Text.Percent((double)product.TurnoverMultiplier)} среднего месячного оборота ({Text.RubShort(cashflow.AverageMonthlyTurnover)}): овердрафт гасится с поступлений"
+                : $"{Text.Ratio((double)product.TurnoverMultiplier)} среднего месячного оборота ({Text.RubShort(cashflow.AverageMonthlyTurnover)}) — долг соразмерен бизнесу",
+            Scoring.LimitedBy.Collateral =>
+                $"{Text.Percent((double)request.Pledge!.MaxLtv)} оценки залога ({Text.RubShort(request.Pledge.Value)}): дисконт на случай, если залог придётся продать",
+            Scoring.LimitedBy.ClientLimit =>
+                $"Весь долг клиента — не больше 4 годовых потоков ({Text.RubShort(CreditPolicy.MaxDebtToAnnualCfads * 12 * cfads)}) и не больше "
+                + $"{Text.RubShort(CreditPolicy.MaxClientExposure)} в нашем банке; уже есть: в других банках {Text.RubShort(borrower.Bureau.TotalDebt)}, у нас {Text.RubShort(own)}",
+            _ => $"«{product.Name}» — от {Text.RubShort(product.MinAmount)} до {Text.RubShort(product.MaxAmount)}",
+        };
 
         /// <summary>Что не дало запрошенную сумму: наименьший потолок, а если сумма в потолке (или лимит ниже него) — оценка риска.</summary>
         public LimitReason LimitedBy(LoanRequest request, decimal limit)

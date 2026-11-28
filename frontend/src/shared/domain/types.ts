@@ -167,6 +167,32 @@ export interface Decision {
   offerDscr?: number;
   /** PD предложенных условий — только в бэк-офисе */
   offerPd?: number;
+  /** Почему лимит именно такой: потолки суммы, потолок по срокам, граница авторешения. Агенту не отдаётся */
+  breakdown?: LimitBreakdown;
+}
+
+export type LimitCode = NonNullable<Decision['limitReason']>['code'];
+
+export interface LimitBreakdown {
+  /** Потолки на запрошенных сроке и обеспечении; лимит — наименьший из них */
+  ceilings: { code: LimitCode; amount: number; basis: string }[];
+  binding: LimitCode;
+  cap: number;
+  /** Потолок на других сроках: от срока зависит платёж, а с ним и сколько выдержит поток */
+  byTerm: { termMonths: number; amount: number }[];
+  /** Лимит авторешения продукта; 0 — каждую сделку смотрит аналитик */
+  productAutoLimit: number;
+  /** Обязательства клиента в банке — они входят в лимит авторешения */
+  ownExposure: number;
+  /** Сколько клиент может получить без человека сейчас */
+  autoLimit: number;
+  /** С этой суммы (вместе с долгом в банке) решение подписывают два аналитика */
+  twoSignaturesFrom: number;
+  monthlyCfads: number;
+  existingPayments: number;
+  maxNewPayment: number;
+  stressRate: number;
+  minDscr: number;
 }
 
 export interface AppEvent {

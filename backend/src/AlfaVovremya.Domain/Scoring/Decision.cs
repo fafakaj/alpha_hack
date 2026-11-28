@@ -111,7 +111,35 @@ public sealed record Decision(
     bool UmbrellaHelps = false,
     LimitReason? LimitReason = null,
     double? OfferPd = null,
-    double? OfferDscr = null);
+    double? OfferDscr = null,
+    LimitBreakdown? Breakdown = null);
+
+/// <summary>Один потолок суммы и из чего он получился — словами и числами клиента.</summary>
+public sealed record LimitCeiling(LimitedBy Code, decimal Amount, string Basis);
+
+/// <summary>Потолок суммы на другом сроке: у кредита от срока зависит платёж, а значит и сколько выдержит поток.</summary>
+public sealed record TermLimit(int TermMonths, decimal Amount);
+
+/// <summary>
+/// Почему лимит именно такой: все потолки суммы на запрошенных сроке и обеспечении (лимит — наименьший из них),
+/// потолок на других сроках и до какой суммы решение принимает движок, а с какой — аналитик (и два аналитика).
+/// AutoLimit — сколько ещё клиент может получить без человека: лимит авторешения продукта минус обязательства
+/// клиента в банке, не выше потолка; 0 — по продукту каждую сделку смотрит аналитик.
+/// </summary>
+public sealed record LimitBreakdown(
+    IReadOnlyList<LimitCeiling> Ceilings,
+    LimitedBy Binding,
+    decimal Cap,
+    IReadOnlyList<TermLimit> ByTerm,
+    decimal ProductAutoLimit,
+    decimal OwnExposure,
+    decimal AutoLimit,
+    decimal TwoSignaturesFrom,
+    decimal MonthlyCfads,
+    decimal ExistingPayments,
+    decimal MaxNewPayment,
+    decimal StressRate,
+    decimal MinDscr);
 
 /// <summary>Обязательство клиента в нашем банке. InProgress — заявка ещё в работе: учтена консервативно, по запросу или оферте. DaysPastDue — просрочка по выданному.</summary>
 public sealed record BankExposure(ProductCode Product, decimal Amount, decimal MonthlyPayment, string Number, bool InProgress = false, int DaysPastDue = 0);

@@ -17,6 +17,7 @@ import { AnimatedNumber } from '../../shared/ui/Motion';
 import { OverdraftCost, overdraftCostLine } from '../../shared/ui/OverdraftCost';
 import { amountPinned, applyChoices, clamp, counterOfferHint, draftFor, fastProbeAmount, limitZones, sliderStep, parseCreditValue, type ApplyChoice, type Draft } from '../../shared/domain/calculator';
 import { LimitScale, RouteChoice } from './FastLimit';
+import { LimitExplainer } from './LimitExplainer';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { allProducts, productById } from '../../shared/domain/products';
 import type { Alternative, Decision, ProductId } from '../../shared/domain/types';
@@ -383,11 +384,17 @@ export function Simulator() {
                   // Лимит политики, а не только расчёт по потоку: у овердрафта его чаще ограничивает оборот
                   <div>
                     <dt>Можно взять до</dt>
-                    <dd>{formatRubShort(decision.limit)}</dd>
+                    {decision.limit >= product.minAmount ? (
+                      <dd>{formatRubShort(decision.limit)}</dd>
+                    ) : (
+                      <dd className="warn">{decision.offer ? `${formatRubShort(decision.offer.amount)}` : '—'}</dd>
+                    )}
                     <dd className="calc-metric-note">
-                      Меньшее из: сколько выдерживает поток бизнеса на этот срок ({formatRubShort(decision.maxAmountByDscr)}),{' '}
-                      {product.id === 'overdraft' ? `${Math.round(product.turnoverMultiplier * 100)}% месячного оборота` : `оборот за ${product.turnoverMultiplier} мес.`} и{' '}
-                      максимум продукта
+                      {decision.limit >= product.minAmount
+                        ? `На ${term} мес. — наименьшее из ограничений: потока бизнеса, оборота${collateral ? ', залога' : ''}, общего долга и максимума продукта. Разбор — ниже, в «Почему лимит именно такой»`
+                        : decision.offer
+                          ? `На ${term} мес. нет доступной суммы, а на ${decision.offer.termMonths} мес. — ${formatRubShort(decision.offer.amount)}: платёж меньше, поток его выдерживает`
+                          : `На ${term} мес. нет доступной суммы; минимум продукта — ${formatRubShort(product.minAmount)}`}
                     </dd>
                   </div>
                 )}
@@ -403,6 +410,8 @@ export function Simulator() {
           )}
         </section>
       )}
+
+      {fresh && decision && decisionProduct === productId && <LimitExplainer decision={decision} product={product} term={term} />}
     </main>
   );
 }

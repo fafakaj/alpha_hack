@@ -46,6 +46,8 @@ public class ClientDtoTests
         var bank = Serialize(ApplicationDto.From(app));
 
         AssertNoInternals(client["decision"]!);
+        Assert.NotNull(client["decision"]!["breakdown"]);
+        Assert.Null(Serialize(ApplicationDto.ForAgent(app))["decision"]!["breakdown"]);
         foreach (var alternative in client["decision"]!["alternatives"]?.AsArray() ?? [])
             AssertNoInternals(alternative!);
         Assert.Equal("хорошая", client["decision"]!["reliability"]!.GetValue<string>());
@@ -66,6 +68,7 @@ public class ClientDtoTests
         var simulation = Serialize(DecisionDto.ForClient(decision));
 
         AssertNoInternals(simulation);
+        Assert.NotNull(simulation["breakdown"]);
         Assert.NotNull(simulation["offer"]);
         var cashflow = Serialize(CashflowDto.From(await insights.GetCashflowAsync(SeedPersonas.Get("coffee").Inn, CancellationToken.None)));
         AssertNoInternals(cashflow["radarOffer"]!["decision"]!);

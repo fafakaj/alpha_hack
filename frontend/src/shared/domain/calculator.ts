@@ -102,10 +102,19 @@ function autoOffer(d: Decision): Decision['offer'] | undefined {
  * не в лимит (например, в текущие долги), пересчёт покажет это — и быстрого варианта не будет.
  */
 export function fastProbeAmount(product: CreditProduct, decision: Decision | undefined, asked: Asked): number | null {
-  if (decision?.outcome !== 'MANUAL_REVIEW' || product.autoDecisionLimit <= 0) return null;
+  const auto = autoLimitOf(product, decision);
+  if (decision?.outcome !== 'MANUAL_REVIEW' || auto <= 0) return null;
   const wanted = decision.offer?.amount ?? asked.amount;
-  const probe = Math.min(product.autoDecisionLimit, wanted, decision.limit > 0 ? decision.limit : Infinity);
+  const probe = Math.min(auto, wanted, decision.limit > 0 ? decision.limit : Infinity);
   return probe >= product.minAmount && probe < wanted ? probe : null;
+}
+
+/**
+ * До какой суммы движок решает сам для этого клиента: лимит авторешения продукта минус то, что клиент уже должен
+ * банку (сервер считает это в breakdown). Без разбора — лимит продукта.
+ */
+export function autoLimitOf(product: CreditProduct, decision: Decision | undefined): number {
+  return decision?.breakdown?.autoLimit ?? product.autoDecisionLimit;
 }
 
 export interface LimitZones {
@@ -127,7 +136,7 @@ export function limitZones(product: CreditProduct, decision: Decision | undefine
   if (!decision || decision.outcome === 'REJECTED' || decision.limit <= 0) return null;
   const limit = Math.min(decision.limit, product.maxAmount);
   const quick = fast && autoOffer(fast);
-  const edge = autoOffer(decision) ? Math.min(limit, product.autoDecisionLimit) : quick ? Math.min(quick.amount, limit) : 0;
+  const edge = autoOffer(decision) ? Math.min(limit, autoLimitOf(product, decision)) : quick ? Math.min(quick.amount, limit) : 0;
   const zones = { min: product.minAmount, max: product.maxAmount, fast: edge >= product.minAmount ? edge : 0, limit };
   return zones.fast >= zones.max ? null : zones;
 }
