@@ -24,7 +24,7 @@ public class J07ArchitectureTests
         ["Pipeline"] = ["ILoanApplicationRepository", "ILoanRepository"],
         ["Recommendations"] = ["ILoanApplicationRepository", "ILoanRepository"],
         ["Ai"] = [],
-        ["AiAgent"] = [], // ИИ-агент собирает досье через сервисы заявок, подбора и компании — чужих хранилищ не трогает
+        ["AiAgent"] = [], // ИИ-ассистент собирает досье через сервисы заявок, подбора и компании — чужих хранилищ не трогает
         ["Autonomy"] = [],
         ["Notifications"] = [],
     };

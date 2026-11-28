@@ -148,7 +148,7 @@ export function ClientAgents() {
     <main className="page stack agents-page">
       <h1>Агенты</h1>
       <p className="agents-lead">
-        Банк платит агенту 0,5% выданной суммы. Можно без посредника: <Link to="/app/ai-agent">ИИ-агент банка</Link> соберёт заявку сам, а эти 0,5% мы вернём вам после выдачи.
+        Банк платит агенту 0,5% выданной суммы. Можно без посредника: <Link to="/app/ai-agent">ИИ-ассистент банка</Link> соберёт заявку сам, а эти 0,5% мы вернём вам после выдачи.
       </p>
       <section className="card agents-card">
         <header className="agents-head">

@@ -18,10 +18,10 @@ public sealed record AiAgentReplyDto(string Text, IReadOnlyList<string> Steps, I
 
 public sealed record CashbackDto(Guid ApplicationId, string Number, int TrancheNo, decimal BaseAmount, decimal Rate, decimal Amount, DateTimeOffset AccruedAt);
 
-/// <summary>Вкладка «ИИ-агент»: условия акции, заявки, поданные через ИИ-агента, и начисленные возвраты.</summary>
+/// <summary>Вкладка «ИИ-ассистент»: условия акции, заявки, поданные через ИИ-ассистента, и начисленные возвраты.</summary>
 public sealed record AiAgentOverviewDto(AiCashbackTerms? Promo, IReadOnlyList<ApplicationDto> Applications, IReadOnlyList<CashbackDto> Cashbacks, decimal CashbackTotal);
 
-/// <summary>ИИ-агент банка в кабинете клиента: собирает досье вместо агента-посредника. Отправляет заявку клиент — обычным подтверждением черновика.</summary>
+/// <summary>ИИ-ассистент банка в кабинете клиента: собирает досье вместо агента-посредника. Отправляет заявку клиент — обычным подтверждением черновика.</summary>
 public static class AiAgentEndpoints
 {
     private const string DemoUserHeader = "X-Demo-User";
@@ -33,7 +33,7 @@ public static class AiAgentEndpoints
 
     public static void MapAiAgentApi(this RouteGroupBuilder api)
     {
-        var group = api.MapGroup("/companies/{inn}/ai-agent").WithTags("ИИ-агент").RequiresClient();
+        var group = api.MapGroup("/companies/{inn}/ai-agent").WithTags("ИИ-ассистент").RequiresClient();
 
         group.MapGet("", async (string inn, AiCreditAgent agent, LoanApplicationService applications, AppDbContext db, CancellationToken ct) =>
             {
@@ -50,13 +50,13 @@ public static class AiAgentEndpoints
             })
             .RequireRateLimiting("client")
             .Problems(Unprocessable, TooManyRequests)
-            .WithSummary("Условия акции, заявки через ИИ-агента и начисленные возвраты");
+            .WithSummary("Условия акции, заявки через ИИ-ассистента и начисленные возвраты");
 
         group.MapGet("/dossiers/{draftId:guid}", async (string inn, Guid draftId, AiCreditAgent agent, ILlmClient llm, CancellationToken ct) =>
                 AiAgentReplyDto.From(await agent.GetAsync(inn, draftId, ct), llm.Model))
             .RequireRateLimiting("client")
             .Problems(NotFound, Unprocessable, TooManyRequests)
-            .WithSummary("Досье, которое собирает ИИ-агент: поля, источники и чего не хватает");
+            .WithSummary("Досье, которое собирает ИИ-ассистент: поля, источники и чего не хватает");
 
         group.MapPost("/dossiers/{draftId:guid}/messages", async (string inn, Guid draftId, [FromForm] string? message, IFormFile? file,
                 [FromHeader(Name = DemoUserHeader)] string? user, AiCreditAgent agent, ILlmClient llm, CancellationToken ct) =>
@@ -77,6 +77,6 @@ public static class AiAgentEndpoints
             .Produces<AiAgentReplyDto>()
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Conflict, StatusCodes.Status413PayloadTooLarge, Unprocessable, TooManyRequests)
-            .WithSummary("Сообщение ИИ-агенту: текст и/или файл (выписка 1С/CSV читается сразу). Агент обновляет досье и задаёт вопросы; сам ничего не отправляет");
+            .WithSummary("Сообщение ИИ-ассистенту: текст и/или файл (выписка 1С/CSV читается сразу). Агент обновляет досье и задаёт вопросы; сам ничего не отправляет");
     }
 }

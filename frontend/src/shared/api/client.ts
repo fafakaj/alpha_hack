@@ -589,9 +589,9 @@ const VERDICT = { APPROVED: 'APPROVE', COUNTER_OFFER: 'COUNTER_OFFER', NEED_INFO
 
 export type Verdict = keyof typeof VERDICT;
 
-// ---------- ИИ-агент ----------
+// ---------- ИИ-ассистент ----------
 
-/** Строка досье ИИ-агента: значение и откуда оно; missing — без этого банк заявку не рассмотрит */
+/** Строка досье ИИ-ассистента: значение и откуда оно; missing — без этого банк заявку не рассмотрит */
 export interface DossierField { key: string; label: string; value?: string | null; source: string; missing: boolean }
 export interface AiCashbackTerms { rate: number; maxAmount: number; expected?: number | null }
 export interface AiAgentFileReading { fileName: string; statement: boolean; attached: boolean; summary: string; problem?: string | null }

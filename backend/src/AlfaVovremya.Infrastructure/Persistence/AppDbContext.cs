@@ -372,7 +372,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
                 // Вознаграждение — в той же транзакции, что и выдача: второй раз заявка в DISBURSED не перейдёт, а индекс подстрахует
                 if (changed.To == ApplicationStatus.Disbursed && AgentCommission.For(application, changed.OccurredAt) is { } commission)
                     AgentCommissions.Add(commission);
-                // Возврат клиенту за ИИ-агента — так же, в транзакции выдачи
+                // Возврат клиенту за ИИ-ассистента — так же, в транзакции выдачи
                 if (changed.To == ApplicationStatus.Disbursed && ClientCashback.For(application, changed.OccurredAt) is { } cashback)
                     ClientCashbacks.Add(cashback);
                 // Кредит — там же: выданная заявка без кредита или два кредита на заявку невозможны (уникальный индекс)

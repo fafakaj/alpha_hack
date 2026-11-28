@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace AlfaVovremya.Application.AiAgent;
 
-/// <summary>Акция ИИ-агента: банк не платит агенту-посреднику и отдаёт ту же долю клиенту. 0 — акция закончилась.</summary>
+/// <summary>Акция ИИ-ассистента: банк не платит агенту-посреднику и отдаёт ту же долю клиенту. 0 — акция закончилась.</summary>
 public sealed class AiAgentOptions
 {
     public const string Section = "AiAgent";
@@ -23,13 +23,13 @@ public sealed class AiAgentOptions
 
 public sealed record AiAgentFile(string FileName, string ContentType, byte[] Content);
 
-/// <summary>Сообщение клиента ИИ-агенту: текст и/или файл. DraftId — досье, которое собирается (клиент создаёт id заранее, как в форме заявки).</summary>
+/// <summary>Сообщение клиента ИИ-ассистенту: текст и/или файл. DraftId — досье, которое собирается (клиент создаёт id заранее, как в форме заявки).</summary>
 public sealed record AiAgentTurn(Guid DraftId, string? Message, AiAgentFile? File);
 
 /// <summary>Строка досье: значение и откуда оно. Missing — без этого банк заявку не рассмотрит.</summary>
 public sealed record DossierField(string Key, string Label, string? Value, string Source, bool Missing);
 
-/// <summary>Что ИИ-агент прочитал в файле.</summary>
+/// <summary>Что ИИ-ассистент прочитал в файле.</summary>
 public sealed record FileReading(string FileName, bool Statement, bool Attached, string Summary, string? Problem);
 
 public sealed record AiCashbackTerms(decimal Rate, decimal MaxAmount, decimal? Expected);
@@ -46,7 +46,7 @@ public sealed record AiAgentReply(
     string Mode);
 
 /// <summary>
-/// ИИ-агент банка вместо агента-посредника: принимает от клиента сообщение и файл, разбирает их, находит пробелы,
+/// ИИ-ассистент банка вместо агента-посредника: принимает от клиента сообщение и файл, разбирает их, находит пробелы,
 /// задаёт уточняющие вопросы и собирает досье — клиентский черновик с источником <see cref="ApplicationSource.AiAgent"/>.
 /// Ничего не решает и не отправляет: согласия даёт и заявку отправляет клиент, решение принимает банк.
 /// Числа берутся из правил и движка решений; модель (если есть) только разбирает текст клиента в <see cref="NeedParser"/>.
@@ -124,7 +124,7 @@ public sealed class AiCreditAgent(
         if (need?.Amount is not null) sources = sources with { Amount = "из вашего сообщения" };
         if (need?.TermMonths is not null) sources = sources with { Term = "из вашего сообщения" };
 
-        // 3. Продукт: подбираем, когда изменилась цель или сумма. Только продукты без обязательного залога — залог ИИ-агент не оценивает
+        // 3. Продукт: подбираем, когда изменилась цель или сумма. Только продукты без обязательного залога — залог ИИ-ассистент не оценивает
         var product = draft is null ? (CreditProduct?)null : ProductCatalog.Get(draft.Product);
         var changed = need is { } n && (n.Purpose is not null || n.Amount is not null);
         string? nothingFits = null;
@@ -142,18 +142,18 @@ public sealed class AiCreditAgent(
             else
             {
                 product = ProductCatalog.Get(choice.Product);
-                sources = sources with { Product = "подобрал ИИ-агент: подходит под цель, без залога" };
+                sources = sources with { Product = "подобрал ИИ-ассистент: подходит под цель, без залога" };
                 if (term is null && choice.Offer?.TermMonths is { } offered)
                 {
                     term = offered;
-                    sources = sources with { Term = "предложил ИИ-агент — напишите, если нужен другой" };
+                    sources = sources with { Term = "предложил ИИ-ассистент — напишите, если нужен другой" };
                 }
             }
         }
         if (product is not null && term is null)
         {
             term = product.MinTerm;
-            sources = sources with { Term = "предложил ИИ-агент — напишите, если нужен другой" };
+            sources = sources with { Term = "предложил ИИ-ассистент — напишите, если нужен другой" };
         }
 
         // 4. Досье = черновик. Создаём, когда известны продукт, сумма и цель; суммы вне продукта — вопрос клиенту, а не ошибка
@@ -261,7 +261,9 @@ public sealed class AiCreditAgent(
         {
             var payment = offer.Revolving is not null
                 ? $"плата за лимит {Rub(offer.LimitFeePerMonth)} в месяц, проценты — только за выбранное"
-                : $"{Rub(offer.MonthlyPayment)} в месяц под {offer.Rate.ToString("P1", Ru)}";
+                : $"{Rub(offer.MonthlyPayment)} в месяц под {offer.Rate.ToString("P1", Ru)}"
+                  // Расчёт урезал сумму — платёж за неё, а не за запрошенную: так и пишем
+                  + (offer.Amount < draft.Amount ? $" — за {Rub(offer.Amount)}, столько банк предварительно готов дать" : "");
             fields.Add(new("payment", "Платёж", payment, decision.NeedsStatement ? "предварительно, уточнит выписка" : "предварительный расчёт банка", false));
         }
         return (fields, missing);
@@ -293,7 +295,10 @@ public sealed class AiCreditAgent(
         {
             var product = ProductCatalog.Get(draft.Product);
             parts.Add($"В досье: {product.Name}, {Rub(draft.Amount)} на {draft.TermMonths} мес., цель — {draft.Purpose.ToLower(Ru)}.");
-            if (decision?.Offer is { Revolving: null } o) parts.Add($"Предварительно платёж {Rub(o.MonthlyPayment)} в месяц — точные условия после решения банка.");
+            if (decision?.Offer is { Revolving: null } o)
+                parts.Add(o.Amount < draft.Amount
+                    ? $"Предварительно банк готов дать меньше — {Rub(o.Amount)}, платёж {Rub(o.MonthlyPayment)} в месяц. Можно отправить как есть — банк предложит свои условия — или уменьшить сумму."
+                    : $"Предварительно платёж {Rub(o.MonthlyPayment)} в месяц — точные условия после решения банка.");
             else if (decision is { Offer: null, NeedsStatement: false }) parts.Add("Предварительный расчёт на этих условиях не проходит — банк может предложить меньшую сумму или срок длиннее.");
         }
         if (termsProblem is not null) parts.Add(termsProblem);

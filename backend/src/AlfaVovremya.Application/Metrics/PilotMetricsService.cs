@@ -159,7 +159,7 @@ public sealed class PilotMetricsService(
         [ApplicationSource.Manual] = "Каталог и подбор",
         [ApplicationSource.Simulator] = "Калькулятор",
         [ApplicationSource.BankOffer] = "Предложение банка",
-        [ApplicationSource.AiAgent] = "ИИ-агент",
+        [ApplicationSource.AiAgent] = "ИИ-ассистент",
     };
 
     public async Task<PilotMetrics> CollectAsync(CancellationToken ct)

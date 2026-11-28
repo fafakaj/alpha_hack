@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Typography } from '@alfalab/core-components/typography';
-import { aiAgentApi, api, type AiAgentOverview, type AiAgentReply, type DossierField } from '../../shared/api/client';
+import { aiAgentApi, api, ApiError, type AiAgentOverview, type AiAgentReply, type DossierField } from '../../shared/api/client';
 import { requestId } from '../../shared/api/requestId';
 import { sendFeedEvents } from '../../shared/domain/feed';
 import { formatDate, formatRub } from '../../shared/domain/money';
@@ -30,7 +30,7 @@ const percent = (rate: number) => `${(rate * 100).toLocaleString('ru-RU', { maxi
 const draftKey = (inn: string) => `ai-agent-draft:${inn}`;
 
 /**
- * ИИ-агент банка вместо агента-посредника. Клиент пишет, что нужно, и прикладывает выписку; агент находит пробелы,
+ * ИИ-ассистент банка вместо агента-посредника. Клиент пишет, что нужно, и прикладывает выписку; агент находит пробелы,
  * задаёт вопросы и собирает досье — черновик заявки. Отправляет клиент сам, с согласиями. Банк не платит агенту 0,5% —
  * и на время акции возвращает их клиенту после выдачи.
  */
@@ -55,8 +55,13 @@ export function AiAgent() {
   const draft: LoanApplication | undefined = applications.find((a) => a.id === draftId) ?? reply?.draft;
   const sent = draft && draft.status !== 'DRAFT';
 
+  // Заявки через ассистента — из хранилища: оно опрашивает сервер, и решение банка появляется без перезагрузки
+  const aiApps = applications.filter((a) => a.source === 'ai_agent' && a.status !== 'DRAFT').sort((a, b) => b.createdAt - a.createdAt);
+  const statuses = aiApps.map((a) => `${a.id}:${a.status}`).join('|');
+
   const loadOverview = useCallback(() => aiAgentApi.overview(inn).then(setOverview).catch(() => undefined), [inn]);
-  useEffect(() => void loadOverview(), [loadOverview, sent]);
+  // Сменился статус (выдача начисляет возврат) — перечитываем условия и возвраты
+  useEffect(() => void loadOverview(), [loadOverview, sent, statuses]);
 
   // Сохранённое досье: подтягиваем, что уже собрано. Нет или уже отправлено — начинаем новое
   useEffect(() => {
@@ -81,10 +86,12 @@ export function AiAgent() {
     setInput('');
     setError('');
     setBusy(true);
-    // «Начал заявку» — для воронки пилота, как у формы
-    if (!started.current) { started.current = true; sendFeedEvents(inn, [{ cardId: 'start-aiagent', kind: 'START' }]); }
     try {
-      const r = await aiAgentApi.say(inn, draftId, message, attach);
+      // 409 — одновременная запись в хранилище (уведомления, лента): досье не сохранилось, повторяем один раз
+      const r = await aiAgentApi.say(inn, draftId, message, attach)
+        .catch((e) => e instanceof ApiError && e.status === 409 ? aiAgentApi.say(inn, draftId, message, attach) : Promise.reject(e));
+      // «Начал заявку» — для воронки пилота, как у формы. После ответа: вместе с сообщением запись ленты давала 409
+      if (!started.current) { started.current = true; sendFeedEvents(inn, [{ cardId: 'start-aiagent', kind: 'START' }]); }
       setReply(r);
       // Файл остаётся у клиента, пока досье не создано: приложим его со следующим сообщением
       if (!attach || r.file?.attached || r.file?.problem) setFile(undefined);
@@ -126,7 +133,7 @@ export function AiAgent() {
   return (
     <main className="page ai-agent">
       <div className="page-head">
-        <Typography.Title tag="h1" view="medium">ИИ-агент</Typography.Title>
+        <Typography.Title tag="h1" view="medium">ИИ-ассистент</Typography.Title>
         <p>
           Соберёт заявку вместо агента-посредника: прочитает выписку, найдёт, чего не хватает, и подготовит досье для банка. Решение принимает банк,
           отправляете вы — я ничего не делаю без вас.
@@ -134,7 +141,7 @@ export function AiAgent() {
       </div>
 
       {promo && (
-        <section className="ai-agent-promo" aria-label="Условия ИИ-агента">
+        <section className="ai-agent-promo" aria-label="Условия ИИ-ассистента">
           <div>
             <span className="ai-agent-promo-label">Агент-посредник</span>
             <b>Банк платит ему {percent(promo.rate)}</b>
@@ -142,7 +149,7 @@ export function AiAgent() {
           </div>
           <span className="ai-agent-promo-arrow" aria-hidden="true">→</span>
           <div className="on">
-            <span className="ai-agent-promo-label">ИИ-агент банка</span>
+            <span className="ai-agent-promo-label">ИИ-ассистент банка</span>
             <b>{percent(promo.rate)} возвращаем вам</b>
             <small>после выдачи, до {formatRub(promo.maxAmount)} на заявку</small>
           </div>
@@ -150,7 +157,7 @@ export function AiAgent() {
       )}
 
       <div className="ai-agent-grid">
-        <section className="card ai-agent-chat" aria-label="Разговор с ИИ-агентом">
+        <section className="card ai-agent-chat" aria-label="Разговор с ИИ-ассистентом">
           <div className="ai-agent-log" ref={listRef} role="log" aria-live="polite" aria-relevant="additions">
             {messages.length === 0 && (
               <div className="ai-agent-hello">
@@ -180,6 +187,8 @@ export function AiAgent() {
                 </div>
               </div>
             ))}
+            {/* Досье в банке: ассистент возвращается в разговор с ответом банка */}
+            {sent && <Relay app={draft!} />}
             {busy && (
               <div className="bubble from-assistant typing">
                 <Mascot pose="wait" height={72} className="typing-cat" />
@@ -190,7 +199,7 @@ export function AiAgent() {
 
           {sent ? (
             <div className="ai-agent-sent">
-              <p>Досье передано в банк — заявка {draft!.number}. Вопросы банка появятся ниже, в «Заявках через ИИ-агента».</p>
+              <p>Досье передано в банк — заявка {draft!.number}. Ответ банка я принесу сюда и в «Заявки через ИИ-ассистента».</p>
               <button type="button" className="btn-soft" onClick={startOver}>Собрать новое досье</button>
             </div>
           ) : (
@@ -204,7 +213,7 @@ export function AiAgent() {
                 </span>
               )}
               <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={file ? 'Можно добавить комментарий…' : 'Например: нужно 1,5 млн на ремонт цеха на 18 месяцев'}
-                aria-label="Сообщение ИИ-агенту" maxLength={500} />
+                aria-label="Сообщение ИИ-ассистенту" maxLength={500} />
               <button type="submit" disabled={busy || (!input.trim() && !file)} aria-label="Отправить"><SendIcon size={18} /></button>
             </form>
           )}
@@ -238,8 +247,55 @@ export function AiAgent() {
       {/* Досье полное — то же подтверждение, что у своего черновика: проверки, согласия, «Отправить в банк» */}
       {reply?.ready && draft && draft.status === 'DRAFT' && <OwnDraftPanel app={draft} />}
 
-      <AiApplications overview={overview} />
+      <AiApplications apps={aiApps} overview={overview} />
     </main>
+  );
+}
+
+/** Что ассистент говорит клиенту о заявке после отправки: ход рассмотрения, вопрос или решение банка и следующий шаг */
+function relayOf(a: LoanApplication, accrued = 0): { text: string; action?: string } | null {
+  const offer = a.decision?.offer;
+  const terms = offer
+    ? `${formatRub(offer.amount)} на ${offer.termMonths} мес. под ${percent(offer.rate)} годовых${offer.monthlyPayment ? `, платёж ${formatRub(offer.monthlyPayment)} в месяц` : ''}`
+    : '';
+  const cashback = a.cashbackExpected ? ` После выдачи верну вам ${formatRub(a.cashbackExpected)}.` : '';
+  switch (a.status) {
+    case 'SUBMITTED': case 'VALIDATION': case 'ENRICHMENT': case 'SCORING':
+      return { text: 'Передал досье в банк. Банк проверяет данные и считает условия — как только будет ответ, напишу здесь.' };
+    case 'MANUAL_REVIEW':
+      return { text: 'Заявку смотрит кредитный специалист банка. Ответ принесу сюда.' };
+    case 'NEED_INFO':
+      return a.infoRequest ? { text: `Банк спрашивает: «${a.infoRequest.what}».`, action: 'Ответить и приложить документ' } : null;
+    case 'APPROVED':
+      return { text: `Банк одобрил заявку${terms ? `: ${terms}` : ''}.${cashback} Осталось принять условия.`, action: 'Посмотреть и принять условия' };
+    case 'COUNTER_OFFER':
+      return { text: `Банк предлагает другие условия${terms ? `: ${terms}` : ''}. Решать вам.`, action: 'Сравнить и решить' };
+    case 'OFFER_ACCEPTED': case 'SIGNING':
+      return { text: 'Условия приняты — осталось подписать договор.', action: 'Перейти к подписанию' };
+    case 'DISBURSED':
+      return { text: `Деньги на счёте.${accrued > 0 ? ` Возврат ${formatRub(accrued)} начислен.` : ''}` };
+    case 'REJECTED':
+      return { text: 'Банк отказал по этой заявке. Причины и что можно сделать — в заявке.', action: 'Посмотреть причины' };
+    default:
+      return null;
+  }
+}
+
+function Relay({ app, accrued, size = 32 }: { app: LoanApplication; accrued?: number; size?: number }) {
+  const relay = relayOf(app, accrued);
+  if (!relay) return null;
+  const at = app.status === 'NEED_INFO' && app.infoRequest ? app.infoRequest.at : app.updatedAt;
+  return (
+    <div className="turn from-assistant ai-agent-relay">
+      <MascotFace size={size} />
+      <div className="bubble from-assistant">
+        <p>
+          {relay.text}
+          {relay.action && <> <Link to={`/app/applications/${app.id}`}>{relay.action} →</Link></>}
+        </p>
+        <small>{app.number} · {formatDate(new Date(at).toISOString())}</small>
+      </div>
+    </div>
   );
 }
 
@@ -255,32 +311,24 @@ function Field({ f }: { f: DossierField }) {
   );
 }
 
-/** Заявки, поданные через ИИ-агента: статус, вопрос банка (агент передаёт его клиенту) и возврат */
-function AiApplications({ overview }: { overview?: AiAgentOverview }) {
-  if (!overview || (overview.applications.length === 0 && overview.cashbacks.length === 0)) return null;
-  const accrued = (id: string) => overview.cashbacks.filter((c) => c.applicationId === id).reduce((s, c) => s + c.amount, 0);
+/** Заявки, поданные через ИИ-ассистента: статус, ответ банка (ассистент передаёт его клиенту) и возврат */
+function AiApplications({ apps, overview }: { apps: LoanApplication[]; overview?: AiAgentOverview }) {
+  if (apps.length === 0 && !overview?.cashbacks.length) return null;
+  const accrued = (id: string) => (overview?.cashbacks ?? []).filter((c) => c.applicationId === id).reduce((s, c) => s + c.amount, 0);
   return (
-    <section className="card ai-agent-apps" aria-label="Заявки через ИИ-агента">
+    <section className="card ai-agent-apps" aria-label="Заявки через ИИ-ассистента">
       <div className="row between">
-        <h2>Заявки через ИИ-агента</h2>
-        {overview.cashbackTotal > 0 && <span className="ai-agent-badge ok">возвращено {formatRub(overview.cashbackTotal)}</span>}
+        <h2>Заявки через ИИ-ассистента</h2>
+        {(overview?.cashbackTotal ?? 0) > 0 && <span className="ai-agent-badge ok">возвращено {formatRub(overview!.cashbackTotal)}</span>}
       </div>
       <ul>
-        {overview.applications.map((a) => (
+        {apps.map((a) => (
           <li key={a.id}>
             <div className="row between">
               <Link to={`/app/applications/${a.id}`}><b>{a.number}</b> · {formatRub(a.amount)} на {a.termMonths} мес.</Link>
               <span className="small">{STATUS_LABEL[a.status]}</span>
             </div>
-            {a.status === 'NEED_INFO' && a.infoRequest && (
-              <div className="turn from-assistant ai-agent-relay">
-                <MascotFace size={28} />
-                <div className="bubble from-assistant">
-                  <p>Банк спрашивает: «{a.infoRequest.what}». <Link to={`/app/applications/${a.id}`}>Ответить и приложить документ →</Link></p>
-                  <small>{formatDate(new Date(a.infoRequest.at).toISOString())}</small>
-                </div>
-              </div>
-            )}
+            <Relay app={a} accrued={accrued(a.id)} size={28} />
             {a.cashbackExpected != null && (
               <p className="small muted">
                 {accrued(a.id) > 0 ? `Возврат начислен: ${formatRub(accrued(a.id))}` : `Возврат после выдачи: ${formatRub(a.cashbackExpected)}`}
