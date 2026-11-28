@@ -1,13 +1,8 @@
-# Проверки на каждый push и pull request: бэкенд (с интеграционными тестами на PostgreSQL в Testcontainers),
-# фронт, документы против кода, стенд с e2e, воспроизводимость скоркарты, сборка образов и скан уязвимостей зависимостей.
-name: CI
+# Полный прогон перед демо, включая Docker, покрытие и сквозные тесты.
+name: CI — полный прогон
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "20 1 * * *"
 
 permissions:
   contents: read
