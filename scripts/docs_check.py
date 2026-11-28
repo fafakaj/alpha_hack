@@ -184,10 +184,12 @@ def check_links(repo: Repo, report: Report):
         prose = re.sub(r"`[^`\n]*`", lambda m: " " * len(m.group(0)), prose)
         for match in re.finditer(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|(?:src|href)=\"([^\"]+)\"", prose):
             target = match.group(1) or match.group(2)
-            if re.match(r"^[a-z]+:", target) or target.startswith("../../"):  # внешние и ссылки GitHub (релизы)
+            if re.match(r"^[a-z]+:", target):
                 continue
             path, _, anchor = target.partition("#")
             base = repo.root / doc if not path else (repo.root / doc).parent / path
+            if not base.resolve().is_relative_to(repo.root.resolve()):
+                continue  # переходы из репозитория к разделам GitHub
             where = f"{doc}:{line_of(prose, match.start())}"
             if not base.exists():
                 report.add("ссылки", where, target)

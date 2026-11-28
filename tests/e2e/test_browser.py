@@ -14,6 +14,28 @@ def as_persona(page, persona="coffee", name="Анна Смирнова"):
     page.evaluate("s => localStorage.setItem('alfa-vovremya-session', JSON.stringify(s))", {"personaId": persona, "userName": name, "role": "Владелец"})
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_demo_statement_respects_server_capability(page, make, enabled):
+    retail = make("retail")
+    created = retail.submit("EXPRESS", 1_000_000, 24, "Закупка товара")
+    app = retail.wait(created, "NEED_INFO")
+    # Карточка синтетической компании показывается в изолированной сессии магазина.
+    app["companyInn"] = "667013186014"
+    as_persona(page, "retail")
+    page.route("**/companies/667013186014/applications", lambda route: route.fulfill(json=[app]))
+    page.route("**/capabilities", lambda route: route.fulfill(json={"demoStatement": enabled}))
+    with page.expect_response("**/capabilities"):
+        page.goto(f"{WEB}/app/applications/{created['id']}")
+    page.get_by_role("button", name="Выбрать файл").wait_for()
+    button = page.get_by_role("button", name="Загрузить демо-выписку")
+    if enabled:
+        page.route("**/demo-statement", lambda route: route.fulfill(status=503))
+        button.click()
+        page.get_by_role("alert").filter(has_text="503").wait_for()
+    else:
+        assert button.count() == 0
+
+
 def test_late_payment_response_keeps_the_open_loan(page, coffee):
     issued = coffee.issued()
     details = coffee.get(f"{coffee.base}/loans/{issued['id']}")

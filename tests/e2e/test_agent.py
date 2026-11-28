@@ -73,6 +73,28 @@ def test_unsaved_draft_survives_failed_portfolio_poll(page, agent, coffee, manda
     expect(amount).to_have_value("675000")
 
 
+@pytest.mark.browser
+def test_send_reason_tracks_pending_checks_and_then_unacknowledged_warnings(page, agent, coffee, active_draft):
+    draft, path = active_draft
+    completed = completed_checks(agent, path, draft["agent"]["revision"])
+    finished = False
+
+    def checks_response(route):
+        status = "WARNING" if finished else "RUNNING"
+        items = [{**item, "status": status} for item in completed["items"]]
+        route.fulfill(json={**completed, "items": items})
+
+    page.goto(WEB + "/agent/")
+    page.evaluate("t => sessionStorage.setItem('alfa-vovremya-agent-token', t)", agent.token)
+    page.route("**" + path + "/checks", checks_response)
+    page.goto(f"{WEB}/agent/clients/{coffee.inn}/applications/{draft['id']}")
+    send = page.get_by_role("button", name="Отправить клиенту", exact=True)
+    expect(send).to_have_accessible_description("Отправка откроется после проверки текущей редакции.")
+    finished = True
+    expect(send).to_have_accessible_description("Для отправки подтвердите предупреждения.", timeout=15_000)
+    expect(send).to_be_disabled()
+
+
 def test_agent_logs_in_and_reads_own_profile(agent):
     assert agent.get("/agent/me")["id"]
 
