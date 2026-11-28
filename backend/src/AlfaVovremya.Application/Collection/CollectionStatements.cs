@@ -10,8 +10,10 @@ internal static partial class CollectionStatements
     private static partial Regex Duration();
     [GeneratedRegex(@"\b(?:поставк\w*|договор\w*|доставк\w*|гаранти\w*|изготовлени\w*)\b", Options)]
     private static partial Regex DocumentDuration();
-    internal static bool MentionsCreditDuration(string text) => Duration().IsMatch(text) &&
-        (!DocumentDuration().IsMatch(text) || text.Contains("срок кредита", StringComparison.OrdinalIgnoreCase));
+    internal static bool MentionsCreditDuration(string text) =>
+        text.Split(['.', '!', '?', ';', ',', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Any(clause => Duration().IsMatch(clause) && (!DocumentDuration().IsMatch(clause) ||
+                clause.Contains("срок кредита", StringComparison.OrdinalIgnoreCase)));
 
     private const string Amount = @"(?<sum>[0-9]{1,9}(?:[,.][0-9]{1,2})?)\s*(?<unit>миллион(?:а|ов)?|млн|тысяч(?:а|и)?|тыс|рублей|рубля|рубль|руб|₽)";
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;

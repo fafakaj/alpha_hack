@@ -41,7 +41,7 @@ public sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvide
                             if (!fresh.AutoQuestions || d.ReminderDelivered || d.Status != "collecting" ||
                                 d.PromiseContractOn is not { } due || CollectionCommands.MoscowDay(now) <= due ||
                                 d.Files.Any(f => f.Active && f.ForRole("contract")?.Document.Status == "complete")) throw CollectionStore.Stale();
-                            d.Deliver("Вы обещали договор поставки. Прикрепите его, когда он будет готов.", now);
+                            d.Deliver("Вы обещали договор поставки. Прикрепите его, когда он будет готов.", now, isReminder: true);
                             d.ReminderDelivered = true;
                             d.Changes.Add("Доставлено напоминание о договоре");
                             return Task.CompletedTask;

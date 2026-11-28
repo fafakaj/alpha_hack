@@ -90,6 +90,9 @@ public sealed class CollectionRequirementTests
         d.Files.AddRange([invoice, contract]);
         d.Apply(new("Срок поставки станка уточню завтра", null, null, null, null), Guid.NewGuid(), Now);
         Assert.Equal(36, d.TermMonths);
+        d.Apply(new("36 месяцев нам больше не подходят. Договор уже приложен", null, null, null, null), Guid.NewGuid(), Now);
+        Assert.Null(d.TermMonths);
+        d.Apply(new(null, null, 36, null, null), Guid.NewGuid(), Now);
         d.Apply(new("36 месяцев уже не подходят, срок пока не определили", null, null, null, null), Guid.NewGuid(), Now);
         d.Evaluate(Now, true);
         Assert.Null(d.TermMonths);
@@ -115,7 +118,7 @@ public sealed class CollectionRequirementTests
         var first = Assert.Single(d.Inbox);
         Assert.Contains("200000", first.Text);
         Assert.DoesNotContain("договор", first.Text);
-        d.Deliver("Вы обещали договор поставки", Now.AddDays(2));
+        d.Deliver("Вы обещали договор поставки", Now.AddDays(2), isReminder: true);
         d.Apply(new("Спасибо", null, null, null, null), Guid.NewGuid(), Now.AddDays(2));
         d.Evaluate(Now.AddDays(2), true);
         Assert.Equal(2, d.Inbox.Count);

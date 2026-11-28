@@ -114,19 +114,35 @@ public sealed partial class PilotModelRoutingTests
         Assert.Equal(0, (await Json(await agent.GetAsync(queue, Ct))).GetArrayLength());
         var terms = await Attach(2, "m3", "На 36 месяцев, 200 тысяч добавим сами.", "Договор поставки № 2", "Цена договора");
         Assert.Equal(36, terms.GetProperty("termMonths").GetInt32());
-        await Json(await Post(client, path + "/confirm", new { version = 3, shareWithAgent = true }, "confirm"));
+        var version = terms.GetProperty("version").GetInt32();
+        if (mode == "ok")
+        {
+            var delivery = await Json(await Message(client, path, version++, "delivery", null, ("text", "Срок поставки станка уточню завтра")));
+            Assert.Equal(36, delivery.GetProperty("termMonths").GetInt32());
+            var refusal = await Json(await Message(client, path, version++, "refuse-term", null,
+                ("text", "36 месяцев нам больше не подходят. Договор уже приложен")));
+            Assert.Equal(JsonValueKind.Null, refusal.GetProperty("termMonths").ValueKind);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Post(client, path + "/confirm",
+                new { version, shareWithAgent = true }, "empty-term")).StatusCode);
+            Assert.Empty((await Json(await agent.GetAsync(queue, Ct))).EnumerateArray());
+            await Json(await Message(client, path, version++, "set-term", null, ("termMonths", "36")));
+        }
+        await Json(await Post(client, path + "/confirm", new { version = version++, shareWithAgent = true }, "confirm"));
         Assert.Equal(1, (await Json(await agent.GetAsync(queue, Ct))).GetArrayLength());
-        await Json(await Post(agent, review + "/decisions", new { version = 4, decision = "return", question = "Уточните срок?", field = "termMonths" }, "return"));
+        await Json(await Post(agent, review + "/decisions", new { version = version++, decision = "return", question = "Уточните срок?", field = "termMonths" }, "return"));
         Assert.Equal(sent, _receiver.External.Count);
         Assert.Equal(0, _receiver.Local);
+        var neutral = await Json(await Message(client, path, version++, "neutral", null, ("text", "Спасибо, уточню")));
+        Assert.Single(neutral.GetProperty("inbox").EnumerateArray(), q => q.GetProperty("text").GetString() == "Уточните срок?");
+        Assert.Empty((await Json(await agent.GetAsync(queue, Ct))).EnumerateArray());
         for (var retry = 0; retry < 2; retry++)
         {
-            var revised = await Json(await Message(client, path, 5, "term", null, ("text", "Пожалуй, остановлюсь на полутора годах."), ("allowExternalTerm", "true")));
+            var revised = await Json(await Message(client, path, version, "term", null, ("text", "Пожалуй, остановлюсь на полутора годах."), ("allowExternalTerm", "true")));
             Assert.Equal(route, revised.GetProperty("modelRoute").GetString());
             if (mode == "both") Assert.Equal(JsonValueKind.Null, revised.GetProperty("termMonths").ValueKind);
             else Assert.Equal(18, revised.GetProperty("termMonths").GetInt32());
         }
-        var revision = 6;
+        var revision = version + 1;
         if (mode == "both") await Json(await Message(client, path, revision++, "form", null, ("termMonths", "18")));
         await Json(await Post(client, path + "/confirm", new { version = revision, shareWithAgent = true }, "again"));
         var accepted = await Json(await Post(agent, review + "/decisions", new { version = revision + 1, decision = "accept" }, "accept"));

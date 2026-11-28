@@ -189,17 +189,14 @@ public sealed class CollectionDossier
 
         var ask = OpenItems.Where(s => !s.StartsWith("У-01.2", StringComparison.Ordinal) || PromiseContractOn is null).ToArray();
         var text = string.Join(" ", ask);
-        if (deliver && text.Length > 0 && text != LastQuestion)
-        {
-            Deliver(text, now);
-            LastQuestion = text;
-        }
+        if (deliver && text.Length > 0 && text != LastQuestion) Deliver(text, now);
         if (text.Length == 0) LastQuestion = null;
     }
 
-    public void Deliver(string text, DateTimeOffset now)
+    public void Deliver(string text, DateTimeOffset now, bool isReminder = false)
     {
         Inbox.Add(new(Guid.NewGuid(), text, Version, now));
+        if (!isReminder) LastQuestion = text;
     }
 
     private static string? Value(CollectionAttachment? file, string field) =>
