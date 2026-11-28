@@ -191,7 +191,7 @@ export function Home({ data }: { data: Portfolio }) {
               : 'Сейчас всё на стороне клиентов и банка — новые задачи появятся здесь.'}
           </p>
         </div>
-        <Mascot pose={data.tasks.length ? 'wait' : 'hello'} height={150} className="agent-hero-cat" />
+        <Mascot pose="keyboard" height={150} className="agent-hero-cat" />
       </section>
       <div className="agent-kpis">
         {[
