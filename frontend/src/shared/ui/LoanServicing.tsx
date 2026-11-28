@@ -61,11 +61,9 @@ export function DrawForm({ inn, details, onDone }: Props) {
   return (
     <section className="card loan-pay">
       <h3>Занять из лимита</h3>
-      <div className="row loan-pay-row">
-        <label className="loan-field">
-          <span className="label">Сумма, ₽</span>
-          <LimitedInput inputMode="decimal" value={text} disabled={busy} max={loan.availableLimit} format={formatMoney} onValue={(v) => setText(v.replace('.', ','))} />
-        </label>
+      <div className="loan-pay-row">
+        <label className="label" htmlFor="loan-draw-amount">Сумма, ₽</label>
+        <LimitedInput id="loan-draw-amount" inputMode="decimal" value={text} disabled={busy} max={loan.availableLimit} format={formatMoney} onValue={(v) => setText(v.replace('.', ','))} />
         <GatedButton view="accent" size={48} reason={problem} loading={busy} onClick={() => void send((key) => loansApi.draw(inn, loan.id, amount!, key), 'Деньги на счёте', JSON.stringify([inn, loan.id, 'draw', amount])).then(ok => { if (ok) setText(''); })}>
           Занять
         </GatedButton>

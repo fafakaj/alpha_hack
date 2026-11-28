@@ -68,6 +68,34 @@ it('Полоса показывает погашенную часть выдан
   expect(screen.getByText(/25\s*%/)).toBeTruthy();
 });
 
+it('Овердрафт показывает причину до займа и разрешает погасить занятую сумму', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(persona, 'usePersona').mockReturnValue({ persona: PERSONAS[0], businessAgeMonths: 80 });
+  const reason = 'Долга нет: плату за лимит внесёте в день платежа';
+  const drawAction = { code: 'DRAW' as const, allowed: true };
+  const unused = {
+    ...details, maxPayment: 0,
+    loan: { ...details.loan, principalOutstanding: 0, overdraftDebt: 0, availableLimit: details.loan.approvedAmount },
+    availableActions: [drawAction, { code: 'PAY' as const, allowed: false, reason }],
+  };
+  vi.spyOn(loansApi, 'get').mockResolvedValue(unused);
+  vi.spyOn(loansApi, 'draw').mockResolvedValue({ ...details, availableActions: [drawAction, { code: 'PAY', allowed: true }] });
+  const pay = vi.spyOn(loansApi, 'pay').mockResolvedValue(unused);
+  render(<MemoryRouter initialEntries={['/app/loans/loan-1']}><Routes><Route path="/app/loans/:id" element={<LoanPage />} /></Routes></MemoryRouter>);
+  const submit = await screen.findByRole('button', { name: 'Внести' });
+  expect(submit.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByText(reason)).toBeTruthy();
+  fireEvent.submit(submit.closest('form')!);
+  expect(pay).not.toHaveBeenCalled();
+  const drawButton = screen.getByRole('button', { name: 'Занять' });
+  fireEvent.change(drawButton.closest('section')!.querySelector('input')!, { target: { value: '20000' } });
+  fireEvent.click(drawButton);
+  await waitFor(() => expect(submit.hasAttribute('aria-disabled')).toBe(false));
+  fireEvent.click(submit);
+  await waitFor(() => expect(pay).toHaveBeenCalledWith(PERSONAS[0].company.inn, 'loan-1', 20000, expect.any(String)));
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+});
+
 it('J3-R11. Форма платежа на HTTP открывается и повторяет платёж с тем же ключом', async () => {
   const getRandomValues = crypto.getRandomValues.bind(crypto);
   vi.stubGlobal('crypto', { getRandomValues });

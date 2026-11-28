@@ -78,14 +78,25 @@
   margin-bottom: 16px;
 }
 .loan-pay-row {
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: min(50%, 200px) minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 12px;
+  margin-top: 12px;
+}
+.loan-pay-row > label {
+  grid-column: 1 / -1;
+}
+.loan-pay-row > .limit-field {
+  grid-template-columns: minmax(0, 1fr);
 }
 .loan-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.loan-field input {
+.loan-field input,
+.loan-pay-row input {
   width: 200px;
   max-width: 100%;
   height: 48px;
@@ -94,6 +105,10 @@
   border-radius: 10px;
   font: inherit;
   font-size: 18px;
+}
+.loan-pay-row input {
+  width: 100%;
+  min-width: 0;
 }
 .loan-ok {
   color: #0b7a33;
@@ -257,9 +272,6 @@
 .loan-pay > .row.between {
   align-items: center;
   margin-top: 0;
-}
-.loan-pay .loan-pay-row {
-  align-items: flex-end;
 }
 .apply-tranches {
   margin-top: 16px;

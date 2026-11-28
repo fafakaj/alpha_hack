@@ -31,6 +31,7 @@ export function LoanPage() {
       </main>
     );
   const { loan } = data;
+  const payAction = actionOf(data.availableActions, 'PAY');
   return (
     <main className="page">
       <Link className="link small" to="/app/loans">
@@ -69,7 +70,10 @@ export function LoanPage() {
           </dl>
         </section>
       </div>
-      {actionOf(data.availableActions, 'PAY')?.allowed && <PayForm key={loan.id} inn={inn} details={data} onPaid={set} />}
+      {payAction && (payAction.allowed || (loan.revolving && loan.status !== 'CLOSED')) && (
+        <PayForm key={loan.id} inn={inn} details={data} onPaid={set}
+          unavailableReason={payAction.allowed ? undefined : payAction.reason ?? 'Платёж пока недоступен'} />
+      )}
       <DrawForm inn={inn} details={data} onDone={set} />
       <TranchesPanel inn={inn} details={data} onDone={set} />
       <EarlyRepayment inn={inn} details={data} onDone={set} />
@@ -89,9 +93,9 @@ function Fact({ name, value }: { name: string; value: number }) {
 }
 
 /** Ключ платежа живёт, пока сумма та же и ответа нет: повтор после обрыва связи не спишет деньги второй раз */
-function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDto; onPaid: (d: LoanDetailsDto) => void }) {
+function PayForm({ inn, details, onPaid, unavailableReason }: { inn: string; details: LoanDetailsDto; onPaid: (d: LoanDetailsDto) => void; unavailableReason?: string }) {
   const { loan, maxPayment } = details;
-  const suggested = String(loan.nextStep.amount ?? 0).replace('.', ',');
+  const suggested = String(loan.revolving ? maxPayment : loan.nextStep.amount ?? 0).replace('.', ',');
   const [text, setText] = useState(suggested);
   const [touched, setTouched] = useState(false);
   const { send, busy, view } = useLoanSubmit(onPaid);
@@ -100,7 +104,7 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
     if (!touched) setText(suggested);
   }, [suggested, touched]);
   const amount = parseMoney(text);
-  const problem = paymentProblem(amount, maxPayment);
+  const problem = unavailableReason ?? paymentProblem(amount, maxPayment);
   // Кредит без невыданных траншей: потолок платежа — ровно сумма, которая закрывает его сегодня
   const closes = !loan.revolving && loan.undrawnAmount === 0 && maxPayment > 0;
   const payAll = () => {
@@ -126,21 +130,20 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
             ? `Это платёж по графику. Внесёте ${formatMoney(maxPayment)} — кредит закроется сегодня, проценты за будущие месяцы не возьмём.`
             : 'Это платёж по графику. Чтобы закрыть кредит сегодня, выберите «Погасить досрочно».'}
       </p>
-      <div className="row loan-pay-row">
-        <label className="loan-field">
-          <span className="label">Сумма, ₽</span>
-          <LimitedInput
-            inputMode="decimal"
-            disabled={busy}
-            value={text}
-            max={maxPayment > 0 ? maxPayment : undefined}
-            format={formatMoney}
-            onValue={(v) => {
-              setText(v.replace('.', ','));
-              setTouched(true);
-            }}
-          />
-        </label>
+      <div className="loan-pay-row">
+        <label className="label" htmlFor="loan-payment-amount">Сумма, ₽</label>
+        <LimitedInput
+          id="loan-payment-amount"
+          inputMode="decimal"
+          disabled={busy || !!unavailableReason}
+          value={text}
+          max={maxPayment > 0 ? maxPayment : undefined}
+          format={formatMoney}
+          onValue={(v) => {
+            setText(v.replace('.', ','));
+            setTouched(true);
+          }}
+        />
         <GatedButton view="accent" size={48} type="submit" reason={problem} loading={busy}>
           {closes && amount === maxPayment ? 'Внести и закрыть кредит' : 'Внести'}
         </GatedButton>
