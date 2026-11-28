@@ -30,14 +30,6 @@ export function parseCreditValue(raw: number | string, min: number, max: number,
   return Number.isFinite(value) && value >= min && value <= max ? value : null;
 }
 
-/**
- * Банк даёт не больше минимума продукта: ползунок по шкале продукта ничего бы не менял — любая сумма упирается в минимум,
- * и платёж стоит на месте. Тогда сумму показываем зафиксированной, а двигать можно срок или продукт.
- */
-export function amountPinned(product: CreditProduct, decision: Decision | undefined): boolean {
-  return !!decision?.offer && decision.outcome !== 'REJECTED' && decision.limit <= product.minAmount;
-}
-
 /** Шаг ползунка — около сотой доли шкалы, круглый */
 export function sliderStep(top: number): number {
   return top > 30_000_000 ? 1_000_000 : top > 5_000_000 ? 100_000 : 50_000;

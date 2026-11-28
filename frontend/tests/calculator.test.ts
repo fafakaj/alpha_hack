@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { amountPinned, applyChoices, counterOfferHint, draftFor, fastProbeAmount, gapCoverageText, limitZones, sliderStep, parseCreditValue } from '../src/shared/domain/calculator';
+import { applyChoices, counterOfferHint, draftFor, fastProbeAmount, gapCoverageText, limitZones, sliderStep, parseCreditValue } from '../src/shared/domain/calculator';
 import type { CreditProduct, Decision, Offer } from '../src/shared/domain/types';
 
 const product = (p: Partial<CreditProduct>): CreditProduct => ({ id: 'overdraft', minAmount: 100_000, maxAmount: 20_000_000, minTerm: 12, maxTerm: 12, ...p }) as CreditProduct;
@@ -79,17 +79,6 @@ describe('Точность и границы ввода', () => {
   });
   it('проверяет срок в целых месяцах', () => {
     expect(['', '11', '12', '13.5', '60', '61'].map(v => parseCreditValue(v, 12, 60))).toEqual([null, null, 12, null, 60, null]);
-  });
-});
-
-describe('Калькулятор: лимит на минимуме продукта', () => {
-  it('банк даёт только минимум — сумма зафиксирована, ползунок не показываем', () => {
-    expect(amountPinned(growth, decision({ outcome: 'MANUAL_REVIEW', limit: 1_000_000, offer: offer(1_000_000, 60) }))).toBe(true);
-  });
-  it('лимит выше минимума, отказ или расчёта нет — обычный ползунок', () => {
-    expect(amountPinned(growth, decision({ limit: 5_000_000, offer: offer(5_000_000) }))).toBe(false);
-    expect(amountPinned(growth, decision({ outcome: 'REJECTED', limit: 0 }))).toBe(false);
-    expect(amountPinned(growth, undefined)).toBe(false);
   });
 });
 

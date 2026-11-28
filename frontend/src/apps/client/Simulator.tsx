@@ -15,7 +15,7 @@ import { IconTile, type GlyphIcon } from '../../shared/ui/Glyph';
 import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { AnimatedNumber } from '../../shared/ui/Motion';
 import { OverdraftCost, overdraftCostLine } from '../../shared/ui/OverdraftCost';
-import { amountPinned, applyChoices, clamp, counterOfferHint, draftFor, fastProbeAmount, limitZones, sliderStep, parseCreditValue, type ApplyChoice, type Draft } from '../../shared/domain/calculator';
+import { applyChoices, clamp, counterOfferHint, draftFor, fastProbeAmount, limitZones, sliderStep, parseCreditValue, type ApplyChoice, type Draft } from '../../shared/domain/calculator';
 import { LimitScale, RouteChoice } from './FastLimit';
 import { LimitExplainer } from './LimitExplainer';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
@@ -112,11 +112,7 @@ export function Simulator() {
   const top = product.maxAmount;
   const tranche = useTrancheAdvice(persona.company.inn, productId, amount, term, persona.demoRequest?.productId === productId ? persona.demoRequest.purpose : product.purposes[0], decision?.offer?.rate, null);
   const fixedTerm = product.minTerm === product.maxTerm;
-  // Лимит клиента не выше минимума продукта: сумма одна, ползунок по шкале продукта не менял бы итог
-  const pinned = decisionProduct === productId && amountPinned(product, decision);
-  useEffect(() => {
-    if (pinned && amountInput !== product.minAmount) setDraft({ amount: product.minAmount });
-  }, [pinned, amountInput, productId]);
+  // Ответ банка не меняет ввод: клиент может запросить другую сумму и пересчитать условия.
   // Заявку смотрит аналитик, а у продукта есть лимит быстрого решения ниже: считаем и его — вдруг движок одобрит сам
   const asked = { amount, termMonths: term };
   const probeAmount = fresh ? fastProbeAmount(product, decision, asked) : null;
