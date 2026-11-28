@@ -47,6 +47,14 @@
 .loan-progress {
   margin-top: 12px;
 }
+.loan-archive {
+  margin-top: 20px;
+}
+.loan-archive > summary {
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
 .loan-bar {
   display: block;
   height: 8px;

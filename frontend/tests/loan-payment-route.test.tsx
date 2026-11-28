@@ -13,6 +13,24 @@ import { details } from './loan-example';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it.each([true, false])('Закрытый договор открывается из свёрнутого архива (есть просроченный: %s)', async (withOverdue) => {
+  vi.spyOn(persona, 'usePersona').mockReturnValue({ persona: PERSONAS[0], businessAgeMonths: 80 });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  const closed = { ...details.loan, id: 'closed', number: 'К-2', status: 'CLOSED' as const };
+  vi.spyOn(loansApi, 'list').mockResolvedValue(withOverdue ? [{ ...details.loan, status: 'OVERDUE' }, closed] : [closed]);
+  render(<MemoryRouter><Loans /></MemoryRouter>);
+  const toggle = await screen.findByText('Архив закрытых кредитов (1)');
+  const archive = toggle.closest('details')!;
+  expect(archive.open).toBe(false);
+  if (withOverdue) expect(screen.getByRole('link', { name: /К-1$/ }).closest('details')).toBeNull();
+  else expect(screen.getByText(/Действующих кредитов нет/)).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(archive.open).toBe(true);
+  const link = screen.getByRole('link', { name: /К-2$/ });
+  expect(link.closest('details')).toBe(archive);
+  expect(link.getAttribute('href')).toBe('/app/loans/closed');
+});
+
 it('Платёж до первой даты виден авансом в договоре и в списке кредитов', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(persona, 'usePersona').mockReturnValue({ persona: PERSONAS[0], businessAgeMonths: 80 });
