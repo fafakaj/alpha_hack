@@ -12898,6 +12898,11 @@
               "schema": {
                 "$ref": "#/components/schemas/IFormFile"
               }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
             }
           },
           "required": true
@@ -22804,7 +22809,8 @@
           "messages",
           "modelRoute",
           "documents",
-          "evidence"
+          "evidence",
+          "shared"
         ],
         "type": "object",
         "properties": {
@@ -22951,6 +22957,9 @@
             "items": {
               "$ref": "#/components/schemas/CollectionEvidence"
             }
+          },
+          "shared": {
+            "type": "boolean"
           }
         }
       },
@@ -22991,6 +23000,18 @@
             "items": {
               "$ref": "#/components/schemas/CollectionSection"
             }
+          },
+          "skill": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -23025,6 +23046,35 @@
           },
           "quote": {
             "type": "string"
+          },
+          "start": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "region": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PilotRegion"
+              }
+            ]
+          },
+          "bank": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BankLocation"
+              }
+            ]
           }
         }
       },
@@ -23176,6 +23226,100 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PilotRegion": {
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height",
+          "rasterWidth",
+          "rasterHeight"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "y": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "width": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rasterWidth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rasterHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "BankLocation": {
+        "required": [
+          "column",
+          "section",
+          "record",
+          "field"
+        ],
+        "type": "object",
+        "properties": {
+          "column": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "section": {
+            "type": "string"
+          },
+          "record": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
           }
         }
       }

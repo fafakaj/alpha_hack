@@ -70,7 +70,10 @@ public sealed partial class PilotModelRoutingTests
         using var agent = app.CreateClient();
         await Login(client, $"/api/v1/companies/{inn}/session", new { password = ApiFactory.DemoPassword });
         await Login(agent, "/api/v1/agent/login", new { login = "sokolova", password = "alfa-demo" });
+        factory.Gateway.RegistryOffline = mode == "ok";
         var start = await Json(await Post(client, basis, new { mandateId = mandate.Id }, "start"));
+        if (mode == "ok") Assert.Equal("unavailable", start.GetProperty("registryStatus").GetString());
+        factory.Gateway.RegistryOffline = false;
         var id = start.GetProperty("id").GetGuid();
         var path = $"{basis}/{id}";
         var review = $"{queue}/{id}";
@@ -106,6 +109,7 @@ public sealed partial class PilotModelRoutingTests
             return await Json(await Send(client, path + "/messages", form, key));
         }
         var first = await Attach(1, "m1", "Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.", "Счёт на оплату № 1", "Итого");
+        Assert.Equal("found", first.GetProperty("registryStatus").GetString());
         Assert.Single(first.GetProperty("inbox").EnumerateArray());
         Assert.Equal(0, (await Json(await agent.GetAsync(queue, Ct))).GetArrayLength());
         var terms = await Attach(2, "m3", "На 36 месяцев, 200 тысяч добавим сами.", "Договор поставки № 2", "Цена договора");

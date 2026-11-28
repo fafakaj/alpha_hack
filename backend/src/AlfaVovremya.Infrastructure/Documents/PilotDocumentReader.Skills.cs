@@ -47,7 +47,7 @@ internal sealed partial class PilotDocumentReader
                 if (call.GetProperty("tool").GetString() != format.Item2 || call.GetProperty("source").GetGuid() != source ||
                     call.GetProperty("version").GetInt32() != version) throw new InvalidDataException("Invalid skill binding");
                 read = await Direct();
-                var pages = read.Pages.Where(p => p.Issue != null).Take(3).Select(p => new
+                var pages = read.Pages.Where(p => read.AllowsLanguageTask && p.Issue != null).Take(3).Select(p => new
                 {
                     page = p.PageNumber, role = p.Role.ToString().ToLowerInvariant(), issue = p.Issue,
                     // Only already grounded fragments from this authorized attachment. Foreign pages have no facts.
@@ -57,7 +57,7 @@ internal sealed partial class PilotDocumentReader
                 var reply = await Packet(child, deadline.Token);
                 if (reply.TryGetProperty("advice", out var context))
                 {
-                    var advice = routing == null || context.ValueKind != JsonValueKind.String ? null :
+                    var advice = !read.AllowsLanguageTask || routing == null || context.ValueKind != JsonValueKind.String ? null :
                         await routing.DocumentAdviceAsync(deal, source, version, context.GetString()!, deadline.Token);
                     await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { action = advice ?? "replace" }));
                     reply = await Packet(child, deadline.Token);

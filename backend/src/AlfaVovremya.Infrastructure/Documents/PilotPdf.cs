@@ -17,6 +17,14 @@ internal static class PilotPdf
         if (!int.TryParse(Regex.Match(info, @"^Pages:\s+(\d+)", RegexOptions.Multiline).Groups[1].Value, out var count)
             || count == 0) throw new PilotReadException("invalid_pdf");
         if (count > 20) throw new PilotReadException("page_limit");
+        if (!Regex.IsMatch(info, @"^JavaScript:\s+no\s*$", RegexOptions.Multiline) ||
+            !Regex.IsMatch(info, @"^Form:\s+none\s*$", RegexOptions.Multiline))
+            throw new PilotReadException("active_pdf");
+        var attachments = await PilotDecoder.RunAsync(dir, "pdfdetach", ["-list", "original"], 8192, ct);
+        if (attachments.Trim() != "0 embedded files") throw new PilotReadException("embedded_files");
+        var links = await PilotDecoder.RunAsync(dir, "pdfinfo", ["-url", "original"], 8192, ct);
+        if (links.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length > 1)
+            throw new PilotReadException("external_link");
         var sizes = Size.Matches(info);
         if (sizes.Count != count) throw new PilotReadException("invalid_pdf");
 

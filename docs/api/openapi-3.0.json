@@ -12913,6 +12913,11 @@
               "schema": {
                 "$ref": "#/components/schemas/IFormFile"
               }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
             }
           },
           "required": true
@@ -24732,7 +24737,8 @@
           "messages",
           "modelRoute",
           "documents",
-          "evidence"
+          "evidence",
+          "shared"
         ],
         "type": "object",
         "properties": {
@@ -24942,6 +24948,9 @@
             "items": {
               "$ref": "#/components/schemas/CollectionEvidence"
             }
+          },
+          "shared": {
+            "type": "boolean"
           }
         }
       },
@@ -24979,6 +24988,14 @@
             "items": {
               "$ref": "#/components/schemas/CollectionSection"
             },
+            "nullable": true
+          },
+          "skill": {
+            "type": "string",
+            "nullable": true
+          },
+          "nextStep": {
+            "type": "string",
             "nullable": true
           }
         }
@@ -25024,6 +25041,51 @@
           },
           "quote": {
             "type": "string"
+          },
+          "start": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "format": "int32",
+            "nullable": true
+          },
+          "region": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/PilotRegion"
+              }
+            ]
+          },
+          "bank": {
+            "oneOf": [
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              },
+              {
+                "$ref": "#/components/schemas/BankLocation"
+              }
+            ]
           }
         }
       },
@@ -25189,6 +25251,132 @@
               }
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PilotRegion": {
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height",
+          "rasterWidth",
+          "rasterHeight"
+        ],
+        "type": "object",
+        "properties": {
+          "x": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "y": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "width": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "height": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "rasterWidth": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "rasterHeight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "BankLocation": {
+        "required": [
+          "column",
+          "section",
+          "record",
+          "field"
+        ],
+        "type": "object",
+        "properties": {
+          "column": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "section": {
+            "type": "string"
+          },
+          "record": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
           }
         }
       }

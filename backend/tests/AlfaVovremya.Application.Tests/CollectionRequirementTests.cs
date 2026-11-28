@@ -88,6 +88,8 @@ public sealed class CollectionRequirementTests
         var invoice = Document(PilotDocumentRole.Invoice);
         var contract = Document(PilotDocumentRole.Contract);
         d.Files.AddRange([invoice, contract]);
+        d.Apply(new("Срок поставки станка уточню завтра", null, null, null, null), Guid.NewGuid(), Now);
+        Assert.Equal(36, d.TermMonths);
         d.Apply(new("36 месяцев уже не подходят, срок пока не определили", null, null, null, null), Guid.NewGuid(), Now);
         d.Evaluate(Now, true);
         Assert.Null(d.TermMonths);
@@ -113,10 +115,15 @@ public sealed class CollectionRequirementTests
         var first = Assert.Single(d.Inbox);
         Assert.Contains("200000", first.Text);
         Assert.DoesNotContain("договор", first.Text);
+        d.Deliver("Вы обещали договор поставки", Now.AddDays(2));
+        d.Apply(new("Спасибо", null, null, null, null), Guid.NewGuid(), Now.AddDays(2));
+        d.Evaluate(Now.AddDays(2), true);
+        Assert.Equal(2, d.Inbox.Count);
+        Assert.Single(d.Inbox, q => q.Text == first.Text);
         Assert.Contains(d.OpenItems, p => p.Contains("договор"));
         d.Apply(new(null, null, 36, null, null), Guid.NewGuid(), Now);
         d.Evaluate(Now, true);
-        Assert.Equal(2, d.Inbox.Count);
+        Assert.Equal(3, d.Inbox.Count);
         Assert.DoesNotContain("месяц", d.Inbox[1].Text);
         d.Apply(new(null, null, null, 200000, null), Guid.NewGuid(), Now);
         d.Files.Add(Document(PilotDocumentRole.Contract));

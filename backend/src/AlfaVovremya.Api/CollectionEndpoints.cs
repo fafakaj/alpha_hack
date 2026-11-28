@@ -32,10 +32,23 @@ internal static class CollectionEndpoints
                 if (!read.Enabled) throw new DomainException("Учебный сбор выключен");
                 await read.ReadAsync(new(inn), id, ct);
                 var message = await CollectionStore.ReadSubmissionAsync(inn, h, scopes, ct);
-                return await Run(scopes, (s, sp) => s.ChangeAsync(new(inn), id, message.Version, key, "message",
+                Task<CollectionCard> Apply() => Run(scopes, (s, sp) => s.ChangeAsync(new(inn), id, message.Version, key, "message",
                     message.Fingerprint, d => sp.GetRequiredService<CollectionCommands>().MessageAsync(d, message, key, ct),
                     ct, externalPermission: message.AllowExternalTerm,
                     receiptHash: message.Input == new CollectionInput(null, null, null, null, null) ? message.Upload?.Hash : null), ct);
+                if (message.Upload == null) return await Apply();
+                var lease = Guid.NewGuid();
+                if (!await CollectionStore.ParseLeaseAsync(scopes, id, lease, false, ct))
+                {
+                    h.Response.Headers.RetryAfter = "2";
+                    throw new BadHttpRequestException("Досье уже разбирает вложение. Повторите запрос.", 429);
+                }
+                try { return await Apply(); }
+                finally
+                {
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    await CollectionStore.ParseLeaseAsync(scopes, id, lease, true, cleanup.Token);
+                }
             }).Accepts<IFormFile>("multipart/form-data", "application/x-www-form-urlencoded");
             client.MapPost("/{id:guid}/confirm", (string inn, Guid id, Confirm body, HttpContext h, IServiceScopeFactory scopes, TimeProvider clock, CancellationToken ct) =>
                 Run(scopes, (s, _) => s.ChangeAsync(new(inn), id, body.Version, Key(h), "confirm", body, d =>

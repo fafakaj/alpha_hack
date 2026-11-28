@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
+import { Blob as NodeBlob } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CommandForm, DossierDetails, DossierList, useDossierRead, type Dossier } from '../src/shared/ui/CollectionDossier';
 
 afterEach(cleanup);
+
+const row: Dossier = {
+    id: 'd', companyInn: '5260913900', version: 3, status: 'queued', ruleVersion: 'У-01',
+    requestedAmount: 4000000, price: 4200000, contributionAmount: 200000, difference: 200000,
+    termMonths: 36, changes: [], openItems: [], inbox: [],
+    documents: [{ sourceId: 'f1', name: 'Счёт.pdf', role: 'invoice', status: 'Принято' }],
+    evidence: [{ field: 'price', value: '4 200 000 ₽', sourceId: 'f1', page: 1, quote: 'Итого 4 200 000 рублей' }],
+  };
 
 it('сохраняет ключ повтора потерянного ответа до изменения формы', async () => {
   const post = vi.fn<(data: FormData, key: string) => Promise<void>>()
@@ -25,13 +34,6 @@ it('сохраняет ключ повтора потерянного ответ
 });
 
 it('показывает доплату, страницу счёта и открывает оригинал по текущему праву', async () => {
-  const row: Dossier = {
-    id: 'd', companyInn: '5260913900', version: 3, status: 'queued', ruleVersion: 'У-01',
-    requestedAmount: 4000000, price: 4200000, contributionAmount: 200000, difference: 200000,
-    termMonths: 36, changes: [], openItems: [], inbox: [],
-    documents: [{ sourceId: 'f1', name: 'Счёт.pdf', role: 'invoice', status: 'Принято' }],
-    evidence: [{ field: 'price', value: '4 200 000 ₽', sourceId: 'f1', page: 1, quote: 'Итого 4 200 000 рублей' }],
-  };
   const download = vi.fn<(id: string) => Promise<Blob>>()
     .mockRejectedValueOnce(new Error('Доступ отозван')).mockResolvedValueOnce(new Blob(['PDF']));
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -49,6 +51,58 @@ it('показывает доплату, страницу счёта и откр
   expect(screen.queryByRole('alert')).toBeNull();
   click.mockRestore();
   toUrl.mockRestore();
+});
+
+it('открывает страницу PDF и проверяет право при каждом переходе', async () => {
+  const tab = { opener: {}, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+  const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  const toUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-page');
+  const download = vi.fn().mockResolvedValueOnce(new NodeBlob(['%PDF-1.7']))
+    .mockResolvedValueOnce(new NodeBlob(['plain text'])).mockRejectedValueOnce(new Error('Доступ отозван'));
+  const view = render(<DossierDetails row={row} download={download} />);
+  fireEvent.click(screen.getByText('Открыть оригинал · стр. 1'));
+  await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('blob:test-page#page=1'));
+  expect(tab.opener).toBeNull();
+  fireEvent.click(screen.getByText('Открыть оригинал · стр. 1'));
+  await screen.findByText('Скачайте этот файл через список документов.');
+  fireEvent.click(screen.getByText('Открыть оригинал · стр. 1'));
+  await screen.findByText('Доступ отозван');
+  expect(tab.close).toHaveBeenCalledTimes(2);
+  open.mockReturnValueOnce(null);
+  fireEvent.click(screen.getByText('Открыть оригинал · стр. 1'));
+  await screen.findByText('Разрешите открыть вкладку с оригиналом.');
+  view.unmount();
+  open.mockRestore();
+  toUrl.mockRestore();
+});
+
+it('показывает цитату в подлинной строке выписки только при точном совпадении', async () => {
+  const statement: Dossier = { ...row, documents: [{ sourceId: 'f', name: 'Выписка.csv', role: 'statement', status: 'complete' }],
+    evidence: [{ field: 'balance', value: '250', page: 2, quote: '250', sourceId: 'f', start: 8,
+      bank: { column: 2, section: 'Шапка', record: 0, field: 'Остаток' } }] };
+  const download = vi.fn().mockResolvedValueOnce(new NodeBlob(['Дата;сумма\r\nОстаток;250']))
+    .mockResolvedValueOnce(new NodeBlob(['Дата;сумма\r\nОстаток;350']));
+  render(<DossierDetails row={statement} download={download} />);
+  fireEvent.click(screen.getByText('Открыть строку 2 оригинала'));
+  const fragment = await screen.findByText('250', { selector: 'mark' });
+  expect(fragment.parentElement?.textContent).toEqual('Остаток;250');
+  fireEvent.click(screen.getByText('Закрыть строку'));
+  expect(screen.queryByText('250', { selector: 'mark' })).toBeNull();
+  fireEvent.click(screen.getByText('Открыть строку 2 оригинала'));
+  await screen.findByText('Цитата не совпала со строкой оригинала.');
+  expect(download).toHaveBeenCalledTimes(2);
+});
+
+it('отменяет скачивание после смены компании', async () => {
+  let finish!: (blob: Blob) => void;
+  const download = () => new Promise<Blob>(resolve => { finish = resolve; });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const view = render(<DossierDetails row={row} download={download} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Счёт.pdf' }));
+  view.rerender(<DossierDetails row={{ ...row, id: 'other', companyInn: '7704301663' }} download={download} />);
+  await act(async () => finish(new Blob(['PDF'])));
+  expect(click).not.toHaveBeenCalled();
+  click.mockRestore();
 });
 
 it('перечитывает досье при конфликте версий и принимает следующую команду', async () => {

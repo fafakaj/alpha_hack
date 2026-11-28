@@ -73,7 +73,9 @@ internal sealed partial class CollectionStore(AppDbContext db, TimeProvider cloc
         var d = new CollectionDossier { Id = Guid.NewGuid(), CompanyInn = actor.Id, MandateId = mandateId,
             AgentId = mandate.AgentId, Version = 1, CollectionYear = now.ToOffset(TimeSpan.FromHours(3)).Year };
         var synthetic = await RefreshRegistrationAsync(d, gateway, now, ct);
-        if (!synthetic && !(d.RegistryStatus == "unavailable" && PermitsExternalTerms(actor.Id)))
+        var knownFixture = config.GetValue("Demo:Enabled", false) &&
+            config.GetSection("Collection:DemoCompanies").GetChildren().Any(c => c.Value == actor.Id);
+        if (!synthetic && !(d.RegistryStatus == "unavailable" && knownFixture))
         {
             var demos = await gateway.ListDemoCompaniesAsync(ct);
             // The test stand clones a named registry template through its staff-only /demo/companies route.

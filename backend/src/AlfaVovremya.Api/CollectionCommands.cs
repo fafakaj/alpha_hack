@@ -65,6 +65,7 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
         var sourceId = new Guid(ids[..16]);
         var operationId = new Guid(ids[16..]);
         var input = request.Input;
+        var allowsLanguageTask = true;
         CollectionAttachment? newAttachment = null;
         d.Apply(input, sourceId, now);
         if (request.Upload is { } upload)
@@ -84,8 +85,9 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
                 var batch = d.Files.Where(f => MoscowDay(f.At) == today).DistinctBy(f => f.Hash).ToList();
                 if (batch.All(f => f.Hash != upload.Hash) && (batch.Count >= 10 || batch.Sum(f => f.Size) + upload.Bytes.Length > 25 * 1024 * 1024))
                     throw new DomainException("Дневной лимит вложений по досье исчерпан");
-                var fileId = new Guid(Convert.FromHexString(CollectionStore.Hash(new { d.Id, key, upload.Hash }))[..16]);
+                var fileId = new Guid(Convert.FromHexString(CollectionStore.Hash(new { d.Id, request.Version, upload.Hash }))[..16]);
                 var read = await request.ReadOnceAsync(reader, d.Id, fileId, d.CompanyInn, ct);
+                allowsLanguageTask = read.AllowsLanguageTask;
                 if (read.Issue == "parser_busy") throw new BadHttpRequestException("Разбор занят. Повторите загрузку через несколько секунд.", 429);
                 var attachment = CollectionDocuments.FromReader(read, d.CompanyInn, upload.Hash, fileId, upload.Name, upload.Bytes.Length, now);
                 attachment = attachment with { Document = attachment.Document with { Skill = read.Skill, NextStep = read.NextStep } };
@@ -98,7 +100,7 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
                 d.Changes.Add("Получен файл: " + upload.Name);
             }
         }
-        if (input.Text is { } text && input.TermMonths == null && TermPassage().IsMatch(text))
+        if (allowsLanguageTask && input.Text is { } text && input.TermMonths == null && TermPassage().IsMatch(text))
         {
             var result = await router.RouteAsync(new(d.Id, request.Version, operationId, PilotModelTask.InterpretTerm,
                 [new(sourceId, text)], request.AllowExternalTerm && store.PermitsExternalTerms(d.CompanyInn)), ct);

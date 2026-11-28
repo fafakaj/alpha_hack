@@ -102,6 +102,16 @@ public sealed class CollectionCabinetTests
             Assert.Equal(id, (await Json(await Post(client, Base, new { mandateId = mandate.Id }, "start"))).GetProperty("id").GetGuid());
             Assert.Equal(HttpStatusCode.NotFound, (await foreign.GetAsync("/api/v1/companies/6316159084/collection/" + id, Ct)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync(agentPath, Ct)).StatusCode);
+            await using (var db = new AppDbContext(options, pipeline))
+            {
+                var active = new Dictionary<Guid, long> { [Guid.NewGuid()] = factory.Clock.Now.AddSeconds(2).ToUnixTimeMilliseconds() };
+                db.Set<CollectionUploadWindow>().Add(new() { CompanyInn = "parse/" + id.ToString("N"), Active = JsonSerializer.Serialize(active) });
+                await db.SaveChangesAsync(Ct);
+            }
+            using var busy = await Message(client, path, 1, "simultaneous", "invoice");
+            Assert.Equal(HttpStatusCode.TooManyRequests, busy.StatusCode);
+            Assert.Equal(0, directory.Reads);
+            factory.Clock.Now = factory.Clock.Now.AddSeconds(3);
             var m1 = await Json(await Message(client, path, 1, "m1", "invoice", ("text","Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.")));
             Assert.Equal(4_200_000m, m1.GetProperty("price").GetDecimal());
             Assert.Equal(200_000m, m1.GetProperty("difference").GetDecimal());

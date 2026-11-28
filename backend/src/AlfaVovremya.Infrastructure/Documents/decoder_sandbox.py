@@ -4,7 +4,7 @@ import errno
 import os
 import sys
 
-PROGRAMS = {"pdfinfo", "pdfimages", "pdftotext", "pdftoppm", "tesseract"}
+PROGRAMS = {"pdfinfo", "pdfdetach", "pdfimages", "pdftotext", "pdftoppm", "tesseract"}
 
 
 def isolate():

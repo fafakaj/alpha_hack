@@ -44,8 +44,7 @@ class AdviceModel(BaseChatModel):
     def __init__(self, call, selected):
         super().__init__()
         self._exchange = call
-        self._skills = [{"name": s["name"], "instruction": s["description"],
-                         "reader": s.get("allowed_tools", [])} for s in selected]
+        self._skills = selected
 
     @property
     def _llm_type(self):
@@ -81,10 +80,14 @@ def clarify(skill, pages, skills, call):
             selected.append(skills[name])
     root = Path(__file__).parent / "skills"
     files = {}
+    instructions = []
     for item in selected:
         name = item["name"]
-        files[f"/skills/{name}/SKILL.md"] = create_file_data((root / name / "SKILL.md").read_text())
-    graph = create_deep_agent(model=AdviceModel(call, selected), backend=StateBackend(), skills=["/skills/"], subagents=[],
+        source = (root / name / "SKILL.md").read_text()
+        files[f"/skills/{name}/SKILL.md"] = create_file_data(source)
+        instructions.append({"name": name, "instruction": source.split("---", 2)[2].strip(),
+                             "reader": item.get("allowed_tools", [])})
+    graph = create_deep_agent(model=AdviceModel(call, instructions), backend=StateBackend(), skills=["/skills/"], subagents=[],
                               system_prompt="Use only the selected evidence. Return JSON with action replace or review.")
     result = graph.invoke({"files": files, "messages": [{"role": "user", "content": json.dumps(pages, ensure_ascii=False)}]},
                           config={"recursion_limit": 24})
@@ -110,7 +113,7 @@ def run(job, skills, call):
         raise ValueError("unknown parser status")
     next_step = skill["metadata"]["replacement"] if result["status"] != "Complete" else ""
     pages = result.get("pages", [])[:3]
-    if result["status"] == "Partial" and pages:
+    if result["status"] == "Partial" and pages and all(p.get("issue") in {"missing_fields", "unknown_role"} for p in pages):
         action = clarify(skill, pages, skills, call)
         if action == "review":
             next_step = "Уточните назначение документа и проверьте реквизиты."

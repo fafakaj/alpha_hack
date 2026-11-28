@@ -49,7 +49,8 @@ internal sealed partial class PilotDocumentReader(IPilotModelRouter? routing = n
                     AlfaVovremya.Domain.Borrowers.StatementFormat.ClientBankExchange;
                 var bank = new StatementParser().ReadPilot(bytes, tenantInn, format, ct);
                 var lines = bank.Sources.Select(s => new PilotDocumentPage(s.Line, 1, PilotDocumentRole.Statement,
-                    PilotPageMethod.BankExport, s.Text, [new("statement_" + s.Field, s.Text[s.Offset..], s.Line, s.Offset, s.Text[s.Offset..])], null)).ToList();
+                    PilotPageMethod.BankExport, s.Text, [new("statement_" + s.Field, s.Text[s.Offset..], s.Line, s.Offset, s.Text[s.Offset..],
+                        Bank: new(s.Column, s.Section, s.Record, s.Field))], null)).ToList();
                 return new(PilotReadStatus.Complete, hash, lines, null);
             }
             catch (Exception e) when (e is DomainException or OverflowException or FormatException)

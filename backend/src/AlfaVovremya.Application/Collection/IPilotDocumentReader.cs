@@ -16,7 +16,8 @@ public enum PilotPageMethod { None, TextLayer, Ocr, BankExport }
 public enum PilotReadStatus { Complete, Partial, Rejected }
 
 /// <summary>Start — индекс UTF-16 в Text своей страницы. Excerpt равен подстроке по этому индексу.</summary>
-public sealed record PilotDocumentFact(string Field, string Value, int PageNumber, int Start, string Excerpt, PilotRegion? Region = null);
+public sealed record PilotDocumentFact(string Field, string Value, int PageNumber, int Start, string Excerpt, PilotRegion? Region = null, BankLocation? Bank = null);
+public sealed record BankLocation(int Column, string Section, int Record, string Field);
 public sealed record PilotRegion(int X, int Y, int Width, int Height, int RasterWidth, int RasterHeight);
 
 /// <summary>FirstPage идентифицирует начало отдельного документа внутри файла.</summary>
@@ -26,7 +27,13 @@ public sealed record PilotDocumentPage(int PageNumber, int FirstPage, PilotDocum
 /// <summary>Complete требует полного покрытия и однозначных фактов для каждого документа.
 /// ContentSha256 относится к байтам оригинала и не зависит от имени файла.</summary>
 public sealed record PilotDocumentReadResult(PilotReadStatus Status, string ContentSha256,
-    IReadOnlyList<PilotDocumentPage> Pages, string? Issue, string? Skill = null, string? NextStep = null);
+    IReadOnlyList<PilotDocumentPage> Pages, string? Issue, string? Skill = null, string? NextStep = null)
+{
+    public bool AllowsLanguageTask => Status == PilotReadStatus.Complete ||
+        Status == PilotReadStatus.Partial && Pages.Count > 0 &&
+        Pages.All(p => p.Issue is null or "missing_fields" or "unknown_role") &&
+        Issue is null or "missing_fields" or "unknown_role";
+}
 
 public static class PilotDocumentFields
 {

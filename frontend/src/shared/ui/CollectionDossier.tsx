@@ -19,6 +19,7 @@ export interface Dossier {
   openItems: string[]; changes: string[];
   inbox: { id: string; text: string; at: string }[];
   evidence: { field: string; value: string; sourceId: string; page: number | null; quote: string; start?: number | null;
+    bank?: { column: number; section: string; record: number; field: string } | null;
     region?: { x: number; y: number; width: number; height: number; rasterWidth: number; rasterHeight: number } | null }[];
   documents: { sourceId: string; name: string; role: string; status: string; nextStep?: string | null;
     pages?: { page: number; method: string; issue: string | null }[] }[];
@@ -47,7 +48,26 @@ export function DossierList({ rows, base, empty }: { rows: Dossier[]; base: stri
 
 export function DossierDetails({ row, download }: { row: Dossier; download(id: string): Promise<Blob> }) {
   const [error, setError] = useState('');
+  const [lineView, setLineView] = useState<{ id: string; version: number; line: number; before: string; quote: string; after: string } | null>(null);
   const activeView = useRef(0);
+  async function openLine(fact: Dossier['evidence'][number]) {
+    if (!fact.page || fact.start == null) return;
+    const view = activeView.current;
+    setLineView(null);
+    setError('');
+    try {
+      const blob = await download(fact.sourceId);
+      const bytes = await blob.arrayBuffer();
+      if (activeView.current !== view) return;
+      let text: string;
+      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+      catch { text = new TextDecoder('windows-1251').decode(bytes); }
+      const line = text.split(/\r\n|\n|\r/)[fact.page - 1];
+      if (line == null || !line.startsWith(fact.quote, fact.start)) throw new Error('Цитата не совпала со строкой оригинала.');
+      setLineView({ id: row.id, version: row.version, line: fact.page, before: line.slice(0, fact.start),
+        quote: fact.quote, after: line.slice(fact.start + fact.quote.length) });
+    } catch (err) { if (activeView.current === view) setError((err as Error).message); }
+  }
   useEffect(() => () => { activeView.current++; }, [row.id, row.version]);
   async function openPage(id: string, page: number) {
     const view = activeView.current;
@@ -70,15 +90,18 @@ export function DossierDetails({ row, download }: { row: Dossier; download(id: s
     } catch (err) { tab.close(); if (activeView.current === view) setError((err as Error).message); }
   }
   async function original(id: string, name: string) {
+    const view = activeView.current;
     setError('');
     try {
-      const url = URL.createObjectURL(await download(id));
+      const blob = await download(id);
+      if (activeView.current !== view) return;
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = name;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { if (activeView.current === view) setError((err as Error).message); }
   }
   return <>
     <section className="card">
@@ -123,9 +146,18 @@ export function DossierDetails({ row, download }: { row: Dossier; download(id: s
         {fact.start != null && <p>Смещение цитаты в тексте страницы или строки — {fact.start}.</p>}
         {fact.region && <p>Область на скане от левого верхнего угла — {fact.region.x}, {fact.region.y}.
           Размер — {fact.region.width} × {fact.region.height} пикселей из {fact.region.rasterWidth} × {fact.region.rasterHeight}.</p>}
+        {doc?.role === 'statement' && fact.page && fact.start != null && <button type="button" className="link-btn"
+          onClick={() => void openLine(fact)}>Открыть строку {fact.page} оригинала</button>}
+        {fact.bank && <p>{fact.bank.section} · {fact.bank.field}{fact.bank.column > 0 && ' · столбец ' + fact.bank.column}
+          {fact.bank.record > 0 && ' · запись ' + fact.bank.record}</p>}
         {doc && fact.page && doc.role !== 'statement' && <button type="button" className="link-btn"
           onClick={() => void openPage(doc.sourceId, fact.page!)}>Открыть оригинал · стр. {fact.page}</button>}
       </details>; })}
+      {lineView?.id === row.id && lineView.version === row.version && <div>
+        <p>Строка {lineView.line} оригинала</p>
+        <pre>{lineView.before}<mark>{lineView.quote}</mark>{lineView.after}</pre>
+        <button type="button" className="link-btn" onClick={() => setLineView(null)}>Закрыть строку</button>
+      </div>}
       {error && <p role="alert">{error}</p>}
     </section>}
   </>;

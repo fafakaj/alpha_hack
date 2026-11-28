@@ -7,7 +7,11 @@ namespace AlfaVovremya.Application.Collection;
 internal static partial class CollectionStatements
 {
     [GeneratedRegex(@"\b(?:срок\w*|месяц\w*|полгода|пол(?:утора|тора)\s+год\w*|год(?:а|ов|ах)?|лет)\b", Options)]
-    internal static partial Regex MentionsDuration();
+    private static partial Regex Duration();
+    [GeneratedRegex(@"\b(?:поставк\w*|договор\w*|доставк\w*|гаранти\w*|изготовлени\w*)\b", Options)]
+    private static partial Regex DocumentDuration();
+    internal static bool MentionsCreditDuration(string text) => Duration().IsMatch(text) &&
+        (!DocumentDuration().IsMatch(text) || text.Contains("срок кредита", StringComparison.OrdinalIgnoreCase));
 
     private const string Amount = @"(?<sum>[0-9]{1,9}(?:[,.][0-9]{1,2})?)\s*(?<unit>миллион(?:а|ов)?|млн|тысяч(?:а|и)?|тыс|рублей|рубля|рубль|руб|₽)";
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;

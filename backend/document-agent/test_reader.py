@@ -29,11 +29,22 @@ class FormatTests(unittest.TestCase):
             return {"status": "Partial", "pages": [{"role": "invoice", "page": 2, "issue": "missing_fields"}]}
         result = run({"source": str(UUID(int=7)), "version": 2, "format": "pdf"}, catalog(), invoke)
         self.assertEqual(len(sent), 1)
+        self.assertIn("Цена единицы не заменяет итог", sent[0])
         self.assertIn("extract-invoice", sent[0])
         self.assertNotIn("extract-supply-contract", sent[0])
         self.assertLessEqual(len(sent[0].encode()) + 128, 2000)
         self.assertIn("проверьте реквизиты", result["nextStep"])
         self.assertIn("Страница 2", result["nextStep"])
+
+    def test_technical_limit_requests_replacement_without_advice(self):
+        for issue in ("text_limit", "page_pixel_limit", "total_pixel_limit", "time_limit", "foreign_buyer"):
+            calls = []
+            def limited(command):
+                calls.append(command)
+                return {"status": "Partial", "pages": [{"role": "invoice", "page": 2, "issue": issue}]}
+            result = run({"source": str(UUID(int=7)), "version": 2, "format": "pdf"}, catalog(), limited)
+            self.assertEqual([c.get("tool") for c in calls], ["read_pdf"])
+            self.assertIn("копию", result["nextStep"])
 
     def test_unknown_format_and_version_do_not_call_a_tool(self):
         skills = catalog()

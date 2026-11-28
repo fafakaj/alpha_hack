@@ -42,6 +42,41 @@ internal sealed partial class CollectionStore
         return retry;
     }
 
+    // A durable lease serializes parsing before either replica opens the dossier's writable snapshot.
+    internal async Task<bool> ParseLeaseAsync(Guid dossier, Guid owner, bool release, CancellationToken ct)
+    {
+        var key = "parse/" + dossier.ToString("N");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var windows = db.Set<CollectionUploadWindow>();
+        var window = await windows.FindAsync([key], ct);
+        if (window == null)
+        {
+            if (release) return false;
+            window = new() { CompanyInn = key };
+            windows.Add(window);
+        }
+        var active = JsonSerializer.Deserialize<Dictionary<Guid, long>>(window.Active)!;
+        var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        if (release)
+        {
+            if (!active.Remove(owner)) return false;
+        }
+        else
+        {
+            if (active.Values.Any(expiry => expiry > now)) return false;
+            active.Clear();
+            active.Add(owner, now + 120000);
+        }
+        window.Active = JsonSerializer.Serialize(active);
+        window.Revision++;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    internal static Task<bool> ParseLeaseAsync(IServiceScopeFactory scopes, Guid dossier, Guid owner, bool release, CancellationToken ct) =>
+        WriteAsync(scopes, sp => sp.GetRequiredService<CollectionStore>().ParseLeaseAsync(dossier, owner, release, ct), ct);
+
     internal static async Task<CollectionSubmission> ReadSubmissionAsync(string inn, HttpContext http,
         IServiceScopeFactory scopes, CancellationToken ct)
     {

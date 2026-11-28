@@ -7,7 +7,7 @@ namespace AlfaVovremya.Application.Collection;
 public sealed record CollectionRegistry(string Inn, string Name, string Form, string Ogrn, string Okved,
     string Source, string Edition, DateTimeOffset At);
 public sealed record CollectionEvidence(string Field, string Value, Guid SourceId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Page, string Quote, int? Start = null, PilotRegion? Region = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Page, string Quote, int? Start = null, PilotRegion? Region = null, BankLocation? Bank = null);
 public sealed record CollectionQuestion(Guid Id, string Text, int Version, DateTimeOffset At);
 public sealed record CollectionMessage(Guid Id, string Text, string Actor, DateTimeOffset At);
 public sealed record CollectionPage(int Page, string Method, string? Issue);
@@ -107,7 +107,7 @@ public sealed class CollectionDossier
             RequestedAmount = amount;
         }
         if (TermMonths.HasValue && input.TermMonths == null && input.Text is { } reply &&
-            CollectionStatements.MentionsDuration().IsMatch(reply))
+            CollectionStatements.MentionsCreditDuration(reply))
         {
             TermMonths = null;
             Statements.RemoveAll(e => e.Field == "termMonths");
@@ -189,14 +189,17 @@ public sealed class CollectionDossier
 
         var ask = OpenItems.Where(s => !s.StartsWith("У-01.2", StringComparison.Ordinal) || PromiseContractOn is null).ToArray();
         var text = string.Join(" ", ask);
-        if (deliver && text.Length > 0 && text != LastQuestion) Deliver(text, now);
+        if (deliver && text.Length > 0 && text != LastQuestion)
+        {
+            Deliver(text, now);
+            LastQuestion = text;
+        }
         if (text.Length == 0) LastQuestion = null;
     }
 
     public void Deliver(string text, DateTimeOffset now)
     {
         Inbox.Add(new(Guid.NewGuid(), text, Version, now));
-        LastQuestion = text;
     }
 
     private static string? Value(CollectionAttachment? file, string field) =>
