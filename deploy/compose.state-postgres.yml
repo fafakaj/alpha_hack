@@ -1,0 +1,57 @@
+services:
+  state-postgres:
+    image: postgres:17.11-alpine
+    restart: unless-stopped
+    networks: [data]
+    mem_limit: 512m
+    env_file: [/etc/alfa-vovremya-pg-state/server.env]
+    environment:
+      POSTGRES_USER: alfa
+      POSTGRES_DB: postgres
+    volumes: [pgstate:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "alfa", "-d", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrator:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+      Demo__Seed: "false"
+    depends_on:
+      state-postgres:
+        condition: service_healthy
+  api:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+  api-client:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+  api-agent:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+  api-bank:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+  worker:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+  jobs:
+    env_file: [/etc/alfa-vovremya-pg-state/client.env]
+    environment:
+      Storage__Provider: postgres
+      Documents__Store: s3
+volumes:
+  pgstate:
