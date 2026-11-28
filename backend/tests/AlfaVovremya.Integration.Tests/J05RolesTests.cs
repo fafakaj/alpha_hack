@@ -24,8 +24,8 @@ public sealed class J05RolesTests(PostgresFixture postgres)
         [BackofficeAuth.FeedEditorPolicy] = ["Маркетинг"],
         [BackofficeAuth.StaffPolicy] = ["Аналитик", "Маркетинг"],
         [BackofficeAuth.AnyStaffPolicy] = ["Аналитик", "Менеджер", "Маркетинг"],
-        [BackofficeAuth.OffersPolicy] = ["Менеджер", "Маркетинг"],
-        [BackofficeAuth.OfferActionsPolicy] = ["Менеджер"],
+        [BackofficeAuth.OffersPolicy] = ["Аналитик", "Менеджер", "Маркетинг"],
+        [BackofficeAuth.OfferActionsPolicy] = ["Аналитик", "Менеджер"],
     };
 
     private static readonly Dictionary<LoanAction, string> LoanTitles = new()

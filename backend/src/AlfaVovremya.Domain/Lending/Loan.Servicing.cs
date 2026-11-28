@@ -98,6 +98,18 @@ public sealed partial class Loan
     /// <summary>Наступившее оплачено, а внесённого вперёд хватает на полное досрочное погашение.</summary>
     public bool CoveredByAdvance => PayoffToday is not null && DueNow == 0 && AdvanceBalance >= FullEarlyAmount;
 
+    /// <summary>
+    /// Весь долг уже внесён — закрыть кредит сейчас, а не держать деньги авансом до конца графика: иначе клиенту
+    /// предлагали бы платить и гасить дальше. Вызывается после платежа, после дня и при открытии кредита.
+    /// </summary>
+    /// <returns>true — кредит закрыт этим вызовом.</returns>
+    public bool CloseIfPaidAhead(LoanActor actor, DateTimeOffset now)
+    {
+        if (!CoveredByAdvance) return false;
+        RepayEarly(null, EarlyRepaymentMode.ShorterTerm, 0, actor, now);
+        return true;
+    }
+
     /// <summary>Почему досрочно погасить нельзя; null — можно.</summary>
     public string? EarlyRepaymentProblem =>
         Status == LoanStatus.Closed ? "Кредит закрыт"

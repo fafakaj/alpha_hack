@@ -200,19 +200,19 @@
 
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
-| `GET /backoffice/campaigns/` |  |  |  |  | ✅ | ✅ |
-| `POST /backoffice/campaigns/` |  |  |  |  | ✅ | ✅ |
+| `GET /backoffice/campaigns/` |  |  |  | ✅ | ✅ | ✅ |
+| `POST /backoffice/campaigns/` |  |  |  | ✅ | ✅ | ✅ |
 | `POST /backoffice/campaigns/{id:guid}/launch` |  |  |  |  |  | ✅ |
-| `GET /backoffice/campaigns/{id:guid}/preview` |  |  |  |  | ✅ | ✅ |
+| `GET /backoffice/campaigns/{id:guid}/preview` |  |  |  | ✅ | ✅ | ✅ |
 | `POST /backoffice/campaigns/{id:guid}/stop` |  |  |  |  |  | ✅ |
-| `GET /backoffice/offers/` |  |  |  |  | ✅ | ✅ |
-| `GET /backoffice/offers/metrics` |  |  |  |  | ✅ | ✅ |
-| `POST /backoffice/offers/scan` |  |  |  |  | ✅ |  |
-| `GET /backoffice/offers/{id:guid}` |  |  |  |  | ✅ | ✅ |
-| `POST /backoffice/offers/{id:guid}/assign` |  |  |  |  | ✅ |  |
-| `POST /backoffice/offers/{id:guid}/postpone` |  |  |  |  | ✅ |  |
-| `POST /backoffice/offers/{id:guid}/send` |  |  |  |  | ✅ |  |
-| `POST /backoffice/offers/{id:guid}/withdraw` |  |  |  |  | ✅ |  |
+| `GET /backoffice/offers/` |  |  |  | ✅ | ✅ | ✅ |
+| `GET /backoffice/offers/metrics` |  |  |  | ✅ | ✅ | ✅ |
+| `POST /backoffice/offers/scan` |  |  |  | ✅ | ✅ |  |
+| `GET /backoffice/offers/{id:guid}` |  |  |  | ✅ | ✅ | ✅ |
+| `POST /backoffice/offers/{id:guid}/assign` |  |  |  | ✅ | ✅ |  |
+| `POST /backoffice/offers/{id:guid}/postpone` |  |  |  | ✅ | ✅ |  |
+| `POST /backoffice/offers/{id:guid}/send` |  |  |  | ✅ | ✅ |  |
+| `POST /backoffice/offers/{id:guid}/withdraw` |  |  |  | ✅ | ✅ |  |
 | `GET /companies/{inn}/offer-preferences` |  | ✅ |  |  |  |  |
 | `PUT /companies/{inn}/offer-preferences` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/offers` |  | ✅ |  |  |  |  |

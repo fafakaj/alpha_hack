@@ -939,6 +939,50 @@ html:root [class*='status__grey'] {
   scroll-margin-top: calc(var(--demo-h, 0px) + 16px);
   border: 1px solid #ffd3cf;
 }
+/* Панель выбора не уезжает вместе с длинной таблицей */
+.offers-bulk {
+  position: sticky;
+  top: calc(var(--demo-h, 0px) + 8px);
+  z-index: 3;
+  box-shadow: 0 6px 20px rgba(11, 31, 53, 0.06);
+}
+.offers-kpis { margin: 4px 0 16px; }
+.offers-more { justify-content: center; padding: 16px 0 4px; }
+.offers-act {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+.offers-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.offers-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-2, #f3f4f5);
+}
+.offers-steps .kpi { font-size: 24px; }
+.offers-funnel details { margin-top: 8px; }
+.offers-funnel summary { cursor: pointer; font-weight: 600; }
+.offers-group th {
+  padding-top: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+@media (max-width: 900px) {
+  .offers-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 700px) {
   .offers-bulk {
     flex-direction: column;

@@ -19,7 +19,9 @@ public sealed record LoanNextStep(string Title, string Text, decimal? Amount = n
         if (loan.IsRevolving && loan.OverdraftDebt > 0)
             return new($"Занято {loan.PrincipalOutstanding:N2} ₽", $"Проценты за дни — {loan.InterestDue:N2} ₽. Погасите до {(loan.DrawnSince ?? loan.BusinessDate).AddDays(LendingPolicy.OverdraftMaxDays):dd.MM.yyyy}: дольше {LendingPolicy.OverdraftMaxDays} дней в минусе — просрочка.", loan.OverdraftDebt);
         return loan.NextPayment is { } next
-            ? new($"{what} {next.DueOn:dd.MM.yyyy}", loan.AdvanceBalance > 0 ? $"Из аванса зачтётся {Math.Min(loan.AdvanceBalance, next.Left):N2} ₽." : "Можно внести заранее: сумма полежит авансом до даты платежа.",
+            ? new($"{what} {next.DueOn:dd.MM.yyyy}", loan.AdvanceBalance > 0 ? $"Из аванса зачтётся {Math.Min(loan.AdvanceBalance, next.Left):N2} ₽."
+                    : loan.IsRevolving ? "Долга нет. Плату за лимит внесёте в день платежа, заранее платить не нужно."
+                    : "Можно внести заранее: сумма полежит авансом до даты платежа.",
                 Math.Max(0, next.Left - loan.AdvanceBalance), next.DueOn)
             : new("Лимит действует", "Плата внесена до конца срока.");
     }

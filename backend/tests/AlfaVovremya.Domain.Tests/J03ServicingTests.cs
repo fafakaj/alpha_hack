@@ -275,9 +275,37 @@ public class J03ServicingTests
         Run(loan, 2);
         Assert.Equal(LoanStatus.Overdue, loan.Status);
         Assert.NotNull(loan.DrawProblem);
-        loan.Pay(loan.MaxPayment - loan.CurrentSchedule.Where(i => !i.IsDue(loan.BusinessDate)).Sum(i => i.Left), Client, Now);
+        // Потолок овердрафта — занятое, наступившее и пени: будущую плату за лимит заранее не берём
+        loan.Pay(loan.MaxPayment, Client, Now);
         Assert.Equal((LoanStatus.Active, (DateOnly?)null), (loan.Status, loan.DrawnSince));
         Consistent(loan);
+    }
+
+    [Fact]
+    public void Overdraft_without_debt_takes_no_payment()
+    {
+        var loan = Overdraft();
+        Assert.Equal(0m, loan.MaxPayment);
+        Assert.Equal("NOTHING_DUE", ActionCatalog.For(loan, ActorRole.Client).Single(a => a.Code == LoanAction.Pay).ReasonCode);
+        loan.Draw(100_000, Client, Now);
+        Run(loan, 3);
+        Assert.Equal(loan.OverdraftDebt, loan.MaxPayment);
+        loan.Pay(loan.MaxPayment, Client, Now);
+        // Долг погашен — платить нечего, лишнее авансом не принимаем
+        Assert.Equal((0m, 0m, 0m), (loan.OverdraftDebt, loan.MaxPayment, loan.AdvanceBalance));
+        Assert.False(ActionCatalog.For(loan, ActorRole.Client).Single(a => a.Code == LoanAction.Pay).Allowed);
+        Assert.Throws<DomainException>(() => loan.Pay(1m, Client, Now));
+        Consistent(loan);
+    }
+
+    [Fact]
+    public void Close_if_paid_ahead_does_nothing_while_debt_is_left()
+    {
+        var loan = Open();
+        Run(loan, 10);
+        loan.Pay(500_000m, Client, Now);
+        Assert.False(loan.CloseIfPaidAhead(LoanActor.System, Now));
+        Assert.Equal(LoanStatus.Active, loan.Status);
     }
 
     [Fact]

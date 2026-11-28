@@ -221,8 +221,9 @@ public sealed class J01OfferTests(PostgresFixture postgres)
 
         foreach (var path in new[] { "/backoffice/applications", "/backoffice/loans", "/backoffice/metrics", $"/backoffice/applications/{Guid.NewGuid()}" })
             await GetAsync(manager, path, HttpStatusCode.Forbidden);
-        await PostAsync(analyst, $"/backoffice/offers/{id}/withdraw", expected: HttpStatusCode.Forbidden);
-        await GetAsync(analyst, "/backoffice/offers", HttpStatusCode.Forbidden);
+        // Кредитный аналитик видит «Возможности» и показывает предложения клиентам, но кампании не запускает
+        Assert.Contains(id.ToString(), (await GetAsync(analyst, "/backoffice/offers")).ToString());
+        await PostAsync(analyst, $"/backoffice/campaigns/{Guid.NewGuid()}/launch", expected: HttpStatusCode.Forbidden);
         await PostAsync(marketing, $"/backoffice/offers/{id}/send", expected: HttpStatusCode.Forbidden); // маркетинг запускает кампании, а не отправляет по одному
         await PostAsync(manager, $"/backoffice/campaigns/{Guid.NewGuid()}/launch", expected: HttpStatusCode.Forbidden);
         await GetAsync(client, "/backoffice/offers", HttpStatusCode.Forbidden);

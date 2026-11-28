@@ -182,7 +182,7 @@ public static class LoanEndpoints
         var mine = api.MapGroup("/companies/{inn}/loans").WithTags("Кредиты").RequiresClient().RequireRateLimiting("client").Problems(Unprocessable, TooManyRequests);
         mine.MapGet("", async (string inn, LoanService s, CancellationToken ct) => (await s.ListByCompanyAsync(inn, ct)).Select(LoanDto.From))
             .WithSummary("Кредиты компании: остаток, ближайший платёж, просрочка");
-        mine.MapGet("/{id:guid}", async (string inn, Guid id, LoanService s, CancellationToken ct) => LoanDetailsDto.ForClient(await s.GetOwnedAsync(inn, id, ct)))
+        mine.MapGet("/{id:guid}", async (string inn, Guid id, LoanService s, CancellationToken ct) => LoanDetailsDto.ForClient(await s.GetOwnedClosingPaidAsync(inn, id, ct)))
             .Problems(NotFound)
             .WithSummary("Кредит: график, операции, доступные действия");
         mine.MapPost("/{id:guid}/payments", async (string inn, Guid id, LoanPaymentRequest r, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
