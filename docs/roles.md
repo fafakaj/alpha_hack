@@ -154,6 +154,7 @@
 |---|---|---|---|---|---|---|
 | `GET /companies/` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /companies/{inn}` |  | ✅ |  |  |  |  |
+| `GET /companies/{inn}/capabilities` |  | ✅ |  |  |  |  |
 | `GET /companies/{inn}/cashflow` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/recommendations` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/registration` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
