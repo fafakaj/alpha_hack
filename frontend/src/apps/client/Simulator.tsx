@@ -15,7 +15,8 @@ import { IconTile, type GlyphIcon } from '../../shared/ui/Glyph';
 import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { AnimatedNumber } from '../../shared/ui/Motion';
 import { OverdraftCost, overdraftCostLine } from '../../shared/ui/OverdraftCost';
-import { amountPinned, applyChoices, clamp, counterOfferHint, draftFor, sliderStep, parseCreditValue, type Draft } from '../../shared/domain/calculator';
+import { amountPinned, applyChoices, clamp, counterOfferHint, draftFor, fastProbeAmount, limitZones, sliderStep, parseCreditValue, type ApplyChoice, type Draft } from '../../shared/domain/calculator';
+import { LimitScale, RouteChoice } from './FastLimit';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
 import { allProducts, productById } from '../../shared/domain/products';
 import type { Alternative, Decision, ProductId } from '../../shared/domain/types';
@@ -115,6 +116,20 @@ export function Simulator() {
   useEffect(() => {
     if (pinned && amountInput !== product.minAmount) setDraft({ amount: product.minAmount });
   }, [pinned, amountInput, productId]);
+  // Заявку смотрит аналитик, а у продукта есть лимит быстрого решения ниже: считаем и его — вдруг движок одобрит сам
+  const asked = { amount, termMonths: term };
+  const probeAmount = fresh ? fastProbeAmount(product, decision, asked) : null;
+  const probe = useSimulation(persona.company.inn, { productId, amount: probeAmount ?? amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, probeAmount !== null);
+  const fastDecision = probeAmount !== null && probe.fresh && probe.decisionProduct === productId ? probe.decision : undefined;
+  const zones = fresh ? limitZones(product, decision, fastDecision) : null;
+  const choices = decision ? applyChoices(decision, asked, fastDecision) : [];
+  const [pickedKey, setPickedKey] = useState('');
+  const keyOf = (c: ApplyChoice) => `${c.route}|${c.amount}|${c.termMonths}`;
+  const picked = choices.find((c) => keyOf(c) === pickedKey) ?? choices[0];
+  const apply = (c: ApplyChoice) =>
+    navigate(
+      `/app/apply/${productId}?amount=${c.amount}&term=${c.termMonths}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}${pledgeParams(fullPledge)}${params.get('offer') && productId === params.get('product') && c.amount === Number(params.get('amount')) && c.termMonths === Number(params.get('term')) && collateral === (params.get('collateral') === '1') && !umbrella ? '&source=bank_offer&offer=' + encodeURIComponent(params.get('offer')!) : '&source=simulator'}`,
+    );
 
   return (
     <main className="page calc-page">
@@ -161,12 +176,7 @@ export function Simulator() {
             onValueChange={value => setAmountInput(value)}
 
           />
-          {fresh && decision && decision.limit > 0 && decision.limit < top && (
-            <p className="calc-limit-note">
-              Предварительный лимит банка — {formatRubShort(decision.limit)}. Максимум продукта — {formatRubShort(product.maxAmount)}: сумму больше лимита можно ввести в поле, банк ответит, что
-              предложит.
-            </p>
-          )}
+          {zones && <LimitScale zones={zones} amount={amount} product={product} />}
 
           {fixedTerm ? (
             <div className="calc-fixed">
@@ -253,6 +263,7 @@ export function Simulator() {
                           ? counterOfferHint(decision)
                           : OUTCOME_VIEW[decision.outcome].hint}
                       {decision.outcome === 'MANUAL_REVIEW' && ` ${product.reviewTime}`}
+                      {choices[0]?.route === 'fast' && decision.outcome === 'MANUAL_REVIEW' && `. ${formatRubShort(choices[0].amount)} банк одобрит сразу — выберите ниже`}
                     </span>
                   </div>
                 </div>
@@ -301,24 +312,15 @@ export function Simulator() {
               )}
 
               {/* Сумма на кнопке = сумма заявки. Пока идёт пересчёт, кнопка от прошлых параметров неактивна */}
-              <div className="stack" style={{ gap: 8 }}>
-                {applyChoices(decision, { amount, termMonths: term }).map((c) => (
-                  <Button
-                    key={c.label}
-                    view={c.primary ? 'accent' : 'secondary'}
-                    size={56}
-                    block
-                    disabled={!fresh}
-                    onClick={() =>
-                      navigate(
-                        `/app/apply/${productId}?amount=${c.amount}&term=${c.termMonths}&umbrella=${umbrella ? 1 : 0}&collateral=${collateral ? 1 : 0}${pledgeParams(fullPledge)}${params.get('offer') && productId === params.get('product') && c.amount === Number(params.get('amount')) && c.termMonths === Number(params.get('term')) && collateral === (params.get('collateral') === '1') && !umbrella ? '&source=bank_offer&offer=' + encodeURIComponent(params.get('offer')!) : '&source=simulator'}`,
-                      )
-                    }
-                  >
-                    {c.label}
+              {choices.length > 1 ? (
+                <RouteChoice choices={choices} picked={picked} onPick={(c) => setPickedKey(keyOf(c))} onApply={apply} product={product} disabled={!fresh} />
+              ) : (
+                picked && (
+                  <Button view="accent" size={56} block disabled={!fresh} onClick={() => apply(picked)}>
+                    {picked.label}
                   </Button>
-                ))}
-              </div>
+                )
+              )}
               <p className="calc-note">
                 {rejected && !fresh ? `${rejected} ` : offline ? 'Сервер банка недоступен. ' : fresh ? '' : 'Пересчитываем… '}Условия предварительные, итоговое решение — после проверки заявки.
               </p>

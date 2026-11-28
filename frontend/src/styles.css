@@ -54,6 +54,25 @@ a {
   color: inherit;
 }
 
+/* Над обычным текстом — стрелка: курсор ввода только там, где можно печатать. Выделять и копировать текст можно, как и раньше */
+body {
+  cursor: default;
+}
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='color'], [type='image']),
+textarea,
+[contenteditable='true'],
+[contenteditable=''] {
+  cursor: text;
+}
+input[readonly],
+textarea[readonly] {
+  cursor: default;
+}
+input:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
 
 
 /* ---------- Шапка ---------- */

@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { amountPinned, applyChoices, counterOfferHint, draftFor, gapCoverageText, sliderStep, parseCreditValue } from '../src/shared/domain/calculator';
+import { amountPinned, applyChoices, counterOfferHint, draftFor, fastProbeAmount, gapCoverageText, limitZones, sliderStep, parseCreditValue } from '../src/shared/domain/calculator';
 import type { CreditProduct, Decision, Offer } from '../src/shared/domain/types';
 
 const product = (p: Partial<CreditProduct>): CreditProduct => ({ id: 'overdraft', minAmount: 100_000, maxAmount: 20_000_000, minTerm: 12, maxTerm: 12, ...p }) as CreditProduct;
@@ -90,5 +90,45 @@ describe('Калькулятор: лимит на минимуме продук�
     expect(amountPinned(growth, decision({ limit: 5_000_000, offer: offer(5_000_000) }))).toBe(false);
     expect(amountPinned(growth, decision({ outcome: 'REJECTED', limit: 0 }))).toBe(false);
     expect(amountPinned(growth, undefined)).toBe(false);
+  });
+});
+
+describe('Лимит быстрого решения: путь подачи виден и подписан по ответу движка', () => {
+  const growthAuto = product({ id: 'growth', minAmount: 1_000_000, maxAmount: 30_000_000, minTerm: 12, maxTerm: 60, autoDecisionLimit: 10_000_000 });
+  const asked = { amount: 12_000_000, termMonths: 24 };
+  const manual = decision({ outcome: 'MANUAL_REVIEW', limit: 15_000_000, offer: offer(12_000_000, 24) });
+
+  it('у каждого варианта свой путь: сам движок, аналитик или заявка на свою сумму', () => {
+    expect(applyChoices(decision({ outcome: 'COUNTER_OFFER', offer: offer(500_000) }), { amount: 600_000, termMonths: 12 }).map((c) => c.route)).toEqual(['fast', 'bank']);
+    expect(applyChoices(decision({ outcome: 'MANUAL_REVIEW', offer: offer(1_200_000) }), { amount: 5_000_000, termMonths: 12 }).map((c) => c.route)).toEqual(['review', 'review']);
+    expect(applyChoices(decision({ offer: offer(500_000) }), { amount: 500_000, termMonths: 12 }).map((c) => c.route)).toEqual(['fast']);
+  });
+
+  it('сумма выше лимита автоматического решения — пересчитываем на лимите', () => {
+    expect(fastProbeAmount(growthAuto, manual, asked)).toBe(10_000_000);
+    // Сумма в пределах лимита, а решает аналитик (например, из-за текущих долгов) — меньшая сумма не поможет
+    expect(fastProbeAmount(growthAuto, decision({ outcome: 'MANUAL_REVIEW', limit: 15_000_000, offer: offer(8_000_000, 24) }), { amount: 8_000_000, termMonths: 24 })).toBeNull();
+    expect(fastProbeAmount(growthAuto, decision({ offer: offer(12_000_000, 24), limit: 15_000_000 }), asked)).toBeNull();
+    expect(fastProbeAmount({ ...growthAuto, autoDecisionLimit: 0 }, manual, asked)).toBeNull();
+  });
+
+  it('движок одобрил сумму на лимите сам — первым идёт «оформить сразу», своя сумма остаётся у аналитика', () => {
+    const fast = decision({ outcome: 'APPROVED', limit: 15_000_000, offer: offer(10_000_000, 24) });
+    expect(applyChoices(manual, asked, fast).map((c) => [c.route, c.label, c.amount, c.primary])).toEqual([
+      ['fast', 'Оформить 10 млн ₽ сразу', 10_000_000, true],
+      ['review', 'Подать на 12 млн ₽ — решит аналитик', 12_000_000, false],
+    ]);
+    // На лимите тоже нужен аналитик — быстрого варианта нет, обещать его нельзя
+    expect(applyChoices(manual, asked, decision({ outcome: 'MANUAL_REVIEW', offer: offer(10_000_000, 24) })).map((c) => c.route)).toEqual(['review']);
+  });
+
+  it('зоны шкалы: сразу — до лимита автоматического решения, с аналитиком — до лимита банка, выше — банк не даст', () => {
+    expect(limitZones(growthAuto, decision({ offer: offer(5_000_000, 24), limit: 15_000_000 }))).toEqual({ min: 1_000_000, max: 30_000_000, fast: 10_000_000, limit: 15_000_000 });
+    expect(limitZones(growthAuto, manual, decision({ outcome: 'APPROVED', offer: offer(10_000_000, 24) }))).toMatchObject({ fast: 10_000_000, limit: 15_000_000 });
+    // Решает аналитик и быстрого варианта нет — зелёной зоны нет
+    expect(limitZones(growthAuto, manual)).toMatchObject({ fast: 0, limit: 15_000_000 });
+    expect(limitZones(growthAuto, decision({ outcome: 'REJECTED' }))).toBeNull();
+    // Вся шкала — быстрое решение: объяснять нечего
+    expect(limitZones({ ...growthAuto, autoDecisionLimit: 30_000_000 }, decision({ offer: offer(5_000_000, 24), limit: 30_000_000 }))).toBeNull();
   });
 });

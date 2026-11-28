@@ -140,8 +140,8 @@ def test_visible_tranche_advice_is_recorded_and_shown_to_bank(page):
     panel.get_by_text(re.compile(r"Показано на экранах клиента и агента: [1-9]")).wait_for()
 
 
-@pytest.mark.parametrize(("button", "expected"), [(r"^Оформить 1,2 млн", 1_200_000), (r"^Подать на 5 млн", 5_000_000)])
-def test_client_submits_selected_calculator_amount(page, make, button, expected):
+@pytest.mark.parametrize(("choice", "button", "expected"), [(r"1,2 млн ₽", r"^Оформить 1,2 млн", 1_200_000), (r"5 млн ₽", r"^Подать на 5 млн", 5_000_000)])
+def test_client_submits_selected_calculator_amount(page, make, choice, button, expected):
     # verifies: J16-R2
     company = make("factory")
     # В демо-меню пять фиксированных профилей. Запросы ТехПрофиля направляем
@@ -162,6 +162,8 @@ def test_client_submits_selected_calculator_amount(page, make, button, expected)
     amount = page.get_by_role("textbox", name="Сумма")
     amount.fill("5000000")
     amount.blur()
+    # Два пути подачи — карточки выбора, кнопка одна и называет сумму выбранной
+    page.get_by_role("radio", name=re.compile(choice)).click()
     page.get_by_role("button", name=re.compile(button)).click()
     form_amount = page.locator(".apply-fields").get_by_role("textbox", name="Сумма")
     assert int("".join(form_amount.input_value().split())) == expected

@@ -43,30 +43,93 @@ export function sliderStep(top: number): number {
   return top > 30_000_000 ? 1_000_000 : top > 5_000_000 ? 100_000 : 50_000;
 }
 
+/**
+ * Кто решает по варианту: fast — движок банка сам, review — кредитный аналитик,
+ * bank — заявка на свою сумму при контрпредложении: банк пересчитает по документам и ответит.
+ */
+export type ApplyRoute = 'fast' | 'review' | 'bank';
+
 export interface ApplyChoice {
   label: string;
   amount: number;
   termMonths: number;
   primary: boolean;
+  route: ApplyRoute;
+  /** Условия банка по варианту, если они уже посчитаны; для своей суммы у аналитика их ещё нет */
+  offer?: Decision['offer'];
 }
+
+type Asked = { amount: number; termMonths: number };
 
 /**
  * Кнопки подачи: сумма заявки всегда равна сумме на кнопке. Если банк предлагает меньше, а решает человек,
  * клиент сам выбирает — взять предложенное или подать на свою сумму.
+ * fast — расчёт на сумме в пределах лимита быстрого решения (fastProbeAmount): если движок одобряет её сам,
+ * первым вариантом идёт «оформить сразу».
  */
-export function applyChoices(decision: Decision, asked: { amount: number; termMonths: number }): ApplyChoice[] {
-  const own = (label: string, primary: boolean): ApplyChoice => ({ label, amount: asked.amount, termMonths: asked.termMonths, primary });
-  if (decision.outcome === 'REJECTED') return decision.needsStatement ? [own(`Подать на ${formatRubShort(asked.amount)} с выпиской`, true)] : [];
+export function applyChoices(decision: Decision, asked: Asked, fast?: Decision): ApplyChoice[] {
+  const own = (label: string, primary: boolean, route: ApplyRoute): ApplyChoice => ({ label, amount: asked.amount, termMonths: asked.termMonths, primary, route });
+  if (decision.outcome === 'REJECTED') return decision.needsStatement ? [own(`Подать на ${formatRubShort(asked.amount)} с выпиской`, true, 'bank')] : [];
   const offer = decision.offer;
-  const review = own(`Подать на ${formatRubShort(asked.amount)} — решит аналитик`, true);
-  if (!offer) return [review];
-  const same = offer.amount === asked.amount && offer.termMonths === asked.termMonths;
-  if (decision.outcome === 'MANUAL_REVIEW' && same) return [review];
-  const term = offer.termMonths === asked.termMonths ? '' : ` на ${offer.termMonths} мес.`;
-  const take: ApplyChoice = { label: `Оформить ${formatRubShort(offer.amount)}${term}`, amount: offer.amount, termMonths: offer.termMonths, primary: true };
-  if (decision.outcome === 'MANUAL_REVIEW') return [take, { ...review, primary: false }];
-  if (decision.outcome === 'COUNTER_OFFER' && !same) return [take, own(`Подать на запрошенные ${formatRubShort(asked.amount)} на ${asked.termMonths} мес.`, false)];
-  return [take];
+  const review = own(`Подать на ${formatRubShort(asked.amount)} — решит аналитик`, true, 'review');
+  const sameAsAsked = !!offer && offer.amount === asked.amount && offer.termMonths === asked.termMonths;
+  const take = (o: NonNullable<Decision['offer']>, route: ApplyRoute): ApplyChoice => ({
+    label: `Оформить ${formatRubShort(o.amount)}${o.termMonths === asked.termMonths ? '' : ` на ${o.termMonths} мес.`}`,
+    amount: o.amount,
+    termMonths: o.termMonths,
+    primary: true,
+    route,
+    offer: o,
+  });
+  let choices: ApplyChoice[];
+  if (!offer) choices = [review];
+  else if (decision.outcome === 'MANUAL_REVIEW') choices = sameAsAsked ? [{ ...review, offer }] : [take(offer, 'review'), { ...review, primary: false }];
+  else if (decision.outcome === 'COUNTER_OFFER' && !sameAsAsked) choices = [take(offer, 'fast'), own(`Подать на запрошенные ${formatRubShort(asked.amount)} на ${asked.termMonths} мес.`, false, 'bank')];
+  else return [take(offer, 'fast')];
+  const quick = fast && decision.outcome === 'MANUAL_REVIEW' && autoOffer(fast);
+  if (!quick || choices.some((c) => c.amount === quick.amount && c.termMonths === quick.termMonths)) return choices;
+  return [{ ...take(quick, 'fast'), label: `Оформить ${formatRubShort(quick.amount)} сразу` }, ...choices.map((c) => ({ ...c, primary: false }))];
+}
+
+/** Предложение, которое движок выдаёт сам, без аналитика */
+function autoOffer(d: Decision): Decision['offer'] | undefined {
+  return d.outcome === 'APPROVED' || d.outcome === 'COUNTER_OFFER' ? d.offer : undefined;
+}
+
+/**
+ * Сумма, на которой стоит пересчитать, чтобы предложить «оформить сразу»: заявку смотрит аналитик,
+ * а у продукта есть лимит автоматического решения ниже запрошенного. Если меньшая сумма упирается
+ * не в лимит (например, в текущие долги), пересчёт покажет это — и быстрого варианта не будет.
+ */
+export function fastProbeAmount(product: CreditProduct, decision: Decision | undefined, asked: Asked): number | null {
+  if (decision?.outcome !== 'MANUAL_REVIEW' || product.autoDecisionLimit <= 0) return null;
+  const wanted = decision.offer?.amount ?? asked.amount;
+  const probe = Math.min(product.autoDecisionLimit, wanted, decision.limit > 0 ? decision.limit : Infinity);
+  return probe >= product.minAmount && probe < wanted ? probe : null;
+}
+
+export interface LimitZones {
+  /** Шкала суммы продукта */
+  min: number;
+  max: number;
+  /** До этой суммы движок решает сам; 0 — быстрого решения для клиента сейчас нет */
+  fast: number;
+  /** До этой суммы банк готов рассмотреть заявку; выше — предложит меньше */
+  limit: number;
+}
+
+/**
+ * Зоны шкалы суммы для подсказки под ползунком: «сразу» — «с аналитиком» — «столько банк не даст».
+ * Берём из ответа движка: limit — сколько банк даёт вообще, fast — до скольки решает без человека.
+ * Если вся шкала — быстрое решение, объяснять нечего: null.
+ */
+export function limitZones(product: CreditProduct, decision: Decision | undefined, fast?: Decision): LimitZones | null {
+  if (!decision || decision.outcome === 'REJECTED' || decision.limit <= 0) return null;
+  const limit = Math.min(decision.limit, product.maxAmount);
+  const quick = fast && autoOffer(fast);
+  const edge = autoOffer(decision) ? Math.min(limit, product.autoDecisionLimit) : quick ? Math.min(quick.amount, limit) : 0;
+  const zones = { min: product.minAmount, max: product.maxAmount, fast: edge >= product.minAmount ? edge : 0, limit };
+  return zones.fast >= zones.max ? null : zones;
 }
 
 /** Что ограничило сумму — фактическая причина с сервера, а не общая фраза про поток */

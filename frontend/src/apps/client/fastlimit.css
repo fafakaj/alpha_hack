@@ -1,0 +1,261 @@
+/* Калькулятор: шкала лимита быстрого решения и выбор пути подачи (FastLimit.tsx) */
+
+.limit-scale {
+  --zone-fast: #10a544;
+  --zone-review: var(--attention);
+  margin-top: 4px;
+  display: grid;
+  gap: 12px;
+  animation: limit-scale-in 0.25s ease-out;
+}
+@keyframes limit-scale-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Отступы как у дорожки ползунка — границы зон стоят под теми же суммами */
+.limit-scale-bar {
+  position: relative;
+  display: flex;
+  height: 8px;
+  margin: 0 12px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.limit-scale-bar > span {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+.limit-scale-bar > span:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.limit-scale-bar > span:last-of-type {
+  border-radius: 0 4px 4px 0;
+}
+.limit-scale-bar .fast {
+  background: var(--zone-fast);
+}
+.limit-scale-bar .review {
+  background: var(--zone-review);
+}
+.limit-scale-bar .over {
+  background: repeating-linear-gradient(135deg, #d5d6dc 0 4px, #eceef1 4px 8px);
+}
+.limit-scale-pin {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(4, 4, 21, 0.16);
+  transition: left 0.15s ease;
+}
+.limit-scale-pin.fast {
+  background: var(--zone-fast);
+}
+.limit-scale-pin.review {
+  background: var(--zone-review);
+}
+.limit-scale-pin.over {
+  background: #9a9ba3;
+}
+
+.limit-scale-legend {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.limit-scale-legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text-2);
+  transition: background-color 0.2s;
+}
+.limit-scale-legend li > span:not(.dot) {
+  flex: 1;
+}
+.limit-scale-legend b {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+.limit-scale-legend .dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.limit-scale-legend .fast .dot {
+  background: var(--zone-fast);
+}
+.limit-scale-legend .review .dot {
+  background: var(--zone-review);
+}
+.limit-scale-legend .over .dot {
+  background: repeating-linear-gradient(135deg, #b9bac2 0 2px, #eceef1 2px 4px);
+}
+.limit-scale-legend li.here.fast {
+  background: rgba(16, 165, 68, 0.1);
+}
+.limit-scale-legend li.here.review {
+  background: rgba(250, 147, 19, 0.12);
+}
+.limit-scale-legend li.here.over {
+  background: var(--chip);
+}
+.limit-scale-legend em {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Выбор пути подачи */
+.route-choice {
+  display: grid;
+  gap: 12px;
+}
+.route-choice-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.route-cards {
+  display: grid;
+  gap: 8px;
+}
+.route-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+.route-card:hover:not(:disabled) {
+  border-color: #c4c5cc;
+}
+.route-card.on {
+  border-color: var(--text);
+  background: var(--bg);
+}
+.route-card:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.route-card:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.route-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.route-icon.fast {
+  background: rgba(16, 165, 68, 0.12);
+  color: #0b7a32;
+}
+.route-icon.review {
+  background: rgba(250, 147, 19, 0.16);
+  color: #a35a00;
+}
+.route-icon.bank {
+  background: var(--chip);
+  color: var(--text-2);
+}
+.route-body {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.route-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.route-head b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.route-time {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.route-amount {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.route-amount small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.route-note {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.route-radio {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 9px;
+  border: 2px solid #c4c5cc;
+  border-radius: 50%;
+  transition:
+    border-color 0.15s,
+    border-width 0.15s;
+}
+.route-card.on .route-radio {
+  border: 7px solid var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .limit-scale,
+  .limit-scale-bar > span,
+  .limit-scale-pin {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .limit-scale-legend b {
+    display: block;
+  }
+}

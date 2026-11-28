@@ -2276,13 +2276,6 @@ body {
   font-size: 13px;
   color: var(--text-2);
 }
-.calc-limit-note {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--text-2);
-}
-
 /* Недоступное действие с причиной (J5) */
 .gated {
   display: inline-flex;

@@ -23,7 +23,7 @@ await step('4-5-7-11', async () => {
   L('J16-4 вариантов', await coffee.locator('.calc-alt').count());
   L('J16-11 статус', await flat(coffee.locator('.calc-status')));
   L('J16-5 калькулятор', await flat(coffee.locator('.od-cost')), '· главное', await flat(coffee.locator('.calc-main')));
-  L('J16-7 шкала', await coffee.locator('.calc-form [role=slider]').first().getAttribute('aria-valuemax'), '· ввод', (await vals(coffee))[0], '·', await flat(coffee.locator('.calc-limit-note')));
+  L('J16-7 шкала', await coffee.locator('.calc-form [role=slider]').first().getAttribute('aria-valuemax'), '· ввод', (await vals(coffee))[0], '·', await flat(coffee.locator('.limit-scale')));
   await shot(coffee, 'J16-4-5-calc-overdraft', true);
 });
 await step('R3', async () => {
@@ -53,10 +53,16 @@ await step('8', async () => {
 await step('6', async () => {
   const p = await login('factory', 'Марина Ларина', 'Финансовый директор');
   await p.goto(B + '/app/simulator?product=overdraft&amount=5000000&term=12'); await p.waitForTimeout(3500); await shot(p, 'J16-6-calc-factory-5m', true);
-  const labels = await p.locator('.calc-summary button').allInnerTexts(); L('J16-6 кнопки', labels.join(' | '));
+  // Пути подачи — карточки выбора, кнопка одна: её подпись меняется с выбором
+  const cta = p.locator('.calc-summary button:not([role=radio])');
+  const routes = await p.locator('.calc-summary [role=radio]').count();
+  const labels = [];
+  for (let i = 0; i < Math.max(routes, 1); i++) { if (routes) await p.locator('.calc-summary [role=radio]').nth(i).click(); labels.push(await cta.first().innerText()); }
+  L('J16-6 кнопки', labels.join(' | '));
   for (const i of labels.keys()) {
     await p.goto(B + '/app/simulator?product=overdraft&amount=5000000&term=12'); await p.waitForTimeout(3000);
-    await p.locator('.calc-summary button').nth(i).click(); await p.waitForTimeout(2000);
+    if (routes) await p.locator('.calc-summary [role=radio]').nth(i).click();
+    await cta.first().click(); await p.waitForTimeout(2000);
     L('J16-6', labels[i], '→', new URL(p.url()).pathname + new URL(p.url()).search, '· поле', await p.locator('.apply-fields input').first().inputValue());
     L('J16-5 заявка', await flat(p.locator('.apply-estimate')));
     if (i === labels.length - 1) await shot(p, 'J16-6-apply-amount-changed', true);
