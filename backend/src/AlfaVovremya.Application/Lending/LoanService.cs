@@ -73,7 +73,14 @@ public sealed class LoanService(
 {
     private const int MaxAttempts = 5;
 
-    public Task<IReadOnlyList<Loan>> ListByCompanyAsync(string inn, CancellationToken ct) => loans.ListByCompanyAsync(new Inn(inn).Value, ct);
+    /// <summary>Кредиты компании. Весь долг которых уже внесён вперёд — закрываем сразу (см. <see cref="Loan.CloseIfPaidAhead"/>).</summary>
+    public async Task<IReadOnlyList<Loan>> ListByCompanyAsync(string inn, CancellationToken ct)
+    {
+        var list = await loans.ListByCompanyAsync(new Inn(inn).Value, ct);
+        if (!list.Any(l => l.CoveredByAdvance)) return list;
+        foreach (var loan in list.Where(l => l.CoveredByAdvance)) await CloseIfPaidAheadAsync(loan.Id, ct);
+        return await loans.ListByCompanyAsync(new Inn(inn).Value, ct);
+    }
 
     public Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, SignalCode? signal, CancellationToken ct) => loans.ListAsync(status, delay, signal, 200, ct);
 
@@ -92,6 +99,16 @@ public sealed class LoanService(
         var loan = await GetAsync(id, ct);
         return loan.CompanyInn == new Inn(inn).Value ? loan : throw new NotFoundException($"Кредит {id} не найден");
     }
+
+    /// <summary>Кредит клиента для экрана: если весь долг уже внесён вперёд — сначала закрываем, чтобы не предлагать платить дальше.</summary>
+    public async Task<Loan> GetOwnedClosingPaidAsync(string inn, Guid id, CancellationToken ct)
+    {
+        var loan = await GetOwnedAsync(inn, id, ct);
+        return loan.CoveredByAdvance ? await CloseIfPaidAheadAsync(id, ct) : loan;
+    }
+
+    private async Task<Loan> CloseIfPaidAheadAsync(Guid id, CancellationToken ct) =>
+        await WithSignalsAsync(await ChangeAsync(() => GetAsync(id, ct), loan => loan.CloseIfPaidAhead(LoanActor.System, clock.GetUtcNow()), ct), ct);
 
     /// <summary>Ключ обязателен: двойное нажатие не должно списать деньги дважды.</summary>
     public async Task<Loan> PayAsync(string inn, Guid id, decimal amount, string actor, string? idempotencyKey, CancellationToken ct)

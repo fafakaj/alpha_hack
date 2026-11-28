@@ -221,10 +221,13 @@ public sealed partial class Loan
     public decimal DueNow => CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + (OverdraftOverdueSince is null ? 0 : OverdraftDebt) + PenaltyDue;
 
     /// <summary>
-    /// Больше этого платить нечего: весь график с процентами, занятое по овердрафту и пени за вычетом аванса.
-    /// Кредит, который можно закрыть сегодня, — не больше суммы закрытия: проценты за будущие месяцы клиент не платит.
+    /// Больше этого платить нечего, за вычетом аванса. Кредит — весь график с процентами и пени; тот, что можно закрыть сегодня, —
+    /// не больше суммы закрытия: проценты за будущие месяцы клиент не платит. Овердрафт — занятое, наступившая плата за лимит и пени:
+    /// будущую плату заранее не берём, иначе после погашения долга форма платежа принимала бы деньги ни за что.
     /// </summary>
-    public decimal MaxPayment => Math.Max(0, Math.Min(CurrentSchedule.Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance, PayoffToday ?? decimal.MaxValue));
+    public decimal MaxPayment => Math.Max(0, IsRevolving
+        ? CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance
+        : Math.Min(CurrentSchedule.Sum(i => i.Left) + PenaltyDue - AdvanceBalance, PayoffToday ?? decimal.MaxValue));
 
     /// <summary>Кредит по выданной заявке; null — заявка не выдана или без оферты.</summary>
     public static Loan? For(LoanApplication application, DateTimeOffset now)
@@ -297,6 +300,7 @@ public sealed partial class Loan
             Log(Operation(LoanOperationKind.Penalty, now, LoanActor.System, penalty, penalty: penalty));
         }
         Refresh();
+        CloseIfPaidAhead(LoanActor.System, now);
         return true;
     }
 
@@ -326,8 +330,7 @@ public sealed partial class Loan
         };
         Log(operation);
         Refresh();
-        // Внесено всё, что закрывает кредит: закрываем сразу, а не держим деньги авансом до конца графика
-        if (CoveredByAdvance) RepayEarly(null, EarlyRepaymentMode.ShorterTerm, 0, actor, now);
+        CloseIfPaidAhead(actor, now);
         return operation;
     }
 

@@ -21,10 +21,12 @@ const PRODUCTS: Array<[string, string]> = [
   ['SECURED', 'Инвестиционный под залог'],
 ];
 
-/** «Возможности» менеджера: кому, что и почему предложить. Оценки риска здесь нет */
+/** «Возможности»: кому, что и почему предложить. Показывают клиентам менеджер и кредитный аналитик; оценки риска в предложении нет */
 export function BackofficeOffers() {
   const { bank } = useOutletContext<BankOutletContext>();
-  const manager = bank.roles.includes('manager');
+  const canSend = bank.isManager || bank.isUnderwriter;
+  // Менеджер продаж не видит PD — подсказываем, у кого она; аналитик видит её в карточке заявки
+  const pdHidden = bank.isManager && !bank.isUnderwriter;
   const { data, error, reload } = usePolled('bank-offers', () => offersApi.all(), 8000);
   const [trigger, setTrigger] = useState('');
   const [product, setProduct] = useState('');
@@ -37,6 +39,10 @@ export function BackofficeOffers() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [sendingOne, setSendingOne] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  // Другой фильтр — снова с первой страницы
+  useEffect(() => setLimit(PAGE), [trigger, industry, product, status]);
   const rows = (data ?? []).filter((o) => (!industry || o.industry?.toLowerCase() === industry) && (!trigger || o.trigger === trigger) && (!product || o.product === product) && (!status || o.status === status));
   const runScan = async () => {
     setBusy(true);
@@ -53,15 +59,17 @@ export function BackofficeOffers() {
   };
   // Отправить можно только новое и не из контрольной группы
   const sendable = (o: ManagerOffer) => o.status === 'NEW' && !o.control;
+  // Длинный список — по страницам: отметка «все» берёт только видимые строки
+  const shown = rows.slice(0, limit);
   const ready = rows.filter((o) => sendable(o) && picked.has(o.id));
-  const allPicked = rows.some(sendable) && rows.filter(sendable).every((o) => picked.has(o.id));
+  const allPicked = shown.some(sendable) && shown.filter(sendable).every((o) => picked.has(o.id));
   const toggle = (id: string) => setPicked((x) => {
     const next = new Set(x);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     return next;
   });
-  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(rows.filter(sendable).map((o) => o.id)));
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(shown.filter(sendable).map((o) => o.id)));
   const sendPicked = async () => {
     setSending(true);
     setSent(null);
@@ -83,6 +91,28 @@ export function BackofficeOffers() {
     setSending(false);
     await reload();
   };
+  const sendOne = async (o: ManagerOffer) => {
+    setSendingOne(o.id);
+    setSent(null);
+    setNote(null);
+    try {
+      await offersApi.send(o.id);
+      setSent(`${o.companyName ?? companyName(o.companyInn)}: предложение «${o.productName}» показано в кабинете клиента.`);
+      setPicked((x) => {
+        const next = new Set(x);
+        next.delete(o.id);
+        return next;
+      });
+    } catch (e) {
+      setNote(`${o.companyName ?? companyName(o.companyInn)}: ${(e as Error).message}`);
+    } finally {
+      setSendingOne(null);
+      await reload();
+    }
+  };
+  const all = data ?? [];
+  const count = (...statuses: string[]) => all.filter((o) => statuses.includes(o.status)).length;
+  const fresh = all.filter(sendable);
   return (
     <main className="page">
       <div className="page-head">
@@ -90,14 +120,22 @@ export function BackofficeOffers() {
           <Typography.Title tag="h1" view="medium">
             Возможности
           </Typography.Title>
-          {manager && (
-            <Button view="accent" size={48} loading={busy} onClick={() => void runScan()}>
+          {canSend && (
+            <Button view="secondary" size={48} loading={busy} onClick={() => void runScan()}>
               Пересчитать
             </Button>
           )}
         </div>
-        <p>Предложения по приоритету: шанс одобрения × ценность клиенту × срочность. Доход банка в приоритет не входит.</p>
+        <p>Кому, что и почему предложить сейчас. Приоритет — шанс одобрения × ценность клиенту × срочность; доход банка в него не входит.</p>
       </div>
+      {data && (
+        <div className="bo-queue-kpis offers-kpis">
+          <Kpi label="Можно показать" value={String(fresh.length)} note={`клиентов: ${new Set(fresh.map((o) => o.companyInn)).size}`} />
+          <Kpi label="Показано клиентам" value={String(count('SENT', 'VIEWED', 'APPLIED', 'DISBURSED', 'DISMISSED', 'DECLINED', 'RENEWAL_REQUESTED'))} note={`просмотрели: ${count('VIEWED', 'APPLIED', 'DISBURSED')}`} />
+          <Kpi label="Подали заявку" value={String(count('APPLIED', 'DISBURSED'))} note={`выдано: ${count('DISBURSED')}`} />
+          <Kpi label="Неинтересно" value={String(count('DISMISSED'))} note="клиент отказался — повторно не беспокоим" />
+        </div>
+      )}
       {note && (
         <p className="loan-bad" role="alert">
           {note}
@@ -122,17 +160,17 @@ export function BackofficeOffers() {
         <Select label="Повод" value={trigger} onChange={setTrigger} options={Object.entries(TRIGGER_LABEL)} />
         <Select label="Отрасль" value={industry} onChange={setIndustry} options={Object.entries(INDUSTRY_LABEL)} />
         <Select label="Продукт" value={product} onChange={setProduct} options={PRODUCTS} />
-        <Select label="Статус" value={status} onChange={setStatus} options={Object.entries(OFFER_STATUS).map(([k, v]) => [k, v.label])} />
+        <Select label="Статус" value={status} onChange={setStatus} options={Object.entries(OFFER_STATUS).filter(([k]) => k === status || count(k) > 0).map(([k, v]) => [k, `${v.label} · ${count(k)}`])} />
       </div>
       {!data && <div className="card">{error ? `Не загрузилось: ${error}` : <SkeletonRows rows={4} label="Загружаем…" />}</div>}
       {data && rows.length === 0 && (
         <div className="card">
           <EmptyState compact>
-            <p>По этому фильтру предложений нет. Нажмите «Пересчитать» или снимите фильтр.</p>
+            <p>{status === 'NEW' && all.length > 0 ? 'Новых предложений нет: все уже показаны клиентам. Выберите другой статус или нажмите «Пересчитать».' : 'По этому фильтру предложений нет. Нажмите «Пересчитать» или снимите фильтр.'}</p>
           </EmptyState>
         </div>
       )}
-      {manager && rows.some(sendable) && (
+      {canSend && rows.some(sendable) && (
         <div className="offers-bulk" role="toolbar" aria-label="Отправка выбранных">
           {ready.length ? (
             <>
@@ -149,7 +187,7 @@ export function BackofficeOffers() {
               </span>
             </>
           ) : (
-            <span className="muted">Отметьте предложения слева, чтобы показать их нескольким клиентам сразу</span>
+            <span className="muted">Отметьте предложения слева, чтобы показать их нескольким клиентам сразу, или нажмите «Показать» в строке</span>
           )}
         </div>
       )}
@@ -158,9 +196,9 @@ export function BackofficeOffers() {
           <table className="table">
             <thead>
               <tr>
-                {manager && (
+                {canSend && (
                   <th className="offers-pick">
-                    <input type="checkbox" aria-label="Выбрать все новые" checked={allPicked} disabled={!rows.some(sendable)} onChange={toggleAll} />
+                    <input type="checkbox" aria-label="Выбрать все новые" checked={allPicked} disabled={!shown.some(sendable)} onChange={toggleAll} />
                   </th>
                 )}
                 <th className="num">Приоритет</th>
@@ -168,12 +206,13 @@ export function BackofficeOffers() {
                 <th>Предложение</th>
                 <th>Почему сейчас</th>
                 <th>Статус</th>
+                {canSend && <th className="offers-act" aria-label="Действие" />}
               </tr>
             </thead>
             <tbody>
-              {rows.map((o) => (
+              {shown.map((o) => (
                 <tr key={o.id} className={`clickable${selected === o.id ? ' on' : ''}`} onClick={() => setSelected(o.id)}>
-                  {manager && (
+                  {canSend && (
                     <td className="offers-pick" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" aria-label={`Выбрать: ${o.companyName ?? companyName(o.companyInn)}, ${o.productName}`} checked={picked.has(o.id)} disabled={!sendable(o)} onChange={() => toggle(o.id)} />
                     </td>
@@ -200,20 +239,51 @@ export function BackofficeOffers() {
                   <td>
                     <OfferBadge offer={o} />
                   </td>
+                  {canSend && (
+                    <td className="offers-act" onClick={(e) => e.stopPropagation()}>
+                      {sendable(o) && (
+                        <Button view="secondary" size={32} loading={sendingOne === o.id} disabled={sending || (sendingOne !== null && sendingOne !== o.id)} onClick={() => void sendOne(o)}>
+                          Показать
+                        </Button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
+          {rows.length > shown.length && (
+            <div className="row offers-more">
+              <Button view="secondary" size={40} onClick={() => setLimit(limit + PAGE)}>
+                {`Показать ещё ${Math.min(PAGE, rows.length - shown.length)}`}
+              </Button>
+              <span className="small muted">
+                Показано {shown.length} из {rows.length}, по убыванию приоритета
+              </span>
+            </div>
+          )}
         </section>
       )}
-      {selected && <CardPanel key={selected} id={selected} manager={manager} onChanged={() => void reload()} close={() => setSelected(null)} />}
+      {selected && <CardPanel key={selected} id={selected} canSend={canSend} pdHidden={pdHidden} onChanged={() => void reload()} close={() => setSelected(null)} />}
       <Campaigns canLaunch={bank.isMarketing} />
       <Funnel />
     </main>
   );
 }
 
+const PAGE = 20;
+
 const num = (v: number) => v.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+
+function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="card">
+      <div className="label">{label}</div>
+      <div className="kpi">{value}</div>
+      {note && <div className="small muted">{note}</div>}
+    </div>
+  );
+}
 
 function OfferBadge({ offer }: { offer: ManagerOffer }) {
   return (
@@ -243,7 +313,7 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
-function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boolean; onChanged: () => void; close: () => void }) {
+function CardPanel({ id, canSend, pdHidden, onChanged, close }: { id: string; canSend: boolean; pdHidden: boolean; onChanged: () => void; close: () => void }) {
   const { data, error, reload } = usePolled<OfferCard>(id, () => offersApi.card(id), 10_000);
   const [problem, setProblem] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -276,7 +346,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
       <p>
         {TRIGGER_LABEL[offer.trigger]}. Платёж {formatRub(offer.monthlyPayment)} в месяц, действует до {formatUntil(offer.validUntil)}. <OfferBadge offer={offer} />
       </p>
-      {manager && <Hidden label="Вероятность дефолта" who="кредитному аналитику банка" />}
+      {pdHidden && <Hidden label="Вероятность дефолта" who="кредитному аналитику банка" />}
       <div className="grid-2">
         <div>
           <h4>Аргументы</h4>
@@ -305,7 +375,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
           {problem}
         </p>
       )}
-      {manager && <div className="row">
+      {canSend && <div className="row">
         <GatedButton view="accent" size={48} reason={reason} onClick={() => void run(offersApi.send(id))}>
           Показать клиенту
         </GatedButton>
@@ -321,7 +391,7 @@ function CardPanel({ id, manager, onChanged, close }: { id: string; manager: boo
           Отозвать
         </GatedButton>
       </div>}
-      {manager && data.agents.length === 0 && <p className="small muted">Передать агенту нельзя: действующего доступа к клиенту ни у кого нет.</p>}
+      {canSend && data.agents.length === 0 && <p className="small muted">Передать агенту нельзя: действующего доступа к клиенту ни у кого нет.</p>}
       {data.result && (
         <p>
           Заявка: {data.result.status}
@@ -422,61 +492,88 @@ function Campaigns({ canLaunch }: { canLaunch: boolean }) {
   );
 }
 
+/** Воронка: шаги «рассчитано → выдано» крупно, разрезы по поводу, продукту и каналу — по раскрытию */
 function Funnel() {
   const { data } = usePolled('offer-metrics', () => offersApi.metrics(), 20_000);
   if (!data) return null;
   const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : formatPercent(v));
-  const table = (title: string, rows: FunnelRow[]) =>
-    rows.length > 0 && (
-      <div className="table-scroll" tabIndex={0} role="region" aria-label={title}>
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{title}</th>
-              <th className="num">Рассчитано</th>
-              <th className="num">Отправлено</th>
-              <th className="num">Просмотрено</th>
-              <th className="num">Заявка</th>
-              <th className="num">Одобрено</th>
-              <th className="num">Выдано</th>
-              <th className="num">Сумма</th>
-              <th className="num">Медиана до заявки, дней</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.key}>
-                <th scope="row">{LABELS[r.key] ?? r.key}</th>
-                <td className="num">{r.calculated}</td>
-                <td className="num">{r.sent}</td>
-                <td className="num">{r.viewed}</td>
-                <td className="num">
-                  {r.applied} <span className="small muted">{pct(share(r.applied, r.sent))}</span>
-                </td>
-                <td className="num">{r.approved}</td>
-                <td className="num">{r.disbursed}</td>
-                <td className="num">{formatRubShort(r.disbursedAmount)}</td>
-                <td className="num">{r.medianDaysToApply == null ? '—' : r.medianDaysToApply.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
+  const t = data.total;
+  const steps: Array<[string, number, string?]> = [
+    ['Рассчитано', t.calculated],
+    ['Показано', t.sent, pct(share(t.sent, t.calculated))],
+    ['Просмотрено', t.viewed, pct(share(t.viewed, t.sent))],
+    ['Заявка', t.applied, pct(share(t.applied, t.sent))],
+    ['Одобрено', t.approved],
+    ['Выдано', t.disbursed, t.disbursedAmount ? formatRubShort(t.disbursedAmount) : undefined],
+  ];
+  const groups: Array<[string, FunnelRow[]]> = [
+    ['Повод', data.byTrigger],
+    ['Продукт', data.byProduct],
+    ['Канал', data.byChannel],
+  ];
   return (
-    <section className="card loan-pay">
-      <h3>Воронка</h3>
-      {table('Всего', [data.total])}
-      {table('Канал', data.byChannel)}
-      {table('Повод', data.byTrigger)}
-      {table('Продукт', data.byProduct)}
-      <p>
-        Эффект: <b>{data.effect === undefined ? 'данных мало' : pct(data.effect)}</b>. {data.effectNote}. Показали {data.shownCompanies} компаниям, в контроле {data.controlCompanies}.
+    <section className="card loan-pay offers-funnel">
+      <h3>Воронка предложений</h3>
+      <ol className="offers-steps">
+        {steps.map(([label, value, note]) => (
+          <li key={label}>
+            <span className="label">{label}</span>
+            <b className="kpi">{value}</b>
+            {note && <span className="small muted">{note}</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="small muted">
+        Эффект: <b>{data.effect === undefined ? 'данных мало' : pct(data.effect)}</b>. {data.effectNote}. Показали {data.shownCompanies} компаниям, в контроле {data.controlCompanies}. Кредитов по
+        предложениям: {data.loansFromOffers}, с просрочкой: {data.loansFromOffersOverdue}.
+        {data.dismissReasons.length > 0 && <> Почему неинтересно: {data.dismissReasons.map((r) => `${r.reason} — ${r.count}`).join('; ')}.</>}
       </p>
-      <p>
-        Кредитов по предложениям: {data.loansFromOffers}, из них с просрочкой: {data.loansFromOffersOverdue}.
-      </p>
-      {data.dismissReasons.length > 0 && <p>Почему неинтересно: {data.dismissReasons.map((r) => `${r.reason} — ${r.count}`).join('; ')}.</p>}
+      <details>
+        <summary>По поводам, продуктам и каналам</summary>
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Воронка по разрезам">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Разрез</th>
+                <th className="num">Рассчитано</th>
+                <th className="num">Показано</th>
+                <th className="num">Просмотрено</th>
+                <th className="num">Заявка</th>
+                <th className="num">Одобрено</th>
+                <th className="num">Выдано</th>
+                <th className="num">Сумма</th>
+                <th className="num">Дней до заявки</th>
+              </tr>
+            </thead>
+            {groups
+              .filter(([, rows]) => rows.length > 0)
+              .map(([title, rows]) => (
+                <tbody key={title}>
+                  <tr className="offers-group">
+                    <th colSpan={9} scope="rowgroup">
+                      {title}
+                    </th>
+                  </tr>
+                  {rows.map((r) => (
+                    <tr key={r.key}>
+                      <th scope="row">{LABELS[r.key] ?? r.key}</th>
+                      <td className="num">{r.calculated}</td>
+                      <td className="num">{r.sent}</td>
+                      <td className="num">{r.viewed}</td>
+                      <td className="num">
+                        {r.applied} <span className="small muted">{pct(share(r.applied, r.sent))}</span>
+                      </td>
+                      <td className="num">{r.approved}</td>
+                      <td className="num">{r.disbursed}</td>
+                      <td className="num">{formatRubShort(r.disbursedAmount)}</td>
+                      <td className="num">{r.medianDaysToApply == null ? '—' : r.medianDaysToApply.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+          </table>
+        </div>
+      </details>
     </section>
   );
 }

@@ -25,7 +25,9 @@ public static class BackofficeAuth
     /// <summary>Продажи: видит предложения и каналы, но не PD, балл и снимок; решений по заявкам не принимает (J1-R12).</summary>
     public const string ManagerRole = "manager";
     public const string AnyStaffPolicy = "AnyStaff";
+    /// <summary>«Возможности»: предложения клиентам видят менеджер, маркетинг и кредитный аналитик (PD, балла и снимка в них нет).</summary>
     public const string OffersPolicy = "Offers";
+    /// <summary>Показать предложение клиенту, передать агенту, отложить, отозвать: менеджер и кредитный аналитик.</summary>
     public const string OfferActionsPolicy = "OfferActions";
 
     public sealed record LoginRequest(string? Login, string? Password);
@@ -50,8 +52,8 @@ public static class BackofficeAuth
             .AddPolicy(FeedEditorPolicy, p => p.RequireRole(MarketingRole))
             .AddPolicy(StaffPolicy, p => p.RequireRole(UnderwriterRole, MarketingRole))
             .AddPolicy(AnyStaffPolicy, p => p.RequireRole(UnderwriterRole, MarketingRole, ManagerRole))
-            .AddPolicy(OffersPolicy, p => p.RequireRole(ManagerRole, MarketingRole))
-            .AddPolicy(OfferActionsPolicy, p => p.RequireRole(ManagerRole));
+            .AddPolicy(OffersPolicy, p => p.RequireRole(ManagerRole, MarketingRole, UnderwriterRole))
+            .AddPolicy(OfferActionsPolicy, p => p.RequireRole(ManagerRole, UnderwriterRole));
     }
 
     public static void MapBackofficeAuth(this RouteGroupBuilder api)

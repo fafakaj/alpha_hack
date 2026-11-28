@@ -36,7 +36,9 @@ public static class ActionCatalog
         {
             case ActorRole.Client:
                 if (loan.Status == LoanStatus.Closed) Add(LoanAction.Pay, "Кредит закрыт, платить нечего", "CLOSED");
-                else Add(LoanAction.Pay, loan.IsRevolving || loan.MaxPayment > 0 ? null : "Весь долг уже внесён: закройте кредит в «Погасить досрочно»", "PAID_AHEAD");
+                else if (loan.MaxPayment > 0) Add(LoanAction.Pay, null);
+                else if (loan.IsRevolving) Add(LoanAction.Pay, "Долга нет: плату за лимит внесёте в день платежа", "NOTHING_DUE");
+                else Add(LoanAction.Pay, "Весь долг уже внесён: закройте кредит в «Погасить досрочно»", "PAID_AHEAD");
                 if (!loan.IsRevolving) Add(LoanAction.EarlyRepay, loan.EarlyRepaymentProblem);
                 if (loan.IsRevolving) Add(LoanAction.Draw, loan.DrawProblem);
                 Add(LoanAction.Restructure, loan.RestructuringProblem);

@@ -123,5 +123,6 @@ def test_manager_assigns_agent_without_access_is_refused(offered, manager):
     manager.post(f"/backoffice/offers/{offered[1]['id']}/assign", {"agentId": "agent-1"}, expect=422)
 
 
-def test_analyst_sends_offer_is_403(offered, analyst):
-    analyst.post(f"/backoffice/offers/{offered[1]['id']}/send", expect=403)
+def test_analyst_sees_offers_but_launches_no_campaign(offered, analyst):
+    assert offered[1]["id"] in {o["id"] for o in analyst.get("/backoffice/offers")}
+    analyst.post("/backoffice/campaigns/00000000-0000-0000-0000-000000000001/launch", expect=403)

@@ -31,10 +31,10 @@ function BankLayout() {
   const path = useLocation().pathname.replace(/\/$/, '');
   const offersScreen = path === '/backoffice/offers';
   const staffScreen = path === '/backoffice/metrics' || path === '/backoffice/feed';
-  // Кому доступен экран: предложения — менеджер и маркетинг, метрики и лента — аналитик и маркетинг, остальное — аналитик
-  const allowed = offersScreen ? bank.isManager || bank.isMarketing : staffScreen ? bank.isUnderwriter || bank.isMarketing : bank.isUnderwriter;
+  // Кому доступен экран: предложения — менеджер, маркетинг и аналитик, метрики и лента — аналитик и маркетинг, остальное — аналитик
+  const allowed = offersScreen ? bank.isManager || bank.isMarketing || bank.isUnderwriter : staffScreen ? bank.isUnderwriter || bank.isMarketing : bank.isUnderwriter;
   const screen = offersScreen
-    ? { what: 'Предложения клиентам', who: 'Менеджер или маркетинг' }
+    ? { what: 'Предложения клиентам', who: 'Менеджер, маркетинг или кредитный аналитик' }
     : staffScreen
       ? { what: path.endsWith('feed') ? 'Лента клиентов' : 'Метрики пилота', who: 'Аналитик или маркетинг' }
       : { what: path === '/backoffice' ? 'Очередь заявок' : path.startsWith('/backoffice/loans') ? 'Кредитный портфель' : 'Карточка заявки', who: 'Кредитный аналитик' };
@@ -72,7 +72,7 @@ function BankLayout() {
                 <NavLabel full="Портфель" short="Портфель" />
               </NavLink>
             )}
-            {signedIn && (bank.isManager || bank.isMarketing || demo) && (
+            {signedIn && (bank.isManager || bank.isMarketing || bank.isUnderwriter) && (
               <NavLink to="/backoffice/offers">
                 <GiftIcon />
                 <NavLabel full="Возможности" short="Продажи" />
@@ -120,14 +120,9 @@ function BankLayout() {
             ) : !allowed ? (
               <NoAccess what={screen.what} who={screen.who} you={position}>
                 {bank.isUnderwriter && <Link to="/backoffice" className="link">Очередь заявок</Link>}
-                {(bank.isManager || bank.isMarketing) && <Link to="/backoffice/offers" className="link">Возможности</Link>}
+                <Link to="/backoffice/offers" className="link">Возможности</Link>
                 {!bank.isManager && <Link to="/backoffice/metrics" className="link">Метрики пилота</Link>}
                 {!bank.isManager && <Link to="/backoffice/feed" className="link">Лента клиентов</Link>}
-                {demo && offersScreen && (
-                  <button type="button" className="btn-main" onClick={() => signInAs('manager')}>
-                    Войти как менеджер
-                  </button>
-                )}
               </NoAccess>
             ) : (
               <ProductsGate>

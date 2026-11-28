@@ -5,13 +5,13 @@ import { useState, type FormEvent } from 'react';
 const DEMO = import.meta.env.VITE_DEMO === 'true';
 /** Демо-учётки ролей (логины по умолчанию из .env.example) */
 const DEMO_ROLES: Array<[string, string, string]> = [
-  ['analyst', 'Аналитик', 'заявки и кредиты'],
+  ['analyst', 'Аналитик', 'заявки, кредиты и предложения'],
   ['manager', 'Менеджер', 'предложения клиентам'],
   ['marketing', 'Маркетинг', 'кампании и метрики'],
 ];
 const HINT_KEY = 'alfa-bank-login-hint';
 
-/** Запомнить роль для следующего входа на демо-стенде: «Войти как менеджер» из чужого раздела */
+/** Запомнить роль для следующего входа на демо-стенде: «Сменить роль» в боковой панели */
 export function rememberDemoLogin(login: string) {
   sessionStorage.setItem(HINT_KEY, login);
 }
@@ -42,7 +42,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
     <main className="page bank-login">
       <form className="card" onSubmit={submit}>
         <h1>Вход для сотрудников банка</h1>
-        <p className="muted">Аналитик рассматривает заявки, менеджер работает с предложениями, маркетолог ведёт кампании. После входа вы увидите разделы своей роли.</p>
+        <p className="muted">Аналитик рассматривает заявки и показывает клиентам предложения, менеджер работает с предложениями, маркетолог ведёт кампании. После входа вы увидите разделы своей роли.</p>
         {DEMO && (
           <fieldset className="loan-behaviour">
             <legend className="label">Роль на демо-стенде</legend>
@@ -69,7 +69,7 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
           Войти
         </GatedButton>
         {DEMO && <p className="small muted">
-          Демо-стенд: логины <b>analyst</b>, <b>manager</b>, <b>marketing</b>, пароль <b>alfa-demo</b> (задаются в .env). Предложения клиентам отправляет менеджер. В банке здесь будет единый вход сотрудника (OIDC).
+          Демо-стенд: логины <b>analyst</b>, <b>manager</b>, <b>marketing</b>, пароль <b>alfa-demo</b> (задаются в .env). Предложения клиентам показывают аналитик и менеджер. В банке здесь будет единый вход сотрудника (OIDC).
         </p>}
       </form>
     </main>
