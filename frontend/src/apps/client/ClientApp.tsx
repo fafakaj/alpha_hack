@@ -17,6 +17,7 @@ import { ErrorToast, GiftIcon, NavLabel, ProductsGate } from '../../shared/ui/La
 
 const ApplicationPage = lazy(() => import('./ApplicationPage').then(module => ({ default: module.ApplicationPage })));
 const Applications = lazy(() => import('./Applications').then(module => ({ default: module.Applications })));
+const Collection = lazy(() => import('./Collection'));
 const ClientAgents = lazy(() => import('./ClientAgents').then(module => ({ default: module.ClientAgents })));
 const Apply = lazy(() => import('./Apply').then(module => ({ default: module.Apply })));
 const Home = lazy(() => import('./Home').then(module => ({ default: module.Home })));
@@ -101,6 +102,7 @@ export function ClientApp() {
         <Route path="simulator" element={<Simulator />} />
         <Route path="apply/:productId" element={<Apply />} />
         <Route path="applications" element={<Applications />} />
+        <Route path="collection/:id?" element={<Collection />} />
         <Route path="agents" element={<ClientAgents />} />
         <Route path="applications/:id" element={<ApplicationPage />} />
         <Route path="offers" element={<Offers />} />
