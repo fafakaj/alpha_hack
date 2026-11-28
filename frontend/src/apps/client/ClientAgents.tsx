@@ -21,6 +21,7 @@ interface Mandate {
   rights: string[];
   termDays: number;
   validUntil: string;
+  closedAt?: string;
   renewal?: { id: string; proposedUntil: string };
   agreement?: AgentAgreement;
 }
@@ -125,6 +126,9 @@ export function ClientAgents() {
   const { applications } = useStore();
   const base = '/companies/' + persona.company.inn;
   const mandates = useInbox<Mandate[]>(base + '/mandates');
+  const records = [...new Map(mandates.data?.map(m => [m.id, m])).values()];
+  const current = records.filter(m => m.status === 'ACTIVE' || m.status === 'PENDING');
+  const history = records.filter(m => m.status === 'REVOKED' || m.status === 'EXPIRED');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const awaiting = applications.filter((a) => a.companyInn === persona.company.inn && a.status === 'AWAITING_CLIENT');
@@ -190,7 +194,7 @@ export function ClientAgents() {
         )}
         {!mandates.data && !mandates.error && <SkeletonRows rows={2} label="Загружаем доступы…" />}
         {mandates.data?.length === 0 && <EmptyState compact><p>Запросов доступа пока нет.</p></EmptyState>}
-        {mandates.data?.map((m) => (
+        {current.map((m) => (
           <article key={m.id} className="mandate">
             <div className="mandate-who">
               <span className="mandate-avatar" aria-hidden="true">{initials(m.agentName)}</span>
@@ -214,33 +218,31 @@ export function ClientAgents() {
                 </div>
               </div>
             )}
-            {['ACTIVE', 'PENDING'].includes(m.status) ? (
-              <MandateEditor
-                key={[m.id, m.status, m.rights.join(), m.validUntil].join('|')}
-                mandate={m}
-                base={base}
-                busy={busy}
-                saved={mandates.refresh}
-                revoke={() => void respond(m.id, 'revoke')}
-              />
-            ) : (
-              <dl className="mandate-facts">
-                <div>
-                  <dt>Был до</dt>
-                  <dd>{formatDate(m.validUntil)}</dd>
-                </div>
-                <div>
-                  <dt>Права агента</dt>
-                  <dd className="mandate-rights">
-                    {m.rights.map((r) => (
-                      <span key={r}>{rights[r] ?? r}</span>
-                    ))}
-                  </dd>
-                </div>
-              </dl>
-            )}
+            <MandateEditor
+              key={[m.id, m.status, m.rights.join(), m.validUntil].join('|')}
+              mandate={m}
+              base={base}
+              busy={busy}
+              saved={mandates.refresh}
+              revoke={() => void respond(m.id, 'revoke')}
+            />
           </article>
         ))}
+        {history.length > 0 && (
+          <details className="deal-details">
+            <summary>Отозванные и истёкшие согласия ({history.length})</summary>
+            <ul className="mandate-history">
+              {history.map(m => (
+                <li key={m.id}>
+                  <strong>{m.agentName}</strong> · {m.agentOrganization}
+                  <div>{statuses[m.status]} · {new Date(m.status === 'REVOKED' && m.closedAt ? m.closedAt : m.validUntil).toLocaleDateString('ru-RU')}</div>
+                  <div className="small muted">{m.rights.map(r => rights[r] ?? r).join(', ')}</div>
+                  <AgreementLine agreement={m.agreement} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
       <Notifications base={base} />
     </main>

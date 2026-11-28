@@ -3038,6 +3038,15 @@ body:has(.demo-bar) {
   align-items: center;
   gap: 14px;
 }
+.mandate-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mandate-history > li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
 .mandate-who h3 {
   margin: 0;
   font-size: 17px;
