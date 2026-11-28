@@ -16,6 +16,7 @@ jobs:
     steps:
       - name: Deploy to /opt/app
         run: |
+          sudo chown -R ghrunner:ghrunner /opt/app
           cd /opt/app
           git fetch origin main
           if test -e .git/s3-import-in-progress || git show HEAD:docker-compose.yml | grep -Fx '  postgres:' >/dev/null; then
