@@ -175,7 +175,7 @@ export function EarlyRepayment({ inn, details, onDone }: Props) {
               }
             }, 'Погашение принято', JSON.stringify([inn, loan.id, amount, mode, quote.total, quote.businessDate]))}
           >
-            {quote ? `Погасить ${formatMoney(quote.total)}` : 'Погасить'}
+            {quote ? (quote.full && quote.total === 0 ? 'Закрыть кредит из внесённого вперёд' : `Погасить ${formatMoney(quote.total)}`) : 'Погасить'}
           </GatedButton>
         </>
       )}

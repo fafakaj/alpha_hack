@@ -100,6 +100,12 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
   }, [suggested, touched]);
   const amount = parseMoney(text);
   const problem = paymentProblem(amount, maxPayment);
+  // Кредит без невыданных траншей: потолок платежа — ровно сумма, которая закрывает его сегодня
+  const closes = !loan.revolving && loan.undrawnAmount === 0 && maxPayment > 0;
+  const payAll = () => {
+    setText(String(maxPayment).replace('.', ','));
+    setTouched(true);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -112,7 +118,13 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
   return (
     <form className="card loan-pay" onSubmit={(e) => void submit(e)} noValidate>
       <h3>Внести платёж</h3>
-      <p>{loan.revolving ? 'Платёж погашает задолженность. Лимит действует до конца договора.' : 'Это платёж по графику. Чтобы закрыть кредит сегодня, выберите «Погасить досрочно».'}</p>
+      <p>
+        {loan.revolving
+          ? 'Платёж погашает задолженность. Лимит действует до конца договора.'
+          : closes
+            ? `Это платёж по графику. Внесёте ${formatMoney(maxPayment)} — кредит закроется сегодня, проценты за будущие месяцы не возьмём.`
+            : 'Это платёж по графику. Чтобы закрыть кредит сегодня, выберите «Погасить досрочно».'}
+      </p>
       <div className="row loan-pay-row">
         <label className="loan-field">
           <span className="label">Сумма, ₽</span>
@@ -127,9 +139,14 @@ function PayForm({ inn, details, onPaid }: { inn: string; details: LoanDetailsDt
           />
         </label>
         <GatedButton view="accent" size={48} type="submit" reason={problem} loading={busy}>
-          Внести
+          {closes && amount === maxPayment ? 'Внести и закрыть кредит' : 'Внести'}
         </GatedButton>
       </div>
+      {closes && amount !== maxPayment && (
+        <button type="button" className="link-btn" disabled={busy} onClick={payAll}>
+          Закрыть кредит целиком: {formatMoney(maxPayment)}
+        </button>
+      )}
       <p className="small muted">
         Сначала гасятся просроченные проценты и долг, потом текущий платёж, потом пени. Лишнее полежит авансом до следующей даты.
       </p>

@@ -28,7 +28,7 @@ for (const width of [390, 1440]) {
     if (s.client) await page.addInitScript((value) => localStorage.setItem('alfa-vovremya-session', value), session);
     await page.goto(s.base + (s.login ? '/backoffice' : s.path));
     if (s.login) {
-      await page.locator('form input:not([type=checkbox]):not([type=password])').first().fill(s.login);
+      await page.locator('form input:not([type=checkbox]):not([type=radio]):not([type=password])').first().fill(s.login);
       await page.locator('input[type=password]').fill('alfa-demo');
       await page.locator('form button[type=submit]').click();
       await page.locator('input[type=password]').waitFor({ state: 'detached' });

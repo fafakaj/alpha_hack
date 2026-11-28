@@ -88,6 +88,16 @@ public sealed partial class Loan
 
     // ---------- Досрочное погашение ----------
 
+    /// <summary>Полное досрочное погашение до зачёта аванса: будущий основной долг, проценты за дни и перенесённое новым графиком.</summary>
+    private decimal FullEarlyAmount => FuturePrincipal + AccruedToday + FutureRows().Sum(i => i.AccruedInterest + i.AccruedFee);
+
+    /// <summary>Сколько внести сегодня, чтобы кредит закрылся этим платежом; null — так закрыть нельзя (овердрафт, невыбранные транши, впереди платежей нет).</summary>
+    public decimal? PayoffToday => IsRevolving || Status == LoanStatus.Closed || UndrawnAmount > 0 || FuturePrincipal <= 0 ? null
+        : DueNow + Math.Max(0, FullEarlyAmount - AdvanceBalance);
+
+    /// <summary>Наступившее оплачено, а внесённого вперёд хватает на полное досрочное погашение.</summary>
+    public bool CoveredByAdvance => PayoffToday is not null && DueNow == 0 && AdvanceBalance >= FullEarlyAmount;
+
     /// <summary>Почему досрочно погасить нельзя; null — можно.</summary>
     public string? EarlyRepaymentProblem =>
         Status == LoanStatus.Closed ? "Кредит закрыт"
@@ -105,7 +115,7 @@ public sealed partial class Loan
         var charges = left.Sum(i => i.Interest + i.Fee);
         // Проценты и плата, перенесённые новым графиком: они уже в долге, при полном погашении платятся сразу
         var (foldedInterest, foldedFee) = (left.Sum(i => i.AccruedInterest), left.Sum(i => i.AccruedFee));
-        var full = FuturePrincipal + interest + foldedInterest + foldedFee;
+        var full = FullEarlyAmount;
         var oldPayment = RegularPayment(left);
         if (amount is null || amount >= full)
         {

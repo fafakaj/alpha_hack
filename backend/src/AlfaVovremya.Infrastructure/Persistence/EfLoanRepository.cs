@@ -64,17 +64,25 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
 
     public async Task<IReadOnlyList<LoanRequestRow>> RequestsAsync(CancellationToken ct)
     {
-        var restructurings = await db.Loans.SelectMany(l => l.Restructurings.Where(r => r.Status == RestructuringStatus.Requested || r.Status == RestructuringStatus.AwaitingSecond)
-            .Select(r => new { l.Id, l.Number, l.CompanyInn, r.RequestedAt, r.Reason, r.Status })).AsNoTracking().ToListAsync(ct);
-        var tranches = await db.Loans.SelectMany(l => l.Tranches.Where(t => t.Status == TrancheStatus.Requested)
-            .Select(t => new { l.Id, l.Number, l.CompanyInn, t.RequestedAt, t.No, t.Purpose })).AsNoTracking().ToListAsync(ct);
+        // Вложенные коллекции проецируем списком и разворачиваем в памяти: SelectMany с полями кредита требует SQL APPLY, которого нет в SQLite
+        var restructurings = (await db.Loans.AsNoTracking()
+                .Select(l => new { l.Id, l.Number, l.CompanyInn, Open = l.Restructurings.Where(r => r.Status == RestructuringStatus.Requested || r.Status == RestructuringStatus.AwaitingSecond)
+                    .Select(r => new { r.RequestedAt, r.Reason, r.Status }).ToList() })
+                .ToListAsync(ct))
+            .SelectMany(l => l.Open.Select(r => new { l.Id, l.Number, l.CompanyInn, r.RequestedAt, r.Reason, r.Status })).ToList();
+        var tranches = (await db.Loans.AsNoTracking()
+                .Select(l => new { l.Id, l.Number, l.CompanyInn, Open = l.Tranches.Where(t => t.Status == TrancheStatus.Requested).Select(t => new { t.RequestedAt, t.No, t.Purpose }).ToList() })
+                .ToListAsync(ct))
+            .SelectMany(l => l.Open.Select(t => new { l.Id, l.Number, l.CompanyInn, t.RequestedAt, t.No, t.Purpose })).ToList();
         return [.. restructurings.Select(r => new LoanRequestRow(r.Id, r.Number, r.CompanyInn, r.Status == RestructuringStatus.AwaitingSecond ? "Новый график: нужна вторая подпись" : "Новый график", r.RequestedAt, r.Reason))
             .Concat(tranches.Select(t => new LoanRequestRow(t.Id, t.Number, t.CompanyInn, $"Транш {t.No}", t.RequestedAt ?? default, t.Purpose))).OrderBy(r => r.At)];
     }
 
+    // Окно «30 дней от дня кредита» считаем в памяти: коррелированный фильтр требует SQL APPLY, которого нет в SQLite (состояние в S3)
     public async Task<IReadOnlyList<BucketMigration>> MigrationsAsync(CancellationToken ct) =>
-        await db.Loans.SelectMany(l => l.BucketMoves.Where(m => m.On > l.BusinessDate.AddDays(-30)).Select(m => new { m.From, m.To }))
-            .GroupBy(m => new { m.From, m.To }).Select(g => new BucketMigration(g.Key.From, g.Key.To, g.Count())).ToListAsync(ct);
+        [.. (await db.Loans.AsNoTracking().Select(l => new { l.BusinessDate, Moves = l.BucketMoves.Select(m => new { m.On, m.From, m.To }).ToList() }).ToListAsync(ct))
+            .SelectMany(l => l.Moves.Where(m => m.On > l.BusinessDate.AddDays(-30)))
+            .GroupBy(m => new { m.From, m.To }).Select(g => new BucketMigration(g.Key.From, g.Key.To, g.Count()))];
 
     public async Task<IReadOnlyList<Guid>> OpenIdsAsync(CancellationToken ct) =>
         await db.Loans.OrderBy(l => l.Number).Select(l => l.Id).ToListAsync(ct);

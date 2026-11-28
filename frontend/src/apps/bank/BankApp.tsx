@@ -8,7 +8,7 @@ import { ChartLineAscMIcon } from '@alfalab/icons-glyph/ChartLineAscMIcon';
 import { DocumentsLinesMIcon } from '@alfalab/icons-glyph/DocumentsLinesMIcon';
 import { ShieldIcon } from '../../shared/ui/Icons';
 import { useBankUser, useStore } from '../../shared/state/store';
-import { BankLogin } from '../../shared/ui/BankLogin';
+import { BankLogin, rememberDemoLogin } from '../../shared/ui/BankLogin';
 import { lazy } from 'react';
 import { DemoBar } from '../../shared/ui/DemoBar';
 import { ErrorToast, GiftIcon, NavLabel, ProductsGate } from '../../shared/ui/LayoutParts';
@@ -40,6 +40,12 @@ function BankLayout() {
       : { what: path === '/backoffice' ? 'Очередь заявок' : path.startsWith('/backoffice/loans') ? 'Кредитный портфель' : 'Карточка заявки', who: 'Кредитный аналитик' };
   const position = bank.isUnderwriter ? 'Кредитный аналитик МСБ' : bank.isManager ? 'Менеджер продаж МСБ' : 'Маркетинг МСБ';
   const context: BankOutletContext = { bank };
+  const demo = import.meta.env.VITE_DEMO === 'true';
+  // Демо: сменить роль, не вспоминая логин. На проде роль выдаёт руководитель
+  const signInAs = (login: string) => {
+    rememberDemoLogin(login);
+    bank.logout();
+  };
   return (
     <>
       {import.meta.env.VITE_DEMO === 'true' && <DemoBar bank canControl={bank.isUnderwriter && import.meta.env.VITE_DEMO_CONTROLS === 'true'} />}
@@ -66,7 +72,7 @@ function BankLayout() {
                 <NavLabel full="Портфель" short="Портфель" />
               </NavLink>
             )}
-            {signedIn && (bank.isManager || bank.isMarketing) && (
+            {signedIn && (bank.isManager || bank.isMarketing || demo) && (
               <NavLink to="/backoffice/offers">
                 <GiftIcon />
                 <NavLabel full="Возможности" short="Продажи" />
@@ -94,6 +100,11 @@ function BankLayout() {
                   <small>{position}</small>
                 </span>
               </div>
+              {demo && (
+                <button className="link-btn" style={{ color: 'rgba(255,255,255,.6)' }} onClick={() => signInAs(bank.isUnderwriter ? 'manager' : 'analyst')}>
+                  Сменить роль: {bank.isUnderwriter ? 'менеджер' : 'аналитик'}
+                </button>
+              )}
               <button className="link-btn" style={{ color: 'rgba(255,255,255,.6)' }} onClick={bank.logout}>
                 <ShieldIcon size={16} /> Выйти из бэк-офиса
               </button>
@@ -112,6 +123,11 @@ function BankLayout() {
                 {(bank.isManager || bank.isMarketing) && <Link to="/backoffice/offers" className="link">Возможности</Link>}
                 {!bank.isManager && <Link to="/backoffice/metrics" className="link">Метрики пилота</Link>}
                 {!bank.isManager && <Link to="/backoffice/feed" className="link">Лента клиентов</Link>}
+                {demo && offersScreen && (
+                  <button type="button" className="btn-main" onClick={() => signInAs('manager')}>
+                    Войти как менеджер
+                  </button>
+                )}
               </NoAccess>
             ) : (
               <ProductsGate>
