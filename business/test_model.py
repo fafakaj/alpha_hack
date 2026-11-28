@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 
 from business.finance import AUDIT, project, value
-from business.model import AgentChannel, Assumptions, SCENARIOS, agent_channel, agent_commission, express_unit, npv, simulate
+from business.model import AgentChannel, Assumptions, SCENARIOS, agent_breakeven, agent_channel, agent_commission, express_unit, npv, simulate
 
 
 class AgentModelTests(unittest.TestCase):
@@ -14,6 +14,15 @@ class AgentModelTests(unittest.TestCase):
         self.assertAlmostEqual(second, .05)
         self.assertEqual(first + second, .15)
         self.assertEqual(agent_commission(60), .15)
+
+    def test_breakeven_incrementality_gives_zero_npv(self):
+        base = SCENARIOS["Базовый"]
+        share = agent_breakeven(base)
+        self.assertIsNotNone(share)
+        self.assertGreater(share, AgentChannel().incrementality)  # в базе канал не окупается — порог выше допущения
+        value = npv([r.net for r in agent_channel(base, replace(AgentChannel(), incrementality=share))], base.discount_rate)
+        self.assertAlmostEqual(value, 0, places=6)
+        self.assertIsNone(agent_breakeven(base, AgentChannel(agent_cac=10)))
 
     def test_fee_is_paid_on_all_issues_even_without_incremental_sales(self):
         a = Assumptions(years=1, rollout=(1,))

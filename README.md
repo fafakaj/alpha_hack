@@ -208,7 +208,7 @@ curl -s -o /dev/null -w '%{http_code}\n' $API/agent/applications -H "$AUTH"
 
 ## Бизнес-модель и ML
 
-Бизнес-модель считает `business/model.py`:
+Бизнес-модель считает `business/model.py`. Для `business/` нужен **Python 3.10+**: на 3.9 (системный Python в macOS) падают тесты модели — в них `zip(strict=True)`. Без своего Python можно запустить в контейнере: `docker run --rm -v "$PWD":/w -w /w python:3.12-slim python -m unittest business.test_model`.
 
 ```bash
 python business/model.py
@@ -229,9 +229,9 @@ python ml/train.py
 dotnet test --solution AlfaVovremya.slnx
 ```
 
-Сейчас у бэкенда <!--f:tests-->950<!--/f--> тестов, у фронтенда <!--f:tests_frontend-->109<!--/f--> (`npm test` в `frontend/`).
+Сейчас у бэкенда <!--f:tests-->954<!--/f--> тестов, у фронтенда <!--f:tests_frontend-->109<!--/f--> (`npm test` в `frontend/`).
 
-Сквозные проверки в `tests/e2e` (<!--f:e2e-->112<!--/f--> тестовых функций) создают себе отдельные тестовые компании и не мешают друг другу. Быстрый прогон на запущенном стенде:
+Сквозные проверки в `tests/e2e` (<!--f:e2e-->114<!--/f--> тестовых функций) создают себе отдельные тестовые компании и не мешают друг другу. Быстрый прогон на запущенном стенде:
 
 ```bash
 python -m venv .venv

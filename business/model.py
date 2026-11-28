@@ -377,6 +377,20 @@ def agent_channel(a: Assumptions, channel: AgentChannel = AgentChannel()) -> lis
     return rows
 
 
+def agent_breakeven(a: Assumptions, channel: AgentChannel = AgentChannel()) -> float | None:
+    """Порог окупаемости канала (P7): доля выдач через агента, которых без него не было бы (дополнительность),
+    при которой NPV канала = 0. None — канал не окупается даже при 100% дополнительных выдач."""
+    def value(share: float) -> float:
+        return npv([r.net for r in agent_channel(a, replace(channel, incrementality=share))], a.discount_rate)
+    if value(1.) < 0:
+        return None
+    low, high = 0., 1.
+    for _ in range(60):
+        mid = (low + high) / 2
+        low, high = (mid, high) if value(mid) < 0 else (low, mid)
+    return high
+
+
 def agent_report(a: Assumptions, channel: AgentChannel = AgentChannel()) -> str:
     rows = agent_channel(a, channel)
     applications = sum(r.applications for r in rows)
@@ -397,7 +411,15 @@ def agent_report(a: Assumptions, channel: AgentChannel = AgentChannel()) -> str:
         f"Выдач на активного агента в год: {per(issued, active_years)}; комиссия/выдача: {per(sum(r.commission for r in rows), issued, 1e6)} ₽.",
         f"Вклад до затрат на привлечение агента на одну выдачу: {per(sum(r.contribution for r in rows), issued, 1e6)} ₽.",
         f"NPV канала: {fmt(npv([r.net for r in rows], a.discount_rate), 3)} млн ₽. Окупаемость: {payback}.",
+        breakeven_line(agent_breakeven(a, channel), channel.incrementality),
     ])
+
+
+def breakeven_line(share: float | None, assumed: float) -> str:
+    if share is None:
+        return "Порог окупаемости: канал не окупается даже при 100% дополнительных выдач — нужны другие комиссия или затраты."
+    return (f"Порог окупаемости: канал окупается, если не меньше {fmt(share * 100)}% выдач через агента — дополнительные "
+            f"(клиент не взял бы кредит сам); в расчёте {fmt(assumed * 100, 0)}% [допущение]. Пилот проверяет долю контрольной группой.")
 
 
 def npv(values: list[float], rate: float) -> float:

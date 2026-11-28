@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = ["README.md", "backend/README.md", "frontend/README.md", "ml/README.md", "docs/architecture.md"]
+DOCS = ["README.md", "backend/README.md", "frontend/README.md", "ml/README.md", "docs/architecture.md", "docs/testing.md"]
 MARK = re.compile(r"<!--f:(\w+)-->(.*?)<!--/f-->")
 
 

@@ -393,7 +393,8 @@ COUNTED = re.compile(r"(?<![\w,.–-])(\d{2,})\s+(?:интеграционн\w+|
 # verifies: J6-R2
 def check_numbers(repo: Repo, report: Report):
     """Число тестов, методов, сценариев и таблиц устаревает первым: его ставит scripts/docs_facts.py между метками."""
-    for doc in filter(repo.has, DESCRIBES):
+    # testing.md — только числа: в его разделе результатов они устаревали раньше всего (P12)
+    for doc in filter(repo.has, [*DESCRIBES, "docs/testing.md"]):
         text = re.sub(r"<!--f:\w+-->.*?<!--/f-->", "", repo.read(doc))
         for match in COUNTED.finditer(text):
             report.add("числа", f"{doc}:{line_of(text, match.start())}", f"«{match.group(0)}» вписано руками")
