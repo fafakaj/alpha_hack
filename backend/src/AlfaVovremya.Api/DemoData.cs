@@ -50,12 +50,13 @@ public sealed class DemoData(
 
     public async Task SeedAsync(CancellationToken ct)
     {
-        var anna = Endpoints.Actor("Анна Смирнова");
-        var marina = Endpoints.Actor("Марина Ларина");
-
-        // Агентские договоры демо-агентов: оба — ИП на УСН «Доходы», номер договора клиент видит в своём кабинете
+        // Сначала — агентские договоры демо-агентов: они не зависят от заявок, и сбой следующих шагов
+        // на уже наполненном стенде не должен оставить агентов без договора. Оба — ИП на УСН «Доходы»
         await agreements.EnsureAsync(Sokolova, "АД-2026/014", new DateOnly(2026, 9, 1), "ИП Соколова Ирина Андреевна", "772800000014", "326774600000014", ct);
         await agreements.EnsureAsync(Demin, "АД-2026/027", new DateOnly(2026, 10, 15), "ИП Дёмин Павел Сергеевич", "631500000027", "326631600000027", ct);
+
+        var anna = Endpoints.Actor("Анна Смирнова");
+        var marina = Endpoints.Actor("Марина Ларина");
 
         // Демо-компании дали согласие на мягкий запрос в бюро при регистрации (J1-R7); новые компании решают сами
         await SeedPaidCommissionAsync(anna, ct);
