@@ -8,6 +8,12 @@ const POSES = {
   wait: { src: '/mascot/alfakot-wait.webp', still: '/mascot/alfakot-wait-still.webp', ratio: 253 / 220 },
   /** С мини-клавиатурой: задачи и заявки агента */
   keyboard: { src: '/mascot/alfakot-keyboard.webp', still: '/mascot/alfakot-keyboard-still.png', ratio: 398 / 582 },
+  /** Машет лапкой и думает: разговор с ИИ-ассистентом */
+  think: { src: '/mascot/alfakot-think.webp', still: '/mascot/alfakot-think-still.png', ratio: 440 / 640 },
+  /** С лупой и листком: поиск и проверка заявок */
+  inspect: { src: '/mascot/alfakot-inspect.webp', still: '/mascot/alfakot-inspect-still.png', ratio: 624 / 638 },
+  /** Раскрывает лапки: загрузка */
+  open: { src: '/mascot/alfakot-open.webp', still: '/mascot/alfakot-open-still.png', ratio: 582 / 618 },
 } as const;
 
 /** Декоративный маскот: смысл всегда есть в тексте рядом, поэтому скринридер его не читает */

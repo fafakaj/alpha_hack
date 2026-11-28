@@ -166,7 +166,7 @@ export function AiAgent() {
           <div className="ai-agent-log" ref={listRef} role="log" aria-live="polite" aria-relevant="additions">
             {messages.length === 0 && (
               <div className="ai-agent-hello">
-                <Mascot pose="hello" height={120} />
+                <Mascot pose="think" height={120} />
                 <p>
                   Расскажите, сколько и на что нужно. Если счёт компании в другом банке — приложите выписку (1С .txt или CSV): я прочитаю обороты и
                   посчитаю, какую долю поступлений займёт платёж.
@@ -196,7 +196,7 @@ export function AiAgent() {
             {sent && <Relay app={draft!} />}
             {busy && (
               <div className="bubble from-assistant typing">
-                <Mascot pose="wait" height={72} className="typing-cat" />
+                <Mascot pose="think" height={72} className="typing-cat" />
                 <StepProgress quiet cat={false} title="Ход работы" steps={['Читаю сообщение', 'Проверяю досье', 'Считаю условия']} active={step} />
               </div>
             )}

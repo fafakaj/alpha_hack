@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import '../../mascot.css';
 import '../../loading.css';
+import { Mascot } from './Mascot';
 
 const PHRASES = ['Считаю лапками…', 'Сверяю остатки…', 'Почти вовремя…'];
 /** Короткая загрузка не мигает котом: показываем его, только если ждём дольше */
@@ -26,10 +27,7 @@ export function MascotLoader({ title }: { title: string }) {
     <div className={`mascot-loader ${shown ? 'shown' : ''}`} role="status">
       <span className="ml-stage" aria-hidden="true">
         <span className="ml-ring" />
-        <picture className="mascot">
-          <source media="(prefers-reduced-motion: reduce)" srcSet="/mascot/alfakot.webp" />
-          <img src="/mascot/alfakot-wave.webp" alt="" width={152} height={200} draggable={false} />
-        </picture>
+        <Mascot pose="open" height={200} />
         <span className="ml-shadow" />
       </span>
       <span className="ml-text">

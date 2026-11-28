@@ -1486,6 +1486,31 @@ body {
   gap: 20px;
   align-items: start;
 }
+.calc-head {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.calc-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.calc-head-cat {
+  flex: none;
+  margin-right: 16px;
+}
+@media (max-width: 600px) {
+  .calc-head {
+    gap: 12px;
+  }
+  .calc-head-cat {
+    margin-right: 0;
+  }
+  .calc-head-cat img {
+    width: 48px;
+    height: auto;
+  }
+}
 .calc-form {
   display: grid;
   gap: 28px;

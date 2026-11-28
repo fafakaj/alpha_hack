@@ -23,13 +23,13 @@ export function ProgressBar({ value, label, className = '' }: { value?: number; 
   );
 }
 
-/** Ожидание внутри карточки: маленький кот со стрелкой секундомера, подпись и бегущая полоса */
+/** Ожидание внутри карточки: маленький кот раскрывает лапки, подпись и бегущая полоса */
 export function InlineLoader({ title, cat = true, className = '' }: { title: string; cat?: boolean; className?: string }) {
   return (
     <div className={`inline-loader ${className}`}>
       {cat && (
         <span className="il-cat" aria-hidden="true">
-          <img src="/mascot/alfakot-wait-still.webp" alt="" width={64} height={56} draggable={false} />
+          <Mascot pose="open" height={56} />
         </span>
       )}
       <span className="il-body">
@@ -85,7 +85,7 @@ export function useTickingStep(total: number, everyMs = 1400, active = true) {
 }
 
 /**
- * Долгий процесс по этапам: кот в позе «жду», список этапов с галочками и общая полоса.
+ * Долгий процесс по этапам: кот раскрывает лапки, список этапов с галочками и общая полоса.
  * active — индекс текущего этапа; всё, что до него, отмечено сделанным. done — все этапы пройдены.
  */
 export function StepProgress({ title, steps, active = 0, states, done = false, cat = true, quiet = false, className = '' }: {
@@ -107,7 +107,7 @@ export function StepProgress({ title, steps, active = 0, states, done = false, c
   const now = steps.find((_, i) => stateOf(i) === 'run');
   return (
     <div className={`step-progress ${done ? 'done' : ''} ${className}`}>
-      {cat && <Mascot pose="wait" height={74} className="sp-cat" />}
+      {cat && <Mascot pose="open" height={74} className="sp-cat" />}
       <div className="sp-body">
         <b className="sp-title" role={quiet ? undefined : 'status'}>
           {title}

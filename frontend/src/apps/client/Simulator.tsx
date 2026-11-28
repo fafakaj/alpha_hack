@@ -25,6 +25,7 @@ import { useBankCashflow, usePersona } from '../../shared/state/usePersona';
 import { useSimulation } from '../../shared/state/useSimulation';
 import { TrancheAdviceCard, canSplit, useTrancheAdvice } from '../../shared/ui/TrancheAdvisor';
 import { InlineLoader } from '../../shared/ui/Loading';
+import { Mascot } from '../../shared/ui/Mascot';
 
 const SHORT_NAME: Record<ProductId, string> = {
   overdraft: 'Овердрафт',
@@ -130,11 +131,14 @@ export function Simulator() {
 
   return (
     <main className="page calc-page">
-      <div className="page-head">
-        <Typography.Title tag="h1" view="medium">
-          Кредитный калькулятор
-        </Typography.Title>
-        <p>Предварительное решение считает тот же движок банка, что и настоящую заявку. Кредитная история от расчёта не меняется.</p>
+      <div className="page-head calc-head">
+        <div>
+          <Typography.Title tag="h1" view="medium">
+            Кредитный калькулятор
+          </Typography.Title>
+          <p>Предварительное решение считает тот же движок банка, что и настоящую заявку. Кредитная история от расчёта не меняется.</p>
+        </div>
+        <Mascot pose="keyboard" height={110} className="calc-head-cat" />
       </div>
 
       <div className="calc">

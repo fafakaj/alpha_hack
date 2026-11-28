@@ -28,7 +28,7 @@ export function Applications() {
       </div>
       {active.length === 0 ? (
         <div className="card apps-empty">
-          <Mascot pose="hello" height={130} />
+          <Mascot pose="inspect" height={130} />
           <p className="muted">{archived.length ? 'Активных заявок нет.' : 'Заявок пока нет. Подберём кредит под задачу бизнеса — это займёт пару минут.'}</p>
           <Button view="accent" size={48} onClick={() => navigate('/app/products')}>
             Подобрать кредит
