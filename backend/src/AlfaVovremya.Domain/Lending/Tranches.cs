@@ -276,17 +276,17 @@ public sealed partial class Loan
     public IReadOnlyList<TrancheCheck> CheckTranche(int no, TrancheFacts facts)
     {
         var tranche = FindTranche(no);
-        var previous = _tranches.Where(t => t.No < no && t.Status == TrancheStatus.Disbursed).MaxBy(t => t.No)!;
+        var previous = _tranches.Where(t => t.No < no && t.Status == TrancheStatus.Disbursed).MaxBy(t => t.No);
         var notReached = _tranches.FirstOrDefault(t => t.No < no && t.IsOpen);
-        var proof = _trancheDocuments.Any(d => d.TrancheNo == previous.No && d.Kind == TrancheDocumentKind.UsageProof);
+        var proof = previous is null || _trancheDocuments.Any(d => d.TrancheNo == previous.No && d.Kind == TrancheDocumentKind.UsageProof);
         var basis = _trancheDocuments.Any(d => d.TrancheNo == no && d.Kind == TrancheDocumentKind.Basis);
         var other = _tranches.FirstOrDefault(t => t.No != no && t.Status is TrancheStatus.Requested or TrancheStatus.Approved);
-        var total = PrincipalOutstanding + tranche.Amount;
+        var total = PrincipalOutstanding + (tranche.Status == TrancheStatus.Disbursed ? 0m : tranche.Amount);
         return
         [
             new("NO_OVERDUE", DaysPastDue == 0 && PenaltyDue == 0 && Status is not LoanStatus.Default, DaysPastDue == 0 && PenaltyDue == 0 ? "Просрочки нет" : "Погасите просрочку и пени"),
             new("ORDER", notReached is null, notReached is null ? "Предыдущие транши выданы" : $"Сначала транш {notReached.No}"),
-            new("PREVIOUS_PROVEN", proof, proof ? $"Траты транша {previous.No} подтверждены" : $"Загрузите документ о тратах транша {previous.No}"),
+            new("PREVIOUS_PROVEN", proof, previous is null ? "Нет предыдущих выдач" : proof ? $"Траты транша {previous.No} подтверждены" : $"Загрузите документ о тратах транша {previous.No}"),
             new("BASIS", basis, basis ? "Основание приложено" : $"Приложите документ: {(tranche.Document.Length > 0 ? tranche.Document : "договор или счёт")}"),
             new("STOP_FACTORS", facts.StopFactors.Count == 0, facts.StopFactors.Count == 0 ? "Стоп-факторов нет" : facts.StopFactors[0]),
             new("LIMIT", total <= facts.Limit, total <= facts.Limit ? "Лимит на клиента позволяет" : $"С этим траншем долг — {total:N0} ₽, лимит сейчас — {facts.Limit:N0} ₽"),

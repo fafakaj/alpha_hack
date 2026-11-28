@@ -221,7 +221,7 @@ public sealed partial class Loan
     public decimal DueNow => CurrentSchedule.Where(i => i.IsDue(BusinessDate)).Sum(i => i.Left) + (OverdraftOverdueSince is null ? 0 : OverdraftDebt) + PenaltyDue;
 
     /// <summary>Больше этого платить нечего: весь график с процентами, занятое по овердрафту и пени за вычетом аванса.</summary>
-    public decimal MaxPayment => CurrentSchedule.Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance;
+    public decimal MaxPayment => Math.Max(0m, CurrentSchedule.Sum(i => i.Left) + OverdraftDebt + PenaltyDue - AdvanceBalance);
 
     /// <summary>Кредит по выданной заявке; null — заявка не выдана или без оферты.</summary>
     public static Loan? For(LoanApplication application, DateTimeOffset now)
@@ -304,7 +304,7 @@ public sealed partial class Loan
     public LoanOperation Pay(decimal amount, LoanActor actor, DateTimeOffset now, string? idempotencyKey = null)
     {
         if (idempotencyKey is not null && _operations.FirstOrDefault(o => o.IdempotencyKey == idempotencyKey) is { } done)
-            return done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для платежа на другую сумму");
+            return done.Kind == LoanOperationKind.Payment && done.Amount == amount ? done : throw new DomainException("Этот ключ уже использован для другой операции или суммы");
         if (Status == LoanStatus.Closed) throw new DomainException("Кредит закрыт, платить нечего");
         if (amount <= 0 || amount != LendingPolicy.Round(amount)) throw new DomainException("Сумма платежа — больше нуля и с точностью до копейки");
         if (amount > MaxPayment) throw new DomainException($"Платёж больше всего долга с процентами по графику: можно внести до {MaxPayment:N2} ₽");
@@ -371,6 +371,12 @@ public sealed partial class Loan
         // Обратный порядок: выданного не больше одобренного, график покрывает весь долг
         if (!IsRevolving && Status != LoanStatus.Closed)
             Check("график", PrincipalOutstanding, CurrentSchedule.Sum(i => i.Principal - i.PaidPrincipal));
+        if (!IsRevolving)
+        {
+            Check("проценты графика", InterestDue, CurrentSchedule.Sum(i => i.IsDue(BusinessDate) ? i.Interest - i.PaidInterest : i.AccruedInterest));
+            Check("плата графика", FeeDue, CurrentSchedule.Sum(i => i.IsDue(BusinessDate) ? i.Fee - i.PaidFee : i.AccruedFee));
+        }
+        if (Status == LoanStatus.Closed) Check("аванс закрытого кредита", AdvanceBalance, 0m);
         return problems;
     }
 
@@ -432,7 +438,7 @@ public sealed partial class Loan
         // Овердрафт закрывается не раньше срока лимита: плата внесена, но лимитом ещё можно пользоваться.
         // Кредит с невыбранными траншами тоже ещё нужен
         var termOver = !IsRevolving || BusinessDate >= TermEnd;
-        if (termOver && UndrawnAmount == 0 && PenaltyDue == 0 && PrincipalOutstanding == 0 && (!IsRevolving || InterestDue == 0) && CurrentSchedule.All(i => i.IsPaid))
+        if (termOver && UndrawnAmount == 0 && PenaltyDue == 0 && PrincipalOutstanding == 0 && InterestDue == 0 && FeeDue == 0 && AdvanceBalance == 0 && CurrentSchedule.All(i => i.IsPaid))
         {
             MoveTo(LoanStatus.Closed);
             ClosedOn = BusinessDate;

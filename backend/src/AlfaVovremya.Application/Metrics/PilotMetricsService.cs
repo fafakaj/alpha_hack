@@ -1,5 +1,6 @@
 using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Feed;
+using AlfaVovremya.Application.Lending;
 using AlfaVovremya.Domain.Applications;
 using AlfaVovremya.Domain.Cashflow;
 using AlfaVovremya.Domain.Common;
@@ -127,6 +128,7 @@ public sealed class PilotMetricsService(
     ILoanApplicationRepository applications,
     IFeedRepository feed,
     TimeProvider clock,
+    ILoanRepository loans,
     IBorrowerDataGateway? gateway = null,
     CashflowForecaster? forecaster = null,
     RadarControlGroup? control = null,
@@ -164,6 +166,9 @@ public sealed class PilotMetricsService(
     public async Task<PilotMetrics> CollectAsync(CancellationToken ct)
     {
         var apps = await applications.ListAsync(null, MaxApplications, ct);
+        var agentApps = await applications.ListAgentChannelAsync(MaxApplications, ct);
+        var issuedIds = apps.Concat(agentApps).Where(a => a.Status == ApplicationStatus.Disbursed).Select(a => a.Id).Distinct().ToArray();
+        var disbursements = await loans.DisbursementsAsync(issuedIds, ct);
         var events = await feed.ListEventsAsync(ct);
         var cards = (await feed.ListCardsAsync(ct)).ToDictionary(c => c.Id, c => c.Title);
         var now = clock.GetUtcNow();
@@ -176,9 +181,9 @@ public sealed class PilotMetricsService(
             RejectionReasons(apps),
             Attention(apps, now),
             Stability(apps, now, ScorecardModel.Embedded),
-            Money(apps, await OverdraftForecastsAsync(apps, ct)),
+            Money(apps, await OverdraftForecastsAsync(apps, ct), disbursements),
             ControlGroupOf(apps, events, control?.Percent ?? RadarControlGroup.DefaultPercent),
-            AgentChannelMetrics.Of(await applications.ListAgentChannelAsync(MaxApplications, ct), agents is null ? [] : await agents.ListCommissionsAsync(null, ct)),
+            AgentChannelMetrics.Of(agentApps, agents is null ? [] : await agents.ListCommissionsAsync(null, ct), disbursements),
             TrancheAdviceOf(events, apps.Select(a => a.TrancheAdvice).OfType<TrancheAdviceRecord>()));
     }
 
@@ -190,7 +195,7 @@ public sealed class PilotMetricsService(
 
     private static bool Approved(LoanApplication a) => a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer);
 
-    public static MoneyStats Money(IReadOnlyList<LoanApplication> apps, IReadOnlyList<(decimal Limit, CashflowForecast Forecast)> overdrafts)
+    public static MoneyStats Money(IReadOnlyList<LoanApplication> apps, IReadOnlyList<(decimal Limit, CashflowForecast Forecast)> overdrafts, IReadOnlyDictionary<Guid, decimal> disbursements)
     {
         var approved = apps.Where(a => Approved(a) && a.Decision?.Offer is not null).ToList();
         var rates = new[] { ApplicationSource.Radar, ApplicationSource.Manual, ApplicationSource.Simulator }.Select(source =>
@@ -201,7 +206,7 @@ public sealed class PilotMetricsService(
         }).ToList();
         return new MoneyStats(
             approved.Sum(a => a.Decision!.Offer!.Amount),
-            approved.Where(a => a.Status == ApplicationStatus.Disbursed).Sum(a => a.Decision!.Offer!.Amount),
+            approved.Where(a => a.Status == ApplicationStatus.Disbursed).Sum(a => disbursements.GetValueOrDefault(a.Id)),
             rates,
             Usage(overdrafts));
     }

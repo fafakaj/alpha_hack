@@ -123,7 +123,7 @@ def project(a: Assumptions, f: Fixes = Fixes()) -> list[Year]:
     if f.runoff:
         # Экспресс: остаток срока выданных когорт; овердрафты: вторые полгода лимитов последнего года
         limit_tail = new * a.radar_incrementality * (0.5 if f.half_year else 0.0)
-        for step in (1, 2):
+        for step in range(1, len(weights)):
             r = Year(tax_rate=a.profit_tax)
             alive = sum(c * w for c, w in zip(reversed([*cohorts, *[0.0] * step]), weights))
             parts = [(alive, ex, ex_bal)]

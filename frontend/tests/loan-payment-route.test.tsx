@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { usePolled } from '../src/shared/ui/LoanBits';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LoanPage } from '../src/apps/client/LoanPage';
@@ -10,6 +11,16 @@ import * as persona from '../src/shared/state/usePersona';
 import { details } from './loan-example';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('ответ операции по предыдущему кредиту не меняет текущую карточку', async () => {
+  const { result, rerender } = renderHook(({ id }) => usePolled(id, async () => id), { initialProps: { id: 'A' } });
+  await waitFor(() => expect(result.current.data).toBe('A'));
+  const completeA = result.current.set;
+  rerender({ id: 'B' });
+  await waitFor(() => expect(result.current.data).toBe('B'));
+  act(() => completeA('A'));
+  expect(result.current.data).toBe('B');
+});
 
 it('J3-R11. Форма платежа на HTTP открывается и повторяет платёж с тем же ключом', async () => {
   const getRandomValues = crypto.getRandomValues.bind(crypto);

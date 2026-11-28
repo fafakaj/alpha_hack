@@ -51,6 +51,28 @@ def send_checked(agent, draft, path):
 
 
 # verifies: J8-R1
+@pytest.mark.browser
+def test_unsaved_draft_survives_failed_portfolio_poll(page, agent, coffee, mandate):
+    coffee.post(mandate + "/confirm")
+    page.goto(WEB + "/agent/")
+    page.evaluate("t => sessionStorage.setItem('alfa-vovremya-agent-token', t)", agent.token)
+    page.clock.install()
+    page.goto(f"{WEB}/agent/clients/{coffee.inn}/new")
+    purpose = page.get_by_label("Цель кредита")
+    amount = page.get_by_label("Сумма, ₽", exact=True)
+    purpose.fill("Холодильное оборудование")
+    amount.fill("675000")
+    page.route("**/api/v1/agent/me", lambda route: route.abort("failed"), times=1)
+    page.clock.fast_forward(30_100)
+    retry = page.get_by_role("button", name="Повторить", exact=True)
+    expect(retry).to_be_visible()
+    expect(amount).to_have_value("675000")
+    retry.click()
+    expect(retry).to_have_count(0)
+    expect(purpose).to_have_value("Холодильное оборудование")
+    expect(amount).to_have_value("675000")
+
+
 def test_agent_logs_in_and_reads_own_profile(agent):
     assert agent.get("/agent/me")["id"]
 

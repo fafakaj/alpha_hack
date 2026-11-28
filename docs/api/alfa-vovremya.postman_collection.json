@@ -5836,6 +5836,31 @@
               }
             }
           ]
+        },
+        {
+          "name": "Включённые возможности кабинета клиента",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenCoffee}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/companies/{{innCoffee}}/capabilities",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Ответ понятный, не 5xx', () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

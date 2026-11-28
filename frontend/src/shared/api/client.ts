@@ -656,6 +656,7 @@ export const api = {
   },
 
   /** Демо-выписка «из другого банка» (1CClientBankExchange, Windows-1251) — байты как есть */
+  clientCapabilities: (inn: string) => request<{ demoStatement: boolean }>('GET', `/companies/${inn}/capabilities`),
   demoStatement: (inn: string) => requestBlob(`/companies/${inn}/demo-statement`),
 
   acceptOffer: async (inn: string, id: string) => toApplication(await request<ApplicationDto>('POST', `/companies/${inn}/applications/${id}/offer/accept`)),

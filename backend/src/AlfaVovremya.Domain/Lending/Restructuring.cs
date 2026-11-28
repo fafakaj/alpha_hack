@@ -155,7 +155,7 @@ public sealed partial class Loan
         var overdue = CurrentSchedule.Where(i => i.IsDue(BusinessDate) && !i.IsPaid).ToList();
         var rows = FutureRows();
         return Tail(FuturePrincipal + overdue.Sum(i => i.Principal - i.PaidPrincipal), rows[0].No, rows[^1].No + extend, BusinessDate, AccruedToday, grace,
-            accruedInterest: overdue.Sum(i => i.Interest - i.PaidInterest), accruedFee: overdue.Sum(i => i.Fee - i.PaidFee));
+            accruedInterest: InterestDue, accruedFee: FeeDue);
     }
 
     private List<LoanScheduleItem> FutureRows() => CurrentSchedule.Where(i => !i.IsDue(BusinessDate)).ToList();

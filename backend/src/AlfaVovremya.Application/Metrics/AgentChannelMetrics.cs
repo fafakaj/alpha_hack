@@ -33,7 +33,7 @@ public sealed record AgentChannelStats(AgentStats Total, IReadOnlyList<AgentStat
 
 public static class AgentChannelMetrics
 {
-    public static AgentChannelStats Of(IReadOnlyList<LoanApplication> applications, IReadOnlyList<AgentCommission> commissions)
+    public static AgentChannelStats Of(IReadOnlyList<LoanApplication> applications, IReadOnlyList<AgentCommission> commissions, IReadOnlyDictionary<Guid, decimal> disbursements)
     {
         var sent = applications.Where(a => a.Channel == ApplicationChannel.Agent && a.VisibleToClient).ToList();
         var agents = sent
@@ -41,15 +41,15 @@ public static class AgentChannelMetrics
             .Select(g =>
             {
                 var last = g.MaxBy(a => a.CreatedAt)!;
-                return Stats(g.Key, last.AgentName!, last.AgentOrganization!, g.ToList(), commissions.Where(c => c.AgentId == g.Key));
+                return Stats(g.Key, last.AgentName!, last.AgentOrganization!, g.ToList(), commissions.Where(c => c.AgentId == g.Key), disbursements);
             })
             .OrderByDescending(a => a.Confirmed)
             .ThenBy(a => a.Agent, StringComparer.Ordinal)
             .ToList();
-        return new AgentChannelStats(Stats("", "Все агенты", "", sent, commissions), agents);
+        return new AgentChannelStats(Stats("", "Все агенты", "", sent, commissions, disbursements), agents);
     }
 
-    private static AgentStats Stats(string id, string name, string organization, IReadOnlyList<LoanApplication> sent, IEnumerable<AgentCommission> commissions)
+    private static AgentStats Stats(string id, string name, string organization, IReadOnlyList<LoanApplication> sent, IEnumerable<AgentCommission> commissions, IReadOnlyDictionary<Guid, decimal> disbursements)
     {
         var confirmed = sent.Where(a => a.SubmittedAt is not null).ToList();
         var returned = sent.Count(a => a.History.Any(h => h is { From: ApplicationStatus.AwaitingClient, To: ApplicationStatus.Draft, Role: ActorRole.Client }));
@@ -68,7 +68,7 @@ public static class AgentChannelMetrics
             decided.Count(a => a.History.Any(h => h.To is ApplicationStatus.Approved or ApplicationStatus.CounterOffer)),
             rejected,
             disbursed.Count,
-            disbursed.Sum(a => a.Decision?.Offer?.Amount ?? 0),
+            disbursed.Sum(a => disbursements.GetValueOrDefault(a.Id)),
             commissions.Sum(c => c.Amount),
             PilotMetricsService.Share(confirmed.Count, sent.Count),
             PilotMetricsService.Share(returned, sent.Count),

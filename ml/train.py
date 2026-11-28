@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
-from scipy.stats import binomtest, chi2
+from scipy.stats import binomtest, chi2, ks_2samp
 from sklearn.metrics import roc_auc_score
 
 from binning import FeatureBinning, fit_feature
@@ -66,11 +66,8 @@ def gini(y, p) -> float:
 
 
 def ks(y, p) -> float:
-    order = np.argsort(p)
-    y = np.asarray(y)[order]
-    cum_bad = np.cumsum(y) / y.sum()
-    cum_good = np.cumsum(1 - y) / (1 - y).sum()
-    return float(np.max(np.abs(cum_bad - cum_good)))
+    y, p = np.asarray(y), np.asarray(p)
+    return float(ks_2samp(p[y == 1], p[y == 0]).statistic)
 
 
 def psi(expected: np.ndarray, actual: np.ndarray, buckets: int = 10) -> float:

@@ -186,6 +186,11 @@ public sealed class InMemoryLoanRepository : ILoanRepository
 {
     private readonly List<Loan> _items = [];
 
+    public Task<IReadOnlyDictionary<Guid, decimal>> DisbursementsAsync(Guid[] applicationIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, decimal>>(_items.Where(l => applicationIds.Contains(l.ApplicationId))
+            .ToDictionary(l => l.ApplicationId, l => l.Operations
+                .Where(o => o.Kind is LoanOperationKind.Disbursement or LoanOperationKind.Draw).Sum(o => o.Amount)));
+
     public void Issue(LoanApplication application, DateTimeOffset at)
     {
         if (_items.All(l => l.ApplicationId != application.Id) && Loan.For(application, at) is { } loan) _items.Add(loan);

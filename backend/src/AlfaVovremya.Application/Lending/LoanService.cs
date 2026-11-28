@@ -14,6 +14,7 @@ public interface ILoanRepository
 {
     Task<Loan?> FindAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<Loan>> ListByCompanyAsync(string companyInn, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, decimal>> DisbursementsAsync(Guid[] applicationIds, CancellationToken ct);
 
     /// <summary>Строки портфеля: сначала с самой долгой просрочкой. Без графиков и операций — их здесь не показывают.</summary>
     Task<IReadOnlyList<LoanRow>> ListAsync(LoanStatus? status, DelayBucket? delay, SignalCode? signal, int limit, CancellationToken ct);

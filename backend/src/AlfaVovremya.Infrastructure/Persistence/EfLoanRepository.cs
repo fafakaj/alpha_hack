@@ -46,6 +46,13 @@ public sealed class EfLoanRepository(AppDbContext db) : ILoanRepository
                 g.Sum(x => x.Loan.Product == ProductCode.Overdraft ? x.Loan.ApprovedAmount : 0)))
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> DisbursementsAsync(Guid[] applicationIds, CancellationToken ct) =>
+        await db.Loans.Where(l => applicationIds.Contains(l.ApplicationId))
+            .Select(l => new { l.ApplicationId, Volume = l.Operations
+                .Where(o => o.Kind == LoanOperationKind.Disbursement || o.Kind == LoanOperationKind.Draw)
+                .Sum(o => o.Amount) })
+            .ToDictionaryAsync(l => l.ApplicationId, l => l.Volume, ct);
+
     private sealed class Bucketed
     {
         public required Loan Loan { get; init; }

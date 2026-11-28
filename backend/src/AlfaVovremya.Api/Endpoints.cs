@@ -188,6 +188,11 @@ public static class Endpoints
             .RequiresClient()
             .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
 
+        companies.MapGet("/{inn}/capabilities", (IConfiguration config) => new ClientCapabilitiesDto(config.GetValue("Demo:AllowStatement", false)))
+            .RequiresClient()
+            .RequireRateLimiting("client")
+            .WithSummary("Включённые возможности кабинета клиента");
+
         companies.MapGet("/{inn}/demo-statement", async (string inn, IBorrowerDataGateway gateway, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
             {
                 // Синтетическая выписка «из банк-клиента другого банка»: на стенде предпринимателю негде её скачать.

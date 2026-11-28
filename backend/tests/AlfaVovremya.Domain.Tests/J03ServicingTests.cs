@@ -29,6 +29,60 @@ public class J03ServicingTests
 
     internal static void Run(Loan loan, int days) => RunTo(loan, loan.BusinessDate.AddDays(days));
 
+    [Fact]
+    public void Early_repayment_preserves_cash_when_the_advance_exceeds_the_new_schedule()
+    {
+        var loan = Open();
+        var paid = loan.Pay(1_200_100m, Client, Now);
+        var mode = EarlyRepaymentMode.ShorterTerm;
+        var count = loan.Operations.Count;
+        Assert.Throws<DomainException>(() => loan.RepayEarly(null, mode, 0m, Client, Now));
+        Assert.Throws<DomainException>(() => loan.QuoteEarlyRepayment(1_100_000m, mode));
+        Assert.Equal(count, loan.Operations.Count);
+        Assert.Equal(LoanStatus.Active, loan.Status);
+        Assert.Equal(1_200_100m, loan.AdvanceBalance);
+        Consistent(loan);
+        loan.Reverse(paid.Id, "Возврат исходного платежа", Analyst, Now);
+        loan.RepayEarly(null, mode, 1_200_000m, Client, Now);
+        Assert.Equal(LoanStatus.Closed, loan.Status);
+        Assert.Equal(0m, loan.AdvanceBalance);
+    }
+
+    [Fact]
+    public void Repeated_restructuring_keeps_previously_carried_interest()
+    {
+        var loan = Open();
+        RunTo(loan, loan.NextPayment!.DueOn);
+        Approve(loan, 2, 6);
+        Approve(loan, 2, 6);
+        Assert.Equal(24_000m, loan.InterestDue);
+        Assert.Equal(24_000m, loan.CurrentSchedule.Where(i => !i.IsPaid).Sum(i => i.AccruedInterest));
+        Consistent(loan);
+    }
+
+    [Fact]
+    public void Partial_repayment_cannot_leave_a_schedule_with_only_carried_charges()
+    {
+        var loan = Open();
+        RunTo(loan, loan.NextPayment!.DueOn);
+        Approve(loan, 2, 6);
+        Assert.Throws<DomainException>(() => loan.QuoteEarlyRepayment(loan.PrincipalOutstanding + loan.AccruedToday, EarlyRepaymentMode.ShorterTerm));
+        Assert.True(loan.QuoteEarlyRepayment(null, EarlyRepaymentMode.ShorterTerm).Full);
+    }
+
+    [Fact]
+    public void Draw_and_payment_cannot_share_an_idempotency_key()
+    {
+        var loan = Overdraft();
+        var first = loan.Draw(1000, Client, Now, "k");
+        Assert.Same(first, loan.Draw(1000, Client, Now, "k"));
+        Assert.Throws<DomainException>(() => loan.Pay(1000, Client, Now, "k"));
+        Assert.Equal(1000m, loan.PrincipalOutstanding);
+        loan.Pay(1000, Client, Now, "payment");
+        Assert.Throws<DomainException>(() => loan.Draw(1000, Client, Now, "payment"));
+        Consistent(loan);
+    }
+
     internal static void PayDue(Loan loan)
     {
         if (loan.DueNow > 0) loan.Pay(loan.DueNow, Client, Now);

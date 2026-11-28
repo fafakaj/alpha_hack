@@ -1,0 +1,52 @@
+name: Проверка перед выпуском
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/prod-readiness-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: python -m unittest scripts.test_release_config
+      - name: Правила оповещения
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules deploy/obs/api-down.test.yml
+      - name: Установка, обновление и восстановление
+        run: bash deploy/verify-release.sh
+
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        replicas: ['1+1', '1+2', '2+2']
+    steps:
+      - uses: actions/checkout@v7
+      - name: Подготовить выделенный стенд для нагрузки
+        run: |
+          python scripts/load_test.py seed --count 1000
+          cp .env.example "$RUNNER_TEMP/load.env"
+          docker compose --env-file "$RUNNER_TEMP/load.env" -p loadtest -f docker-compose.yml -f scripts/load/compose.load.yml build
+      - name: По три прогона на 200 и 1000 компаний
+        env:
+          REPLICAS: ${{ matrix.replicas }}
+          RATE_LOGIN: '3000'
+        run: python scripts/load/matrix.py --replicas "$REPLICAS" --project loadtest --env-file "$RUNNER_TEMP/load.env" --out "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: load-${{ matrix.replicas }}
+          path: ${{ runner.temp }}/results

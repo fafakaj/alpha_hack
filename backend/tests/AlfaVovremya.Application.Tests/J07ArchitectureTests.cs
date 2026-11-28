@@ -19,7 +19,7 @@ public class J07ArchitectureTests
         ["DraftChecks"] = ["ILoanApplicationRepository", "IAgentRepository", "ILoanRepository", "IOfferRepository"], // гейты только читают
         ["Feed"] = ["ILoanApplicationRepository", "ILoanRepository"],
         ["Lending"] = ["ILoanApplicationRepository", "IDocumentStore", "IOfferRepository"], // заявка кредита и повод пересчитать предложения
-        ["Metrics"] = ["ILoanApplicationRepository", "IAgentRepository", "IFeedRepository"],
+        ["Metrics"] = ["ILoanApplicationRepository", "IAgentRepository", "IFeedRepository", "ILoanRepository"],
         ["Offers"] = ["ILoanApplicationRepository", "ILoanRepository", "IAgentRepository"],
         ["Pipeline"] = ["ILoanApplicationRepository", "ILoanRepository"],
         ["Recommendations"] = ["ILoanApplicationRepository", "ILoanRepository"],

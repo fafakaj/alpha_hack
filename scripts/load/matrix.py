@@ -42,11 +42,13 @@ def main():
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--parallel", type=int, default=20)
+    parser.add_argument("--replicas", choices=["1+1", "1+2", "2+2"], help="одна топология для отдельного раннера")
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     compose = ["docker", "compose", "--env-file", str(args.env_file.resolve()), "-p", args.project, *CONFIG]
     runs = []
-    for clients, workers in [(1, 1), (1, 2), (2, 2)]:
+    topologies = [tuple(map(int, args.replicas.split("+")))] if args.replicas else [(1, 1), (1, 2), (2, 2)]
+    for clients, workers in topologies:
         subprocess.run([*compose, "up", "-d", "--no-build", "--wait", "--scale", f"api-client={clients}",
                         "--scale", f"worker={workers}", "gateway-public", "gateway-bank", "worker", "jobs"], cwd=ROOT, check=True)
         ports = [output([*compose, "port", name, "8080"]) for name in ("gateway-public", "gateway-bank")]

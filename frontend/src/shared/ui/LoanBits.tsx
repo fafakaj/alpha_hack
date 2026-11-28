@@ -54,7 +54,9 @@ export function usePolled<T>(key: string, load: () => Promise<T>, everyMs = 4000
       window.clearTimeout(timer);
     };
   }, [key, everyMs, reload]);
-  const set = useCallback((data: T) => setState({ key: current.current, data }), []);
+  const set = useCallback((data: T) => {
+    if (current.current === key) setState({ key, data });
+  }, [key]);
   return { data: state?.key === key ? state.data : undefined, error: state?.key === key ? state.error : undefined, reload, set };
 }
 

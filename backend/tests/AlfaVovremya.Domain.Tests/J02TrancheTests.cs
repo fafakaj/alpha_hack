@@ -23,6 +23,15 @@ public class J02TrancheTests
 
     private static Loan Issue(decimal amount = 45_000_000, PlannedTranche[]? plan = null) => Open(amount, 0.21m, 60, ProductCode.Secured, plan ?? Plan);
 
+    [Fact]
+    public void First_tranche_requires_no_previous_usage_proof()
+    {
+        var checks = Issue().CheckTranche(1, new TrancheFacts([], 20_000_000m, 20_000_000m));
+        Assert.True(Assert.Single(checks, c => c.Code == "LIMIT").Passed);
+        Assert.True(Assert.Single(checks, c => c.Code == "COLLATERAL").Passed);
+        Assert.True(Assert.Single(checks, c => c.Code == "PREVIOUS_PROVEN").Passed);
+    }
+
     private static void Attach(Loan loan, int no)
     {
         loan.AttachTrancheDocument(new TrancheDocument(Guid.NewGuid(), no - 1, TrancheDocumentKind.UsageProof, "акт.pdf", "application/pdf", 1, Now));

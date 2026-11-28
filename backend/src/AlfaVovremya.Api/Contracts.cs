@@ -343,6 +343,8 @@ public sealed record BackofficeApplicationDto(ApplicationDto Application, Enrich
 /// <summary>Statement — итоги разобранной выписки: период, обороты, регулярные расходы (у других документов пусто).</summary>
 public sealed record DocumentDto(Guid Id, string FileName, DocumentKind Kind, long SizeBytes, DateTimeOffset UploadedAt, StatementSummary? Statement);
 
+public sealed record ClientCapabilitiesDto(bool DemoStatement);
+
 public sealed record CompanyProfileDto(CompanyRegistration Registration, int BusinessAgeMonths, bool BankSeesTurnover, decimal AverageMonthlyTurnover)
 {
     public static CompanyProfileDto From(CompanyProfile p) => new(p.Registration, p.BusinessAgeMonths, p.BankSeesTurnover, p.AverageMonthlyTurnover);

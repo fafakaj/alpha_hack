@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   call,
+  AgentError,
   getToken,
   saveToken,
   type Application,
@@ -146,7 +147,7 @@ function Cabinet() {
       } catch (err) {
         if (alive) {
           setError((err as Error).message);
-          setData(undefined);
+          if (err instanceof AgentError && err.status === 403) setData(undefined);
         }
       }
     }
@@ -214,12 +215,13 @@ function Cabinet() {
       </aside>
       <div className="content">
         <main id="agent-content" className="page agent-shell">
-          {error ? (
+          {error && (
             <div role="alert">
               {error} <button onClick={refresh}>Повторить</button>
             </div>
-          ) : !data ? (
-            <MascotLoader title="Загружаем кабинет…" />
+          )}
+          {!data ? (
+            !error && <MascotLoader title="Загружаем кабинет…" />
           ) : (
             <div key={pathname} className="route-in">
               <Routes>

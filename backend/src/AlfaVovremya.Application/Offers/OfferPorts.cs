@@ -7,6 +7,9 @@ public interface IOfferRepository
     Task<BankOffer?> FindAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<BankOffer>> ListByCompanyAsync(string inn, CancellationToken ct);
     Task<IReadOnlyList<BankOffer>> ListAsync(int limit, CancellationToken ct);
+    Task<IReadOnlyList<BankOffer>> CampaignCandidatesAsync(OfferCampaign campaign, DateTimeOffset now, CancellationToken ct);
+    Task<Dictionary<string, int>> RecentSendCountsAsync(DateTimeOffset since, CancellationToken ct);
+    Task<IReadOnlyList<BankOffer>> SentByCampaignAsync(Guid campaignId, CancellationToken ct);
     Task<IReadOnlyList<BankOffer>> ListByAgentAsync(string agentId, CancellationToken ct);
     void Add(BankOffer offer);
     Task<OfferPreference?> FindPreferenceAsync(string inn, CancellationToken ct);

@@ -1,7 +1,7 @@
 import { Button } from '@alfalab/core-components/button';
 import { Checkbox } from '@alfalab/core-components/checkbox';
 import { Typography } from '@alfalab/core-components/typography';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type AiText } from '../../shared/api/client';
 import { DraftConfirmation } from './ClientAgents';
@@ -259,6 +259,20 @@ function ActionPanel({ app }: { app: LoanApplication }) {
   const navigate = useNavigate();
   const d = app.decision;
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const needsStatement = app.status === 'NEED_INFO' && !app.infoRequest?.byAnalyst;
+  const [demoInn, setDemoInn] = useState<string>();
+  const [demoError, setDemoError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setDemoInn(undefined);
+    setDemoError('');
+    if (needsStatement) {
+      void api.clientCapabilities(app.companyInn).then(flags => {
+        if (active && flags.demoStatement) setDemoInn(app.companyInn);
+      }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [app.companyInn, needsStatement]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Заявку готовит агент. Кнопки «Подтвердить» и «Вернуть» — задача B6: POST …/confirm и …/return уже есть в API
@@ -310,9 +324,13 @@ function ActionPanel({ app }: { app: LoanApplication }) {
           <Button view="secondary" size={48} onClick={() => fileRef.current?.click()}>
             Выбрать файл
           </Button>
-          <Button view="accent" size={48} onClick={() => void demoStatement(app.companyInn).then((f) => store.uploadStatement(app.id, f)).catch(() => undefined)}>
+          {demoInn === app.companyInn && <Button view="accent" size={48} onClick={() => {
+            setDemoError('');
+            void demoStatement(app.companyInn).then(f => store.uploadStatement(app.id, f)).catch((e: Error) => setDemoError(e.message));
+          }}>
             Загрузить демо-выписку
-          </Button>
+          </Button>}
+          {demoError && <p role="alert">{demoError}</p>}
         </div>
         <p className="small muted" style={{ marginBottom: 0 }}>
           В целевой версии — импорт оборотов из другого банка по согласию через открытые API.

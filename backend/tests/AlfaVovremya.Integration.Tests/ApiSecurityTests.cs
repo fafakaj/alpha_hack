@@ -26,6 +26,8 @@ public class ApiSecurityTests(PostgresFixture postgres)
         using var client = await api.CreateClientForAsync(CoffeeInn);
 
         var response = await client.GetAsync($"/api/v1/companies/{CoffeeInn}/demo-statement", TestContext.Current.CancellationToken);
+        var flags = await client.GetFromJsonAsync<JsonElement>($"/api/v1/companies/{CoffeeInn}/capabilities", TestContext.Current.CancellationToken);
+        Assert.Equal(allowStatement, flags.GetProperty("demoStatement").GetBoolean());
 
         Assert.Equal(expected, response.StatusCode);
     }

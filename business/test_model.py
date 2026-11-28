@@ -38,6 +38,11 @@ class AgentModelTests(unittest.TestCase):
 
 
 class ReportingModelTests(unittest.TestCase):
+    def test_three_year_runoff(self):
+        a = Assumptions(years=1, rollout=(1,), sme_clients=0, online_applications=1,
+                        completion_uplift=1, approval_rate=1, offer_acceptance=1, avg_term_years=3)
+        self.assertEqual([row.income / express_unit(a).income for row in project(a, AUDIT)], [.5, 1, 1, .5])
+
     def test_manual_review_saving_uses_submissions_in_each_period(self):
         a = Assumptions(years=1, rollout=(1,), online_applications=100, completion_asis=.4,
                         completion_uplift=.2, manual_share_asis=.5, manual_share_tobe=.25, manual_review_cost=.01)

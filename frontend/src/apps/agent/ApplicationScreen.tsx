@@ -407,7 +407,7 @@ function Details({
           setApp((current) => (!current || Date.parse(next.updatedAt) >= Date.parse(current.updatedAt) ? next : current));
       } catch (e) {
         if (alive) {
-          setApp(undefined);
+          if (e instanceof AgentError && (e.status === 403 || e.status === 404)) setApp(undefined);
           setError((e as Error).message);
         }
       }

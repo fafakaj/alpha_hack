@@ -331,7 +331,7 @@
     "defaultRateOot": 0.0572,
     "giniTrain": 0.4969,
     "giniOot": 0.5034,
-    "ksOot": 0.3721,
+    "ksOot": 0.3702,
     "psiScore": 0.0077,
     "giniTrueModelOot": 0.5738,
     "giniOotApprovable": 0.36,

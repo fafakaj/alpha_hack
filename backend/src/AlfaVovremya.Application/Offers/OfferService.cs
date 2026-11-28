@@ -169,7 +169,7 @@ public sealed class OfferService(
     {
         var campaign = await CampaignAsync(id, ct);
         campaign.Stop(clock.GetUtcNow());
-        foreach (var offer in (await offers.ListAsync(500, ct)).Where(o => o.CampaignId == id && o.Status == OfferStatus.Sent)) offer.Withdraw(clock.GetUtcNow());
+        foreach (var offer in await offers.SentByCampaignAsync(id, ct)) offer.Withdraw(clock.GetUtcNow());
         await SaveAsync(ct);
         return campaign;
     }
@@ -179,11 +179,11 @@ public sealed class OfferService(
     private async Task<(List<BankOffer> Send, int Frequency, int Controlled)> SegmentAsync(OfferCampaign campaign, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var all = await offers.ListAsync(500, ct);
+        var candidates = await offers.CampaignCandidatesAsync(campaign, now, ct);
         var send = new List<BankOffer>();
         var (frequency, controlled) = (0, 0);
-        var sent = all.Where(o => o.SentAt > now.AddDays(-30)).GroupBy(o => o.CompanyInn).ToDictionary(g => g.Key, g => g.Count());
-        foreach (var offer in all.Where(o => o.Status == OfferStatus.New && o.ValidUntil > now && (o.PostponedUntil is null || o.PostponedUntil <= now) && campaign.Matches(o)).OrderByDescending(o => o.Priority))
+        var sent = await offers.RecentSendCountsAsync(now.AddDays(-30), ct);
+        foreach (var offer in candidates)
         {
             if (offer.Control) controlled++;
             else if (sent.GetValueOrDefault(offer.CompanyInn) >= OfferPolicy.MaxSentPer30Days) frequency++;

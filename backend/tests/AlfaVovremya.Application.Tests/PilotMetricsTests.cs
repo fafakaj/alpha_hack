@@ -26,7 +26,7 @@ public class PilotMetricsTests
         var gateway = new FakeBorrowerGateway(_clock);
         _service = new LoanApplicationService(_applications, gateway, new DocumentPolicy(), _clock);
         _pipeline = new PipelineProcessor(_applications, gateway, new DecisionEngine(), _clock, NullLogger<PipelineProcessor>.Instance);
-        _sut = new PilotMetricsService(_applications, _feed, _clock, gateway, new CashflowForecaster(), new RadarControlGroup());
+        _sut = new PilotMetricsService(_applications, _feed, _clock, _applications.Loans, gateway, new CashflowForecaster(), new RadarControlGroup());
     }
 
     /// <summary>Заявка до решения конвейера; одобрение или контроферту клиент принимает — «взял».</summary>
@@ -158,7 +158,13 @@ public class PilotMetricsTests
         // Доля ручного разбора — от поданных заявок, а не от решённых
         Assert.Equal((1, 0.5), (m.Decisions.ManualReviewed, m.Decisions.ManualShareOfSubmitted!.Value));
         var offer = radar.Decision!.Offer!;
-        Assert.Equal((offer.Amount, offer.Amount), (m.Money.ApprovedVolume, m.Money.DisbursedVolume));
+        Assert.Equal((offer.Amount, 0m), (m.Money.ApprovedVolume, m.Money.DisbursedVolume));
+        var loan = Assert.Single(await _applications.Loans.ListByCompanyAsync(radar.CompanyInn, CancellationToken.None));
+        var borrower = new LoanActor("Клиент", ActorRole.Client);
+        loan.Draw(15_000, borrower, _clock.GetUtcNow());
+        loan.Pay(5_000, borrower, _clock.GetUtcNow());
+        loan.Draw(2_000, borrower, _clock.GetUtcNow());
+        Assert.Equal(17_000m, (await _sut.CollectAsync(CancellationToken.None)).Money.DisbursedVolume);
         var radarRate = Assert.Single(m.Money.Rates, r => r.Source == ApplicationSource.Radar);
         Assert.Equal((1, offer.Rate), (radarRate.Approved, radarRate.AverageRate!.Value));
         Assert.Null(Assert.Single(m.Money.Rates, r => r.Source == ApplicationSource.Manual).AverageRate);

@@ -207,6 +207,7 @@ try {
   assert(await upload.isDisabled());
   assert.match(await upload.getAttribute('aria-describedby'), /agent-upload-help/);
   const send = agent.getByRole('button', { name: 'Отправить клиенту', exact: true });
+  await agent.getByText('Для отправки подтвердите предупреждения.', { exact: true }).waitFor();
   await agent.getByRole('checkbox', { name: 'Я ознакомился с предупреждениями' }).focus();
   await agent.keyboard.press('Tab');
   assert(await send.evaluate(el => el === document.activeElement));

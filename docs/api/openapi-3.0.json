@@ -12255,6 +12255,51 @@
           }
         ]
       }
+    },
+    "/api/v1/companies/{inn}/capabilities": {
+      "get": {
+        "tags": [
+          "Компании"
+        ],
+        "summary": "Включённые возможности кабинета клиента",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCapabilitiesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -23073,6 +23118,17 @@
               "$ref": "#/components/schemas/PlannedTranche"
             },
             "nullable": true
+          }
+        }
+      },
+      "ClientCapabilitiesDto": {
+        "required": [
+          "demoStatement"
+        ],
+        "type": "object",
+        "properties": {
+          "demoStatement": {
+            "type": "boolean"
           }
         }
       }

@@ -10,6 +10,29 @@
 
 Комиссия агента в прототипе составляет 0,5% выданной суммы с потолком 150 тыс. ₽ на заявку. По первому траншу примера начисляется 100 тыс. ₽. По второму добавляется 50 тыс. ₽. Правило рассчитывает разницу между комиссией за весь выданный объём до и после транша. Это сохраняет потолок при любом числе выборок. Ставки и пороги — допущения прототипа. [Модель вознаграждения](../backend/src/AlfaVovremya.Domain/Agents/AgentCommission.cs)
 
+## Проверка кредитов при обновлении
+
+Перед обновлением выполните запрос на согласованной копии PostgreSQL. Он находит закрытые кредиты с остатком и срочные кредиты, где начисленные проценты или плата расходятся с действующим графиком.
+
+```sql
+WITH schedule AS (
+    SELECT l."Id", COALESCE(SUM(CASE WHEN s."DueOn" <= l."BusinessDate"
+        THEN s."Interest" - s."PaidInterest" ELSE s."AccruedInterest" END), 0) AS interest,
+        COALESCE(SUM(CASE WHEN s."DueOn" <= l."BusinessDate"
+        THEN s."Fee" - s."PaidFee" ELSE s."AccruedFee" END), 0) AS fee
+    FROM loans l LEFT JOIN loan_schedule_items s
+      ON s."LoanId" = l."Id" AND s."ScheduleVersion" = l."ScheduleVersion"
+    GROUP BY l."Id"
+)
+SELECT l."Id", l."Status", l."AdvanceBalance", l."InterestDue", l."FeeDue", s.interest, s.fee
+FROM loans l JOIN schedule s ON s."Id" = l."Id"
+WHERE (l."Status" = 'Closed' AND
+       (l."AdvanceBalance" <> 0 OR l."InterestDue" <> 0 OR l."FeeDue" <> 0))
+   OR (l."Product" <> 'Overdraft' AND (l."InterestDue" <> s.interest OR l."FeeDue" <> s.fee));
+```
+
+Для каждой строки сверьте журнал операций, версии графика и банковскую выписку. Возврат остатка требует подтверждения фактического перечисления клиенту. При повторе ключа платежа сверьте обе операции с внешним подтверждением до повторного списания. Сохраните решение ответственного за учёт перед переключением. Исправление расчётов применяется к новым операциям.
+
 ## После выдачи
 
 - В графике видны дата, основной долг, проценты и плата. В журнале виден факт проведения операции. Повтор платежа с тем же ключом идемпотентности не должен списать деньги второй раз.

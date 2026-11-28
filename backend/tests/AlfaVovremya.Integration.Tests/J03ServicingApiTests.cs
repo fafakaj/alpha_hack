@@ -227,6 +227,15 @@ public sealed class J03ServicingApiTests(PostgresFixture postgres)
         using var second = await StaffAsync(api, "analyst2");
         var mine = $"/companies/{factory}/loans/{id}";
 
+        async Task<decimal> ActualDisbursement()
+        {
+            await using var scope = api.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var applicationId = await db.Loans.Where(l => l.Id == id).Select(l => l.ApplicationId).SingleAsync(Ct);
+            var repo = scope.ServiceProvider.GetRequiredService<AlfaVovremya.Application.Lending.ILoanRepository>();
+            return (await repo.DisbursementsAsync([applicationId], Ct))[applicationId];
+        }
+        Assert.Equal(10_000_000m, await ActualDisbursement());
         Assert.Equal(10_000_000, (await client.GetFromJsonAsync<JsonElement>("/api/v1" + mine, Ct)).GetProperty("loan").GetProperty("principalOutstanding").GetDecimal());
         await PostAsync(client, mine + "/tranches/2/request", expected: HttpStatusCode.UnprocessableEntity); // документов нет
         Assert.Equal(HttpStatusCode.OK, (await UploadAsync(client, mine + "/tranches/1/documents", "USAGE_PROOF")).StatusCode);
@@ -241,6 +250,7 @@ public sealed class J03ServicingApiTests(PostgresFixture postgres)
         Assert.Single(both, r => r.StatusCode is HttpStatusCode.UnprocessableEntity or HttpStatusCode.Conflict);
         var loan = await client.GetFromJsonAsync<JsonElement>("/api/v1" + mine, Ct);
         Assert.Equal(18_000_000, loan.GetProperty("loan").GetProperty("principalOutstanding").GetDecimal());
+        Assert.Equal(18_000_000m, await ActualDisbursement());
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var commission = Assert.Single(await db.AgentCommissions.ToListAsync(Ct));

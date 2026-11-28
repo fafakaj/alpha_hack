@@ -341,7 +341,7 @@ public class AgentChannelTests
         await SentAsync("logistics", Express); // ждёт клиента
         await SubmitAsync("logistics", ProductCode.Express, 500_000, 12); // своя заявка клиента в канал не входит
 
-        var stats = AgentChannelMetrics.Of(await _repository.ListAgentChannelAsync(100, Ct), []);
+        var stats = AgentChannelMetrics.Of(await _repository.ListAgentChannelAsync(100, Ct), [], new Dictionary<Guid, decimal>());
         var agent = Assert.Single(stats.Agents);
         Assert.Equal((3, 1, 1, 1, 1), (agent.Sent, agent.Confirmed, agent.Returned, agent.Declined, agent.Waiting));
         Assert.Equal((0.3333, 0.3333), (agent.Conversion, agent.ReturnRate));
@@ -353,7 +353,7 @@ public class AgentChannelTests
     [Fact]
     public void Empty_channel_has_no_rates()
     {
-        var stats = AgentChannelMetrics.Of([], []);
+        var stats = AgentChannelMetrics.Of([], [], new Dictionary<Guid, decimal>());
         Assert.Empty(stats.Agents);
         Assert.Null(stats.Total.Conversion);
     }

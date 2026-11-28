@@ -21,6 +21,19 @@ public sealed class EfOfferRepository(AppDbContext db) : IOfferRepository
 
     public void Add(BankOffer offer) => db.BankOffers.Add(offer);
 
+    public async Task<IReadOnlyList<BankOffer>> CampaignCandidatesAsync(OfferCampaign campaign, DateTimeOffset now, CancellationToken ct) =>
+        await db.BankOffers.Where(o => o.Status == OfferStatus.New && o.ValidUntil > now &&
+                (o.PostponedUntil == null || o.PostponedUntil <= now) && o.Priority >= campaign.MinPriority &&
+                (campaign.Product == null || o.Product == campaign.Product) && (campaign.Trigger == null || o.Trigger == campaign.Trigger))
+            .OrderByDescending(o => o.Priority).ThenByDescending(o => o.CreatedAt).ThenBy(o => o.Id).ToListAsync(ct);
+
+    public Task<Dictionary<string, int>> RecentSendCountsAsync(DateTimeOffset since, CancellationToken ct) =>
+        db.BankOffers.Where(o => o.SentAt > since).GroupBy(o => o.CompanyInn)
+            .Select(g => new { Inn = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Inn, g => g.Count, ct);
+
+    public async Task<IReadOnlyList<BankOffer>> SentByCampaignAsync(Guid campaignId, CancellationToken ct) =>
+        await db.BankOffers.Where(o => o.CampaignId == campaignId && o.Status == OfferStatus.Sent).ToListAsync(ct);
+
     public Task<OfferPreference?> FindPreferenceAsync(string inn, CancellationToken ct) => db.OfferPreferences.FirstOrDefaultAsync(p => p.CompanyInn == inn, ct);
 
     public void Add(OfferPreference preference) => db.OfferPreferences.Add(preference);

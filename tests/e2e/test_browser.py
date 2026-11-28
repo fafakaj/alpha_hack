@@ -1,5 +1,6 @@
 import json
 import re
+import uuid
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,33 @@ pytestmark = pytest.mark.browser
 def as_persona(page, persona="coffee", name="Анна Смирнова"):
     page.goto(f"{WEB}/start")
     page.evaluate("s => localStorage.setItem('alfa-vovremya-session', JSON.stringify(s))", {"personaId": persona, "userName": name, "role": "Владелец"})
+
+
+def test_late_payment_response_keeps_the_open_loan(page, coffee):
+    issued = coffee.issued()
+    details = coffee.get(f"{coffee.base}/loans/{issued['id']}")
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    def card(loan_id, number):
+        return {**details, "loan": {**details["loan"], "id": loan_id, "number": number}}
+    card_a, card_b = card(first, "TEST-A"), card(second, "TEST-B")
+    held = []
+    as_persona(page)
+    page.route(f"**/loans/{first}", lambda route: route.fulfill(json=card_a))
+    page.route(f"**/loans/{second}", lambda route: route.fulfill(json=card_b))
+    page.route(f"**/loans/{first}/payments", held.append)
+    page.goto(f"{WEB}/app/loans/{first}")
+    page.get_by_label("Сумма, ₽", exact=True).fill("100")
+    with page.expect_request(f"**/loans/{first}/payments"):
+        page.get_by_role("button", name="Внести", exact=True).click()
+    page.evaluate("""path => {
+        history.pushState({}, '', path);
+        dispatchEvent(new PopStateEvent('popstate'));
+    }""", f"/app/loans/{second}")
+    page.get_by_text("TEST-B", exact=False).first.wait_for()
+    with page.expect_response(f"**/loans/{first}/payments"):
+        held[0].fulfill(json=card_a)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert "TEST-B" in page.locator("main").last.inner_text()
 
 
 def test_visitor_opens_landing_sees_product_without_requests_to_cabinets(page):

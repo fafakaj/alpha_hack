@@ -24,6 +24,36 @@ public sealed class J01OfferTests(PostgresFixture postgres)
 {
     private const string Coffee = "165552601875";
 
+    [Fact]
+    public async Task Campaign_checks_the_whole_segment_when_the_bank_screen_is_full()
+    {
+        var clock = new FixedTimeProvider();
+        await using var services = postgres.CreateServices(clock);
+        await postgres.ResetAsync();
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<OfferService>();
+        var now = clock.GetUtcNow();
+        var campaign = new OfferCampaign("Проверка", ProductCode.Express, null, 0, "manager", now);
+        BankOffer Offer(string inn, ProductCode product) => new(inn,
+            new(product, 100_000, 12, 0.2m, 0, false, null), OfferTrigger.Regular, [],
+            OfferPolicy.Priority(OfferTrigger.Regular, false, null), false, false, false, "test", "test", new(0, default, 1), now);
+        var sent = Offer(Coffee, ProductCode.Overdraft);
+        sent.Send(OfferChannel.Campaign, "manager", now, campaignId: campaign.Id);
+        var other = Offer(Coffee, ProductCode.Secured);
+        other.Send(OfferChannel.Client, "manager", now);
+        db.AddRange(campaign, sent, other, Offer(Coffee, ProductCode.Express));
+        for (var n = 0; n < 500; n++) db.Add(Offer((7700000000L + n).ToString(), ProductCode.Express));
+        await db.SaveChangesAsync(Ct);
+        var preview = await service.PreviewAsync(campaign.Id, Ct);
+        campaign.Launch(1, now);
+        await db.SaveChangesAsync(Ct);
+        await service.StopAsync(campaign.Id, Ct);
+        Assert.False(sent.VisibleToClient(now));
+        Assert.Equal(1, preview.ExcludedByFrequency);
+        Assert.Equal(500, preview.Offers);
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private async Task<ApiFactory> ApiAsync() => new(await ApiFactory.CreateDatabaseAsync(postgres), new Dictionary<string, string?>
