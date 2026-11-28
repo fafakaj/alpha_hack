@@ -91,6 +91,7 @@ public class J02TrancheTests
     {
         var loan = Issue();
         Assert.Equal((20_000_000m, 25_000_000m, 45_000_000m), (loan.PrincipalOutstanding, loan.UndrawnAmount, loan.ApprovedAmount));
+        Assert.Equal(20_000_000m, loan.PrincipalDisbursed);
         var first = loan.CurrentSchedule.First();
         Assert.Equal((350_000m, Math.Round(25_000_000m * 0.005m / 12, 2)), (first.Interest, first.Fee)); // 20 млн × 21% / 12
         RunTo(loan, new DateOnly(2027, 2, 24));
@@ -189,6 +190,7 @@ public class J02TrancheTests
         Assert.Throws<DomainException>(() => loan.DeclineTranche(3, "А", null, Now));
         loan.DeclineTranche(3, "А", "Этап не закончен", Now);
         Assert.Equal((0m, TrancheStatus.Declined), (loan.UndrawnAmount, loan.FindTranche(3).Status));
+        Assert.Equal(35_000_000m, loan.PrincipalDisbursed);
         Assert.All(loan.CurrentSchedule, i => Assert.Equal(0, i.Fee)); // платить за невыбранное больше не за что
         Consistent(loan);
     }

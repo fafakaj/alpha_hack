@@ -64,18 +64,25 @@ export function usePolled<T>(key: string, load: () => Promise<T>, everyMs = 4000
   return { data: state?.key === key ? state.data : undefined, error: state?.key === key ? state.error : undefined, reload, set };
 }
 
-export function LoanProgress({ loan }: { loan: LoanDto }) {
-  if (!loan.paymentsTotal) return null;
-  const share = loan.paymentsPaid / loan.paymentsTotal;
-  const label = `Погашено платежей по графику: ${loan.paymentsPaid} из ${loan.paymentsTotal}`;
+const percent = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 1 });
+
+export function LoanProgress({ loan, byPrincipal = false }: { loan: LoanDto; byPrincipal?: boolean }) {
+  const schedule = `Погашено платежей по графику: ${loan.paymentsPaid} из ${loan.paymentsTotal}`;
+  const showPrincipal = byPrincipal && loan.principalDisbursed > 0;
+  if (!showPrincipal && !loan.paymentsTotal) return null;
+  const share = showPrincipal
+    ? Math.max(0, Math.min(1, 1 - loan.principalOutstanding / loan.principalDisbursed))
+    : loan.paymentsPaid / loan.paymentsTotal;
+  const label = showPrincipal ? 'Погашено основного долга' : schedule;
+  const value = share > 0 && share < 0.001 ? 'менее 0,1 %'
+    : share < 1 && share > 0.999 ? 'более 99,9 %' : percent.format(share);
   return (
     <div className="loan-progress">
-      <div className="loan-bar" role="img" aria-label={label}>
-        <span style={{ width: `${share * 100}%` }} />
+      <div className="loan-bar" role="progressbar" aria-label={label} aria-valuenow={share * 100} aria-valuetext={value}>
+        <span style={{ width: `${share * 100}%`, minWidth: share > 0 ? 1 : 0 }} />
       </div>
-      <span className="small muted">
-        {label}
-      </span>
+      {showPrincipal && <div className="small">{label}: <b>{value}</b></div>}
+      {loan.paymentsTotal > 0 && <span className="small muted">{schedule}</span>}
     </div>
   );
 }

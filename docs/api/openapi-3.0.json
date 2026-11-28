@@ -18651,6 +18651,7 @@
           "businessDate",
           "closedOn",
           "principalOutstanding",
+          "principalDisbursed",
           "dueNow",
           "overdueAmount",
           "penaltyDue",
@@ -18739,6 +18740,18 @@
             "nullable": true
           },
           "principalOutstanding": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "format": "double"
+          },
+          "principalDisbursed": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "anyOf": [
               {

@@ -90,7 +90,7 @@ function LoanCards({ loans }: { loans: LoanDto[] }) {
           </dl>
           <p className="small muted">{loan.nextStep.text}</p>
           <SignalList signals={loan.signals} />
-          <LoanProgress loan={loan} />
+          <LoanProgress loan={loan} byPrincipal />
         </article>
       ))}
     </div>

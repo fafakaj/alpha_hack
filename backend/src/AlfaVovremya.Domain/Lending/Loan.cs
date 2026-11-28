@@ -196,6 +196,9 @@ public sealed partial class Loan
     public DateOnly BusinessDate { get; private set; }
     public DateOnly? ClosedOn { get; private set; }
     public decimal PrincipalOutstanding { get; private set; }
+    public decimal PrincipalDisbursed => _operations
+        .Where(o => o.Kind is LoanOperationKind.Disbursement or LoanOperationKind.Draw)
+        .Sum(o => o.Principal);
     public decimal InterestDue { get; private set; }
     public decimal FeeDue { get; private set; }
     public decimal PenaltyDue { get; private set; }
@@ -373,7 +376,7 @@ public sealed partial class Loan
         {
             if (balance != expected) problems.Add($"{name}: остаток {balance}, по операциям {expected}");
         }
-        Check("основной долг", PrincipalOutstanding, Sum(o => o.Principal, LoanOperationKind.Disbursement, LoanOperationKind.Draw) - Taken(o => o.Principal));
+        Check("основной долг", PrincipalOutstanding, PrincipalDisbursed - Taken(o => o.Principal));
         Check("проценты", InterestDue, Sum(o => o.Interest, LoanOperationKind.Accrual) - Taken(o => o.Interest));
         Check("плата", FeeDue, Sum(o => o.Fee, LoanOperationKind.Accrual) - Taken(o => o.Fee));
         Check("пени", PenaltyDue, Sum(o => o.Penalty, LoanOperationKind.Penalty) - Taken(o => o.Penalty));

@@ -29,6 +29,7 @@ export interface LoanDto {
   businessDate: string;
   closedOn?: string;
   principalOutstanding: number;
+  principalDisbursed: number;
   dueNow: number;
   overdueAmount: number;
   penaltyDue: number;

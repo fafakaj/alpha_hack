@@ -65,7 +65,7 @@ public sealed record TrancheDto(int No, decimal Amount, DateOnly PlannedOn, stri
 public sealed record LoanDto(
     Guid Id, string Number, Guid ApplicationId, ProductCode Product, string ProductName, bool Revolving, LoanStatus Status,
     decimal ApprovedAmount, decimal Rate, int TermMonths, DateOnly OpenedOn, DateOnly BusinessDate, DateOnly? ClosedOn,
-    decimal PrincipalOutstanding, decimal DueNow, decimal OverdueAmount, decimal PenaltyDue, decimal AdvanceBalance, int DaysPastDue,
+    decimal PrincipalOutstanding, decimal PrincipalDisbursed, decimal DueNow, decimal OverdueAmount, decimal PenaltyDue, decimal AdvanceBalance, int DaysPastDue,
     int PaymentsTotal, int PaymentsPaid, LoanNextStep NextStep, decimal AvailableLimit, decimal OverdraftDebt, decimal UndrawnAmount, IReadOnlyList<SignalDto> Signals)
 {
     public static SignalDto Signal(LoanSignal s) => new(s.Code, s.Level, s.Message, s.Advice, s.RaisedOn, s.RaisedAt, s.ResolvedAt);
@@ -75,7 +75,7 @@ public sealed record LoanDto(
         var schedule = l.CurrentSchedule.ToList();
         return new(l.Id, $"К-{l.Number}", l.ApplicationId, l.Product, ProductCatalog.Get(l.Product).Name, l.IsRevolving, l.Status,
             l.ApprovedAmount, l.Rate, l.TermMonths, l.OpenedOn, l.BusinessDate, l.ClosedOn,
-            l.PrincipalOutstanding, l.DueNow, l.OverdueAmount, l.PenaltyDue, l.AdvanceBalance, l.DaysPastDue,
+            l.PrincipalOutstanding, l.PrincipalDisbursed, l.DueNow, l.OverdueAmount, l.PenaltyDue, l.AdvanceBalance, l.DaysPastDue,
             schedule.Count, schedule.Count(i => i.IsPaid), LoanNextStep.For(l),
             l.AvailableLimit, l.OverdraftDebt, l.UndrawnAmount, l.OpenSignals.Select(Signal).ToList());
     }

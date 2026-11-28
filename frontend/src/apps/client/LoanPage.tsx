@@ -54,7 +54,7 @@ export function LoanPage() {
           {loan.nextStep.amount != null && <div className="kpi">{formatMoney(loan.nextStep.amount)}</div>}
           <p className="muted">{loan.nextStep.text}</p>
           <SignalList signals={loan.signals} />
-          <LoanProgress loan={loan} />
+          <LoanProgress loan={loan} byPrincipal />
         </section>
         <section className="card">
           <h3>Сколько осталось</h3>

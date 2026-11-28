@@ -36,7 +36,7 @@ it('Платёж до первой даты виден авансом в дог�
   vi.spyOn(persona, 'usePersona').mockReturnValue({ persona: PERSONAS[0], businessAgeMonths: 80 });
   const loan = {
     ...details.loan, product: 'GROWTH', productName: 'Кредит на развитие', revolving: false,
-    principalOutstanding: 5_200_000, paymentsPaid: 0, paymentsTotal: 36, advanceBalance: 1_195_910.35,
+    principalOutstanding: 5_200_000, principalDisbursed: 5_200_000, paymentsPaid: 0, paymentsTotal: 36, advanceBalance: 1_195_910.35,
     nextStep: { title: 'Платёж 28.12.2026', text: 'Из аванса зачтётся 195 910,35 ₽.', amount: 0 },
   };
   vi.spyOn(loansApi, 'get').mockResolvedValue({ ...details, loan, availableActions: [], maxPayment: 4_004_089.65 });
@@ -53,6 +53,19 @@ it('Платёж до первой даты виден авансом в дог�
   expect(screen.getByText('Основной долг').nextElementSibling?.textContent).toBe(formatMoney(loan.principalOutstanding));
   expect(screen.getByText(loan.nextStep.title).nextElementSibling?.textContent).toBe(zero);
   expect(screen.getByText('Погашено платежей по графику: 0 из 36')).toBeTruthy();
+  expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+});
+
+it('Полоса показывает погашенную часть выданных денег до первого полного платежа по графику', async () => {
+  vi.spyOn(persona, 'usePersona').mockReturnValue({ persona: PERSONAS[0], businessAgeMonths: 80 });
+  const loan = { ...details.loan, revolving: false, approvedAmount: 1_000_000, principalDisbursed: 400_000,
+    principalOutstanding: 300_000, advanceBalance: 30_000, paymentsPaid: 0 };
+  vi.spyOn(loansApi, 'list').mockResolvedValue([loan]);
+  render(<MemoryRouter><Loans /></MemoryRouter>);
+  const bar = await screen.findByRole('progressbar', { name: 'Погашено основного долга' });
+  expect(bar.getAttribute('aria-valuenow')).toBe('25');
+  expect((bar.firstElementChild as HTMLElement).style.width).toBe('25%');
+  expect(screen.getByText(/25\s*%/)).toBeTruthy();
 });
 
 it('J3-R11. Форма платежа на HTTP открывается и повторяет платёж с тем же ключом', async () => {
