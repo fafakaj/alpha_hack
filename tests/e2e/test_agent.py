@@ -1,5 +1,6 @@
 """У каждого сценария свой клиент. Подтверждения проходят через его кабинет."""
 import os
+import uuid
 
 import pytest
 from conftest import CONSENTS, Http, wait_until
@@ -42,6 +43,50 @@ def send_checked(agent, draft, path):
 
 def test_agent_logs_in_and_reads_own_profile(agent):
     assert agent.get("/agent/me")["id"]
+
+
+def test_equipment_collection_checks_files_before_agent_decision(agent, make, page):
+    client = make("factory")
+    mandate = agent.post("/agent/mandates", {"inn": client.inn, "termDays": 30,
+                         "rights": ["VIEW_APPLICATIONS", "PREPARE_APPLICATIONS"]})
+    client.post(f"{client.base}/mandates/{mandate['id']}/confirm")
+    base = client.base + "/collection"
+    key = lambda: {"Idempotency-Key": str(uuid.uuid4())}
+    dossier = client.post(base, {"mandateId": mandate["id"]}, headers=key())
+    path = base + "/" + dossier["id"]
+    review = "/agent/collection/" + dossier["id"]
+
+    def ids():
+        return [d["id"] for d in agent.get("/agent/collection")]
+
+    def attach(title, total, **fields):
+        page.set_content(f"""<html lang="ru"><meta charset="utf-8"><body>
+          <p>{title}</p><p>Покупатель: ООО «Учебный цех», ИНН {client.inn}</p>
+          <p>Предмет: Станок СТ-4</p><p>{total}: 4 200 000 руб.</p></body></html>""")
+        return client.post(path + "/messages", data=fields,
+                           files={"file": ("source.pdf", page.pdf(), "application/pdf")}, headers=key())
+
+    first = attach("Счёт на оплату № 1", "Итого", version=dossier["version"],
+                   text="Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.")
+    assert first["price"] == 4200000 and first["difference"] == 200000
+    assert len(first["inbox"]) == 1 and dossier["id"] not in ids()
+    complete = attach("Договор поставки № 2", "Цена договора", version=first["version"],
+                      text="На 36 месяцев, 200 тысяч добавим сами.")
+    assert complete["status"] == "awaitingConfirmation" and not complete["openItems"]
+    assert len(complete["documents"]) == 2
+    assert dossier["id"] not in ids()
+    confirmed = client.post(path + "/confirm", {"version": complete["version"], "shareWithAgent": True}, headers=key())
+    assert ids().count(dossier["id"]) == 1
+    card = agent.get(review)
+    assert (card["requestedAmount"], card["price"], card["termMonths"], card["contributionAmount"]) == (
+        4000000, 4200000, 36, 200000)
+    assert any(e["page"] == 1 and e["quote"] for e in card["evidence"])
+    body = {"version": confirmed["version"], "decision": "accept"}
+    decision_key = key()
+    accepted = agent.post(review + "/decisions", body, headers=decision_key)
+    assert accepted["status"] == "accepted"
+    assert agent.post(review + "/decisions", body, headers=decision_key)["version"] == accepted["version"]
+    assert dossier["id"] not in ids()
 
 
 def test_client_receives_checked_draft_with_selected_amount(agent, coffee, active_draft):

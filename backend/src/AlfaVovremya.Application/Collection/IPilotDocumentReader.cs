@@ -1,0 +1,35 @@
+namespace AlfaVovremya.Application.Collection;
+
+/// <summary>Локальное чтение оригинала. tenantInn приходит из авторизованной сделки.</summary>
+public interface IPilotDocumentReader
+{
+    Task<PilotDocumentReadResult> ReadAsync(string fileName, string contentType, ReadOnlyMemory<byte> content,
+        string tenantInn, CancellationToken cancellationToken = default);
+}
+
+public enum PilotDocumentRole { Unknown, Invoice, Contract }
+public enum PilotPageMethod { None, TextLayer, Ocr }
+public enum PilotReadStatus { Complete, Partial, Rejected }
+
+/// <summary>Start — индекс UTF-16 в Text своей страницы. Excerpt равен подстроке по этому индексу.</summary>
+public sealed record PilotDocumentFact(string Field, string Value, int PageNumber, int Start, string Excerpt);
+
+/// <summary>FirstPage идентифицирует начало отдельного документа внутри файла.</summary>
+public sealed record PilotDocumentPage(int PageNumber, int FirstPage, PilotDocumentRole Role,
+    PilotPageMethod Method, string Text, IReadOnlyList<PilotDocumentFact> Facts, string? Issue);
+
+/// <summary>Complete требует полного покрытия и однозначных фактов для каждого документа.
+/// ContentSha256 относится к байтам оригинала и не зависит от имени файла.</summary>
+public sealed record PilotDocumentReadResult(PilotReadStatus Status, string ContentSha256,
+    IReadOnlyList<PilotDocumentPage> Pages, string? Issue);
+
+public static class PilotDocumentFields
+{
+    public const string BuyerInn = "buyer_inn";
+    public const string BuyerName = "buyer_name";
+    public const string Item = "asset";
+    public const string Currency = "currency";
+    // Целое число копеек или других сотых долей валюты, в десятичной записи.
+    public const string InvoiceTotal = "invoice_total_minor";
+    public const string ContractPrice = "contract_price_minor";
+}

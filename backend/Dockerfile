@@ -11,8 +11,12 @@ RUN dotnet publish src/AlfaVovremya.Api/AlfaVovremya.Api.csproj -c Release -o /o
  && dotnet publish src/AlfaVovremya.MockExternal/AlfaVovremya.MockExternal.csproj -c Release -o /out/mock --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.12 AS api
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng util-linux \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out/api ./
+RUN install -d -m 0700 -o "$APP_UID" /var/lib/credit-pilot
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_gcServer=0
 EXPOSE 8080

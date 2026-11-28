@@ -52,9 +52,14 @@ function ClientDossier({ path }: { path: string }) {
           <label>Срок, мес.<input name="termMonths" type="number" min="1" step="1" /></label>
           <label>Добавлю собственными средствами, ₽<input name="contributionAmount" type="number" min="0" step="0.01" /></label>
           <label>Когда пришлю договор<input name="promiseContractOn" type="date" /></label>
+          <label><input name="allowExternalTerm" type="checkbox" value="true" /> Разрешаю отправить синтетическую фразу о сроке внешней модели для этого сообщения.</label>
         </details>
       </CommandForm>
     </section>}
+    {editable && data.documents.length > 0 && <details className="card"><summary>Исключить документ из текущей редакции</summary>
+      {data.documents.map(doc => <CommandForm key={doc.sourceId + data.version} label={'Исключить ' + doc.name} refresh={refresh}
+        submit={async (_fields, key) => { await post(path + '/sources/' + encodeURIComponent(doc.sourceId) + '/remove', { version: data.version }, key); }} />)}
+    </details>}
     {data.status === 'awaitingConfirmation' && <section className="card"><h2>Подтверждение условий</h2>
       <CommandForm key={'confirm-' + data.version} label="Подтвердить и передать агенту" refresh={refresh} submit={async (_fields, key) => {
         await post(path + '/confirm', { version: data.version, shareWithAgent: true }, key);

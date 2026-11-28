@@ -1,0 +1,24 @@
+# Один Docker-хост. Все отправители с этим ключом используют один локальный том SQLite.
+x-pilot-models: &pilot-models
+  Collection__SyntheticCompanies: ${CREDIT_SYNTHETIC_COMPANIES:-}
+  PilotModelRouting__LedgerPath: /var/lib/credit-pilot/ledger.db
+  PilotModelRouting__LocalBaseUrl: http://ollama:11434/
+  PilotModelRouting__PaidEnabled: ${CREDIT_PAID_ENABLED:-false}
+  PilotModelRouting__ApiKey: ${CREDIT_ROUTERAI_KEY:-}
+  PilotModelRouting__PaidModel: openai/gpt-4o-mini
+  PilotModelRouting__Currency: RUB
+  PilotModelRouting__TariffVersion: ${CREDIT_TARIFF_VERSION:-}
+  PilotModelRouting__TariffValidUntil: ${CREDIT_TARIFF_UNTIL:-2000-01-01T00:00:00Z}
+  PilotModelRouting__InputRubPerMillion: ${CREDIT_INPUT_RUB_PER_MILLION:-0}
+  PilotModelRouting__OutputRubPerMillion: ${CREDIT_OUTPUT_RUB_PER_MILLION:-0}
+  PilotModelRouting__BillingUnitRub: ${CREDIT_BILLING_UNIT_RUB:-0}
+  PilotModelRouting__MinimumRub: ${CREDIT_MINIMUM_RUB:-0}
+services:
+  api:
+    environment: *pilot-models
+    volumes: ["credit-pilot-ledger:/var/lib/credit-pilot"]
+  api-client:
+    environment: *pilot-models
+    volumes: ["credit-pilot-ledger:/var/lib/credit-pilot"]
+volumes:
+  credit-pilot-ledger:

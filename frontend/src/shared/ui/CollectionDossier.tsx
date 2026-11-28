@@ -13,6 +13,7 @@ export interface Dossier {
   id: string; companyInn: string; version: number; status: keyof typeof states; ruleVersion: string;
   requestedAmount: number | null; price: number | null; contributionAmount: number | null;
   difference: number | null; termMonths: number | null;
+  modelRoute?: string | null;
   openItems: string[]; changes: string[];
   inbox: { id: string; text: string; at: string }[];
   evidence: { field: string; value: string; sourceId: string; page: number | null; quote: string }[];
@@ -57,6 +58,7 @@ export function DossierDetails({ row, download }: { row: Dossier; download(id: s
     <section className="card">
       <h2>{states[row.status]}</h2>
       <p>ИНН {row.companyInn} · редакция {row.version} · {row.ruleVersion}</p>
+      {row.modelRoute && <p>Разбор срока: {({ Rules: 'правила', LocalQwen: 'локальная Qwen', RouterAi: 'RouterAI' } as Record<string, string>)[row.modelRoute] ?? row.modelRoute}</p>}
       {row.registry && <details><summary>{row.registry.name}</summary>
         <p>ОГРН {row.registry.ogrn} · ОКВЭД {row.registry.okved}</p>
         <p>{row.registry.source} · {formatMoment(row.registry.at)}</p>

@@ -36,11 +36,17 @@ if (args is ["--healthcheck", var healthUrl])
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplicationLayer();
+builder.Services.AddPilotDocumentReader();
+builder.Services.AddPilotModelRouting(builder.Configuration);
 var surfaces = HostSurfaces.From(builder.Configuration);
 builder.AddTelemetry(surfaces);
 builder.Services.AddInfrastructure(builder.Configuration, runWorker: surfaces.Worker, runJobs: surfaces.Jobs,
     measureBucket: surfaces.ServiceName == "api");
 builder.Services.AddScoped<DemoData>();
+builder.Services.AddScoped<CollectionStore>();
+builder.Services.AddScoped<CollectionCommands>();
+if (surfaces.Worker && builder.Configuration.GetValue("Pipeline:RunWorker", true))
+    builder.Services.AddHostedService<CollectionReminders>();
 // Базу готовит либо сам процесс при старте (IDE, тесты), либо отдельный запуск --migrate (compose)
 if (surfaces.Api && builder.Configuration.GetValue("Database:MigrateOnStartup", true))
 {
@@ -214,6 +220,22 @@ app.MapGet("/metrics", async (OpsMetricsCollector metrics, CancellationToken ct)
     .ExcludeFromDescription();
 
 if (args is ["--import-postgres"]) return await Migration.ImportPostgresAsync(app.Services);
+if (args is ["--init-pilot-ledger"])
+{
+    app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>().Initialize();
+    return 0;
+}
+if (args.Length > 0 && args[0] == "--reconcile-pilot-charge")
+{
+    if (args is not [_, var attempt, var receipt, var amount] || !Guid.TryParse(attempt, out var id)
+        || !decimal.TryParse(amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rubles))
+    {
+        Console.Error.WriteLine("--reconcile-pilot-charge <attempt-id> <verified-provider-receipt> <amount-rub>");
+        return 2;
+    }
+    return app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>()
+        .ReconcileVerified(id, receipt, rubles) ? 0 : 1;
+}
 if (args is ["--backup-s3", var backupDirectory]) return await Migration.BackupAsync(app.Services, backupDirectory, false);
 if (args is ["--restore-s3", var restoreDirectory]) return await Migration.BackupAsync(app.Services, restoreDirectory, true);
 if (args is [Migration.SnapshotsArgument, .. var archiveArgs]) return await Migration.ArchiveSnapshotsAsync(app.Services, archiveArgs);

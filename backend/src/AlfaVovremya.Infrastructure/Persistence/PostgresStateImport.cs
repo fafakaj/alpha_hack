@@ -79,6 +79,7 @@ public sealed class PostgresStateImport(S3StateSession state, IAmazonS3 s3, IOpt
             var names = table.Columns.Select(c => c.Name).ToList();
             var rowVersions = table.Columns.Where(c => c.PropertyMappings.Any(p => p.Property.IsConcurrencyToken && p.Property.ClrType == typeof(uint)))
                 .Select(c => c.Name).ToHashSet();
+            if (table.Name == "collection_revisions" && !catalog.ContainsKey(table.Name)) continue;
             if (!catalog.TryGetValue(table.Name, out var original))
                 throw new InvalidDataException($"В исходной базе отсутствует таблица {table.Name}");
             foreach (var extra in original.Except(names))
