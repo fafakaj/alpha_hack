@@ -84,7 +84,7 @@ export function DealScheme({ you, agreement }: { you: DealSide; agreement?: Agen
       </div>
       <ul className="deal-links">
         {links(you, agreement).map((link) => (
-          <li key={link.sides.join()} className={link.sides.includes(you) ? 'mine' : undefined}>
+          <li key={link.sides.join()} className={you !== 'client' && link.sides.includes(you) ? 'mine' : undefined}>
             <span className="deal-pair">{parties[link.sides[0]]} ↔ {parties[link.sides[1]]}</span>
             <b>{link.title}</b>
             <small className="deal-basis">{link.basis}</small>

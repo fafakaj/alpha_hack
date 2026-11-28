@@ -14,8 +14,9 @@ it('Клиент видит основание работы агента, но �
   expect(screen.getByText('Агентский договор № АД-2026/014')).toBeTruthy();
   expect(screen.getByText('Договора и оплаты между клиентом и агентом нет')).toBeTruthy();
   expect(container.textContent).not.toMatch(/0,5%|150\s000/);
-  // Подсвечены связи клиента: с банком и с агентом
-  expect(container.querySelectorAll('.deal-links > li.mine')).toHaveLength(2);
+  expect(container.querySelectorAll('.deal-links > li')).toHaveLength(3);
+  expect(container.querySelector('.deal-links > li.mine')).toBeNull();
+  expect(screen.getByText('вы').parentElement?.textContent).toContain('Клиент');
 });
 
 it('Агент видит ставку и потолок из своего договора и налог, который платит сам', () => {
