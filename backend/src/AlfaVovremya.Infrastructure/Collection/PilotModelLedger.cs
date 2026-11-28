@@ -8,7 +8,7 @@ internal sealed class PilotLedgerMismatchException() : IOException("Restore the 
 
 /// <summary>One pre-provisioned SQLite file on a durable volume shared by all model workers on the host.
 /// Requests open it read/write without CREATE. Losing the volume must never mint a new budget.</summary>
-public sealed class PilotModelLedger
+public sealed partial class PilotModelLedger
 {
     public sealed record PendingCharge(string Attempt, string Day, decimal ReserveRub, string Reason);
     public sealed record BudgetReport(string Day, decimal ChargedRub, decimal ReservedRub, decimal AvailableRub,
@@ -64,7 +64,11 @@ public sealed class PilotModelLedger
         {
             // Never adopt a legacy/restored file or recreate the missing half.
             using var existing = Open();
-            using var check = BeginChecked(existing, readOnly: true);
+            using var check = BeginChecked(existing);
+            var version = Convert.ToInt32(Scalar(check, "PRAGMA main.user_version"));
+            if (version == 0) InitializeTokens(check);
+            else if (version != 1) throw new IOException("Unsupported pilot ledger version");
+            check.Commit();
             return;
         }
         using (new FileStream(_witnessPath!, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
@@ -96,6 +100,7 @@ public sealed class PilotModelLedger
                 retry_at INTEGER NOT NULL DEFAULT 0, probe TEXT, frozen INTEGER NOT NULL DEFAULT 0);
             INSERT OR IGNORE INTO circuit(id) VALUES(1);
             """, ("lineage", Guid.NewGuid().ToString("N")));
+        InitializeTokens(tx);
         tx.Commit();
     }
 
@@ -103,7 +108,8 @@ public sealed class PilotModelLedger
         bool Owner = true, PilotModelResult? Previous = null);
 
     internal Admission Claim(PilotModelRequest r, string fingerprint, long reserve, int input, string? tariff,
-        string reason, CancellationToken ct, PilotTermCandidate? rulesCandidate = null, int? generationMaxSeconds = null)
+        string reason, CancellationToken ct, PilotTermCandidate? rulesCandidate = null, int? generationMaxSeconds = null,
+        int dealLimit = PilotRoutingSettings.MaxDealTokens, int dailyLimit = PilotRoutingSettings.MaxDailyTokens)
     {
         using var db = Open();
         using var tx = BeginChecked(db);
@@ -112,6 +118,8 @@ public sealed class PilotModelLedger
         // MarkDispatch uses the same writer lock and cannot revive an expired claim.
         Exec(tx, """
             UPDATE circuit SET probe=NULL WHERE probe IN
+                (SELECT attempt FROM charges WHERE sent IS NULL AND reserved_at<$cutoff);
+            DELETE FROM token_attempts WHERE route='paid' AND attempt IN
                 (SELECT attempt FROM charges WHERE sent IS NULL AND reserved_at<$cutoff);
             DELETE FROM charges WHERE sent IS NULL AND reserved_at<$cutoff;
             """, ("cutoff", now.AddSeconds(-30).ToUnixTimeMilliseconds()));
@@ -168,6 +176,8 @@ public sealed class PilotModelLedger
                   ELSE 'reserved' END FROM circuit WHERE id=1
                 """, ("n", now.ToUnixTimeMilliseconds()), ("d", deal), ("day", day), ("available", PilotRoutingSettings.Budget - reserve))!;
             if (reason == "reserved")
+                reason = ReserveTokens(tx, attempt, "paid", day, input, dealLimit, dailyLimit) ?? reason;
+            if (reason == "reserved")
             {
                 Exec(tx, """
                     INSERT INTO charges(attempt,deal,day,reserved,active,reserved_at,model,tariff,input_bound,output_bound,reason,generation_max_seconds)
@@ -218,6 +228,8 @@ public sealed class PilotModelLedger
         Exec(tx, """
             UPDATE circuit SET probe=NULL WHERE probe=$a AND EXISTS
                 (SELECT 1 FROM charges WHERE attempt=$a AND sent IS NULL);
+            DELETE FROM token_attempts WHERE route='paid' AND attempt IN
+                (SELECT attempt FROM charges WHERE attempt=$a AND sent IS NULL);
             DELETE FROM charges WHERE attempt=$a AND sent IS NULL;
             """, ("a", attempt));
 
@@ -225,6 +237,7 @@ public sealed class PilotModelLedger
     {
         using var db = Open();
         using var tx = BeginChecked(db);
+        RecordTokens(tx, attempt, "paid", reply);
         if (reply.Receipt is { } receipt)
         {
             if (reply.ResponseEnded && reply.CostRub is decimal cost) Settle(tx, attempt, receipt, cost);
@@ -336,17 +349,6 @@ public sealed class PilotModelLedger
         using var c = Command(tx, "UPDATE operations SET result=$r,completed=$n WHERE attempt=$a AND result IS NULL",
             ("r", JsonSerializer.Serialize(result)), ("n", result.CompletedAt.ToUnixTimeMilliseconds()), ("a", attempt));
         return c.ExecuteNonQuery() == 1;
-    }
-
-    internal bool TryStartLocal(string attempt)
-    {
-        using var db = Open();
-        using var tx = BeginChecked(db);
-        using var c = Command(tx, "UPDATE operations SET local_started=$n WHERE attempt=$a AND result IS NULL AND local_started IS NULL",
-            ("n", _clock.GetUtcNow().ToUnixTimeMilliseconds()), ("a", attempt));
-        var started = c.ExecuteNonQuery() == 1;
-        tx.Commit();
-        return started;
     }
 
     private void CheckPaths()

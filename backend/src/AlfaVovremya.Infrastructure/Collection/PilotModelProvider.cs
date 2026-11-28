@@ -22,10 +22,10 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
         request.Content = new ByteArrayContent(payload);
         request.Content.Headers.ContentType = new("application/json");
         request.Headers.ConnectionClose = true;
+        request.Headers.Add("X-Request-ID", attempt);
         if (!local)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            request.Headers.Add("X-Request-ID", attempt);
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(local ? 20 : 10));
@@ -57,11 +57,15 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
     {
         var reply = new PilotProviderReply("invalid_output");
         if (root.ValueKind != JsonValueKind.Object) return reply;
+        if (String(root, "model") != (local ? PilotRoutingSettings.LocalModel : PilotRoutingSettings.Model))
+            return reply with { Reason = "provider_model" };
         if (!local)
         {
             var id = String(root, "id");
             if (string.IsNullOrWhiteSpace(id) || id.Length > 200) return reply;
             reply = reply with { Receipt = id };
+            if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+                reply = reply with { InputTokens = Count(usage, "prompt_tokens"), OutputTokens = Count(usage, "completion_tokens") };
             if (id is { Length: > 0 and <= 200 } && root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object
                 && Count(u, "prompt_tokens") is int input && Count(u, "completion_tokens") is int output
                 && u.TryGetProperty("cost", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetDecimal(out var cost) && cost >= 0
@@ -69,10 +73,12 @@ internal sealed class PilotModelProvider(HttpClient http) : IDisposable
                 reply = reply with { Receipt = id, InputTokens = input, OutputTokens = output, CostRub = cost };
         }
         string? content;
-        if (String(root, "model") != (local ? PilotRoutingSettings.LocalModel : PilotRoutingSettings.Model))
-            return reply with { Reason = "provider_model" };
         if (local)
         {
+            if (root.TryGetProperty("done", out var ended) && ended.ValueKind == JsonValueKind.True &&
+                String(root, "done_reason") is "stop" or "length")
+                reply = reply with { ResponseEnded = true, InputTokens = Count(root, "prompt_eval_count"),
+                    OutputTokens = Count(root, "eval_count") };
             if (!root.TryGetProperty("done", out var done) || done.ValueKind != JsonValueKind.True
                 || String(root, "done_reason") != "stop" || !root.TryGetProperty("message", out var message)) return reply;
             content = Content(message);

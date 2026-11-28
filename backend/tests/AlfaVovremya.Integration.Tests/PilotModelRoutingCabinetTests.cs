@@ -1,0 +1,139 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using AlfaVovremya.Application;
+using AlfaVovremya.Api;
+using AlfaVovremya.Application.Collection;
+using AlfaVovremya.Domain.Agents;
+using AlfaVovremya.Domain.Common;
+using AlfaVovremya.Infrastructure.Persistence;
+using AlfaVovremya.TestKit;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+
+using AlfaVovremya.Infrastructure.Collection;
+using static AlfaVovremya.Integration.Tests.CollectionCabinetTests;
+
+namespace AlfaVovremya.Integration.Tests;
+
+public sealed partial class PilotModelRoutingTests
+{
+    [Theory]
+    [InlineData("ok", "RouterAi", 1, 0, 80, 0)]
+    [InlineData("timeout", "LocalQwen", 1, 1, 0, 200)]
+    [InlineData("budget", "LocalQwen", 0, 1, 0, 0)]
+    [InlineData("both", "Rules", 1, 1, 0, 200)]
+    public async Task Cabinets_charge_only_for_the_returned_term(string mode, string route, int posts,
+        int local, int chargedKopecks, int pendingKopecks)
+    {
+        const string inn = "7704301663";
+        const string basis = "/api/v1/companies/" + inn + "/collection";
+        const string queue = "/api/v1/agent/collection";
+        var cfg = _config.AsEnumerable().ToDictionary(p => p.Key, p => p.Value);
+        cfg["Database:MigrateOnStartup"] = "false";
+        cfg["Host:Surfaces"] = "client,agent";
+        cfg["Collection:Enabled"] = "true";
+        cfg["Collection:SyntheticCompanies"] = inn;
+        cfg["Demo:Enabled"] = "true";
+        await using var factory = new ApiFactory("Host=unused;Database=unused", cfg);
+        _clock.Now = factory.Clock.Now;
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={_path}.cabinet;Pooling=False").Options;
+        var pipeline = Options.Create(new PipelineOptions());
+        var mandate = AgentMandate.Request(new("agent-1", "Агент", "Учебная"), new Inn(inn), MandateRights.All, 10, _clock.Now);
+        mandate.Confirm("Клиент", _clock.Now);
+        await using (var db = new AppDbContext(options, pipeline))
+        {
+            await db.Database.EnsureCreatedAsync(Ct);
+            await db.Database.ExecuteSqlRawAsync("CREATE TABLE login_windows(subject TEXT PRIMARY KEY,hits INTEGER NOT NULL,expires_at INTEGER NOT NULL)", Ct);
+            db.AgentMandates.Add(mandate);
+            await db.SaveChangesAsync(Ct);
+        }
+        await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        {
+            s.Replace(ServiceDescriptor.Scoped(_ => new AppDbContext(options, pipeline)));
+            s.Replace(ServiceDescriptor.Singleton(new PilotModelProvider(new HttpClient(_receiver, false))));
+        }));
+        if (mode == "budget") await Spend(Replica(), "600");
+        var before = _ledger.ReadBudget();
+        var sent = _receiver.External.Count;
+        _receiver.Mode = mode is "timeout" or "both" ? "timeout" : "ok";
+        _receiver.LocalMode = mode == "both" ? "invalid_json" : "ok";
+
+        using var client = app.CreateClient();
+        using var agent = app.CreateClient();
+        await Login(client, $"/api/v1/companies/{inn}/session", new { password = ApiFactory.DemoPassword });
+        await Login(agent, "/api/v1/agent/login", new { login = "sokolova", password = "alfa-demo" });
+        var start = await Json(await Post(client, basis, new { mandateId = mandate.Id }, "start"));
+        var id = start.GetProperty("id").GetGuid();
+        var path = $"{basis}/{id}";
+        var review = $"{queue}/{id}";
+
+        async Task<JsonElement> Attach(int version, string key, string msg, string title, string total)
+        {
+            var bytes = PilotDocumentReaderTests.Pdf([title, "Покупатель: ООО Северный цех", "ИНН покупателя: " + inn,
+                "ИНН поставщика: 7710140679", "Предмет: станок СТ-4", total + ": 4 200 000,00 руб."]);
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(version.ToString()), "version");
+            form.Add(new StringContent(msg), "text");
+            var file = new ByteArrayContent(bytes);
+            file.Headers.ContentType = new("application/pdf");
+            form.Add(file, "file", key + ".pdf");
+            return await Json(await Send(client, path + "/messages", form, key));
+        }
+        var first = await Attach(1, "m1", "Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.", "Счёт на оплату № 1", "Итого");
+        Assert.Single(first.GetProperty("inbox").EnumerateArray());
+        Assert.Equal(0, (await Json(await agent.GetAsync(queue, Ct))).GetArrayLength());
+        var terms = await Attach(2, "m3", "На 36 месяцев, 200 тысяч добавим сами.", "Договор поставки № 2", "Цена договора");
+        Assert.Equal(36, terms.GetProperty("termMonths").GetInt32());
+        await Json(await Post(client, path + "/confirm", new { version = 3, shareWithAgent = true }, "confirm"));
+        Assert.Equal(1, (await Json(await agent.GetAsync(queue, Ct))).GetArrayLength());
+        await Json(await Post(agent, review + "/decisions", new { version = 4, decision = "return", question = "Уточните срок?", field = "termMonths" }, "return"));
+        Assert.Equal(sent, _receiver.External.Count);
+        Assert.Equal(0, _receiver.Local);
+        for (var retry = 0; retry < 2; retry++)
+        {
+            var revised = await Json(await Message(client, path, 5, "term", null, ("text", "на полтора года"), ("allowExternalTerm", "true")));
+            Assert.Equal(route, revised.GetProperty("modelRoute").GetString());
+            Assert.Equal(18, revised.GetProperty("termMonths").GetInt32());
+        }
+        await Json(await Post(client, path + "/confirm", new { version = 6, shareWithAgent = true }, "again"));
+        var accepted = await Json(await Post(agent, review + "/decisions", new { version = 7, decision = "accept" }, "accept"));
+        Assert.Equal("accepted", accepted.GetProperty("status").GetString());
+        Assert.Equal(sent + posts, _receiver.External.Count);
+        Assert.Equal(local, _receiver.Local);
+        var after = _ledger.ReadBudget();
+        Assert.Equal(before.ChargedRub + chargedKopecks / 100m, after.ChargedRub);
+        Assert.Equal(before.ReservedRub + pendingKopecks / 100m, after.ReservedRub);
+    }
+
+    [Fact]
+    public async Task Unreported_usage_survives_restart_and_midnight_across_both_routes()
+    {
+        var request = Request();
+        var input = PilotTermPacket.InputUpperBound(new PilotTermPacket(request.Fragments.ToArray()).Encode(false));
+        var passage = request.Fragments[0];
+        request = request with { Fragments = [passage with { Text = passage.Text.PadRight(passage.Text.Length + 2000 - input) }] };
+        _config["PilotModelRouting:DailyTokenLimit"] = "2320";
+        _receiver.Mode = "timeout";
+        Assert.Equal(PilotModelRoute.Rules, (await Replica().RouteAsync(request, Ct)).Route);
+        Assert.Single(_receiver.External);
+        Assert.Equal(0, _receiver.Local);
+        Assert.Equal(2320, Read("SELECT reserved FROM token_attempts WHERE used IS NULL"));
+        _clock.Now = _clock.Now.AddDays(1);
+        Assert.Equal("daily_token_limit", (await Replica().RouteAsync(Request(), Ct)).Reason);
+        var id = Assert.Single(_receiver.External);
+        Assert.True(_ledger.ReconcileTokensVerified(id, "paid", 175, 55));
+        Assert.True(_ledger.ReconcileTokensVerified(id, "paid", 175, 55));
+        Assert.False(_ledger.ReconcileTokensVerified(id, "paid", 175, 54));
+        Assert.Equal(2m, _ledger.ReadBudget().ReservedRub);
+        _receiver.Mode = "ok";
+        Assert.Equal(PilotModelRoute.RouterAi, (await Replica().RouteAsync(Request(), Ct)).Route);
+    }
+}

@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AlfaVovremya.Integration.Tests;
 
-public sealed class PilotModelRoutingTests : IDisposable
+public sealed partial class PilotModelRoutingTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"pilot-router-{Guid.NewGuid():N}.sqlite");
     private string WitnessPath => _path + ".witness";
@@ -540,6 +540,7 @@ public sealed class PilotModelRoutingTests : IDisposable
         foreach (var sp in _replicas) sp.Dispose();
         _receiver.Dispose();
         File.Delete(_path);
+        File.Delete(_path + ".cabinet");
         File.Delete(WitnessPath);
     }
 
@@ -603,7 +604,7 @@ public sealed class PilotModelRoutingTests : IDisposable
             var message = new { role = "assistant", content = JsonSerializer.Serialize(match) };
             var usage = new Dictionary<string, object?> { ["cost"] = mode == "negative_cost" ? -1 : Cost, ["prompt_tokens"] = 175 };
             if (mode != "partial_usage") usage.Add("completion_tokens", 55);
-            var json = mode == "invalid_json" ? "{" : local ? JsonSerializer.Serialize(new { model = PilotRoutingSettings.LocalModel, done = true, done_reason = "stop", message })
+            var json = mode == "invalid_json" ? "{" : local ? JsonSerializer.Serialize(new { model = PilotRoutingSettings.LocalModel, done = true, done_reason = "stop", prompt_eval_count = 130, eval_count = 22, message })
                 : JsonSerializer.Serialize(new
                 {
                     id = Guid.NewGuid().ToString(), model = PilotRoutingSettings.Model, usage = mode == "missing_usage" ? null : usage,

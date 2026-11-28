@@ -319,6 +319,16 @@ erDiagram
     varchar Tool
     int Level
   }
+  collection_upload_windows {
+    string CompanyInn PK
+    int Revision
+  }
+  collection_revisions {
+    uuid DossierId PK
+    int Revision PK
+    string OperationKey
+    string Snapshot
+  }
   loan_applications {
     uuid Id PK
     bigint Number "номер A-1001"

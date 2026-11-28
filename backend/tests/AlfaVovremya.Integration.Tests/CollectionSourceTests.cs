@@ -20,7 +20,7 @@ public class CollectionSourceTests
         var source = Guid.NewGuid();
         var attachment = CollectionDocuments.FromReader(result, inn, Convert.ToHexStringLower(SHA256.HashData(bytes)), source, "поставка.pdf", bytes.Length, now);
         var d = new CollectionDossier { Id = Guid.NewGuid(), CompanyInn = inn, MandateId = Guid.NewGuid(), AgentId = "agent-1",
-            CollectionYear = 2026, Version = 2, Registry = new(inn, "ООО Маяк", "ООО", "000", "28", "Демо-ЕГРЮЛ", "У-01/2026", now) };
+            CollectionYear = 2026, Version = 2, RegistryStatus = "found", Registry = new(inn, "ООО Северный цех", "ООО", "000", "28", "Демо-ЕГРЮЛ", "У-01/2026", now) };
         d.Apply(new("Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.", null, null, null, null), Guid.NewGuid(), now);
         d.Files.Add(attachment);
         d.Evaluate(now, true);

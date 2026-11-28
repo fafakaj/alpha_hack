@@ -25,7 +25,7 @@ public sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvide
         var store = scope.ServiceProvider.GetRequiredService<CollectionStore>();
         if (!store.AutoQuestions) return;
         var rows = await store.Due(clock.GetUtcNow()).OrderBy(r => r.ReminderAt)
-            .Select(r => new { r.CompanyInn, r.DossierId, r.Revision }).Take(50).ToListAsync(ct);
+            .Select(r => new { r.CompanyInn, r.DossierId, r.Revision, r.Snapshot }).Take(50).ToListAsync(ct);
         foreach (var row in rows)
         {
             try
@@ -33,7 +33,8 @@ public sealed class CollectionReminders(IServiceScopeFactory scopes, TimeProvide
                 await CollectionStore.WriteAsync(scopes, sp =>
                 {
                     var fresh = sp.GetRequiredService<CollectionStore>();
-                    return fresh.ChangeAsync(new(row.CompanyInn, IsSystem: true), row.DossierId, row.Revision,
+                    return fresh.ChangeAsync(new(row.CompanyInn, IsSystem: true), row.DossierId,
+                        System.Text.Json.JsonSerializer.Deserialize<AlfaVovremya.Application.Collection.CollectionDossier>(row.Snapshot)!.Version,
                         $"{row.DossierId:N}/{row.Revision}", "remind", row.Revision, d =>
                         {
                             var now = clock.GetUtcNow();

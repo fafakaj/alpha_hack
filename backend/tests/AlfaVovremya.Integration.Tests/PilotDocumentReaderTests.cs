@@ -31,10 +31,10 @@ public sealed class PilotDocumentReaderTests
     private static string Fixture([CallerFilePath] string path = "") =>
         Path.Combine(Path.GetDirectoryName(path)!, "Fixtures", "pilot-invoice-contract.pdf.fixture");
 
-    private static void CheckFacts(PilotDocumentPage page, string amountField)
+    private static void CheckFacts(PilotDocumentPage page, string amountField, string buyer = "ООО Северный цех")
     {
         Assert.Equal(Tenant, Assert.Single(page.Facts, f => f.Field == BuyerInn).Value);
-        Assert.Equal("ООО Маяк", Assert.Single(page.Facts, f => f.Field == BuyerName).Value);
+        Assert.Equal(buyer, Assert.Single(page.Facts, f => f.Field == BuyerName).Value);
         Assert.Equal("станок СТ-4", Assert.Single(page.Facts, f => f.Field == Item).Value);
         Assert.Equal("420000000", Assert.Single(page.Facts, f => f.Field == amountField).Value);
         Assert.Equal("RUB", Assert.Single(page.Facts, f => f.Field == Currency).Value);
@@ -165,7 +165,7 @@ public sealed class PilotDocumentReaderTests
         var result = await Read(Pdf(Invoice, ["Договор поставки", "ИНН покупателя: 7704301663",
             "Предмет: станок АБ-8", "Цена договора: 900 USD"]));
         Assert.Equal(PilotReadStatus.Partial, result.Status);
-        CheckFacts(result.Pages[0], InvoiceTotal);
+        CheckFacts(result.Pages[0], InvoiceTotal, "ООО Маяк");
         Assert.Equal(2, result.Pages[1].FirstPage);
         Assert.Equal("foreign_buyer", result.Pages[1].Issue);
         Assert.Empty(result.Pages[1].Facts);
@@ -176,7 +176,7 @@ public sealed class PilotDocumentReaderTests
     {
         var result = await Read(Pdf(Invoice, []));
         Assert.Equal(PilotReadStatus.Partial, result.Status);
-        CheckFacts(result.Pages[0], InvoiceTotal);
+        CheckFacts(result.Pages[0], InvoiceTotal, "ООО Маяк");
         Assert.Equal("unreadable_page", result.Pages[1].Issue);
         Assert.Empty(result.Pages[1].Facts);
     }
@@ -239,7 +239,7 @@ public sealed class PilotDocumentReaderTests
     }
 
     // Минимальный текстовый PDF с настоящей таблицей смещений и кириллической кодировкой.
-    private static byte[] Pdf(params string[][] pages)
+    internal static byte[] Pdf(params string[][] pages)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var encoding = Encoding.GetEncoding(1251);

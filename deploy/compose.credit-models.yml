@@ -3,6 +3,9 @@ x-pilot-models: &pilot-models
   Collection__SyntheticCompanies: ${CREDIT_SYNTHETIC_COMPANIES:-}
   PilotModelRouting__LedgerPath: /var/lib/credit-pilot/ledger.db
   PilotModelRouting__WitnessPath: /var/lib/credit-pilot-witness/state.db
+  Ai__BaseUrl: ""
+  PilotModelRouting__DealTokenLimit: ${CREDIT_DEAL_TOKEN_LIMIT:-13920}
+  PilotModelRouting__DailyTokenLimit: ${CREDIT_DAILY_TOKEN_LIMIT:-55680}
   PilotModelRouting__LocalBaseUrl: http://ollama:11434/
   PilotModelRouting__PaidEnabled: ${CREDIT_PAID_ENABLED:-false}
   PilotModelRouting__ApiKey: ${CREDIT_ROUTERAI_KEY:-}

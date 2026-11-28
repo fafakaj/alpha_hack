@@ -13,11 +13,12 @@ export interface Dossier {
   id: string; companyInn: string; version: number; status: keyof typeof states; ruleVersion: string;
   requestedAmount: number | null; price: number | null; contributionAmount: number | null;
   difference: number | null; termMonths: number | null;
+  promiseContractOn?: string | null;
   modelRoute?: string | null;
   openItems: string[]; changes: string[];
   inbox: { id: string; text: string; at: string }[];
   evidence: { field: string; value: string; sourceId: string; page: number | null; quote: string }[];
-  documents: { sourceId: string; name: string; role: string; status: string;
+  documents: { sourceId: string; name: string; role: string; status: string; nextStep?: string | null;
     pages?: { page: number; method: string; issue: string | null }[] }[];
   registry?: { inn: string; name: string; ogrn: string; okved: string; source: string; at: string } | null;
   messages?: { id: string; text: string; at: string }[];
@@ -25,7 +26,7 @@ export interface Dossier {
 const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const rubles = (value: number | null) => value == null ? 'Пока неизвестно' : money.format(value);
 const labels: Record<string, string> = {
-  buyer_inn: 'ИНН покупателя', buyer_name: 'Покупатель', asset: 'Предмет сделки',
+  seller_inn: 'ИНН поставщика', buyer_inn: 'ИНН покупателя', buyer_name: 'Покупатель', asset: 'Предмет сделки',
   quantity: 'Количество', vat_terms: 'Условия НДС',
   currency: 'Валюта', invoice_total_minor: 'Сумма счёта', contract_price_minor: 'Цена договора',
   requestedAmount: 'Сумма кредита', termMonths: 'Срок', contributionAmount: 'Собственные средства',
@@ -60,6 +61,8 @@ export function DossierDetails({ row, download }: { row: Dossier; download(id: s
       <h2>{states[row.status]}</h2>
       <p>ИНН {row.companyInn} · редакция {row.version} · {row.ruleVersion}</p>
       {row.modelRoute && <p>Разбор срока: {({ Rules: 'правила', LocalQwen: 'локальная Qwen', RouterAi: 'RouterAI' } as Record<string, string>)[row.modelRoute] ?? row.modelRoute}</p>}
+      {row.promiseContractOn && !row.documents.some(d => ['contract', 'bundle'].includes(d.role) && d.status === 'complete') &&
+        <p>Клиент обещал договор к {row.promiseContractOn}.</p>}
       {row.registry && <details><summary>{row.registry.name}</summary>
         <p>ОГРН {row.registry.ogrn} · ОКВЭД {row.registry.okved}</p>
         <p>{row.registry.source} · {formatMoment(row.registry.at)}</p>
@@ -85,6 +88,7 @@ export function DossierDetails({ row, download }: { row: Dossier; download(id: s
       {row.documents.map(doc => <p key={doc.sourceId}>
         <button type="button" className="link-btn" onClick={() => void original(doc.sourceId, doc.name)}>{doc.name}</button>
         {' · '}{documentStates[doc.status] ?? doc.status}
+        {doc.nextStep && <>. {doc.nextStep}</>}
       </p>)}
       {row.evidence.map((fact, i) => <details key={fact.sourceId + ':' + i}>
         <summary>{labels[fact.field] ?? fact.field} · {fact.field.endsWith('_minor') ? money.format(Number(fact.value) / 100) : fact.value}</summary>

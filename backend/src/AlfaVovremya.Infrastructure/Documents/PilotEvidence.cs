@@ -13,6 +13,7 @@ internal static class PilotEvidence
 
     private static readonly Regex Title = Pattern(@"^\s*(?<kind>сч[её]т|договор)(?=\s|№|$)(?:\s+(?:на\s+оплату|поставки|купли-продажи|купли\s+продажи))?(?:\s*(?:№|N|от\b|\d).*)?\s*$");
     private static readonly Regex Clauses = Pattern(@"(?:(?!\.\s+(?:Покупатель|Предмет|Итого|Цена договора)\b)[^;\r\n])+");
+    private static readonly Regex SellerInnLine = Pattern(@"^(?:ИНН\s+(?:поставщика|продавца)\s*[:№]?\s*|(?:поставщик|продавец)\s*:\s*(?:[^,;]+,\s*)?ИНН\s*[:№]?\s*)(?<inn>[0-9]{10,12})[., ]*$");
     private static readonly Regex BuyerLabel = Pattern(@"^(?:покупател[ьи]|заказчик|ИНН\s+(?:покупателя|заказчика))\b");
     private static readonly Regex BuyerLine = Pattern(@"^(?:покупатель|заказчик)\s*[:\-]?\s*(?:(?<name>(?:ООО|АО|ПАО|ИП)\s+[^,();]{1,160}?))?(?:[, (]*\s*ИНН\s*[:№]?\s*(?<inn>[0-9]{10,12})(?:[\s,/]+КПП\s*[:№]?\s*(?<kpp>[0-9]{9}))?\)?)?[., ]*$");
     private static readonly Regex BuyerInnLine = Pattern(@"^ИНН\s+(?:покупателя|заказчика)\s*[:№]?\s*(?<inn>[0-9]{10,12})(?:[\s,/]+КПП\s*[:№]?\s*(?<kpp>[0-9]{9}))?[., ]*$");
@@ -53,6 +54,8 @@ internal static class PilotEvidence
             var line = clause.Value.Trim();
             if (line.Length == 0) continue;
             var start = clause.Index + clause.Value.Length - clause.Value.TrimStart().Length;
+            if (SellerInnLine.Match(line) is { Success: true } seller)
+                Add(SellerInn, seller.Groups["inn"].Value);
             var buyer = BuyerInnLine.Match(line);
             if (!buyer.Success) buyer = BuyerLine.Match(line);
             var buyerStart = start;

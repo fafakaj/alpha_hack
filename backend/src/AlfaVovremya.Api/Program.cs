@@ -225,6 +225,14 @@ if (args is ["--init-pilot-ledger"])
     app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>().Initialize();
     return 0;
 }
+if (args.Length > 0 && args[0] == "--reconcile-pilot-tokens")
+{
+    if (args is not [_, var attempt, var route, var input, var output] || !Guid.TryParse(attempt, out var id) ||
+        !int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out var prompt) ||
+        !int.TryParse(output, NumberStyles.None, CultureInfo.InvariantCulture, out var completion)) return 2;
+    return app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>()
+        .ReconcileTokensVerified(id, route, prompt, completion) ? 0 : 1;
+}
 if (args is ["--pilot-budget"])
 {
     var ledger = app.Services.GetRequiredService<AlfaVovremya.Infrastructure.Collection.PilotModelLedger>();

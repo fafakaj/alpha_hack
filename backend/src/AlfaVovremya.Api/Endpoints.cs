@@ -234,7 +234,7 @@ public static class Endpoints
             .CachedFor(60)
             .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
         ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
-                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, r.Message ?? "", r.History ?? [], ct, preview), ct))
+                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, string.IsNullOrWhiteSpace(r.Message) ? throw new DomainException("Введите вопрос") : CheckedText(r.Message, 1000)!, r.History ?? [], ct, preview), ct))
             .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
             .RequireRateLimiting("assistant")
             .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
@@ -315,21 +315,6 @@ public static class Endpoints
         ai.MapGet("/backoffice/ai-actions", async (AlfaVovremya.Application.Autonomy.AgentAutopilot autopilot, CancellationToken ct) => (await autopilot.JournalAsync(ct)).Select(AiActionDto.From))
             .RequiresAnalyst()
             .WithSummary("Журнал автономии: что предложил ИИ, на каком уровне и что решил человек");
-        ai.MapGet("/ai/status", async (ILlmClient llm, CancellationToken ct) =>
-            {
-                var available = await llm.IsAvailableAsync(ct);
-                return new AiStatusDto(available, llm.Model, available ? "llm" : "rules");
-            })
-            .RequireRateLimiting("catalog")
-            .CachedFor(60)
-            .WithSummary("Доступна ли локальная LLM (иначе ассистент работает в режиме правил)");
-        ai.MapPost("/companies/{inn}/assistant", (string inn, AssistantRequest r, HttpContext http, CreditAssistant assistant, CancellationToken ct) =>
-                AiReplyStream.RespondAsync<AssistantReply>(http, preview => assistant.AskAsync(inn, string.IsNullOrWhiteSpace(r.Message) ? throw new DomainException("Введите вопрос") : CheckedText(r.Message, 1000)! , r.History ?? [], ct, preview), ct))
-            .Produces<AssistantReply>(200, "application/json", AiReplyStream.MediaType)
-            .RequireRateLimiting("assistant")
-            .Problems(BadRequest, NotFound, Unprocessable, TooManyRequests)
-            .RequiresClient()
-            .WithSummary("Кредитный ассистент: LLM с инструментами (прогноз, симулятор, заявки, черновик). Ничего не отправляет сам");
         ai.MapGet("/backoffice/applications/{id:guid}/copilot", async (Guid id, LoanApplicationService s, UnderwriterCopilot copilot, CancellationToken ct) =>
                 await copilot.SummarizeAsync(await s.GetAsync(id, ct), ct))
             .RequiresAnalyst()

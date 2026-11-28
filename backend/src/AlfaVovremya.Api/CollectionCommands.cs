@@ -13,10 +13,10 @@ internal sealed record CollectionSubmission(int Version, CollectionInput Input, 
     private Task<PilotDocumentReadResult>? parsed;
 
     // A transaction retry may see a newer storage ETag. Reuse only the local result from this authorized request.
-    internal Task<PilotDocumentReadResult> ReadOnceAsync(IPilotDocumentReader reader, string inn, CancellationToken ct)
+    internal Task<PilotDocumentReadResult> ReadOnceAsync(IPilotDocumentReader reader, Guid source, string inn, CancellationToken ct)
     {
         var file = Upload ?? throw new InvalidOperationException("Отсутствует файл для разбора");
-        return parsed ??= reader.ReadAsync(file.Name, file.Type, file.Bytes, inn, ct);
+        return parsed ??= reader.ReadVersionAsync(source, Version, file.Name, file.Type, file.Bytes, inn, ct);
     }
     public object Fingerprint => new { Input, AllowExternalTerm, name = Upload?.Name, type = Upload?.Type, hash = Upload?.Hash };
 
@@ -99,9 +99,10 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
                 var batch = d.Files.Where(f => MoscowDay(f.At) == today).DistinctBy(f => f.Hash).ToList();
                 if (batch.All(f => f.Hash != upload.Hash) && (batch.Count >= 10 || batch.Sum(f => f.Size) + upload.Bytes.Length > 25 * 1024 * 1024))
                     throw new DomainException("Дневной лимит вложений по досье исчерпан");
-                var read = await request.ReadOnceAsync(reader, d.CompanyInn, ct);
                 var fileId = new Guid(Convert.FromHexString(CollectionStore.Hash(new { d.Id, key, upload.Hash }))[..16]);
+                var read = await request.ReadOnceAsync(reader, fileId, d.CompanyInn, ct);
                 var attachment = CollectionDocuments.FromReader(read, d.CompanyInn, upload.Hash, fileId, upload.Name, upload.Bytes.Length, now);
+                attachment = attachment with { Document = attachment.Document with { Skill = read.Skill, NextStep = read.NextStep } };
                 foreach (var role in new[] { "invoice", "contract" }.Where(role => attachment.ForRole(role) != null))
                     foreach (var old in d.Files.Where(f => f.Active && f.ForRole(role) != null)) old.Active = false;
                 using var stream = new MemoryStream(upload.Bytes, writable: false);
@@ -128,10 +129,12 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
 
     internal static DateOnly MoscowDay(DateTimeOffset now) => DateOnly.FromDateTime(now.ToOffset(TimeSpan.FromHours(3)).DateTime);
 
-    internal static void Confirm(CollectionDossier d, bool share)
+    internal static void Confirm(CollectionDossier d, bool share, DateTimeOffset now)
     {
         if (!share || d.Status != "awaitingConfirmation" || d.OpenItems.Count != 0)
             throw new DomainException("Закройте открытые пункты и подтвердите передачу агенту");
+        d.Evaluate(now, false);
+        if (d.Status != "awaitingConfirmation") return;
         d.ConfirmedVersion = d.Version - 1;
         d.Shared = true;
         d.Status = "queued";
@@ -142,6 +145,11 @@ internal sealed partial class CollectionCommands(IPilotDocumentReader reader, IP
     internal static void Decision(CollectionDossier d, string? decision, string? question, DateTimeOffset now, string? field = null)
     {
         if (d.Status != "queued" || !d.Shared || d.ConfirmedVersion == null) throw CollectionStore.Stale();
+        if (!d.RuleAppliesAt(now))
+        {
+            d.Evaluate(now, false);
+            return;
+        }
         switch (decision)
         {
             case "accept" when string.IsNullOrWhiteSpace(question):

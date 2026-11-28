@@ -156,7 +156,7 @@ export async function request<T>(method: string, path: string, body?: unknown, e
   const inn = clientInn(path);
   if (inn) headers.Authorization = `Bearer ${await clientToken(inn)}`;
   let payload: BodyInit | undefined;
-  if (body instanceof FormData) payload = body;
+  if (body instanceof FormData || body instanceof URLSearchParams) payload = body;
   else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);

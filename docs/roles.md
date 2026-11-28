@@ -141,11 +141,9 @@
 | Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
 |---|---|---|---|---|---|---|
 | `GET /ai/status` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `GET /ai/status` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `GET /backoffice/ai-actions` |  |  |  | ✅ |  |  |
 | `GET /backoffice/applications/{id:guid}/copilot` |  |  |  | ✅ |  |  |
 | `GET /companies/{inn}/applications/{id:guid}/explanation` |  | ✅ |  |  |  |  |
-| `POST /companies/{inn}/assistant` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/assistant` |  | ✅ |  |  |  |  |
 
 ### Каталог
@@ -229,3 +227,25 @@
 | `GET /companies/{inn}/notifications/` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/notifications/read` |  | ✅ |  |  |  |  |
 | `POST /companies/{inn}/notifications/{id:guid}/read` |  | ✅ |  |  |  |  |
+
+### Учебный сбор
+
+| Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
+|---|---|---|---|---|---|---|
+| `GET /companies/{inn}/collection/` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/collection/` |  | ✅ |  |  |  |  |
+| `GET /companies/{inn}/collection/{id:guid}` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/collection/{id:guid}/confirm` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/collection/{id:guid}/messages` |  | ✅ |  |  |  |  |
+| `GET /companies/{inn}/collection/{id:guid}/sources/{sourceId:guid}` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/collection/{id:guid}/sources/{sourceId:guid}/remove` |  | ✅ |  |  |  |  |
+| `POST /companies/{inn}/collection/{id:guid}/withdraw` |  | ✅ |  |  |  |  |
+
+### Учебный сбор агента
+
+| Метод | Без входа | Клиент | Агент | Аналитик | Менеджер | Маркетинг |
+|---|---|---|---|---|---|---|
+| `GET /agent/collection/` |  |  | ✅ |  |  |  |
+| `GET /agent/collection/{id:guid}` |  |  | ✅ |  |  |  |
+| `POST /agent/collection/{id:guid}/decisions` |  |  | ✅ |  |  |  |
+| `GET /agent/collection/{id:guid}/sources/{sourceId:guid}` |  |  | ✅ |  |  |  |

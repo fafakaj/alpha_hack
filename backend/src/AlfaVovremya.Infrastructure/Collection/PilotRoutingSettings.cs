@@ -8,6 +8,10 @@ internal sealed class PilotRoutingSettings
     public const string LocalModel = "qwen3:4b-instruct";
     public const int MaxInput = 2000;
     public const int MaxOutput = 320;
+    public const int MaxDealTokens = 13_920;
+    public const int MaxDailyTokens = 55_680;
+    public int DealTokenLimit { get; init; } = MaxDealTokens;
+    public int DailyTokenLimit { get; init; } = MaxDailyTokens;
     public const long UnitsPerRub = 1_000_000;
     public const long Budget = 600 * UnitsPerRub;
     public const string Section = "PilotModelRouting";

@@ -23,6 +23,8 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
             DuplicateRequestException => (StatusCodes.Status409Conflict, "Такой запрос уже обрабатывается"),
             // Тело больше лимита: заявленный Content-Length или лимит Kestrel (RequestBodyLimit)
             BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => (StatusCodes.Status413PayloadTooLarge, "Слишком большой запрос"),
+            BadHttpRequestException { StatusCode: 429 } => (429, "Слишком много загрузок"),
+            BadHttpRequestException { StatusCode: 408 } => (408, "Истекло время загрузки"),
             BadHttpRequestException => (StatusCodes.Status400BadRequest, "Некорректный запрос"),
             _ => (StatusCodes.Status500InternalServerError, "Внутренняя ошибка"),
         };

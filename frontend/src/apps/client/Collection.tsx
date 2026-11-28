@@ -43,10 +43,12 @@ function ClientDossier({ path }: { path: string }) {
           if ((typeof val === 'string' && val === '') || (val instanceof File && !val.name)) fields.delete(name);
         }
         fields.set('version', String(data.version));
-        await post(path + '/messages', fields, key);
+        const body = fields.has('file') ? fields : new URLSearchParams(
+          Array.from(fields, ([name, value]) => [name, String(value)] as [string, string]));
+        await post(path + '/messages', body, key);
       }}>
         <label>Сообщение<textarea name="text" rows={3} maxLength={4000} /></label>
-        <label>Счёт или договор<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
+        <label>Документ по сделке<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.csv,.txt" /></label>
         <details><summary>Указать условия отдельными полями</summary>
           <label>Сумма кредита, ₽<input name="requestedAmount" type="number" min="0.01" step="0.01" /></label>
           <label>Срок, мес.<input name="termMonths" type="number" min="1" step="1" /></label>

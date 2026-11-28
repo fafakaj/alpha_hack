@@ -45,6 +45,7 @@ public sealed class CollectionCabinetTests
                 facts.Add(new(field, value, 1, text.Length, quote));
                 text.AppendLine(quote);
             }
+            Fact("ИНН поставщика", PilotDocumentFields.SellerInn, "7710140679");
             Fact("Покупатель", PilotDocumentFields.BuyerInn, tenantInn);
             Fact("Предмет", PilotDocumentFields.Item, "станок СТ-4");
             Fact("Валюта", PilotDocumentFields.Currency, "RUB");
@@ -125,6 +126,9 @@ public sealed class CollectionCabinetTests
             Assert.Equal(1, (await Json(await agent.GetAsync(Queue, Ct))).GetArrayLength());
             var source = m3.GetProperty("documents")[1].GetProperty("sourceId").GetGuid();
             Assert.Equal("contract", await agent.GetStringAsync(agentPath + "/sources/" + source, Ct));
+            var receipt = await Json(await Message(client, path, 5, "same-contract", "contract"));
+            Assert.Equal(5, receipt.GetProperty("version").GetInt32());
+            Assert.Equal(2, directory.Reads);
             var returned = await Json(await Post(agent, agentPath + "/decisions", new { version = 5, decision = "return", question = "Уточните срок?" }, "return"));
             Assert.Equal("returned", returned.GetProperty("status").GetString());
             Assert.Equal(HttpStatusCode.Conflict, (await Post(agent, agentPath + "/decisions", new { version = 5, decision = "accept" }, "other")).StatusCode);
@@ -141,7 +145,7 @@ public sealed class CollectionCabinetTests
             Assert.Equal(0, (await Json(await agent.GetAsync(Queue, Ct))).GetArrayLength());
             await using (var db = new AppDbContext(options, pipeline))
             {
-                Assert.Equal(9, await db.Set<CollectionRevision>().CountAsync(Ct));
+                Assert.Equal(10, await db.Set<CollectionRevision>().CountAsync(Ct));
                 Assert.Empty(await db.Applications.ToListAsync(Ct));
             }
 
@@ -189,32 +193,38 @@ public sealed class CollectionCabinetTests
         finally { dir.Delete(true); }
     }
 
-    private static async Task Login(HttpClient client, string path, object body)
+    internal static async Task Login(HttpClient client, string path, object body)
     {
         var login = await Json(await client.PostAsJsonAsync(path, body, Ct));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("accessToken").GetString());
     }
 
-    private static async Task<JsonElement> Json(HttpResponseMessage response)
+    internal static async Task<JsonElement> Json(HttpResponseMessage response)
     {
         var body = await response.Content.ReadAsStringAsync(Ct);
         Assert.True(response.IsSuccessStatusCode, $"{response.RequestMessage?.RequestUri} {response.StatusCode} {body}");
         return JsonDocument.Parse(body).RootElement.Clone();
     }
 
-    private static Task<HttpResponseMessage> Post(HttpClient http, string path, object body, string key) =>
+    internal static Task<HttpResponseMessage> Post(HttpClient http, string path, object body, string key) =>
         Send(http, path, JsonContent.Create(body), key);
 
-    private static async Task<HttpResponseMessage> Send(HttpClient http, string path, HttpContent content, string key)
+    internal static async Task<HttpResponseMessage> Send(HttpClient http, string path, HttpContent content, string key)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = content };
         request.Headers.Add("Idempotency-Key", key);
         return await http.SendAsync(request, Ct);
     }
 
-    private static Task<HttpResponseMessage> Message(HttpClient http, string path, int version, string key, string? file,
+    internal static Task<HttpResponseMessage> Message(HttpClient http, string path, int version, string key, string? file,
         params (string Name, string Value)[] fields)
     {
+        if (file == null)
+        {
+            var values = fields.ToDictionary(p => p.Name, p => p.Value);
+            values["version"] = version.ToString();
+            return Send(http, path + "/messages", new FormUrlEncodedContent(values), key);
+        }
         var form = new MultipartFormDataContent { { new StringContent(version.ToString()), "version" } };
         foreach (var (name, value) in fields) form.Add(new StringContent(value), name);
         if (file != null)

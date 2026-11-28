@@ -49,7 +49,7 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
             }, PilotTermPacket.Json)));
             var tariff = reserve > 0 ? settings.TariffSnapshot() : null;
             var admission = ledger.Claim(request, fingerprint, reserve, input, tariff, reason, ct, fallback,
-                settings.GuaranteedGenerationLifetimeSeconds);
+                settings.GuaranteedGenerationLifetimeSeconds, settings.DealTokenLimit, settings.DailyTokenLimit);
             if (!admission.Owner) return admission.Previous ?? Rules(admission.Reason);
             reason = admission.Reason;
             PilotModelResult? result = null;
@@ -58,6 +58,7 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
                 // Recheck the switch, key and quote immediately before handing the immutable packet to HTTP.
                 var current = ReadSettings();
                 if (ct.IsCancellationRequested || current.UpperCost(input, clock.GetUtcNow()) != reserve
+                    || current.DealTokenLimit != settings.DealTokenLimit || current.DailyTokenLimit != settings.DailyTokenLimit
                     || current.ApiKey != settings.ApiKey || current.TariffSnapshot() != tariff
                     || current.GuaranteedGenerationLifetimeSeconds != settings.GuaranteedGenerationLifetimeSeconds)
                 {
@@ -83,13 +84,18 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
                 {
                     try
                     {
-                        if (ledger.TryStartLocal(admission.Attempt))
+                        var current = ReadSettings();
+                        var denial = ledger.TryStartLocal(admission.Attempt, PilotTermPacket.InputUpperBound(localBody),
+                            current.DealTokenLimit, current.DailyTokenLimit);
+                        if (denial == null)
                         {
                             var local = await provider.SendAsync(packet, localBody, admission.Attempt, null, localEndpoint, ct);
+                            ledger.RecordLocal(admission.Attempt, local);
                             ct.ThrowIfCancellationRequested();
                             if (local.Reason == "ok") result = new(PilotModelRoute.LocalQwen, reason, clock.GetUtcNow(), local.Candidate);
                             else reason += "/" + local.Reason;
                         }
+                        else reason = denial;
                     }
                     finally { _localSlot.Release(); }
                 }
@@ -115,7 +121,11 @@ internal sealed class PilotModelRouter(PilotModelLedger ledger, PilotModelProvid
         try { return PilotRoutingSettings.Read(configuration); }
         catch (InvalidOperationException)
         {
-            return new() { LocalBaseUrl = configuration["PilotModelRouting:LocalBaseUrl"] };
+            int Limit(string name, int fallback) => configuration[$"PilotModelRouting:{name}"] is { } raw
+                ? (int.TryParse(raw, out var value) ? value : -1) : fallback;
+            return new() { LocalBaseUrl = configuration["PilotModelRouting:LocalBaseUrl"],
+                DealTokenLimit = Limit("DealTokenLimit", PilotRoutingSettings.MaxDealTokens),
+                DailyTokenLimit = Limit("DailyTokenLimit", PilotRoutingSettings.MaxDailyTokens) };
         }
     }
 

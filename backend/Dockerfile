@@ -11,9 +11,15 @@ RUN dotnet publish src/AlfaVovremya.Api/AlfaVovremya.Api.csproj -c Release -o /o
  && dotnet publish src/AlfaVovremya.MockExternal/AlfaVovremya.MockExternal.csproj -c Release -o /out/mock --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.12 AS api
+COPY backend/document-agent/requirements.txt /opt/document-agent/requirements.txt
 RUN apt-get update \
- && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng util-linux \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng util-linux python3-venv ca-certificates \
+ && python3 -m venv /opt/document-agent/venv \
+ && /opt/document-agent/venv/bin/pip install --no-cache-dir -r /opt/document-agent/requirements.txt \
  && rm -rf /var/lib/apt/lists/*
+COPY backend/document-agent/reader.py /opt/document-agent/
+COPY backend/document-agent/skills /opt/document-agent/skills
+ENV PILOT_SKILLS_PYTHON=/opt/document-agent/venv/bin/python PILOT_SKILLS_PROGRAM=/opt/document-agent/reader.py
 WORKDIR /app
 COPY --from=build /out/api ./
 RUN install -d -m 0700 -o "$APP_UID" /var/lib/credit-pilot /var/lib/credit-pilot-witness

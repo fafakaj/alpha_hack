@@ -9,7 +9,7 @@ using static AlfaVovremya.Infrastructure.Documents.PilotReadBudget;
 
 namespace AlfaVovremya.Infrastructure.Documents;
 
-internal sealed class PilotDocumentReader : IPilotDocumentReader
+internal sealed partial class PilotDocumentReader : IPilotDocumentReader
 {
     private readonly SemaphoreSlim slots = new(2);
 
@@ -40,8 +40,26 @@ internal sealed class PilotDocumentReader : IPilotDocumentReader
     {
         var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (!Inn.IsValid(tenantInn)) return new(PilotReadStatus.Rejected, hash, [], "invalid_tenant_inn");
-        try { new DocumentPolicy().ValidateScan(new(fileName, contentType, bytes)); }
+        try { new DocumentPolicy().Validate(new(fileName, contentType, bytes)); }
         catch (DomainException) { return new(PilotReadStatus.Rejected, hash, [], "file_type"); }
+
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        if (extension is ".csv" or ".txt")
+        {
+            try
+            {
+                var format = extension == ".csv" ? AlfaVovremya.Domain.Borrowers.StatementFormat.Csv :
+                    AlfaVovremya.Domain.Borrowers.StatementFormat.ClientBankExchange;
+                var bank = new StatementParser().ReadPilot(bytes, tenantInn, format, ct);
+                var lines = bank.Sources.Select(s => new PilotDocumentPage(s.Line, 1, PilotDocumentRole.Statement,
+                    PilotPageMethod.BankExport, s.Text, [new("statement_" + s.Field, s.Text[s.Offset..], s.Line, 0, s.Text)], null)).ToList();
+                return new(PilotReadStatus.Complete, hash, lines, null);
+            }
+            catch (Exception e) when (e is DomainException or OverflowException or FormatException)
+            {
+                return new(PilotReadStatus.Rejected, hash, [], "Загрузите исходный банковский CSV или полную выгрузку для 1С за нужный период.");
+            }
+        }
 
         List<PilotDocumentPage> pages = [];
         string? issue = null;
@@ -157,7 +175,7 @@ internal sealed class PilotDocumentReader : IPilotDocumentReader
 
     private static async Task<(string Text, bool Uncertain)> OcrAsync(string dir, string input, CancellationToken ct)
     {
-        var tsv = await PilotDecoder.RunAsync(dir, "tesseract", [input, "stdout", "-l", "rus+eng", "--psm", "6", "tsv"], 4_000_000, ct);
+        var tsv = await PilotDecoder.RunAsync(dir, "tesseract", [input, "stdout", "-l", "rus", "--psm", "6", "tsv"], 4_000_000, ct);
         var text = new StringBuilder();
         string? lastLine = null;
         var uncertain = false;

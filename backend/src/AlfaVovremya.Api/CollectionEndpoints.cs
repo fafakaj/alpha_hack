@@ -31,15 +31,16 @@ internal static class CollectionEndpoints
                 var key = Key(h);
                 if (!read.Enabled) throw new DomainException("Учебный сбор выключен");
                 await read.ReadAsync(new(inn), id, ct);
-                var message = await CollectionSubmission.ReadAsync(h.Request, ct);
+                var message = await CollectionStore.ReadSubmissionAsync(inn, h, scopes, ct);
                 return await Run(scopes, (s, sp) => s.ChangeAsync(new(inn), id, message.Version, key, "message",
                     message.Fingerprint, d => sp.GetRequiredService<CollectionCommands>().MessageAsync(d, message, key, ct),
-                    ct, externalPermission: message.AllowExternalTerm), ct);
-            }).Accepts<IFormFile>("multipart/form-data");
-            client.MapPost("/{id:guid}/confirm", (string inn, Guid id, Confirm body, HttpContext h, IServiceScopeFactory scopes, CancellationToken ct) =>
+                    ct, externalPermission: message.AllowExternalTerm,
+                    receiptHash: message.Input == new CollectionInput(null, null, null, null, null) ? message.Upload?.Hash : null), ct);
+            }).Accepts<IFormFile>("multipart/form-data", "application/x-www-form-urlencoded");
+            client.MapPost("/{id:guid}/confirm", (string inn, Guid id, Confirm body, HttpContext h, IServiceScopeFactory scopes, TimeProvider clock, CancellationToken ct) =>
                 Run(scopes, (s, _) => s.ChangeAsync(new(inn), id, body.Version, Key(h), "confirm", body, d =>
                 {
-                    CollectionCommands.Confirm(d, body.ShareWithAgent);
+                    CollectionCommands.Confirm(d, body.ShareWithAgent, clock.GetUtcNow());
                     return Task.CompletedTask;
                 }, ct), ct));
             client.MapPost("/{id:guid}/withdraw", (string inn, Guid id, Versioned body, HttpContext h, IServiceScopeFactory scopes, TimeProvider clock, CancellationToken ct) =>

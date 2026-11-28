@@ -19,15 +19,22 @@ def test_equipment_dossier_from_client_message_to_agent_review(page):
     printer = page.context.new_page()
     def pdf(title, price_label):
         printer.set_content(f"""<html lang="ru"><meta charset="utf-8">
-          <p>{title}</p><p>Покупатель: ООО «ТехПрофиль», ИНН 5260913900</p>
+          <p>{title}</p><p>ИНН поставщика: 7710140679</p><p>Покупатель: ООО «ТехПрофиль», ИНН 5260913900</p>
           <p>Предмет: Станок СТ-4</p><p>{price_label}: 4 200 000 руб.</p></html>""")
         return {"name": "документ.pdf", "mimeType": "application/pdf", "buffer": printer.pdf()}
 
     invoice = pdf("Счёт на оплату № 18", "Итого")
     contract = pdf("Договор поставки № 19", "Цена договора")
     printer.close()
-    as_persona(page, "factory", "Директор")
     page.goto(f"{WEB}/app/applications")
+    page.wait_for_url("**/app/start**")
+    page.get_by_role("button", name=re.compile("Производство|Завод|ТехПрофиль|Цех", re.I)).first.click()
+    page.get_by_role("button", name="Далее", exact=True).click()
+    for box in page.get_by_role("checkbox").all():
+        box.focus()
+        box.press("Space")
+    page.get_by_role("button", name="Открыть кабинет").click()
+    page.wait_for_url(f"{WEB}/app/applications")
     page.get_by_role("link", name="Подготовить досье с помощником").click()
     page.get_by_role("combobox", name=re.compile("^Агент")).select_option(label="Павел Дёмин")
     page.get_by_role("button", name="Начать сбор").click()
@@ -35,7 +42,7 @@ def test_equipment_dossier_from_client_message_to_agent_review(page):
     dossier_id = page.url.rsplit("/", 1)[1]
     def send(message, source):
         page.get_by_label("Сообщение", exact=True).fill(message)
-        page.get_by_label("Счёт или договор").set_input_files(source)
+        page.get_by_label("Документ по сделке").set_input_files(source)
         page.get_by_role("button", name="Отправить помощнику").click()
 
     send("Нужны 4 млн на станок. Счёт прикрепил, договор завтра пришлю.", invoice)

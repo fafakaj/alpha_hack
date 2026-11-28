@@ -23,6 +23,16 @@ namespace AlfaVovremya.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.CollectionUploadWindow", b =>
+                {
+                    b.Property<string>("CompanyInn").HasColumnType("text");
+                    b.Property<int>("Revision").IsConcurrencyToken().HasColumnType("integer");
+                    b.Property<string>("Attempts").IsRequired().HasColumnType("text");
+                    b.Property<string>("Active").IsRequired().HasColumnType("text");
+                    b.HasKey("CompanyInn");
+                    b.ToTable("collection_upload_windows");
+                });
+
             modelBuilder.Entity("AlfaVovremya.Infrastructure.Persistence.CollectionRevision", b =>
                 {
                     b.Property<Guid>("DossierId").HasColumnType("uuid");

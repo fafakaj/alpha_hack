@@ -12,7 +12,7 @@ public static partial class CollectionDocuments
         Guid id, string name, long size, DateTimeOffset now)
     {
         if (read.Status == PilotReadStatus.Rejected)
-            throw new DomainException("Файл не принят: " + read.Issue);
+            throw new DomainException("Файл не принят: " + (string.IsNullOrEmpty(read.NextStep) ? read.Issue : read.NextStep));
         if (!hash.Equals(read.ContentSha256, StringComparison.OrdinalIgnoreCase))
             throw new DomainException("Не удалось сверить оригинал документа");
         var pages = read.Pages;
@@ -46,6 +46,13 @@ public static partial class CollectionDocuments
                 }
                 evidence.Add(new(fact.Field, fact.Value, id, fact.PageNumber, fact.Excerpt));
             }
+        }
+
+        if (role == PilotDocumentRole.Statement)
+        {
+            var statement = new CollectionDocument(id, name, "statement", complete ? "complete" : "partial",
+                pages.Select(p => new CollectionPage(p.PageNumber, p.Method.ToString(), p.Issue)).ToList());
+            return new(statement, hash, size, now, evidence);
         }
 
         string? Single(string field)

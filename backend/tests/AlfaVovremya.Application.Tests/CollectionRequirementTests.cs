@@ -11,14 +11,15 @@ public sealed class CollectionRequirementTests
     private static CollectionDossier Dossier(decimal amount, string form = "ООО", int year = 2026) => new()
     {
         Id = Guid.NewGuid(), Version = 1, CompanyInn = Tenant, AgentId = "test", CollectionYear = year,
-        Registry = new(Tenant, "Учебный покупатель", form, "000", "28", "Демо-ЕГРЮЛ", "У-01/2026", Now),
+        RegistryStatus = "found", Registry = new(Tenant, "Учебный покупатель", form, "000", "28", "Демо-ЕГРЮЛ", "У-01/2026", Now),
         RequestedAmount = amount, TermMonths = 36
     };
 
     private static CollectionAttachment Document(PilotDocumentRole role, string buyer = Tenant, string currency = "RUB",
         string price = "420000000", string item = "станок СТ-4", bool partial = false, bool wrongQuote = false)
     {
-        var values = new Dictionary<string, string> { [PilotDocumentFields.BuyerInn] = buyer, [PilotDocumentFields.Currency] = currency,
+        var values = new Dictionary<string, string> { [PilotDocumentFields.BuyerInn] = buyer,
+            [PilotDocumentFields.SellerInn] = "7710140679", [PilotDocumentFields.Currency] = currency,
             [PilotDocumentFields.Item] = item, [role == PilotDocumentRole.Invoice ? PilotDocumentFields.InvoiceTotal : PilotDocumentFields.ContractPrice] = price };
         var text = string.Join('\n', values.Select(p => p.Key + ": " + p.Value));
         var facts = values.Select(p => new PilotDocumentFact(p.Key, p.Value, 1, text.IndexOf(p.Key, StringComparison.Ordinal),
@@ -59,6 +60,24 @@ public sealed class CollectionRequirementTests
         Assert.Equal("collecting", d.Status);
         Assert.NotEmpty(d.OpenItems);
         Assert.Empty(d.Inbox);
+    }
+
+    [Fact]
+    public void Different_supplier_or_expired_rule_blocks_handoff()
+    {
+        var d = Dossier(4_000_000);
+        d.ContributionAmount = 200000;
+        d.Files.Add(Document(PilotDocumentRole.Invoice));
+        var contract = Document(PilotDocumentRole.Contract);
+        d.Files.Add(contract);
+        d.Evaluate(Now, false);
+        Assert.Equal("awaitingConfirmation", d.Status);
+        var index = contract.Evidence.FindIndex(e => e.Field == PilotDocumentFields.SellerInn);
+        contract.Evidence[index] = contract.Evidence[index] with { Value = "7707083893" };
+        d.Evaluate(Now, false);
+        Assert.Equal("collecting", d.Status);
+        d.Evaluate(Now.AddYears(1), false);
+        Assert.Equal("requirementsReview", d.Status);
     }
 
     [Fact]

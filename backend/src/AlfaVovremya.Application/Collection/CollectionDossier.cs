@@ -13,7 +13,7 @@ public sealed record CollectionMessage(Guid Id, string Text, string Actor, DateT
 public sealed record CollectionPage(int Page, string Method, string? Issue);
 public sealed record CollectionSection(string Role, int FirstPage, int LastPage);
 public sealed record CollectionDocument(Guid SourceId, string Name, string Role, string Status, List<CollectionPage> Pages,
-    CollectionSection[]? Sections = null);
+    CollectionSection[]? Sections = null, string? Skill = null, string? NextStep = null);
 public sealed record CollectionAttachment(CollectionDocument Document, string Hash, long Size, DateTimeOffset At,
     List<CollectionEvidence> Evidence)
 {
@@ -135,6 +135,12 @@ public sealed class CollectionDossier
             throw new DomainException("Проверьте сумму в рублях и копейках");
     }
 
+    public bool RuleAppliesAt(DateTimeOffset now) =>
+        RuleVersion == "У-01/2026" && CollectionYear == 2026 && now.ToOffset(TimeSpan.FromHours(3)).Year == CollectionYear &&
+        RegistryStatus == "found" && Registry is { Form: "ООО", Source: "Демо-ЕГРЮЛ", Edition: "У-01/2026" } r &&
+        r.Inn == CompanyInn && Inn.IsValid(CompanyInn) && r.At <= now &&
+        r.At.ToOffset(TimeSpan.FromHours(3)).Year == CollectionYear && RequestedAmount is not > 5_000_000m;
+
     public void Evaluate(DateTimeOffset now, bool deliver)
     {
         OpenItems = [];
@@ -144,8 +150,7 @@ public sealed class CollectionDossier
         Price = DocumentPrice(invoice, PilotDocumentFields.InvoiceTotal);
         Shared = false;
         ConfirmedVersion = null;
-        if (CollectionYear != 2026 || Registry is not { Form: "ООО" } || Registry.Inn != CompanyInn ||
-            !Inn.IsValid(CompanyInn) || RequestedAmount > 5_000_000m)
+        if (!RuleAppliesAt(now))
         {
             Status = "requirementsReview";
             OpenItems.Add("Требования на проверке");
@@ -156,7 +161,8 @@ public sealed class CollectionDossier
         if (contract?.Document.Status != "complete") OpenItems.Add("У-01.2 — нужен читаемый договор поставки");
         if (active.Any(f => f.Document.Role == "unknown")) OpenItems.Add("Уточните назначение или замените нечитаемый файл");
         if (invoice?.Document.Status == "complete" && contract?.Document.Status == "complete" &&
-            (DocumentPrice(contract, PilotDocumentFields.ContractPrice) != Price ||
+            (Value(invoice, PilotDocumentFields.SellerInn) is not { } seller || !Inn.IsValid(seller) || seller == CompanyInn ||
+             seller != Value(contract, PilotDocumentFields.SellerInn) || DocumentPrice(contract, PilotDocumentFields.ContractPrice) != Price ||
              Value(invoice, PilotDocumentFields.Quantity) != Value(contract, PilotDocumentFields.Quantity) ||
              Value(invoice, PilotDocumentFields.VatTerms) != Value(contract, PilotDocumentFields.VatTerms) ||
              Value(invoice, PilotDocumentFields.BuyerName) is { } invoiceBuyer &&

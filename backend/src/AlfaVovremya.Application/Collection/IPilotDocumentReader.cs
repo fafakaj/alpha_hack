@@ -5,10 +5,14 @@ public interface IPilotDocumentReader
 {
     Task<PilotDocumentReadResult> ReadAsync(string fileName, string contentType, ReadOnlyMemory<byte> content,
         string tenantInn, CancellationToken cancellationToken = default);
+
+    Task<PilotDocumentReadResult> ReadVersionAsync(Guid source, int version, string fileName, string contentType,
+        ReadOnlyMemory<byte> content, string tenantInn, CancellationToken ct) =>
+        ReadAsync(fileName, contentType, content, tenantInn, ct);
 }
 
-public enum PilotDocumentRole { Unknown, Invoice, Contract }
-public enum PilotPageMethod { None, TextLayer, Ocr }
+public enum PilotDocumentRole { Unknown, Invoice, Contract, Statement }
+public enum PilotPageMethod { None, TextLayer, Ocr, BankExport }
 public enum PilotReadStatus { Complete, Partial, Rejected }
 
 /// <summary>Start — индекс UTF-16 в Text своей страницы. Excerpt равен подстроке по этому индексу.</summary>
@@ -21,10 +25,11 @@ public sealed record PilotDocumentPage(int PageNumber, int FirstPage, PilotDocum
 /// <summary>Complete требует полного покрытия и однозначных фактов для каждого документа.
 /// ContentSha256 относится к байтам оригинала и не зависит от имени файла.</summary>
 public sealed record PilotDocumentReadResult(PilotReadStatus Status, string ContentSha256,
-    IReadOnlyList<PilotDocumentPage> Pages, string? Issue);
+    IReadOnlyList<PilotDocumentPage> Pages, string? Issue, string? Skill = null, string? NextStep = null);
 
 public static class PilotDocumentFields
 {
+    public const string SellerInn = "seller_inn";
     public const string BuyerInn = "buyer_inn";
     public const string BuyerName = "buyer_name";
     public const string Item = "asset";

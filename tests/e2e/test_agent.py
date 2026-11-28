@@ -61,7 +61,7 @@ def test_equipment_collection_checks_files_before_agent_decision(agent, make, pa
 
     def attach(title, total, **fields):
         page.set_content(f"""<html lang="ru"><meta charset="utf-8"><body>
-          <p>{title}</p><p>Покупатель: ООО «Учебный цех», ИНН {client.inn}</p>
+          <p>{title}</p><p>ИНН поставщика: 7710140679</p><p>Покупатель: ООО «Учебный цех», ИНН {client.inn}</p>
           <p>Предмет: Станок СТ-4</p><p>{total}: 4 200 000 руб.</p></body></html>""")
         return client.post(path + "/messages", data=fields,
                            files={"file": ("source.pdf", page.pdf(), "application/pdf")}, headers=key())

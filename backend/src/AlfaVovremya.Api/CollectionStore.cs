@@ -15,7 +15,7 @@ internal sealed record CollectionActor(string Id, bool IsAgent = false, bool IsS
     public string Key => (IsSystem ? "system/" : IsAgent ? "agent/" : "client/") + Id;
 }
 
-internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConfiguration config)
+internal sealed partial class CollectionStore(AppDbContext db, TimeProvider clock, IConfiguration config)
 {
     internal const MandateRights Rights = MandateRights.ViewApplications | MandateRights.PrepareApplications;
     internal bool Enabled => config.GetValue("Collection:Enabled", false);
@@ -101,7 +101,7 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
     }
 
     internal async Task<CollectionDossier> ChangeAsync(CollectionActor actor, Guid id, int version, string key,
-        string command, object payload, Func<CollectionDossier, Task> apply, CancellationToken ct, bool externalPermission = false)
+        string command, object payload, Func<CollectionDossier, Task> apply, CancellationToken ct, bool externalPermission = false, string? receiptHash = null)
     {
         if (!Enabled && command != "withdraw") throw new DomainException("Учебный сбор выключен");
         var fingerprint = Hash(new { id, version, command, payload });
@@ -113,14 +113,16 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
         var requiresActive = actor.IsAgent || actor.IsSystem || externalPermission || command == "confirm";
         var mandate = await MandateAsync(owner.MandateId, owner.CompanyInn, requiresActive, ct);
         var row = await owned.OrderByDescending(r => r.Revision).FirstAsync(ct);
+        var dossier = Decode(row);
         if (actor.IsAgent && row.Status is not ("queued" or "returned" or "accepted"))
         {
-            if (await owned.AnyAsync(r => r.Revision == version && r.Status == "queued", ct)) throw Stale();
+            var previous = await owned.Where(r => r.Revision >= version && r.Status == "queued").ToListAsync(ct);
+            if (previous.Any(r => Decode(r).Version == version)) throw Stale();
             throw Missing();
         }
         if (await ReplayAsync(actor, key, fingerprint, ct) is { } prior)
         {
-            if (prior.Version != row.Revision)
+            if (prior.Version != dossier.Version)
             {
                 // A receipt cannot disclose a superseded original or an earlier agent handoff.
                 var active = Decode(row).Files.Where(f => f.Active).Select(f => f.Document.SourceId).ToHashSet();
@@ -128,15 +130,22 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
             }
             return prior;
         }
-        if (version != row.Revision) throw Stale();
-        var dossier = Decode(row);
+        if (version != dossier.Version) throw Stale();
+        var sequence = checked(row.Revision + 1);
+        if (receiptHash != null && dossier.Files.Any(f => f.Active && f.Hash == receiptHash))
+        {
+            await SaveAsync(dossier, actor, key, fingerprint, ct, sequence);
+            await tx.CommitAsync(ct);
+            return dossier;
+        }
+        if (dossier.Status == "accepted" && command is "message" or "remove") throw Stale();
         dossier.Version++;
         // The agent sees the client's changes on the confirmed snapshot.
         if (command != "confirm") dossier.Changes = [];
         await apply(dossier);
         if (command is "message" or "remove") dossier.ChangesAfterReturn?.AddRange(dossier.Changes);
         if (requiresActive && !mandate.Allows(Rights, clock.GetUtcNow())) throw Missing();
-        await SaveAsync(dossier, actor, key, fingerprint, ct);
+        await SaveAsync(dossier, actor, key, fingerprint, ct, sequence);
         await tx.CommitAsync(ct);
         return dossier;
     }
@@ -155,13 +164,13 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
         return Decode(row);
     }
 
-    private async Task SaveAsync(CollectionDossier d, CollectionActor actor, string key, string fingerprint, CancellationToken ct)
+    private async Task SaveAsync(CollectionDossier d, CollectionActor actor, string key, string fingerprint, CancellationToken ct, int? sequence = null)
     {
         var due = d.PromiseContractOn;
         DateTimeOffset? reminder = d.Status == "collecting" && !d.ReminderDelivered &&
             !d.Files.Any(f => f.Active && f.ForRole("contract")?.Document.Status == "complete") && due != null
             ? new DateTimeOffset(due.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(3)).ToUniversalTime() : null;
-        db.Add(new CollectionRevision { DossierId = d.Id, Revision = d.Version, CompanyInn = d.CompanyInn,
+        db.Add(new CollectionRevision { DossierId = d.Id, Revision = sequence ?? d.Version, CompanyInn = d.CompanyInn,
             MandateId = d.MandateId, AgentId = d.AgentId, Actor = actor.Key, Status = d.Status, Fingerprint = fingerprint,
             OperationKey = key, Snapshot = JsonSerializer.Serialize(d), At = clock.GetUtcNow(), ReminderAt = reminder });
         await db.SaveChangesAsync(ct);
@@ -176,7 +185,7 @@ internal sealed class CollectionStore(AppDbContext db, TimeProvider clock, IConf
         {
             await using var scope = scopes.CreateAsyncScope();
             try { return await run(scope.ServiceProvider); }
-            catch (Exception e) when (attempt < 5 && (e is S3CommitConflictException ||
+            catch (Exception e) when (attempt < 5 && (e is DbUpdateConcurrencyException ||
                 e is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }))
             {
                 await Endpoints.WaitForWriterAsync(attempt, ct);

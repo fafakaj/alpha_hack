@@ -129,6 +129,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IOption
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        CollectionUploadWindow.Configure(modelBuilder);
         CollectionRevision.Configure(modelBuilder);
         DraftCheckStore.Configure(modelBuilder);
         var sqlite = Database.IsSqlite();
