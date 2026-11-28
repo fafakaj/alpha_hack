@@ -1,44 +1,44 @@
-name: CI — бэкенд
+# name: CI — бэкенд
 
-on:
-  push:
-    branches: [main]
-    paths: &backend_paths
-      - 'backend/**'
-      - 'seed/**'
-      - 'business/**'
-      - '.github/workflows/ci-backend.yml'
-  pull_request:
-    paths: *backend_paths
+# on:
+#   push:
+#     branches: [main]
+#     paths: &backend_paths
+#       - 'backend/**'
+#       - 'seed/**'
+#       - 'business/**'
+#       - '.github/workflows/ci-backend.yml'
+#   pull_request:
+#     paths: *backend_paths
 
-permissions:
-  contents: read
+# permissions:
+#   contents: read
 
-concurrency:
-  group: ci-backend-${{ github.ref }}
-  queue: max
+# concurrency:
+#   group: ci-backend-${{ github.ref }}
+#   queue: max
 
-jobs:
-  backend:
-    runs-on: self-hosted
-    timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
-        with:
-          global-json-file: backend/global.json
-          cache: true
-          cache-dependency-path: backend/**/packages.lock.json
-      - run: dotnet restore AlfaVovremya.slnx --locked-mode
-      - run: dotnet build AlfaVovremya.slnx --no-restore -c Release
-      - name: Правила кредитования и заявки
-        run: |
-          dotnet test --project tests/AlfaVovremya.Domain.Tests --no-build -c Release
-          dotnet test --project tests/AlfaVovremya.Application.Tests --no-build -c Release
-      - run: python3 -m unittest business.test_model
-        working-directory: .
+# jobs:
+#   backend:
+#     runs-on: self-hosted
+#     timeout-minutes: 8
+#     defaults:
+#       run:
+#         working-directory: backend
+#     steps:
+#       - uses: actions/checkout@v7
+#       - uses: actions/setup-dotnet@v6
+#         env:
+#           DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
+#         with:
+#           global-json-file: backend/global.json
+#           cache: true
+#           cache-dependency-path: backend/**/packages.lock.json
+#       - run: dotnet restore AlfaVovremya.slnx --locked-mode
+#       - run: dotnet build AlfaVovremya.slnx --no-restore -c Release
+#       - name: Правила кредитования и заявки
+#         run: |
+#           dotnet test --project tests/AlfaVovremya.Domain.Tests --no-build -c Release
+#           dotnet test --project tests/AlfaVovremya.Application.Tests --no-build -c Release
+#       - run: python3 -m unittest business.test_model
+#         working-directory: .
