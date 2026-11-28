@@ -1,4 +1,4 @@
-import { Notifications, useInbox } from '../../shared/ui/Notifications';
+import { useInbox } from '../../shared/ui/Notifications';
 import { LimitedInput } from '../../shared/ui/LimitHint';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -244,7 +244,6 @@ export function ClientAgents() {
           </details>
         )}
       </section>
-      <Notifications base={base} />
     </main>
   );
 }

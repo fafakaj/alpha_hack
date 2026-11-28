@@ -13,6 +13,7 @@ import { useStore } from '../../shared/state/store';
 import { usePersona } from '../../shared/state/usePersona';
 import { lazy } from 'react';
 import { DemoBar } from '../../shared/ui/DemoBar';
+import { NotificationBell } from './NotificationBell';
 import { ErrorToast, GiftIcon, NavLabel, ProductsGate } from '../../shared/ui/LayoutParts';
 
 const ApplicationPage = lazy(() => import('./ApplicationPage').then(module => ({ default: module.ApplicationPage })));
@@ -33,6 +34,7 @@ function CabinetLayout() {
   const { persona } = usePersona();
   const location = useLocation();
   if (!store.session) return <Navigate to="/app/start" state={{ returnTo: location.pathname + location.search + location.hash }} replace />;
+  const bell = <NotificationBell key={persona.company.inn} inn={persona.company.inn} />;
   const links = [
     { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
     { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
@@ -44,7 +46,9 @@ function CabinetLayout() {
   ];
   return (
     <>
-      {import.meta.env.VITE_DEMO === 'true' && <DemoBar />}
+      {import.meta.env.VITE_DEMO === 'true'
+        ? <DemoBar>{bell}</DemoBar>
+        : <header className="client-notice-bar">{bell}</header>}
       <div className="shell">
         <aside className="sidebar">
           <Logo to="/" />

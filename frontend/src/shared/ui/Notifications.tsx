@@ -59,8 +59,19 @@ export function useAutoRead(unreadIds: string[] | undefined, markAll: () => Prom
   return fresh;
 }
 
-export function Notifications({ base }: { base: string }) {
+export function useNotificationInbox(base: string, limit?: number) {
   const inbox = useInbox<{ unread: number; items: Notice[] }>(base + '/notifications');
+  if (!inbox.data || limit === undefined) return inbox;
+  const items = inbox.data.items.slice(0, limit);
+  return { ...inbox, data: { items, unread: items.filter((item) => !item.read).length } };
+}
+
+export function Notifications({ base }: { base: string }) {
+  const inbox = useNotificationInbox(base);
+  return <NotificationList base={base} inbox={inbox} />;
+}
+
+export function NotificationList({ base, inbox }: { base: string; inbox: ReturnType<typeof useNotificationInbox> }) {
   const [error, setError] = useState('');
   const bank = base === '/backoffice';
   const unreadIds = inbox.data?.items.filter((n) => !n.read).map((n) => n.id);

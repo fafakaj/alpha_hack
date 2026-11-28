@@ -1,11 +1,11 @@
 import { Switch } from '@alfalab/core-components/switch';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PERSONAS } from '../domain/personas';
 import { useStore } from '../state/store';
 import { publicUrl, bankUrl } from './siteUrls';
 
-export function DemoBar({ bank = false, canControl = false }: { bank?: boolean; canControl?: boolean }) {
+export function DemoBar({ bank = false, canControl = false, children }: { bank?: boolean; canControl?: boolean; children?: ReactNode }) {
   const store = useStore();
   // На телефоне панель свёрнута в одну строку: «Демо ▾» и статус API; настройки — по нажатию
   const [open, setOpen] = useState(false);
@@ -51,6 +51,7 @@ export function DemoBar({ bank = false, canControl = false }: { bank?: boolean; 
       </div>
       <span className="spacer" />
       <span className={`api-dot ${store.online ? 'ok' : store.online === false ? 'bad' : ''}`}>{store.online === false ? 'API недоступно' : store.online ? 'API работает' : 'API'}</span>
+      {children}
       {canControl && <button className="demo-reset" onClick={() => setConfirmReset(true)} aria-haspopup="dialog">
         Сбросить данные
       </button>}
