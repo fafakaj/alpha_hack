@@ -65,7 +65,7 @@ function BankLayout() {
             {signedIn && bank.isUnderwriter && (
               <NavLink to="/backoffice/notifications">
                 <BellMIcon aria-hidden={true} />
-                <NavLabel full="Уведомления" short="Уведомления" />
+                <NavLabel full="Уведомления" short="Входящие" />
               </NavLink>
             )}
             {signedIn && bank.isUnderwriter && (

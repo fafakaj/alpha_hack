@@ -3640,3 +3640,139 @@ body:has(.demo-bar) {
     animation: none;
   }
 }
+
+.more-tab,
+.more-links {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .shell {
+    grid-template-rows: auto 1fr;
+  }
+  .sidebar-foot .link-btn,
+  .sidebar nav a {
+    min-height: 44px;
+  }
+  .sidebar nav {
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .sidebar nav a {
+    justify-content: center;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .bank .sidebar nav {
+    overflow-x: auto;
+  }
+  .bank .sidebar nav a {
+    flex: 1 0 auto;
+    padding-inline: 8px;
+  }
+  .more-tab {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12px;
+  }
+  @supports selector(:popover-open) {
+    .sidebar nav > .secondary-tab {
+      display: none;
+    }
+    .more-tab {
+      display: flex;
+    }
+  }
+  @supports not selector(:popover-open) {
+    .sidebar nav {
+      overflow-x: auto;
+    }
+    .sidebar nav a {
+      flex: 1 0 auto;
+      padding-inline: 8px;
+    }
+  }
+  .more-tab span {
+    line-height: 24px;
+    font-size: 16px;
+    letter-spacing: 1px;
+  }
+  nav:has(.more-links .active) .more-tab,
+  nav:has(.more-links:popover-open) .more-tab {
+    background: var(--bg);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .more-links:popover-open {
+    display: grid;
+    inset: auto 8px calc(70px + env(safe-area-inset-bottom)) auto;
+    margin: 0;
+    width: min(260px, calc(100vw - 16px));
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 8px 32px rgba(11, 11, 12, .16);
+  }
+  .sidebar .more-links a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 10px 14px;
+    font-size: 16px;
+  }
+  .client-notice-button {
+    width: 44px;
+    height: 44px;
+  }
+  .assistant {
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: calc(100% - 16px);
+    height: min(640px, calc(100dvh - 16px - env(safe-area-inset-bottom)));
+  }
+  .ob-head {
+    padding: 12px 16px;
+  }
+  .ob-main {
+    padding: 12px 16px 40px;
+  }
+  .ob-progress {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ob-progress span {
+    gap: 4px;
+  }
+  .ob-card {
+    padding: 20px;
+    border-radius: 24px;
+  }
+  .inn-form input,
+  .ob-field input {
+    min-width: 0;
+    width: 100%;
+  }
+  .inn-form .gated,
+  .inn-form .reason-anchor {
+    align-items: stretch;
+  }
+  .inn-form .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .ob-actions {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}

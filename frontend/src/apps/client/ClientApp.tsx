@@ -40,12 +40,12 @@ function CabinetLayout() {
   const links = [
     { to: '/app', label: 'Главная', short: 'Главная', icon: <HouseMIcon aria-hidden={true} />, end: true },
     { to: '/app/products', label: 'Подобрать кредит', short: 'Подбор', icon: <MagnifierMIcon aria-hidden={true} /> },
-    { to: '/app/ai-agent', label: 'ИИ-ассистент', short: 'ИИ-ассистент', icon: <RobotMIcon aria-hidden={true} /> },
-    { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} /> },
-    { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon /> },
+    { to: '/app/ai-agent', label: 'ИИ-ассистент', short: 'ИИ-ассистент', icon: <RobotMIcon aria-hidden={true} />, more: true },
+    { to: '/app/simulator', label: 'Калькулятор', short: 'Расчёт', icon: <CalculatorMIcon aria-hidden={true} />, more: true },
+    { to: '/app/offers', label: 'Предложения', short: 'Предложения', icon: <GiftIcon />, more: true },
     { to: '/app/applications', label: 'Мои заявки', short: 'Заявки', icon: <DocumentLinesMIcon aria-hidden={true} /> },
     { to: '/app/loans', label: 'Мои кредиты', short: 'Кредиты', icon: <BanknotesMIcon aria-hidden={true} /> },
-    { to: '/app/agents', label: 'Агенты', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} /> },
+    { to: '/app/agents', label: 'Агенты', short: 'Агенты', icon: <BriefcaseMIcon aria-hidden={true} />, more: true },
   ];
   return (
     <>
@@ -57,11 +57,21 @@ function CabinetLayout() {
           <Logo to="/" />
           <nav>
             {links.map((l) => (
-              <NavLink key={l.to} to={l.to} end={l.end}>
+              <NavLink key={l.to} to={l.to} end={l.end} className={l.more ? 'secondary-tab' : undefined}>
                 {l.icon}
                 <NavLabel full={l.label} short={l.short} />
               </NavLink>
             ))}
+            <button type="button" className="more-tab" {...{ popovertarget: 'client-more-links' }}>
+              <span aria-hidden="true">•••</span>Ещё
+            </button>
+            <div key={location.pathname} id="client-more-links" className="more-links" {...{ popover: 'auto' }}>
+              {links.filter(l => l.more).map(l => (
+                <NavLink key={l.to} to={l.to} onClick={e => e.currentTarget.parentElement?.hidePopover()}>
+                  {l.icon}{l.label}
+                </NavLink>
+              ))}
+            </div>
           </nav>
           <div className="sidebar-foot">
             <div className="who">

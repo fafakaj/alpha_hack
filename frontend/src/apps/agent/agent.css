@@ -881,6 +881,10 @@ button.agent-cat-tip:hover .agent-cat-go {
   }
 }
 @media (max-width: 600px) {
+  .agent-shell button,
+  .agent-shell summary {
+    min-height: 44px;
+  }
   .agent-list li {
     align-items: flex-start;
   }

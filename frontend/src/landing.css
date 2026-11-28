@@ -928,6 +928,87 @@
   .note {
     max-width: 230px;
   }
+  .l-nav {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding: 8px 12px 0;
+  }
+  .l-nav .logo {
+    gap: 4px;
+    white-space: normal;
+    font-size: 15px;
+  }
+  .l-nav-cta {
+    gap: 4px;
+    grid-area: 1 / 2;
+  }
+  .l-nav-cta .btn {
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .l-nav .btn.ghost {
+    display: inline-flex;
+    background: transparent;
+  }
+  .l-nav nav {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  .l-nav nav a {
+    display: grid;
+    align-content: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    font-size: 14px;
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 24px 16px 36px;
+  }
+  .hero .lead {
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .hero-cta {
+    display: grid;
+    gap: 8px;
+    margin: 22px 0 24px;
+  }
+  .hero-cta .btn {
+    justify-content: center;
+    text-align: center;
+    min-height: 48px;
+    padding: 12px;
+    font-size: 16px;
+  }
+  .hero-stats {
+    gap: 0;
+  }
+  .hero-stats > div {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    gap: 10px;
+    align-items: baseline;
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .hero-stats b {
+    font-size: 24px;
+  }
+  .hero-card {
+    inset-inline: 0;
+    padding: 16px;
+  }
+  .note.n3 {
+    right: 0;
+  }
 }
 
 /* ---------- Динамика: параллакс, прогресс прокрутки, блик на кнопках ---------- */
