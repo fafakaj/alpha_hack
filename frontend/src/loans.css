@@ -256,6 +256,10 @@
 .apply-tranches {
   margin-top: 16px;
 }
+.apply-tranches .loan-field textarea {
+  width: 100%;
+  resize: vertical;
+}
 .tranche-plan label:nth-of-type(n + 3) {
   flex: 1 1 220px;
 }

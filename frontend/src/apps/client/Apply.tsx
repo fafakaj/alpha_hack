@@ -286,7 +286,10 @@ function ApplyForm({ existing }: { existing?: LoanApplication }) {
                 </fieldset>
                 {tranche.advice && <TrancheAdviceCard inn={persona.company.inn} advice={tranche.advice} />}
                 {choice?.choice === 'DECLINED' && (
-                  <label>Почему выбираете другой вариант<textarea maxLength={300} value={declineReason} onChange={e => setDeclineReason(e.target.value)} /></label>
+                  <label className="loan-field">
+                    <span className="label">Почему выбираете другой вариант</span>
+                    <textarea rows={3} maxLength={300} value={declineReason} onChange={e => setDeclineReason(e.target.value)} />
+                  </label>
                 )}
                 {tranche.error && <p className="small muted">{tranche.error}</p>}
                 {plan && <TranchePlanEditor plan={plan} onChange={next => { setPlan(next); setChangedPlan(!sameTranchePlan(next, suggestedPlan)); }} amount={amount} purpose={purpose} />}
