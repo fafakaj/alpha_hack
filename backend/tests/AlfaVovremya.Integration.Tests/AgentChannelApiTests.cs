@@ -496,6 +496,42 @@ public sealed class AgentChannelApiTests(PostgresFixture postgres)
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.UnprocessableEntity);
     }
 
+    /// <summary>
+    /// P3: агент получает карточку из клиентского DTO, вырезая лишнее (ApplicationDto.ForAgent). Чтобы новое поле клиента
+    /// не уехало агенту молча, набор полей DTO заморожен: добавили поле — решите, видит ли его агент, и обновите список.
+    /// </summary>
+    [Fact]
+    public async Task P3_new_client_field_needs_an_explicit_agent_decision()
+    {
+        var fields = string.Join("\n", FieldsOf(typeof(ApplicationDto))) + "\n";
+        var path = Path.Combine(TestsRoot(), "AlfaVovremya.Integration.Tests", "agent-reviewed-fields.txt");
+        // Поле добавлено: решите в ApplicationDto.ForAgent, видит ли его агент, затем UPDATE_DOCS=1 dotnet test …
+        if (Environment.GetEnvironmentVariable("UPDATE_DOCS") == "1") await File.WriteAllTextAsync(path, fields, Ct);
+        Assert.Equal((await File.ReadAllTextAsync(path, Ct)).ReplaceLineEndings("\n"), fields);
+    }
+
+    private static string TestsRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (Path.Combine(dir.FullName, "backend", "tests") is var path && Directory.Exists(path)) return path;
+        throw new DirectoryNotFoundException("backend/tests не найден");
+    }
+
+    private static IEnumerable<string> FieldsOf(Type type, string prefix = "", HashSet<Type>? seen = null)
+    {
+        seen ??= [];
+        if (!seen.Add(type)) yield break;
+        foreach (var property in type.GetProperties().Where(p => p.GetIndexParameters().Length == 0).OrderBy(p => p.Name, StringComparer.Ordinal))
+        {
+            var path = prefix + property.Name;
+            yield return path;
+            var inner = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (inner.IsGenericType && inner.GetGenericArguments() is [var element] && typeof(System.Collections.IEnumerable).IsAssignableFrom(inner)) inner = element;
+            if (inner.Namespace?.StartsWith("AlfaVovremya", StringComparison.Ordinal) == true && inner is { IsEnum: false, IsClass: true })
+                foreach (var nested in FieldsOf(inner, path + ".", [.. seen])) yield return nested;
+        }
+    }
+
     [Fact]
     public async Task Agent_view_hides_client_data()
     {
