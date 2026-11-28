@@ -17,4 +17,4 @@
 
 Во всех трёх кадрах виден номер **A-1038**. При новом запуске стенд присвоит свой номер. [Агент](jury/img/J17-agent-checked-after.png) · [Клиент](jury/img/J8-client-review-after.png) · [Аналитик](jury/img/J8-bank-card-after.png)
 
-Для повтора воспользуйтесь сбросом на отдельном демостенде, обновите вкладки и запишите номер нового черновика. [Настройка сброса](../README.md#запуск) · [Сквозной тест](../tests/e2e/test_agent.py) · [Презентация в PDF](presentation/alfa-vovremya-final.pdf) · [PowerPoint](presentation/alfa-vovremya-final.pptx)
+Для повтора воспользуйтесь сбросом на отдельном демостенде, обновите вкладки и запишите номер нового черновика. [Настройка сброса](../README.md#запуск) · [Сквозной тест](../tests/e2e/test_agent.py) · [Презентация в PDF](presentation/alfa-vovremya-final.pdf) · [PowerPoint](presentation/alfa-vovremya-final-v1.pptx)

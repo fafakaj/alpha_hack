@@ -4,7 +4,7 @@
 
 Внутри: кредитный конвейер со скорингом, прогноз кассового разрыва, подбор продуктов, бэк-офис банка и локальный ИИ-ассистент.
 
-[Финальная презентация (PDF)](docs/presentation/alfa-vovremya-final.pdf) · [PowerPoint](docs/presentation/alfa-vovremya-final.pptx) · [Сценарий показа на семь минут](docs/demo.md) · [Отчёт по замечаниям жюри](docs/jury-report.md)
+[Финальная презентация (PDF, 13 слайдов, 28.11)](docs/presentation/alfa-vovremya-final.pdf) · [версия 25.11 (PDF](docs/presentation/alfa-vovremya-final-v1.pdf), [PowerPoint)](docs/presentation/alfa-vovremya-final-v1.pptx) · [Сценарий показа на семь минут](docs/demo.md) · [Отчёт по замечаниям жюри](docs/jury-report.md)
 
 ## Что умеет
 
