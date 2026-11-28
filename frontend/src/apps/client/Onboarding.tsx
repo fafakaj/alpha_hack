@@ -12,6 +12,7 @@ import type { Industry, Persona } from '../../shared/domain/types';
 import { WELCOME_KEY, useStore } from '../../shared/state/store';
 import { ProgressBar } from '../../shared/ui/Loading';
 import { Mascot } from '../../shared/ui/Mascot';
+import { Simulated } from '../../shared/ui/Simulated';
 
 const K10 = [2, 4, 10, 3, 5, 9, 4, 6, 8];
 const K11 = [7, 2, 4, 10, 3, 5, 9, 4, 6, 8];
@@ -324,6 +325,7 @@ export function Onboarding() {
           <section className={`ob-card ${dir}`}>
             <div className="found">
               <span className="found-badge">✓ Нашли в {c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>
+              <Simulated what="реестров">ЕГРЮЛ, ФНС, ГИР БО, БКИ и выписка отвечают из сервиса-эмулятора, данные синтетические.</Simulated>
               <h2>
                 {reg?.name ?? c.name}
               </h2>

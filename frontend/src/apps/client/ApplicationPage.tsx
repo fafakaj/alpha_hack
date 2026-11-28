@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { Mascot } from '../../shared/ui/Mascot';
 import { LiveTracker, shownStatus, useReplayedStage } from '../../shared/ui/LiveTracker';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
+import { Simulated } from '../../shared/ui/Simulated';
 import { counterOfferHint, gapCoverageText } from '../../shared/domain/calculator';
 import { formatRub, formatRubShort, formatTime } from '../../shared/domain/money';
 import { productById } from '../../shared/domain/products';
@@ -419,6 +420,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
         <Mascot pose="wait" height={110} className="card-cat" />
         <h3>Регистрируем договор</h3>
         <p className="muted">Ещё несколько секунд — и деньги будут на счёте.</p>
+        <Simulated what="АБС">В прототипе деньги не переводятся: выдачу и зачисление моделирует эмулятор банковской системы.</Simulated>
       </div>
     );
   }
@@ -428,6 +430,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
       <>
         <OverdraftConnected offer={d.offer} />
         <div className="card">
+          <Simulated what="АБС">В прототипе деньги не переводятся: выдачу и зачисление моделирует эмулятор банковской системы.</Simulated>
           <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
         </div>
       </>
@@ -438,6 +441,7 @@ function ActionPanel({ app }: { app: LoanApplication }) {
     return (
       <div className="card">
         <h3>{d.offer.tranches && d.offer.tranches.length > 1 ? `Выдан первый транш ${formatMoney(d.offer.tranches[0].amount)}` : `${formatRub(d.offer.amount)} на вашем счёте`}</h3>
+        <Simulated what="АБС">В прототипе деньги не переводятся: выдачу и зачисление моделирует эмулятор банковской системы.</Simulated>
         <LoanOfApplication applicationId={app.id} inn={app.companyInn} />
       </div>
     );

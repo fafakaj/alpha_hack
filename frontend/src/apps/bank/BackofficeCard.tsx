@@ -19,6 +19,7 @@ import { COLLATERAL_LABEL, type Decision, type LoanApplication, type Pledge } fr
 import { useStore } from '../../shared/state/store';
 import type { BankOutletContext } from './bankContext';
 import { EmptyState, InlineLoader, PageLoader } from '../../shared/ui/Loading';
+import { Simulated } from '../../shared/ui/Simulated';
 
 /** Сводка для аналитика: локальная LLM по снимку данных (или правила). Решение остаётся за человеком */
 function Copilot({ applicationId, version }: { applicationId: string; version: number }) {
@@ -308,6 +309,7 @@ export function BackofficeCard() {
             <p className="small muted" style={{ margin: '0 0 10px' }}>
               Снимок конвейера от {new Date(snapshot.collectedAt).toLocaleString('ru-RU')} — на этих данных принято решение.
             </p>
+            <Simulated what="источников">ЕГРЮЛ, ФНС, ГИР БО, БКИ и РКО отвечают из сервиса-эмулятора, данные синтетические.</Simulated>
             <div className="prefilled small">
               <div>
                 <span>{c.form === 'ИП' ? 'ЕГРИП' : 'ЕГРЮЛ'}</span>

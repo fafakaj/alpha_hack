@@ -10,6 +10,7 @@ import { CheckList, TrancheBadge } from '../../shared/ui/LoanServicing';
 import { BEHAVIOUR_LABEL, OPERATION_LABEL, SIGNAL_LABEL, actionOf, companyName, saveBlob, formatDay, formatMoney } from '../../shared/domain/loans';
 import { formatPercent, formatRub, monthsWord } from '../../shared/domain/money';
 import { PageLoader } from '../../shared/ui/Loading';
+import { Simulated } from '../../shared/ui/Simulated';
 
 export function BackofficeLoan() {
   const { id = '' } = useParams();
@@ -341,6 +342,7 @@ function TrancheDecision({ data, onDone }: { data: BankLoanDto; onDone: (d: Bank
             >
               Выдать
             </GatedButton>
+            <Simulated what="АБС">Кнопка проводит транш эмулятором: в банке выдачу исполнит АБС.</Simulated>
             <GatedButton view="secondary" size={48} reason={needComment} onClick={() => void run(() => loansApi.decideTranche(loan.id, asked.no, 'REQUEST_INFO', comment))}>
               Запросить документ
             </GatedButton>

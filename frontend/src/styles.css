@@ -879,3 +879,10 @@ html:root {
 html:root [class*='status__grey'] {
   color: #565b66;
 }
+
+/* Метка смоделированной операции (P13) */
+.simulated { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 8px 0; }
+.simulated-tag {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px dashed currentColor;
+  font-size: 12px; font-weight: 600; letter-spacing: .02em; white-space: nowrap;
+}
