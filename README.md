@@ -36,37 +36,29 @@
 
 ## Скриншоты
 
-### Кабинет клиента
+**Кабинет клиента** — трекер заявки, статус, согласия, история изменений
 
-<table>
-<tr>
-<td width="50%"><b>Трекер заявки</b> — статус, согласия, история<br><img src="docs/expert-review/screenshots/A-9838602049-client.png" alt="Кабинет клиента — заявка" width="100%"/></td>
-<td width="50%"><b>Калькулятор</b> — подбор продукта и суммы<br><img src="docs/expert-review/screenshots/B-calculator.png" alt="Кредитный калькулятор" width="100%"/></td>
-</tr>
-<tr>
-<td><b>Предложение овердрафта</b> — радар кассового разрыва<br><img src="docs/expert-review/screenshots/B-offer.png" alt="Предложение банка" width="100%"/></td>
-<td><b>Овердрафт</b> — лимит, платежи, график<br><img src="docs/expert-review/screenshots/B-loan.png" alt="Действующий овердрафт" width="100%"/></td>
-</tr>
-</table>
+![Кабинет клиента](docs/expert-review/screenshots/A-9838602049-client.png)
 
-### Кабинет агента и ИИ-ассистент
+**Кредитный калькулятор** — подбор продукта, суммы и срока с предварительным решением
 
-<table>
-<tr>
-<td width="50%"><b>Кабинет агента</b> — заявка, проверки, документы, Альфакот<br><img src="docs/expert-review/screenshots/A-9838602049-draft.png" alt="Кабинет агента — черновик заявки" width="100%"/></td>
-<td width="50%"><b>ИИ-ассистент</b> — подбор условий, подтверждение действий<br><img src="docs/expert-review/screenshots/E-assistant.png" alt="ИИ-ассистент агента" width="100%"/></td>
-</tr>
-</table>
+![Кредитный калькулятор](docs/expert-review/screenshots/B-calculator.png)
 
-### Мобильная версия
+**Кабинет агента** — черновик заявки, проверки, документы, ИИ-помощник Альфакот
 
-<table>
-<tr>
-<td width="33%"><b>Калькулятор</b><br><img src="docs/expert-review/screenshots/D-calculator-touch.png" alt="Калькулятор — мобильная версия" width="100%"/></td>
-<td width="33%"><b>Бэк-офис банка</b><br><img src="docs/expert-review/screenshots/A-9838602049-bank-mobile.png" alt="Бэк-офис — мобильная версия" width="100%"/></td>
-<td width="33%"><b>Бэк-офис — другая заявка</b><br><img src="docs/expert-review/screenshots/A-984663131459-bank-mobile.png" alt="Бэк-офис — мобильная версия, заявка 2" width="100%"/></td>
-</tr>
-</table>
+![Кабинет агента](docs/expert-review/screenshots/A-9838602049-draft.png)
+
+**ИИ-ассистент** — подбор условий и подтверждение действий вместо агента
+
+![ИИ-ассистент](docs/expert-review/screenshots/E-assistant.png)
+
+**Бэк-офис банка** — очередь заявок, сводка для аналитика, аудит
+
+![Бэк-офис банка](docs/expert-review/screenshots/A-9838602049-bank-mobile.png)
+
+**Мобильная версия** — калькулятор на смартфоне
+
+![Мобильная версия](docs/expert-review/screenshots/D-calculator-touch.png)
 
 ## Запуск
 
