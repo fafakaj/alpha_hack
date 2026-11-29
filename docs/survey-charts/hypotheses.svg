@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 420" font-family="Arial, sans-serif">
+  <rect width="700" height="420" fill="#ffffff" rx="8"/>
+  <text x="24" y="32" font-size="16" font-weight="bold" fill="#191919">Гипотезы → данные опроса → решение</text>
+
+  <!-- H1 -->
+  <rect x="24" y="52" width="652" height="60" rx="6" fill="#f0f5ff" stroke="#257de0" stroke-width="1.5"/>
+  <text x="36" y="72" font-size="13" font-weight="bold" fill="#257de0">H1 Непрозрачность — главный барьер</text>
+  <text x="36" y="92" font-size="12" fill="#191919">42% назвали непонятность стоимости или статуса главной проблемой</text>
+  <text x="36" y="104" font-size="11" fill="#008a17">✓ Решение: калькулятор ставки (Loan, LoanScheduleItem) + трекер статуса (LoanApplication)</text>
+
+  <!-- H2 -->
+  <rect x="24" y="122" width="652" height="60" rx="6" fill="#fff8f0" stroke="#f47230" stroke-width="1.5"/>
+  <text x="36" y="142" font-size="13" font-weight="bold" fill="#f47230">H2 Агентский канал востребован, но вызывает недоверие</text>
+  <text x="36" y="162" font-size="12" fill="#191919">31% брали кредит через агента; 37% не доверяют; 27% хотят отзыв доступа</text>
+  <text x="36" y="174" font-size="11" fill="#008a17">✓ Решение: AgentMandate — гранулярный доступ с отзывом в любой момент</text>
+
+  <!-- H3 -->
+  <rect x="24" y="192" width="652" height="60" rx="6" fill="#f0faf5" stroke="#00b894" stroke-width="1.5"/>
+  <text x="36" y="212" font-size="13" font-weight="bold" fill="#00b894">H3 Скорость решения критична</text>
+  <text x="36" y="232" font-size="12" fill="#191919">19% назвали ожидание главной проблемой; 31% ждали деньги больше недели</text>
+  <text x="36" y="244" font-size="11" fill="#008a17">✓ Решение: DecisionEngine — предварительное решение за минуты, не дни</text>
+
+  <!-- H4 -->
+  <rect x="24" y="262" width="652" height="60" rx="6" fill="#fdf9f0" stroke="#f2a600" stroke-width="1.5"/>
+  <text x="36" y="282" font-size="13" font-weight="bold" fill="#f2a600">H4 Гранулярный контроль данных, не «всё или ничего»</text>
+  <text x="36" y="302" font-size="12" fill="#191919">Ответы по видимости данных для агента равномерны (18–23%), «всё» — лишь 18%</text>
+  <text x="36" y="314" font-size="11" fill="#008a17">✓ Решение: мандат с выбором прав (кред. история, документы, счёт, решение)</text>
+
+  <!-- H5 -->
+  <rect x="24" y="332" width="652" height="60" rx="6" fill="#f5f0ff" stroke="#6a4ce2" stroke-width="1.5"/>
+  <text x="36" y="352" font-size="13" font-weight="bold" fill="#6a4ce2">H5 Автоматизация документооборота — приоритет</text>
+  <text x="36" y="372" font-size="12" fill="#191919">«Подсказки по документам» — ТОП-1 (37%); «не вводить повторно» — 26%</text>
+  <text x="36" y="384" font-size="11" fill="#008a17">✓ Решение: персональный чек-лист документов + единая заявка без повторного ввода</text>
+
+  <text x="24" y="410" font-size="11" fill="#666666">Все 5 гипотез подтверждены данными опроса и реализованы в продукте.</text>
+</svg>

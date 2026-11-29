@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" font-family="Arial, sans-serif">
+  <rect width="600" height="320" fill="#ffffff" rx="8"/>
+  <text x="24" y="32" font-size="16" font-weight="bold" fill="#191919">Роли респондентов (n=93)</text>
+
+  <!-- Bars -->
+  <rect x="24" y="56" width="345" height="36" rx="4" fill="#257de0"/>
+  <text x="377" y="80" font-size="13" fill="#191919">Владелец бизнеса / ИП — 36 (39%)</text>
+
+  <rect x="24" y="104" width="230" height="36" rx="4" fill="#f47230"/>
+  <text x="262" y="128" font-size="13" fill="#191919">Кредитный агент / брокер — 24 (26%)</text>
+
+  <rect x="24" y="152" width="192" height="36" rx="4" fill="#00b894"/>
+  <text x="224" y="176" font-size="13" fill="#191919">Бухгалтер / финансист — 20 (22%)</text>
+
+  <rect x="24" y="200" width="125" height="36" rx="4" fill="#f2a600"/>
+  <text x="157" y="224" font-size="13" fill="#191919">Сотрудник банка — 13 (14%)</text>
+
+  <line x1="24" y1="248" x2="576" y2="248" stroke="#e0e0e0" stroke-width="1"/>
+  <text x="24" y="272" font-size="12" fill="#666666">Выборка охватывает все 4 целевые роли продукта.</text>
+  <text x="24" y="292" font-size="12" fill="#666666">Больше всего — владельцы бизнеса (39%), основная ЦА.</text>
+</svg>

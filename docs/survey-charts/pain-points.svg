@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" font-family="Arial, sans-serif">
+  <rect width="640" height="380" fill="#ffffff" rx="8"/>
+  <text x="24" y="32" font-size="16" font-weight="bold" fill="#191919">Главные сложности при получении кредита</text>
+
+  <rect x="24" y="56" width="307" height="34" rx="4" fill="#257de0"/>
+  <text x="339" y="78" font-size="12" fill="#191919">Понять условия и стоимость — 20 (22%)</text>
+
+  <rect x="24" y="98" width="293" height="34" rx="4" fill="#f47230"/>
+  <text x="325" y="120" font-size="12" fill="#191919">Неясный статус заявки — 19 (20%)</text>
+
+  <rect x="24" y="140" width="278" height="34" rx="4" fill="#00b894"/>
+  <text x="310" y="162" font-size="12" fill="#191919">Долго ждать решения — 18 (19%)</text>
+
+  <rect x="24" y="182" width="185" height="34" rx="4" fill="#f2a600"/>
+  <text x="217" y="204" font-size="12" fill="#191919">Отказ без причины — 12 (13%)</text>
+
+  <rect x="24" y="224" width="185" height="34" rx="4" fill="#ee7fac"/>
+  <text x="217" y="246" font-size="12" fill="#191919">Повторный ввод данных — 12 (13%)</text>
+
+  <rect x="24" y="266" width="185" height="34" rx="4" fill="#008a17"/>
+  <text x="217" y="288" font-size="12" fill="#191919">Собрать документы — 12 (13%)</text>
+
+  <line x1="24" y1="316" x2="616" y2="316" stroke="#e0e0e0" stroke-width="1"/>
+  <text x="24" y="340" font-size="12" fill="#666666">Топ-3 (стоимость + статус + ожидание) = 61% ответов.</text>
+  <text x="24" y="360" font-size="12" fill="#666666">Все три закрыты в решении: калькулятор, трекер статуса, ИИ-предоценка.</text>
+</svg>
