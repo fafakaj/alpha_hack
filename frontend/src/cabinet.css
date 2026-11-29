@@ -2382,6 +2382,11 @@ body:has(.demo-bar) {
   color: #3c3c43;
   font-size: 13px;
 }
+@media (hover: none) and (pointer: coarse) and ((max-width: 640px) or (max-height: 480px)) {
+  .demo-bar {
+    position: relative;
+  }
+}
 .demo-badge {
   display: inline-flex;
   align-items: center;
