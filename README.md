@@ -38,18 +38,13 @@
 
 <table>
 <tr>
-<td width="50%"><b>Кабинет клиента</b><br><img src="docs/expert-review/screenshots/A-9838602049-client.png" width="100%"/></td>
-<td width="50%"><b>Калькулятор</b><br><img src="docs/expert-review/screenshots/B-calculator.png" width="100%"/></td>
-</tr>
-<tr>
-<td><b>Кабинет агента</b><br><img src="docs/expert-review/screenshots/A-9838602049-draft.png" width="100%"/></td>
-<td><b>ИИ-ассистент</b><br><img src="docs/expert-review/screenshots/E-assistant.png" width="100%"/></td>
-</tr>
-<tr>
-<td><b>Бэк-офис банка</b><br><img src="docs/expert-review/screenshots/A-9838602049-bank-mobile.png" width="100%"/></td>
-<td><b>Мобильная версия</b><br><img src="docs/expert-review/screenshots/D-calculator-touch.png" width="100%"/></td>
+<td width="50%"><b>Кабинет клиента</b> — главная с радаром кассового разрыва<br><img src="docs/screenshots/client-dashboard.jpg" width="100%"/></td>
+<td width="50%"><b>Кредитный калькулятор</b> — решение в реальном времени<br><img src="docs/screenshots/calculator.jpg" width="100%"/></td>
 </tr>
 </table>
+
+<p align="center"><b>Мобильная версия</b><br>
+<img src="docs/screenshots/mobile.jpg" width="300"/></p>
 
 ## Запуск
 
