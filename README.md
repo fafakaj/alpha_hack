@@ -18,7 +18,7 @@
 
 Внутри: кредитный конвейер со скорингом, прогноз кассового разрыва, подбор продуктов, бэк-офис банка и локальная LLM, без которой всё работает на правилах.
 
-[Финальная презентация (PDF, 13 слайдов, 28.11)](docs/presentation/alfa-vovremya-final.pdf) · [версия 25.11 (PDF](docs/presentation/alfa-vovremya-final-v1.pdf), [PowerPoint)](docs/presentation/alfa-vovremya-final-v1.pptx) · [Сценарий показа на семь минут](docs/demo.md) · [Замечания жюри и как мы их закрыли](#замечания-жюри-что-решили-и-как-сделали)
+[Финальная презентация (PDF, 13 слайдов, 28.11)](docs/presentation/alfa-vovremya-final.pdf) · [версия 25.11 (PDF](docs/presentation/alfa-vovremya-final-v1.pdf), [PowerPoint)](docs/presentation/alfa-vovremya-final-v1.pptx) · [Замечания жюри и как мы их закрыли](#замечания-жюри-что-решили-и-как-сделали)
 
 ## Что умеет
 
