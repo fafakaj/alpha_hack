@@ -92,5 +92,5 @@ npm run build                                    # проверка типов +
 - `src/shared/state/store.tsx` — сессия, заявки (кабинет — своей компании, бэк-офис — очередь аналитика), роли бэк-офиса, опрос статусов.
 - `src/shared/state/usePersona.ts` — демо-персона сессии; прогноз, остаток и профиль компании из API.
 - `src/shared/domain/` — персоны (метаданные демо), каталог продуктов (загрузка из API), типы прогноза, лента (события показа, клика, скрытия), тексты согласий.
-- `src/shared/domain/calculator.ts`, `src/shared/domain/reasons.ts` — правила экранов без React, тесты — `tests/`, их <!--f:tests_frontend-->155<!--/f-->.
+- `src/shared/domain/calculator.ts`, `src/shared/domain/reasons.ts` — правила экранов без React, тесты — `tests/`, их <!--f:tests_frontend-->161<!--/f-->.
 - `src/apps/`, `src/shared/ui/` — экраны; `landing.css`, `cabinet.css`, `styles.css` — стили.
