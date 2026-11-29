@@ -274,6 +274,28 @@ public sealed class J01OfferTests(PostgresFixture postgres)
         Assert.Empty((await GetAsync(client, $"/companies/{Coffee}/offers")).EnumerateArray());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Withdrawn_offer_leaves_client_cabinet(bool viewed)
+    {
+        await using var api = await ApiAsync();
+        using var manager = await StaffAsync(api, "manager");
+        using var client = await api.CreateClientForAsync(Coffee);
+        await PostAsync(manager, "/backoffice/offers/scan", new { inn = Coffee });
+        var id = (await FirstAsync(manager, Coffee, "OVERDRAFT")).GetProperty("id").GetGuid();
+        var bankPath = $"/backoffice/offers/{id}";
+        var clientPath = $"/companies/{Coffee}/offers";
+
+        await PostAsync(manager, bankPath + "/send");
+        Assert.Contains((await GetAsync(client, clientPath)).EnumerateArray(), o => o.GetProperty("id").GetGuid() == id);
+        if (viewed) await PostAsync(client, $"{clientPath}/{id}/view");
+
+        var withdrawn = await PostAsync(manager, bankPath + "/withdraw");
+        Assert.Equal("WITHDRAWN", withdrawn.GetProperty("status").GetString());
+        Assert.DoesNotContain((await GetAsync(client, clientPath)).EnumerateArray(), o => o.GetProperty("id").GetGuid() == id);
+    }
+
     [Fact]
     public async Task J1_R5_allows_five_offers_per_company_in_30_days()
     {

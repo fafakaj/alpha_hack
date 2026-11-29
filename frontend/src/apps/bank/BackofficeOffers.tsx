@@ -21,6 +21,11 @@ const PRODUCTS: Array<[string, string]> = [
   ['SECURED', 'Инвестиционный под залог'],
 ];
 
+function isWithClient(o: ManagerOffer) {
+  return (o.status === 'SENT' || o.status === 'VIEWED') && (o.channel === 'CLIENT' || o.channel === 'CAMPAIGN')
+    && !o.control && Date.parse(o.validUntil) > Date.now();
+}
+
 /** «Возможности»: кому, что и почему предложить. Показывают клиентам менеджер и кредитный аналитик; оценки риска в предложении нет */
 export function BackofficeOffers() {
   const { bank } = useOutletContext<BankOutletContext>();
@@ -39,11 +44,13 @@ export function BackofficeOffers() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
-  const [sendingOne, setSendingOne] = useState<string | null>(null);
+  const [pendingOne, setPendingOne] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
   // Другой фильтр — снова с первой страницы
   useEffect(() => setLimit(PAGE), [trigger, industry, product, status]);
-  const rows = (data ?? []).filter((o) => (!industry || o.industry?.toLowerCase() === industry) && (!trigger || o.trigger === trigger) && (!product || o.product === product) && (!status || o.status === status));
+  const filtered = (data ?? []).filter((o) => (!industry || o.industry?.toLowerCase() === industry) && (!trigger || o.trigger === trigger) && (!product || o.product === product));
+  const withClient = filtered.filter(isWithClient);
+  const rows = status === 'WITH_CLIENT' ? withClient : filtered.filter((o) => !status || o.status === status);
   const runScan = async () => {
     setBusy(true);
     setNote(null);
@@ -91,13 +98,16 @@ export function BackofficeOffers() {
     setSending(false);
     await reload();
   };
-  const sendOne = async (o: ManagerOffer) => {
-    setSendingOne(o.id);
+  const changeOne = async (o: ManagerOffer, action: 'send' | 'withdraw') => {
+    if (pendingOne || sending) return;
+    setPendingOne(o.id);
     setSent(null);
     setNote(null);
     try {
-      await offersApi.send(o.id);
-      setSent(`${o.companyName ?? companyName(o.companyInn)}: предложение «${o.productName}» показано в кабинете клиента.`);
+      await offersApi[action](o.id);
+      const result = action === 'send' ? 'показано в кабинете клиента' : 'отозвано';
+      setSent(`${o.companyName ?? companyName(o.companyInn)}: предложение «${o.productName}» ${result}.`);
+      if (action === 'withdraw') setSelected(current => current === o.id ? null : current);
       setPicked((x) => {
         const next = new Set(x);
         next.delete(o.id);
@@ -106,8 +116,8 @@ export function BackofficeOffers() {
     } catch (e) {
       setNote(`${o.companyName ?? companyName(o.companyInn)}: ${(e as Error).message}`);
     } finally {
-      setSendingOne(null);
       await reload();
+      setPendingOne(null);
     }
   };
   const all = data ?? [];
@@ -160,13 +170,18 @@ export function BackofficeOffers() {
         <Select label="Повод" value={trigger} onChange={setTrigger} options={Object.entries(TRIGGER_LABEL)} />
         <Select label="Отрасль" value={industry} onChange={setIndustry} options={Object.entries(INDUSTRY_LABEL)} />
         <Select label="Продукт" value={product} onChange={setProduct} options={PRODUCTS} />
-        <Select label="Статус" value={status} onChange={setStatus} options={Object.entries(OFFER_STATUS).filter(([k]) => k === status || count(k) > 0).map(([k, v]) => [k, `${v.label} · ${count(k)}`])} />
+        <Select label="Статус" value={status} onChange={setStatus} options={[
+          ['WITH_CLIENT', `У клиентов · ${withClient.length}`],
+          ...Object.entries(OFFER_STATUS).filter(([k]) => k === status || count(k) > 0).map(([k, v]): [string, string] => [k, `${v.label} · ${count(k)}`]),
+        ]} />
       </div>
-      {!data && <div className="card">{error ? `Не загрузилось: ${error}` : <SkeletonRows rows={4} label="Загружаем…" />}</div>}
+      {!data && <div className="card offers-empty">{error ? `Не загрузилось: ${error}` : <SkeletonRows rows={4} label="Загружаем…" />}</div>}
       {data && rows.length === 0 && (
-        <div className="card">
-          <EmptyState compact pose="inspect">
-            <p>{status === 'NEW' && all.length > 0 ? 'Новых предложений нет: все уже показаны клиентам. Выберите другой статус или нажмите «Пересчитать».' : 'По этому фильтру предложений нет. Нажмите «Пересчитать» или снимите фильтр.'}</p>
+        <div className="card offers-empty">
+          <EmptyState compact pose="inspect" action={status === 'NEW' && withClient.length > 0 && (
+            <Button view="secondary" size={40} onClick={() => setStatus('WITH_CLIENT')}>Открыть предложения у клиентов</Button>
+          )}>
+            <p>{status === 'NEW' ? 'Новых предложений по выбранным фильтрам нет.' : 'По выбранным фильтрам предложений нет.'}</p>
           </EmptyState>
         </div>
       )}
@@ -181,7 +196,7 @@ export function BackofficeOffers() {
                 <Button view="secondary" size={40} disabled={sending} onClick={() => setPicked(new Set())}>
                   Снять выбор
                 </Button>
-                <Button view="accent" size={40} loading={sending} onClick={() => void sendPicked()}>
+                <Button view="accent" size={40} loading={sending} disabled={pendingOne !== null} onClick={() => void sendPicked()}>
                   {`Показать клиентам (${ready.length})`}
                 </Button>
               </span>
@@ -242,8 +257,13 @@ export function BackofficeOffers() {
                   {canSend && (
                     <td className="offers-act" onClick={(e) => e.stopPropagation()}>
                       {sendable(o) && (
-                        <Button view="secondary" size={32} loading={sendingOne === o.id} disabled={sending || (sendingOne !== null && sendingOne !== o.id)} onClick={() => void sendOne(o)}>
+                        <Button view="secondary" size={32} loading={pendingOne === o.id} disabled={sending || pendingOne !== null} onClick={() => void changeOne(o, 'send')}>
                           Показать
+                        </Button>
+                      )}
+                      {(o.status === 'SENT' || o.status === 'VIEWED') && (
+                        <Button view="secondary" size={32} loading={pendingOne === o.id} disabled={sending || pendingOne !== null} onClick={() => void changeOne(o, 'withdraw')}>
+                          Отозвать
                         </Button>
                       )}
                     </td>
@@ -264,7 +284,9 @@ export function BackofficeOffers() {
           )}
         </section>
       )}
-      {selected && <CardPanel key={selected} id={selected} canSend={canSend} pdHidden={pdHidden} onChanged={() => void reload()} close={() => setSelected(null)} />}
+      {selected && <CardPanel key={selected} id={selected} canSend={canSend} pdHidden={pdHidden}
+        onWithdraw={o => void changeOne(o, 'withdraw')} pendingAction={pendingOne !== null || sending}
+        onChanged={() => void reload()} close={() => setSelected(null)} />}
       <Campaigns canLaunch={bank.isMarketing} />
       <Funnel />
     </main>
@@ -313,7 +335,10 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
-function CardPanel({ id, canSend, pdHidden, onChanged, close }: { id: string; canSend: boolean; pdHidden: boolean; onChanged: () => void; close: () => void }) {
+function CardPanel({ id, canSend, pdHidden, onChanged, onWithdraw, pendingAction, close }: {
+  id: string; canSend: boolean; pdHidden: boolean; onChanged(): void;
+  onWithdraw(offer: ManagerOffer): void; pendingAction: boolean; close(): void;
+}) {
   const { data, error, reload } = usePolled<OfferCard>(id, () => offersApi.card(id), 10_000);
   const [problem, setProblem] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -387,7 +412,7 @@ function CardPanel({ id, canSend, pdHidden, onChanged, close }: { id: string; ca
         <GatedButton view="secondary" size={48} reason={reason} onClick={() => void run(offersApi.postpone(id, 7))}>
           Отложить на неделю
         </GatedButton>
-        <GatedButton view="secondary" size={48} reason={['NEW', 'SENT', 'VIEWED'].includes(offer.status) ? null : 'Уже закрыто'} onClick={() => void run(offersApi.withdraw(id))}>
+        <GatedButton view="secondary" size={48} disabled={pendingAction} reason={['NEW', 'SENT', 'VIEWED'].includes(offer.status) ? null : 'Уже закрыто'} onClick={() => onWithdraw(offer)}>
           Отозвать
         </GatedButton>
       </div>}
