@@ -1,46 +1,73 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 300" font-family="Arial, sans-serif">
-  <rect width="540" height="300" fill="#ffffff" rx="8"/>
-  <text x="24" y="32" font-size="16" font-weight="bold" fill="#191919">Доверие кредитному агенту (n=93)</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <style>
+    .surface { fill: #ffffff }
+    .ink1 { fill: #191919 }
+    .ink2 { fill: #666666 }
+    .grid { stroke: #e7e7e7 }
+    .good { fill: #008a17 }
+    .good-lt { fill: #00b894 }
+    .warn { fill: #f47230 }
+    .crit { fill: #ec4647 }
+    .good-bg { fill: #edf7ee }
+    .warn-bg { fill: #fef3ee }
+    @media (prefers-color-scheme: dark) {
+      .surface { fill: #191919 }
+      .ink1 { fill: #efefef }
+      .ink2 { fill: #9c9c9c }
+      .grid { stroke: #303030 }
+      .good { fill: #0aac23 }
+      .good-lt { fill: #00a888 }
+      .warn { fill: #e76624 }
+      .crit { fill: #eb6263 }
+      .good-bg { fill: #0f2213 }
+      .warn-bg { fill: #261810 }
+    }
+  </style>
+  <rect class="surface" width="600" height="240" rx="8"/>
 
-  <!-- Stacked bar -->
-  <rect x="24" y="56" width="516" height="48" rx="4" fill="#e0e0e0"/>
-  <!-- Yes fully: 28% -->
-  <rect x="24" y="56" width="145" height="48" rx="4" fill="#008a17"/>
-  <!-- Yes mostly: 35% -->
-  <rect x="171" y="56" width="181" height="48" fill="#00b894"/>
-  <!-- Rather no: 26% -->
-  <rect x="354" y="56" width="134" height="48" fill="#f47230"/>
-  <!-- No: 11% -->
-  <rect x="490" y="56" width="50" height="48" rx="4" fill="#ec4647"/>
+  <text class="ink1" x="24" y="30" font-size="14" font-weight="700">Доверие кредитному агенту</text>
+  <text class="ink2" x="24" y="48" font-size="11">n = 93</text>
 
-  <text x="96" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="bold">28%</text>
-  <text x="261" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="bold">35%</text>
-  <text x="421" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="bold">26%</text>
-  <text x="515" y="84" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="bold">11%</text>
+  <!-- Diverging stacked bar centered on neutral -->
+  <!-- Total width: 520, centered at x=300 -->
+  <!-- Trust: 63% = 328px, Distrust: 37% = 192px -->
+  <!-- Yes fully 28%=146, Yes mostly 35%=182, Rather no 26%=135, No 11%=57 -->
 
-  <!-- Legend -->
-  <rect x="24" y="124" width="14" height="14" rx="2" fill="#008a17"/>
-  <text x="44" y="136" font-size="12" fill="#191919">Да, без сомнений (26)</text>
+  <!-- Yes fully -->
+  <rect class="good" x="40" y="64" width="146" height="40" rx="4"/>
+  <text x="113" y="89" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">28%</text>
 
-  <rect x="200" y="124" width="14" height="14" rx="2" fill="#00b894"/>
-  <text x="220" y="136" font-size="12" fill="#191919">Скорее да (33)</text>
+  <!-- Yes mostly -->
+  <rect class="good-lt" x="188" y="64" width="182" height="40"/>
+  <text x="279" y="89" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">35%</text>
 
-  <rect x="350" y="124" width="14" height="14" rx="2" fill="#f47230"/>
-  <text x="370" y="136" font-size="12" fill="#191919">Скорее нет (24)</text>
+  <!-- Center line -->
+  <line x1="372" y1="58" x2="372" y2="110" stroke="#191919" stroke-width="1.5" opacity="0.3"/>
 
-  <rect x="24" y="148" width="14" height="14" rx="2" fill="#ec4647"/>
-  <text x="44" y="160" font-size="12" fill="#191919">Нет (10)</text>
+  <!-- Rather no -->
+  <rect class="warn" x="374" y="64" width="135" height="40"/>
+  <text x="441" y="89" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">26%</text>
 
-  <line x1="24" y1="184" x2="516" y2="184" stroke="#e0e0e0" stroke-width="1"/>
+  <!-- No -->
+  <rect class="crit" x="511" y="64" width="57" height="40" rx="4"/>
+  <text x="539" y="89" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600">11%</text>
 
-  <!-- Insight blocks -->
-  <rect x="24" y="200" width="240" height="80" rx="6" fill="#f0f9f0" stroke="#008a17" stroke-width="1"/>
-  <text x="144" y="224" font-size="28" fill="#008a17" text-anchor="middle" font-weight="bold">63%</text>
-  <text x="144" y="246" font-size="12" fill="#191919" text-anchor="middle">доверяют агенту</text>
-  <text x="144" y="264" font-size="11" fill="#666666" text-anchor="middle">→ агентский канал востребован</text>
+  <!-- Legend row -->
+  <rect class="good" x="40" y="120" width="10" height="10" rx="2"/>
+  <text class="ink2" x="54" y="130" font-size="10">Да, без сомнений</text>
+  <rect class="good-lt" x="175" y="120" width="10" height="10" rx="2"/>
+  <text class="ink2" x="189" y="130" font-size="10">Скорее да</text>
+  <rect class="warn" x="265" y="120" width="10" height="10" rx="2"/>
+  <text class="ink2" x="279" y="130" font-size="10">Скорее нет</text>
+  <rect class="crit" x="355" y="120" width="10" height="10" rx="2"/>
+  <text class="ink2" x="369" y="130" font-size="10">Нет</text>
 
-  <rect x="284" y="200" width="240" height="80" rx="6" fill="#fff5f0" stroke="#f47230" stroke-width="1"/>
-  <text x="404" y="224" font-size="28" fill="#f47230" text-anchor="middle" font-weight="bold">37%</text>
-  <text x="404" y="246" font-size="12" fill="#191919" text-anchor="middle">не доверяют</text>
-  <text x="404" y="264" font-size="11" fill="#666666" text-anchor="middle">→ нужен контроль: мандаты с отзывом</text>
+  <!-- Summary tiles -->
+  <rect class="good-bg" x="40" y="150" width="250" height="70" rx="8"/>
+  <text class="good" x="165" y="183" font-size="32" text-anchor="middle" font-weight="700">63%</text>
+  <text class="ink2" x="165" y="203" font-size="11" text-anchor="middle">доверяют → канал востребован</text>
+
+  <rect class="warn-bg" x="310" y="150" width="250" height="70" rx="8"/>
+  <text class="warn" x="435" y="183" font-size="32" text-anchor="middle" font-weight="700">37%</text>
+  <text class="ink2" x="435" y="203" font-size="11" text-anchor="middle">не доверяют → нужен контроль</text>
 </svg>

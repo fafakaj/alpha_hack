@@ -422,6 +422,105 @@ def breakeven_line(share: float | None, assumed: float) -> str:
             f"(клиент не взял бы кредит сам); в расчёте {fmt(assumed * 100, 0)}% [допущение]. Пилот проверяет долю контрольной группой.")
 
 
+# ---------------------------------------------------------------------------
+# ИИ-ассистент: замена агентского канала
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AiAssistantChannel:
+    """Канал ИИ-ассистента вместо агентов. Две фазы: кэшбэк 0,5% клиенту → без скидки."""
+    applications_per_year_full: int = 2_400
+    issued_share: float = .30
+    incrementality: float = .60
+    disbursed_amount: float = 1.59
+    term_years: int = 2
+    cashback_rate: float = 0.005
+    cashback_cap: float = 0.150
+    cashback_years: int = 2
+    app_processing_cost: float = .0001
+    retained_rko_clients: int = 200
+    rko_annual_value: float = .025
+
+
+@dataclass(frozen=True)
+class AiAssistantYear:
+    year: int
+    phase: str
+    applications: float
+    issued: float
+    additional: float
+    credit_margin: float
+    cashback_cost: float
+    processing_cost: float
+    retention_value: float
+    net: float
+
+
+def ai_assistant_channel(a: Assumptions, ch: AiAssistantChannel = AiAssistantChannel()) -> list[AiAssistantYear]:
+    unit = express_unit(replace(a, avg_loan=ch.disbursed_amount, avg_term_years=ch.term_years)).margin
+    weights = [.5] + [1.] * (ch.term_years - 1) + [.5]
+    cohorts: list[float] = []
+    rows: list[AiAssistantYear] = []
+    for year in range(a.years + ch.term_years):
+        cov = a.rollout[min(year, len(a.rollout) - 1)] if year < a.years else 0.
+        apps = ch.applications_per_year_full * cov
+        issued = apps * ch.issued_share
+        additional = issued * ch.incrementality
+        cohorts.append(additional)
+        margin = unit * sum(c * w for c, w in zip(reversed(cohorts), weights))
+        is_cb = year < ch.cashback_years
+        cb_per = min(ch.disbursed_amount * ch.cashback_rate, ch.cashback_cap) if is_cb else 0
+        cashback = issued * cb_per
+        proc = apps * ch.app_processing_cost
+        retention = ch.retained_rko_clients * cov * ch.rko_annual_value * (1 - a.profit_tax)
+        net = margin - (cashback + proc) * (1 - a.profit_tax) + retention
+        rows.append(AiAssistantYear(year + 1, "Кэшбэк 0,5%" if is_cb else "Без кэшбэка",
+                                    apps, issued, additional, margin, cashback, proc, retention, net))
+    return rows
+
+
+def ai_assistant_breakeven(a: Assumptions, ch: AiAssistantChannel = AiAssistantChannel()) -> float | None:
+    def value(share: float) -> float:
+        return npv([r.net for r in ai_assistant_channel(a, replace(ch, incrementality=share))], a.discount_rate)
+    if value(0.) >= 0:
+        return 0.
+    if value(1.) < 0:
+        return None
+    low, high = 0., 1.
+    for _ in range(60):
+        mid = (low + high) / 2
+        low, high = (mid, high) if value(mid) < 0 else (low, mid)
+    return high
+
+
+def ai_assistant_report(a: Assumptions, ch: AiAssistantChannel = AiAssistantChannel()) -> str:
+    rows = ai_assistant_channel(a, ch)
+    ai_npv = npv([r.net for r in rows], a.discount_rate)
+    total_cashback = sum(r.cashback_cost for r in rows)
+    total_retention = sum(r.retention_value for r in rows)
+    total_issued = sum(r.issued for r in rows)
+    be = ai_assistant_breakeven(a, ch)
+    be_str = "0%" if be == 0 else (f"{fmt(be * 100)}%" if be is not None else "не окупается")
+
+    agent_rows = agent_channel(a)
+    agent_npv = npv([r.net for r in agent_rows], a.discount_rate)
+    agent_commission_total = sum(r.commission for r in agent_rows)
+
+    return "\n".join([
+        "## ИИ-ассистент вместо агентского канала",
+        "",
+        f"Фаза 1 (годы 1–{ch.cashback_years}): кэшбэк {fmt(ch.cashback_rate * 100)}% клиенту "
+        f"(вместо комиссии агенту). Фаза 2: кэшбэк убран, 0,5% остаётся банку.",
+        f"Выдач за период: {fmt(total_issued, 0)}. Кэшбэк клиентам: {fmt(total_cashback, 3)} млн ₽. "
+        f"Удержание клиентов РКО: {fmt(total_retention, 3)} млн ₽.",
+        f"NPV ИИ-ассистента: **{fmt(ai_npv, 3)} млн ₽** (агентский канал: {fmt(agent_npv, 3)}, "
+        f"разница +{fmt(ai_npv - agent_npv, 3)}).",
+        f"Порог окупаемости: {be_str} дополнительных (агенты: 82,5%).",
+        f"Экономия комиссий (ИИ vs агенты): {fmt(agent_commission_total - total_cashback, 3)} млн ₽.",
+    ])
+
+
 def npv(values: list[float], rate: float) -> float:
     return sum(v / (1 + rate) ** (i + 1) for i, v in enumerate(values))
 
@@ -599,6 +698,8 @@ def main() -> None:
     )
     print("\n## Чувствительность NPV (базовый сценарий)\n")
     print(sensitivity(base))
+    print(ai_assistant_report(base))
+    print()
     print(agent_report(base))
 
     if args.csv:
