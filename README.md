@@ -34,6 +34,40 @@
 
 Что из этого работает по-настоящему, а что смоделировано, описано в разделе [«Что готово, а что смоделировано»](#что-готово-а-что-смоделировано).
 
+## Скриншоты
+
+### Кабинет клиента
+
+<table>
+<tr>
+<td width="50%"><b>Трекер заявки</b> — статус, согласия, история<br><img src="docs/expert-review/screenshots/A-9838602049-client.png" alt="Кабинет клиента — заявка" width="100%"/></td>
+<td width="50%"><b>Калькулятор</b> — подбор продукта и суммы<br><img src="docs/expert-review/screenshots/B-calculator.png" alt="Кредитный калькулятор" width="100%"/></td>
+</tr>
+<tr>
+<td><b>Предложение овердрафта</b> — радар кассового разрыва<br><img src="docs/expert-review/screenshots/B-offer.png" alt="Предложение банка" width="100%"/></td>
+<td><b>Овердрафт</b> — лимит, платежи, график<br><img src="docs/expert-review/screenshots/B-loan.png" alt="Действующий овердрафт" width="100%"/></td>
+</tr>
+</table>
+
+### Кабинет агента и ИИ-ассистент
+
+<table>
+<tr>
+<td width="50%"><b>Кабинет агента</b> — заявка, проверки, документы, Альфакот<br><img src="docs/expert-review/screenshots/A-9838602049-draft.png" alt="Кабинет агента — черновик заявки" width="100%"/></td>
+<td width="50%"><b>ИИ-ассистент</b> — подбор условий, подтверждение действий<br><img src="docs/expert-review/screenshots/E-assistant.png" alt="ИИ-ассистент агента" width="100%"/></td>
+</tr>
+</table>
+
+### Мобильная версия
+
+<table>
+<tr>
+<td width="33%"><b>Калькулятор</b><br><img src="docs/expert-review/screenshots/D-calculator-touch.png" alt="Калькулятор — мобильная версия" width="100%"/></td>
+<td width="33%"><b>Бэк-офис банка</b><br><img src="docs/expert-review/screenshots/A-9838602049-bank-mobile.png" alt="Бэк-офис — мобильная версия" width="100%"/></td>
+<td width="33%"><b>Бэк-офис — другая заявка</b><br><img src="docs/expert-review/screenshots/A-984663131459-bank-mobile.png" alt="Бэк-офис — мобильная версия, заявка 2" width="100%"/></td>
+</tr>
+</table>
+
 ## Запуск
 
 На публичном стенде заявки, история, кредиты и очередь хранятся в PostgreSQL. Загруженные документы остаются в S3. Локальный запуск командой ниже использует S3 и для состояния приложения. [Конфигурация стенда и резервное копирование](docs/data-lifecycle.md)
