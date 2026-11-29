@@ -44,7 +44,7 @@
 </table>
 
 <p align="center"><b>Мобильная версия</b><br>
-<img src="docs/screenshots/mobile.jpg" width="300"/></p>
+<img src="docs/screenshots/mobile.png" width="300"/></p>
 
 ## Запуск
 
