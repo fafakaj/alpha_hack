@@ -36,29 +36,20 @@
 
 ## Скриншоты
 
-**Кабинет клиента** — трекер заявки, статус, согласия, история изменений
-
-![Кабинет клиента](docs/expert-review/screenshots/A-9838602049-client.png)
-
-**Кредитный калькулятор** — подбор продукта, суммы и срока с предварительным решением
-
-![Кредитный калькулятор](docs/expert-review/screenshots/B-calculator.png)
-
-**Кабинет агента** — черновик заявки, проверки, документы, ИИ-помощник Альфакот
-
-![Кабинет агента](docs/expert-review/screenshots/A-9838602049-draft.png)
-
-**ИИ-ассистент** — подбор условий и подтверждение действий вместо агента
-
-![ИИ-ассистент](docs/expert-review/screenshots/E-assistant.png)
-
-**Бэк-офис банка** — очередь заявок, сводка для аналитика, аудит
-
-![Бэк-офис банка](docs/expert-review/screenshots/A-9838602049-bank-mobile.png)
-
-**Мобильная версия** — калькулятор на смартфоне
-
-![Мобильная версия](docs/expert-review/screenshots/D-calculator-touch.png)
+<table>
+<tr>
+<td width="50%"><b>Кабинет клиента</b><br><img src="docs/expert-review/screenshots/A-9838602049-client.png" width="100%"/></td>
+<td width="50%"><b>Калькулятор</b><br><img src="docs/expert-review/screenshots/B-calculator.png" width="100%"/></td>
+</tr>
+<tr>
+<td><b>Кабинет агента</b><br><img src="docs/expert-review/screenshots/A-9838602049-draft.png" width="100%"/></td>
+<td><b>ИИ-ассистент</b><br><img src="docs/expert-review/screenshots/E-assistant.png" width="100%"/></td>
+</tr>
+<tr>
+<td><b>Бэк-офис банка</b><br><img src="docs/expert-review/screenshots/A-9838602049-bank-mobile.png" width="100%"/></td>
+<td><b>Мобильная версия</b><br><img src="docs/expert-review/screenshots/D-calculator-touch.png" width="100%"/></td>
+</tr>
+</table>
 
 ## Запуск
 
