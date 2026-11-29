@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { GROUP_TITLE, NO_FILTERS, worklist, type Filters, type Sort, type Turn } from './worklist';
 import { formatDate, formatMoment, formatPercent, formatRub } from '../../shared/domain/money';
+import { formatMoney } from '../../shared/domain/loans';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { appUrl, call, clientLabel, clientName, rights, type Application, type Mandate, type MandateStatus, type Right } from './api';
 import type { Portfolio } from './main';
@@ -199,7 +200,7 @@ export function Home({ data }: { data: Portfolio }) {
           ['В работе', apps.filter((a) => !closed.includes(a.status)).length],
           ['Подтверждено клиентом', apps.filter((a) => a.submittedAt).length],
           ['Выдано', apps.filter((a) => a.status === 'DISBURSED').length],
-          ['Начислено', formatRub(data.commissions.reduce((s, c) => s + c.amount, 0))],
+          ['Начислено', formatMoney(data.commissions.reduce((s, c) => s + c.amount, 0))],
         ].map(([k, v]) => (
           <div key={k}>
             <small>{k}</small>
@@ -392,7 +393,7 @@ export function Commissions({ data }: { data: Portfolio }) {
   }
   const pending = data.applications.flatMap((application) => {
     const offer = application.decision?.offer;
-    if (!offer) return [];
+    if (!offer || application.product === 'OVERDRAFT') return [];
     const partial = application.status === 'DISBURSED' && (offer.tranches?.length ?? 0) > 1;
     if (!partial && closed.includes(application.status)) return [];
     const rest = Math.min(cap, Math.round(offer.amount * rate * 100) / 100) - (accrued.get(application.id) ?? 0);
@@ -407,7 +408,7 @@ export function Commissions({ data }: { data: Portfolio }) {
           <dl className="deal-facts">
             <div><dt>Агентский договор</dt><dd>№ {deal.number}<small>от {fullDate(deal.signedOn)}</small></dd></div>
             <div><dt>Сторона договора</dt><dd>{deal.legalName}<small>ИНН {deal.inn}{deal.ogrnip ? ` · ОГРНИП ${deal.ogrnip}` : ''}</small></dd></div>
-            <div><dt>Вознаграждение</dt><dd>{percent(rate)} выданной суммы<small>не больше {formatRub(cap)} на заявку</small></dd></div>
+            <div><dt>Вознаграждение</dt><dd>{percent(rate)} выданной суммы<small>По овердрафту — с каждой суммы, взятой из лимита. Всего до {formatRub(cap)} на заявку.</small></dd></div>
             <div><dt>Выплата</dt><dd>по акту за месяц<small>до {deal.payoutDay ?? 10}-го числа следующего месяца</small></dd></div>
           </dl>
         ) : (
@@ -420,8 +421,8 @@ export function Commissions({ data }: { data: Portfolio }) {
         </details>
       </section>
       <section className="card">
-        <h2>Начислено · {formatRub(total)}</h2>
-        {nextDue && nextAct > 0 && <p className="small muted">В ближайшем акте {formatRub(nextAct)} — банк перечислит до {fullDate(nextDue)}.</p>}
+        <h2>Начислено · {formatMoney(total)}</h2>
+        {nextDue && nextAct > 0 && <p className="small muted">В ближайшем акте {formatMoney(nextAct)} — банк перечислит до {fullDate(nextDue)}.</p>}
         {data.commissions.length ? (
           <ul className="agent-list">
             {data.commissions.map((c) => {
@@ -431,11 +432,11 @@ export function Commissions({ data }: { data: Portfolio }) {
                   <div>
                     {a ? <Link to={appUrl(a)}>{a.number}</Link> : 'Выдача кредита'}
                     <small>
-                      {formatDate(c.accruedAt)} · {a?.tranches?.length || c.trancheNo > 1 ? `транш ${c.trancheNo} · ` : ''}выдано {formatRub(c.baseAmount)}
+                      {formatDate(c.accruedAt)} · {a?.product === 'OVERDRAFT' ? 'взято из лимита' : a?.tranches?.length ? `транш ${c.trancheNo} · выдано` : 'выдано'} {formatMoney(c.baseAmount)}
                       {c.payoutDue ? ` · выплата до ${fullDate(c.payoutDue)}` : ''}
                     </small>
                   </div>
-                  <b>{formatRub(c.amount)}</b>
+                  <b>{formatMoney(c.amount)}</b>
                 </li>
               );
             })}

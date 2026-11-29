@@ -244,6 +244,9 @@ export function LoanOfApplication({ applicationId, inn }: { applicationId: strin
         <b>Кредит {loan.number}</b>
         <LoanBadge status={loan.status} />
       </div>
+      {loan.revolving && loan.status !== 'CLOSED' && (
+        <p>На занятые {formatMoney(loan.principalOutstanding)} проценты за день составляют {formatMoney(loan.overdraftInterestPerDay)}.</p>
+      )}
       <p className="muted" style={{ margin: '8px 0' }}>
         {loan.nextStep.title}
         {loan.nextStep.amount ? ` — ${formatMoney(loan.nextStep.amount)}` : ''}

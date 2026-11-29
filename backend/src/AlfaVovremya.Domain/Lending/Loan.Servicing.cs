@@ -251,11 +251,12 @@ public sealed partial class Loan
         return operation;
     }
 
+    public decimal OverdraftInterestPerDay() => IsRevolving ? LendingPolicy.Round(PrincipalOutstanding * Rate / 365) : 0;
+
     /// <summary>Проценты за день — на занятое к началу дня.</summary>
     private void AccrueOverdraft(DateTimeOffset now)
     {
-        if (!IsRevolving || PrincipalOutstanding == 0) return;
-        var interest = LendingPolicy.Round(PrincipalOutstanding * Rate / 365);
+        var interest = OverdraftInterestPerDay();
         if (interest == 0) return;
         InterestDue += interest;
         Log(Operation(LoanOperationKind.Accrual, now, LoanActor.System, interest, interest: interest));

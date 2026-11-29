@@ -2,6 +2,8 @@ using AlfaVovremya.Application;
 using AlfaVovremya.Application.Agents;
 using AlfaVovremya.Application.Notifications;
 using AlfaVovremya.Domain.Agents;
+using AlfaVovremya.Domain.Lending;
+using AlfaVovremya.Domain.Products;
 using Microsoft.EntityFrameworkCore;
 
 namespace AlfaVovremya.Infrastructure.Persistence;
@@ -58,8 +60,30 @@ public sealed class EfAgentRepository(AppDbContext db) : IAgentRepository
 
     public void AddMandate(AgentMandate mandate) => db.AgentMandates.Add(mandate);
 
-    public async Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string? agentId, CancellationToken ct) =>
-        await db.AgentCommissions.AsNoTracking().Where(c => agentId == null || c.AgentId == agentId).OrderByDescending(c => c.AccruedAt).ToListAsync(ct);
+    public async Task<IReadOnlyList<AgentCommission>> ListCommissionsAsync(string? agentId, CancellationToken ct)
+    {
+        // Старые стенды хранят начисление за открытие лимита. Для всех овердрафтов источником служат выборки из журнала.
+        var result = await db.AgentCommissions.AsNoTracking()
+            .Where(c => (agentId == null || c.AgentId == agentId) &&
+                !db.Applications.Any(a => a.Id == c.ApplicationId && a.Product == ProductCode.Overdraft))
+            .ToListAsync(ct);
+        var draws = await db.Loans.Where(l => l.Product == ProductCode.Overdraft && l.AgentId != null &&
+                (agentId == null || l.AgentId == agentId))
+            .SelectMany(l => l.Operations.Where(o => o.Kind == LoanOperationKind.Draw),
+                (l, o) => new { l.ApplicationId, Agent = l.AgentId!, o.Id, o.No, o.Amount, o.At })
+            .OrderBy(o => o.ApplicationId).ThenBy(o => o.No).ToListAsync(ct);
+        foreach (var application in draws.GroupBy(d => d.ApplicationId))
+        {
+            decimal drawnBefore = 0;
+            var drawNo = 0;
+            foreach (var draw in application)
+            {
+                result.Add(AgentCommission.ForDraw(draw.ApplicationId, draw.Agent, draw.Id, ++drawNo, drawnBefore, draw.Amount, draw.At));
+                drawnBefore += draw.Amount;
+            }
+        }
+        return result.OrderByDescending(c => c.AccruedAt).ThenByDescending(c => c.Id).ToList();
+    }
 
     public async Task SaveChangesAsync(CancellationToken ct)
     {

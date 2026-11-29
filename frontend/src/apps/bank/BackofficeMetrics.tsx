@@ -5,6 +5,7 @@ import { api, type AgentStatsDto, type DecisionTimingDto, type PilotMetricsDto }
 import { AnimatedNumber } from '../../shared/ui/Motion';
 import { StatusBadge } from '../../shared/ui/StatusBadge';
 import { formatPercent, formatRubShort, formatTime } from '../../shared/domain/money';
+import { formatMoney } from '../../shared/domain/loans';
 import type { BankOutletContext } from './bankContext';
 import { PageLoader } from '../../shared/ui/Loading';
 
@@ -53,7 +54,7 @@ function AgentRow({ a }: { a: AgentStatsDto }) {
         {a.disbursed}
         {a.disbursed > 0 && <span className="muted"> · {formatRubShort(a.disbursedVolume)}</span>}
       </td>
-      <td className="num">{formatRubShort(a.commission)}</td>
+      <td className="num">{formatMoney(a.commission)}</td>
     </tr>
   );
 }

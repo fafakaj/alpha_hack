@@ -18187,6 +18187,7 @@
           "nextStep",
           "availableLimit",
           "overdraftDebt",
+          "overdraftInterestPerDay",
           "undrawnAmount",
           "signals"
         ],
@@ -18338,6 +18339,14 @@
             "format": "double"
           },
           "overdraftDebt": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "overdraftInterestPerDay": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
               "number",

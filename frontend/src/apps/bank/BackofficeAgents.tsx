@@ -2,6 +2,7 @@ import { Typography } from '@alfalab/core-components/typography';
 import { useCallback, useEffect, useState } from 'react';
 import { request } from '../../shared/api/client';
 import { formatRub } from '../../shared/domain/money';
+import { formatMoney } from '../../shared/domain/loans';
 import { DealScheme, DealTaxes, fullDate, percent, type AgentAgreement } from '../../shared/ui/AgentDeal';
 import { EmptyState, SkeletonRows } from '../../shared/ui/Loading';
 
@@ -54,7 +55,7 @@ export function BackofficeAgents() {
         <h3 id="agents-list-title">Договоры и вознаграждение</h3>
         {due && (
           <p className="small muted" style={{ margin: '4px 0 12px' }}>
-            Акт за текущий месяц: {formatRub(act)}, перечислить до {fullDate(due)}. Вознаграждение начисляется при выдаче кредита или транша.
+            Акт за текущий месяц: {formatMoney(act)}, перечислить до {fullDate(due)}. По овердрафту вознаграждение начисляется с каждой суммы, взятой из лимита.
           </p>
         )}
         {error && (
@@ -98,10 +99,10 @@ export function BackofficeAgents() {
                       <div className="small muted">с доступом</div>
                     </td>
                     <td className="num">
-                      {formatRub(a.accruedTotal)}
+                      {formatMoney(a.accruedTotal)}
                       <div className="small muted">начислений: {a.accruals}</div>
                     </td>
-                    <td className="num">{formatRub(a.currentAct)}</td>
+                    <td className="num">{formatMoney(a.currentAct)}</td>
                   </tr>
                 ))}
               </tbody>

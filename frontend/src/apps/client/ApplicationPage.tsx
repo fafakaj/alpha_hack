@@ -435,7 +435,7 @@ function OverdraftConnected({ offer }: { offer: Offer }) {
         Когда на счёте не хватит денег на платёж, банк доплатит из лимита. Проценты — только за дни в минусе, долг гасится автоматически с ближайших
         поступлений.{gap && ` ${gap}`}
       </p>
-      {offer.revolving && <OverdraftCost cost={offer.revolving} />}
+      {offer.revolving && <p>Плата за лимит в месяц: {formatMoney(offer.revolving.limitFeePerMonth)}.</p>}
     </div>
   );
 }

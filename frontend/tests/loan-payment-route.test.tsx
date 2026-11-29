@@ -75,7 +75,7 @@ it('Овердрафт показывает причину до займа и р
   const drawAction = { code: 'DRAW' as const, allowed: true };
   const unused = {
     ...details, maxPayment: 0,
-    loan: { ...details.loan, principalOutstanding: 0, overdraftDebt: 0, availableLimit: details.loan.approvedAmount },
+    loan: { ...details.loan, principalOutstanding: 0, overdraftDebt: 0, overdraftInterestPerDay: 0, availableLimit: details.loan.approvedAmount },
     availableActions: [drawAction, { code: 'PAY' as const, allowed: false, reason }],
   };
   vi.spyOn(loansApi, 'get').mockResolvedValue(unused);
@@ -85,12 +85,15 @@ it('Овердрафт показывает причину до займа и р
   const submit = await screen.findByRole('button', { name: 'Внести' });
   expect(submit.getAttribute('aria-disabled')).toBe('true');
   expect(screen.getByText(reason)).toBeTruthy();
+  const dailyInterest = screen.getByText('Проценты за день на текущий долг').nextElementSibling!;
+  expect(dailyInterest.textContent).toBe(formatMoney(0));
   fireEvent.submit(submit.closest('form')!);
   expect(pay).not.toHaveBeenCalled();
   const drawButton = screen.getByRole('button', { name: 'Занять' });
   fireEvent.change(drawButton.closest('section')!.querySelector('input')!, { target: { value: '20000' } });
   fireEvent.click(drawButton);
   await waitFor(() => expect(submit.hasAttribute('aria-disabled')).toBe(false));
+  expect(dailyInterest.textContent).toBe(formatMoney(9.86));
   fireEvent.click(submit);
   await waitFor(() => expect(pay).toHaveBeenCalledWith(PERSONAS[0].company.inn, 'loan-1', 20000, expect.any(String)));
   await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));

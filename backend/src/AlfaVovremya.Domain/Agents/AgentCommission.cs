@@ -1,4 +1,5 @@
 using AlfaVovremya.Domain.Applications;
+using AlfaVovremya.Domain.Products;
 
 namespace AlfaVovremya.Domain.Agents;
 
@@ -30,7 +31,7 @@ public sealed class AgentCommission
     /// <summary>Номер транша; у выдачи одной суммой — 1.</summary>
     public int TrancheNo { get; private set; } = 1;
 
-    /// <summary>Выданная сумма (у овердрафта — лимит), от неё считается вознаграждение.</summary>
+    /// <summary>Сумма фактической выдачи или выборки из лимита.</summary>
     public decimal BaseAmount { get; private set; }
     public decimal Rate { get; private set; }
     public decimal Amount { get; private set; }
@@ -39,7 +40,8 @@ public sealed class AgentCommission
     /// <summary>Вознаграждение по выданной заявке; null — заявка не от агента или ещё не выдана.</summary>
     public static AgentCommission? For(LoanApplication application, DateTimeOffset now)
     {
-        if (application is not { Status: ApplicationStatus.Disbursed, AgentId: { } agent, Decision.Offer: { } offer }) return null;
+        if (application.Product == ProductCode.Overdraft ||
+            application is not { Status: ApplicationStatus.Disbursed, AgentId: { } agent, Decision.Offer: { } offer }) return null;
         return new AgentCommission
         {
             Id = Guid.CreateVersion7(now),
@@ -51,6 +53,19 @@ public sealed class AgentCommission
             AccruedAt = now,
         };
     }
+
+    public static AgentCommission ForDraw(Guid applicationId, string agentId, Guid operationId, int drawNo,
+        decimal drawnBefore, decimal amount, DateTimeOffset at) => new()
+    {
+        Id = operationId,
+        ApplicationId = applicationId,
+        AgentId = agentId,
+        TrancheNo = drawNo,
+        BaseAmount = amount,
+        Rate = CommissionPolicy.Rate,
+        Amount = CommissionPolicy.ForTranche(drawnBefore, amount),
+        AccruedAt = at,
+    };
 
     /// <summary>Вознаграждение за следующий выданный транш; null — заявка не от агента.</summary>
     public static AgentCommission? For(Lending.Loan loan, Lending.Tranche tranche, DateTimeOffset now)

@@ -62,6 +62,7 @@ export function LoanPage() {
           <dl className="loan-list">
             <Fact name={loan.revolving ? 'Лимит' : 'Основной долг'} value={loan.revolving ? loan.approvedAmount : loan.principalOutstanding} />
             {loan.revolving && loan.overdraftDebt > 0 && <Fact name="Занято с процентами" value={loan.overdraftDebt} />}
+            {loan.revolving && loan.status !== 'CLOSED' && <Fact name="Проценты за день на текущий долг" value={loan.overdraftInterestPerDay} />}
             {loan.revolving && <Fact name="Можно занять" value={loan.availableLimit} />}
             {loan.undrawnAmount > 0 && <Fact name="Ещё не выдано по траншам" value={loan.undrawnAmount} />}
             {loan.overdueAmount > 0 && <Fact name="Просрочено по графику" value={loan.overdueAmount} />}

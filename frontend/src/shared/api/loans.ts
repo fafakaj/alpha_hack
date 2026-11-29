@@ -40,6 +40,7 @@ export interface LoanDto {
   nextStep: LoanNextStep;
   availableLimit: number;
   overdraftDebt: number;
+  overdraftInterestPerDay: number;
   undrawnAmount: number;
   signals: SignalDto[];
 }
