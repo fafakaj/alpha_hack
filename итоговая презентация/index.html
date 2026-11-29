@@ -1,0 +1,1054 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Альфа Вовремя — финал Альфа Хак 2026</title>
+<style>
+/* ---------- Палитра из шаблона организаторов ---------- */
+:root{
+  --red:#EF3124; --red-d:#C8170D; --lime:#A8F000; --blue:#2B73FE; --violet:#6F2BFE; --pink:#FE34C6;
+  --ink:#0B0B0F; --ink2:#15151B; --paper:#EBEBEB; --white:#fff; --mute:#8A8A96;
+  --holo:linear-gradient(115deg,#ff5fd2 0%,#8b6bff 18%,#36c9ff 36%,#a8f000 54%,#ffe066 70%,#ff7a59 84%,#ff5fd2 100%);
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --font:"SF Pro Display","SF Pro Text",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Inter,Arial,sans-serif;
+}
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden;font-family:var(--font);-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;overflow:hidden}
+#deck{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;transform:translate(-50%,-50%)}
+
+/* ---------- Слайд ---------- */
+.slide{position:absolute;inset:0;overflow:hidden;padding:84px 120px;color:var(--white);background:var(--ink);
+  opacity:0;visibility:hidden;transform:scale(1.035);transition:opacity .7s var(--ease),transform 1s var(--ease),visibility 0s .7s}
+.slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .7s var(--ease),transform 1s var(--ease),visibility 0s}
+.slide.light{background:var(--paper);color:var(--ink)}
+.slide.red{background:var(--red);color:var(--white)}
+.slide>*{position:relative;z-index:2}
+.slide>.bg{position:absolute;inset:0;z-index:0;pointer-events:none}
+
+/* зерно — даёт фактуру «печати» */
+.grain{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* северное сияние на тёмных слайдах */
+.aurora .b{position:absolute;border-radius:50%;opacity:.55}
+.aurora .b1{width:1100px;height:1100px;left:-300px;top:-420px;background:radial-gradient(circle,rgba(239,49,36,.55),transparent 62%);animation:drift1 18s ease-in-out infinite alternate}
+.aurora .b2{width:1000px;height:1000px;right:-320px;top:-200px;background:radial-gradient(circle,rgba(111,43,254,.45),transparent 62%);animation:drift2 22s ease-in-out infinite alternate}
+.aurora .b3{width:900px;height:900px;right:200px;bottom:-520px;background:radial-gradient(circle,rgba(43,115,254,.38),transparent 62%);animation:drift3 26s ease-in-out infinite alternate}
+@keyframes drift1{to{transform:translate(260px,180px) scale(1.15)}}
+@keyframes drift2{to{transform:translate(-220px,260px) scale(.9)}}
+@keyframes drift3{to{transform:translate(-300px,-140px) scale(1.2)}}
+
+/* наклонные красные плоскости — форма из шаблона */
+.slab{position:absolute;background:var(--red);transform:rotate(-24deg)}
+.slab.dark{background:#000;opacity:.12}
+.slab.lime{background:var(--lime)}
+
+/* ---------- Типографика ---------- */
+.top{display:flex;justify-content:space-between;align-items:center;font-size:20px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.62;margin-bottom:40px}
+.top b{color:var(--red)} .red .top b{color:#fff}
+.h1{font-size:212px;font-weight:900;letter-spacing:-.055em;line-height:.86}
+.h2{font-size:84px;font-weight:900;letter-spacing:-.04em;line-height:.98;max-width:1500px}
+.lead{font-size:34px;line-height:1.28;font-weight:500;opacity:.82;max-width:1180px;margin-top:22px}
+.small{font-size:22px;line-height:1.4;opacity:.7}
+.accent{color:var(--red)} .lime{color:var(--lime)}
+.red .accent{color:#000}
+
+/* лента-плашка как «АЛЬФА БУДУЩЕЕ» */
+.ribbon{display:inline-block;background:var(--red);color:#fff;font-weight:900;text-transform:uppercase;letter-spacing:-.01em;
+  font-size:30px;padding:10px 26px 12px;transform:rotate(-4deg) skewX(-10deg);box-shadow:0 14px 40px rgba(239,49,36,.35)}
+.ribbon>span{display:inline-block;transform:skewX(10deg)}
+.red .ribbon{background:#fff;color:var(--red);box-shadow:0 14px 40px rgba(0,0,0,.18)}
+.ribbon.lime{background:var(--lime);color:#000;box-shadow:0 14px 40px rgba(168,240,0,.3)}
+
+/* ---------- Голография ---------- */
+.holo-text{background:var(--holo);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:holoShift 7s linear infinite}
+@keyframes holoShift{to{background-position:-300% 0}}
+.sheen{position:relative;display:inline-block}
+.sheen::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.85) 45%,rgba(255,180,240,.6) 50%,rgba(140,220,255,.6) 55%,transparent 70%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:sweep 4.5s ease-in-out infinite;pointer-events:none}
+.sheen[data-t]::after{content:attr(data-t)}
+@keyframes sweep{0%{background-position:150% 0}55%,100%{background-position:-100% 0}}
+
+/* карточка с переливающейся рамкой */
+.hcard{position:relative;border-radius:28px;background:rgba(255,255,255,.055);backdrop-filter:blur(6px);padding:34px 34px 30px;overflow:hidden}
+.hcard::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;
+  background:conic-gradient(from var(--ang),#ff5fd2,#8b6bff,#36c9ff,#a8f000,#ffe066,#ff7a59,#ff5fd2);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spin 6s linear infinite;opacity:.9}
+.hcard::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:radial-gradient(600px circle at var(--mx,30%) var(--my,0%),rgba(255,255,255,.14),transparent 45%),
+             linear-gradient(115deg,transparent 30%,rgba(255,95,210,.10),rgba(54,201,255,.10),rgba(168,240,0,.08),transparent 70%);
+  background-size:100% 100%,300% 300%;animation:foil 8s ease-in-out infinite alternate;mix-blend-mode:screen}
+@keyframes spin{to{--ang:360deg}}
+@keyframes foil{to{background-position:0 0,100% 100%}}
+.light .hcard{background:#fff;box-shadow:0 30px 60px -30px rgba(0,0,0,.25)}
+.light .hcard::after{mix-blend-mode:multiply;background:radial-gradient(600px circle at var(--mx,30%) var(--my,0%),rgba(139,107,255,.08),transparent 45%),
+             linear-gradient(115deg,transparent 30%,rgba(255,95,210,.07),rgba(54,201,255,.08),rgba(168,240,0,.07),transparent 70%);background-size:100% 100%,300% 300%}
+.red .hcard{background:#fff;color:var(--ink);box-shadow:0 30px 60px -30px rgba(80,0,0,.5)}
+.red .hcard::after{mix-blend-mode:multiply}
+
+.tilt{transform-style:preserve-3d;transition:transform .35s var(--ease);will-change:transform}
+
+/* голографический диск */
+.disc{position:absolute;border-radius:50%;background:conic-gradient(from var(--ang),#ff5fd2,#8b6bff,#36c9ff,#a8f000,#ffe066,#ff7a59,#ff5fd2);animation:spin 9s linear infinite;
+  -webkit-mask:radial-gradient(circle,transparent 57%,#000 58%,#000 70%,transparent 71%);mask:radial-gradient(circle,transparent 57%,#000 58%,#000 70%,transparent 71%)}
+.glow{position:absolute;border-radius:50%;background:conic-gradient(from var(--ang),#ff5fd2,#8b6bff,#36c9ff,#a8f000,#ffe066,#ff7a59,#ff5fd2);animation:spin 9s linear infinite;filter:blur(70px);opacity:.45}
+
+/* ---------- Анимации входа ---------- */
+.slide [data-a]{opacity:0}
+.slide.active [data-a]{animation-duration:.95s;animation-timing-function:var(--ease);animation-fill-mode:both;animation-delay:calc(var(--i,0) * 85ms + 180ms)}
+.slide.active [data-a=up]{animation-name:aUp}
+.slide.active [data-a=left]{animation-name:aLeft}
+.slide.active [data-a=right]{animation-name:aRight}
+.slide.active [data-a=zoom]{animation-name:aZoom}
+.slide.active [data-a=pop]{animation-name:aPop;animation-timing-function:cubic-bezier(.3,1.6,.4,1)}
+.slide.active [data-a=ribbon]{animation-name:aRibbon;animation-timing-function:cubic-bezier(.3,1.4,.4,1)}
+.slide.active [data-a=fade]{animation-name:aFade}
+.slide.active [data-a=slab]{animation-name:aSlab;animation-duration:1.3s}
+.slide.active [data-a=draw]{animation-name:aDraw;animation-duration:1.4s}
+@keyframes aUp{from{opacity:0;translate:0 60px}to{opacity:1;translate:0 0}}
+@keyframes aLeft{from{opacity:0;translate:-90px 0}to{opacity:1;translate:0 0}}
+@keyframes aRight{from{opacity:0;translate:90px 0}to{opacity:1;translate:0 0}}
+@keyframes aZoom{from{opacity:0;scale:.86}to{opacity:1;scale:1}}
+@keyframes aPop{from{opacity:0;scale:.5;rotate:-6deg}to{opacity:1;scale:1;rotate:0deg}}
+@keyframes aFade{from{opacity:0}to{opacity:1}}
+@keyframes aRibbon{from{opacity:0;transform:translateX(-160px) rotate(-14deg) skewX(-10deg)}to{opacity:1;transform:rotate(-4deg) skewX(-10deg)}}
+@keyframes aSlab{from{opacity:0;translate:-900px 500px}to{opacity:1;translate:0 0}}
+@keyframes aDraw{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+.float{animation:bob 5s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-22px) rotate(1deg)}}
+
+/* ---------- Общие компоненты ---------- */
+.chip{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:8px 18px;font-size:20px;font-weight:700;background:rgba(255,255,255,.1)}
+.light .chip{background:#fff}
+.chip.a{background:var(--blue);color:#fff}.chip.c{background:var(--lime);color:#000}.chip.b{background:var(--red);color:#fff}.chip.v{background:var(--violet);color:#fff}
+.chip.m{background:transparent;border:2px dashed currentColor;opacity:.8}
+.tag{display:inline-block;font-size:16px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:5px 10px;border-radius:6px}
+.tag.fact{background:var(--lime);color:#000}.tag.hyp{background:transparent;border:2px solid currentColor;opacity:.75}
+.grid{display:grid;gap:28px}
+
+/* ---------- Прогресс и интерфейс ---------- */
+#progress{position:fixed;left:0;bottom:0;height:5px;width:0;background:var(--holo);background-size:300% 100%;animation:holoShift 6s linear infinite;z-index:20;transition:width .6s var(--ease)}
+#counter{position:fixed;right:22px;bottom:16px;z-index:20;color:#fff;font:700 13px var(--font);letter-spacing:.12em;opacity:.45;mix-blend-mode:difference}
+#wipe{position:fixed;top:-20%;bottom:-20%;width:70vw;left:-140vw;z-index:30;pointer-events:none;background:var(--red);transform:skewX(-18deg);visibility:hidden}
+#wipe::after{content:"";position:absolute;inset:0;left:auto;width:22%;right:-24%;background:var(--holo);background-size:300% 100%;opacity:.9}
+#wipe.go{visibility:visible;animation:wipe .9s cubic-bezier(.7,0,.3,1)}
+@keyframes wipe{from{left:-90vw}to{left:140vw}}
+#notes{position:fixed;left:16px;right:16px;bottom:16px;max-height:42vh;overflow:auto;z-index:40;background:rgba(12,12,16,.94);color:#eee;border:1px solid #333;border-radius:16px;padding:18px 22px;font:18px/1.5 var(--font);display:none}
+#notes.on{display:block}
+#notes .t{color:var(--lime);font-weight:800;margin-bottom:6px;display:flex;justify-content:space-between}
+#hint{position:fixed;left:22px;bottom:14px;z-index:20;color:#fff;opacity:.35;font:600 12px var(--font);letter-spacing:.08em;mix-blend-mode:difference}
+aside.notes{display:none}
+
+/* ---------- 1. Титул ---------- */
+#s1 .brand{margin-top:70px}
+#s1 .h1 .w2{color:var(--red)}
+#s1 .lead{max-width:900px;margin-top:40px}
+#s1 .team{position:absolute;left:120px;bottom:84px;display:flex;gap:22px;align-items:center;font-size:24px;font-weight:700}
+#s1 .team .dot{width:10px;height:10px;border-radius:50%;background:var(--lime);box-shadow:0 0 20px var(--lime)}
+#s1 .team .dot{position:static!important;flex:none;animation:none!important;offset-path:none}
+@media print{#s1 .team .dot{box-shadow:none}}
+#s1 .hero{position:absolute;right:90px;top:120px;width:820px;height:860px}
+#s1 .hero .glow{left:110px;top:150px;width:600px;height:600px}
+#s1 .hero .disc{left:80px;top:120px;width:660px;height:660px}
+#s1 .hero .cw{position:absolute;left:170px;top:90px}
+#s1 .hero .cat{display:block;height:720px;filter:drop-shadow(0 40px 60px rgba(0,0,0,.6))}
+.bankcard{position:absolute;width:470px;height:296px;border-radius:26px;overflow:hidden;color:#fff;padding:30px 32px;
+  background:linear-gradient(135deg,#ff4a3a,#EF3124 40%,#b5120a);box-shadow:0 40px 80px -20px rgba(0,0,0,.7)}
+.bankcard.black{background:linear-gradient(135deg,#2a2a33,#0d0d12 60%)}
+.bankcard .n{font-size:28px;font-weight:900;letter-spacing:-.02em}.bankcard .n i{font-style:normal;opacity:.75}
+.bankcard .chipx{position:absolute;left:32px;top:116px;width:66px;height:50px;border-radius:10px;background:linear-gradient(135deg,#ffe9a8,#c7a14a 50%,#fff0c2)}
+.bankcard .num{position:absolute;left:32px;bottom:30px;font:600 22px ui-monospace,Menlo,monospace;letter-spacing:.14em;opacity:.9}
+.bankcard img{position:absolute;right:-6px;bottom:-14px;height:200px}
+.bankcard::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 25%,rgba(255,95,210,.45),rgba(54,201,255,.45),rgba(168,240,0,.4),rgba(255,224,102,.4),transparent 75%);
+  background-size:300% 300%;mix-blend-mode:color-dodge;animation:foil 4s ease-in-out infinite alternate;opacity:.75}
+#s1 .bankcard{right:20px;bottom:0;transform:rotate(-9deg)}
+#s1 .bankcard.black{right:300px;bottom:40px;transform:rotate(7deg);z-index:-1;opacity:.95}
+
+/* ---------- 2. Исследование ---------- */
+.need{display:flex;flex-direction:column;gap:14px}
+.need .who{display:flex;justify-content:space-between;align-items:center}
+.need .who b{font-size:46px;font-weight:900;letter-spacing:-.03em}
+.need .lbl{font-size:16px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.5;margin-top:10px}
+.need p{font-size:25px;line-height:1.28;font-weight:600}
+.need .metric{margin-top:auto;border-radius:18px;background:var(--ink);color:#fff;padding:22px 24px}
+.need .metric .v{font-size:44px;font-weight:900;color:var(--lime);letter-spacing:-.03em;line-height:1}
+.need .metric .d{font-size:20px;opacity:.75;margin-top:8px}
+
+/* ---------- 3. Решение ---------- */
+.flow{display:grid;grid-template-columns:repeat(6,1fr);gap:20px;margin-top:56px;position:relative}
+.flow .st{position:relative;padding:26px 22px 24px;min-height:420px;display:flex;flex-direction:column;gap:14px}
+.flow .st .no{font-size:96px;font-weight:900;letter-spacing:-.06em;line-height:.8;color:var(--red)}
+.flow .st h4{font-size:25px;font-weight:900;letter-spacing:-.02em;line-height:1.05}
+.flow .st p{font-size:21px;line-height:1.32;opacity:.78}
+.flow .st .chip{align-self:flex-start;font-size:17px;padding:6px 14px;margin-top:auto}
+.rule{display:flex;gap:24px;margin-top:34px}
+.rule div{flex:1;background:#000;border-radius:22px;padding:24px 30px;font-size:27px;font-weight:700;line-height:1.25}
+.rule div b{color:var(--lime)}
+
+/* ---------- 4. Демо ---------- */
+.win{border-radius:20px;overflow:hidden;background:#fff;box-shadow:0 40px 80px -30px rgba(0,0,0,.8)}
+.win .bar{height:38px;background:#1d1d24;display:flex;align-items:center;gap:8px;padding:0 14px}
+.win .bar i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.win .bar i:nth-child(2){background:#febc2e}.win .bar i:nth-child(3){background:#28c840}
+.win .bar span{margin-left:12px;font:500 14px ui-monospace,Menlo,monospace;color:#9a9aa8}
+.win img{display:block;width:100%;height:330px;object-fit:cover;object-position:top left}
+.demo-col .cap{margin-top:22px}
+.demo-col .cap b{display:block;font-size:30px;font-weight:900;letter-spacing:-.02em;margin:12px 0 6px}
+.demo-col .cap p{font-size:21px;line-height:1.35;opacity:.75}
+.checks{display:flex;gap:16px;margin-top:40px;flex-wrap:wrap}
+.checks span{font-size:22px;font-weight:700;border-radius:999px;padding:12px 22px;background:rgba(168,240,0,.12);color:var(--lime);border:1.5px solid rgba(168,240,0,.4)}
+
+/* ---------- 5. Полномочия ---------- */
+.mtx{width:100%;border-collapse:separate;border-spacing:0 10px;font-size:25px}
+.mtx th{font-size:18px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;text-align:center;font-weight:800;padding:0 10px}
+.mtx th:first-child{text-align:left}
+.mtx td{background:#fff;padding:17px 20px;font-weight:600;text-align:center}
+.mtx td:first-child{text-align:left;border-radius:14px 0 0 14px}.mtx td:last-child{border-radius:0 14px 14px 0}
+.y{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--lime);font-weight:900;font-size:22px}
+.n{display:inline-block;width:22px;height:4px;border-radius:2px;background:#c9c9cf;vertical-align:middle}
+.codes{display:flex;flex-direction:column;gap:14px}
+.code{display:flex;gap:20px;align-items:center;background:var(--ink);color:#fff;border-radius:18px;padding:16px 22px}
+.code b{font:800 40px ui-monospace,Menlo,monospace;color:var(--lime);min-width:84px}
+.code span{font-size:22px;line-height:1.3}
+
+/* ---------- 6. Архитектура ---------- */
+.arch{position:relative;width:1000px}
+.layer{display:grid;grid-template-columns:110px 1fr;gap:18px;align-items:stretch;margin-bottom:16px}
+.layer .ln{font-size:15px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.5;align-self:center}
+.layer .row{display:flex;gap:14px}
+.box{flex:1;border-radius:16px;padding:14px 18px;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.14);font-size:20px;line-height:1.25}
+.box b{display:block;font-size:22px;font-weight:800;margin-bottom:3px}
+.box small{opacity:.6;font-size:17px}
+.box.pub{border-color:rgba(43,115,254,.7);background:rgba(43,115,254,.14)}
+.box.bank{border-color:rgba(239,49,36,.8);background:rgba(239,49,36,.16)}
+.box.ai{border-color:rgba(168,240,0,.7);background:rgba(168,240,0,.1)}
+.box.mock{border-style:dashed}
+.pipe{height:20px;margin:-8px 0 8px 128px;position:relative}
+.pipe svg{position:absolute;inset:0;width:100%;height:100%}
+.pipe path{stroke:url(#hg);stroke-width:3;fill:none;stroke-dasharray:6 10;animation:flowdash 1s linear infinite}
+@keyframes flowdash{to{stroke-dashoffset:-16}}
+.perim{position:absolute;top:-6px;bottom:0;left:812px;border-left:2px dashed rgba(239,49,36,.7)}
+.perim span{position:absolute;top:-30px;left:-60px;width:140px;text-align:center;font-size:14px;font-weight:800;letter-spacing:.1em;color:var(--red);text-transform:uppercase}
+.side{position:absolute;right:120px;top:262px;width:620px;display:flex;flex-direction:column;gap:20px}
+.side h5{font-size:16px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:10px}
+.stack{display:flex;flex-wrap:wrap;gap:10px}
+.stack span{font-size:19px;font-weight:700;padding:8px 14px;border-radius:10px;background:rgba(255,255,255,.09)}
+.side p{font-size:21px;line-height:1.38;opacity:.85}
+.side p b{color:var(--lime)}
+
+/* ---------- 7. Масштаб ---------- */
+.scale{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.sc{display:flex;flex-direction:column;gap:10px}
+.sc .k{font-size:16px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.5}
+.sc .v{font-size:52px;font-weight:900;letter-spacing:-.04em;line-height:1}
+.sc .u{font-size:21px;font-weight:700;opacity:.6;margin-top:-4px}
+.sc p{font-size:21px;line-height:1.35;opacity:.8}
+.donut{width:330px;height:330px;border-radius:50%;background:conic-gradient(var(--red) 0 100%);display:grid;place-items:center;position:relative}
+.donut::before{content:"";position:absolute;inset:58px;border-radius:50%;background:var(--paper)}
+.donut div{position:relative;text-align:center}
+.donut b{display:block;font-size:50px;font-weight:900;letter-spacing:-.04em;line-height:.9}
+.legend{display:flex;flex-direction:column;gap:14px;font-size:22px}
+.legend i{display:inline-block;width:18px;height:18px;border-radius:5px;margin-right:12px;vertical-align:-2px}
+
+/* ---------- 8. Тесты ---------- */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin-top:36px}
+.stat .big{font-size:170px;font-weight:900;letter-spacing:-.07em;line-height:.82;color:var(--lime)}
+.stat .big small{font-size:70px;letter-spacing:-.03em}
+.stat .d{font-size:25px;line-height:1.3;margin-top:16px;font-weight:600}
+.stat .d span{display:block;opacity:.6;font-weight:500;font-size:20px;margin-top:6px}
+.proofs{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:52px}
+.proofs .hcard p{font-size:23px;line-height:1.32}
+.proofs .hcard b{display:block;font-size:34px;font-weight:900;letter-spacing:-.02em;margin-bottom:8px}
+
+/* ---------- 9. Жюри ---------- */
+.jgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:34px}
+.jt{background:rgba(0,0,0,.88);border-radius:16px;padding:16px 16px 18px;min-height:132px;position:relative;overflow:hidden}
+.jt b{font:900 24px var(--font);color:var(--lime);letter-spacing:-.02em}
+.jt p{font-size:19px;line-height:1.22;margin-top:6px;font-weight:600}
+.jt::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,95,210,.18),rgba(54,201,255,.18),rgba(168,240,0,.14),transparent 65%);background-size:300% 300%;animation:foil 5s ease-in-out infinite alternate;pointer-events:none}
+.jt.key{background:#fff;color:var(--ink)}
+.jt.key b{color:var(--red)}
+.jfoot{display:flex;gap:22px;margin-top:30px;align-items:stretch}
+.jfoot div{background:#fff;color:var(--ink);border-radius:20px;padding:20px 26px;font-size:23px;line-height:1.3;font-weight:600;flex:1}
+.jfoot div b{font-size:40px;font-weight:900;letter-spacing:-.03em;color:var(--red);display:block;line-height:1}
+
+/* ---------- 9б. Очные чекпоинты ---------- */
+.cgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:20px;margin-top:46px}
+.cgrid .hcard{padding:26px 24px 24px;min-height:262px}
+.cgrid .hcard i{font:900 26px var(--font);font-style:normal;color:var(--lime);letter-spacing:-.02em}
+.cgrid .hcard b{display:block;font-size:29px;font-weight:900;letter-spacing:-.02em;line-height:1.08;margin:12px 0 10px}
+.cgrid .hcard p{font-size:21px;line-height:1.3;opacity:.78}
+.cfoot{margin-top:34px;font-size:24px;font-weight:600;opacity:.7}
+
+/* ---------- Бегущая строка ---------- */
+.tick{position:absolute;left:-80px;right:-80px;bottom:52px;height:58px;overflow:hidden;z-index:4;display:flex;align-items:center;transform:rotate(-2.5deg);transform-origin:50% 50%;
+  background:linear-gradient(90deg,rgba(200,23,13,.94),rgba(239,49,36,.9) 45%,rgba(160,18,10,.94));box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
+.tick .track{display:flex;width:max-content;animation:marq 26s linear infinite}
+.tick span{font-size:26px;font-weight:800;letter-spacing:-.015em;color:#fff;white-space:nowrap;padding-right:44px}
+.tick span::after{content:"→";margin-left:22px;font-weight:600}
+.slide:not(.active) .tick .track{animation-play-state:paused}
+#s15b .tick{bottom:34px;height:52px}
+#s15b .tick span{font-size:24px}
+@media print{.tick .track{animation:none}}
+
+/* ---------- 10. Реклама ---------- */
+#s14 .mascot{position:absolute;left:60px;bottom:30px;width:470px;height:580px}
+#s14 .mascot .glow{left:40px;top:110px;width:380px;height:380px}
+#s14 .mascot .disc{left:20px;top:90px;width:420px;height:420px}
+#s14 .mascot .cw{position:absolute;left:40px;top:20px}
+#s14 .mascot img{display:block;height:540px;filter:drop-shadow(0 30px 50px rgba(0,0,0,.6))}
+.posters{position:absolute;left:560px;top:420px;width:820px;height:440px}
+.posters figure{position:absolute;width:236px;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(0,0,0,.85);transition:transform .4s var(--ease),z-index 0s}
+.posters figure img{display:block;width:100%}
+.posters figure:hover{transform:translateY(-30px) scale(1.12) rotate(0deg)!important;z-index:9}
+.cards{position:absolute;right:110px;top:410px;width:470px}
+.cards .frame{border-radius:20px;overflow:hidden;position:relative;background:#e9e9e9}
+.cards .frame img{display:block;width:100%}
+.cards .frame::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 25%,rgba(255,95,210,.35),rgba(54,201,255,.35),rgba(168,240,0,.3),transparent 75%);background-size:300% 300%;mix-blend-mode:color-dodge;animation:foil 4s ease-in-out infinite alternate}
+.cards .cap{font-size:21px;margin-top:14px;line-height:1.35;opacity:.8}
+.cards .cap b{opacity:1;font-size:26px;display:block;color:#fff}
+.marquee{position:absolute;left:560px;right:0;bottom:46px;height:150px;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.marquee .track{display:flex;gap:18px;width:max-content;animation:marq 38s linear infinite}
+.marquee img{height:150px;border-radius:12px;display:block}
+@keyframes marq{to{transform:translateX(-50%)}}
+
+/* ---------- 11. Экономика ---------- */
+.npv{font-size:190px;font-weight:900;letter-spacing:-.07em;line-height:.82}
+.npv small{font-size:72px;letter-spacing:-.03em}
+.kpi{display:grid;grid-template-columns:1fr auto auto;gap:6px 26px;align-items:center;font-size:24px}
+.kpi div{padding:14px 0;border-bottom:1.5px solid rgba(0,0,0,.1)}
+.kpi .from{opacity:.55;font-weight:700;text-align:right}
+.kpi .to{font-weight:900;font-size:30px;color:var(--red);text-align:right;letter-spacing:-.02em}
+
+/* ---------- 12. План ---------- */
+.road{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:46px;position:relative}
+.road::before{content:"";position:absolute;left:0;right:0;top:64px;height:4px;background:var(--holo);background-size:300% 100%;animation:holoShift 6s linear infinite;border-radius:2px}
+.ph .m{display:inline-block;font-size:22px;font-weight:900;background:var(--lime);color:#000;border-radius:999px;padding:10px 20px;position:relative;z-index:1;margin-bottom:46px}
+.ph h4{font-size:40px;font-weight:900;letter-spacing:-.03em;margin-bottom:16px}
+.ph ul{list-style:none;display:flex;flex-direction:column;gap:12px}
+.ph li{font-size:23px;line-height:1.3;padding-left:28px;position:relative;opacity:.88}
+.ph li::before{content:"";position:absolute;left:0;top:11px;width:12px;height:12px;border-radius:3px;background:var(--red);transform:rotate(45deg)}
+.res{display:grid;grid-template-columns:1fr 1fr 1fr;gap:22px;margin-top:44px}
+.res .hcard{padding:24px 28px}
+.res .hcard .k{font-size:15px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.55}
+.res .hcard p{font-size:22px;line-height:1.35;margin-top:8px}
+
+/* ---------- 13. Финал ---------- */
+#s16 .h1{font-size:250px;margin-top:120px}
+#s16 .cw{position:absolute;right:170px;bottom:0}
+#s16 .cat{display:block;height:780px;filter:drop-shadow(0 40px 60px rgba(90,0,0,.45))}
+#s16 .disc{right:60px;top:130px;width:720px;height:720px}
+#s16 .links{position:absolute;left:120px;bottom:90px;font-size:28px;font-weight:700;display:flex;flex-direction:column;gap:12px}
+#s16 .links span{opacity:.8;font-weight:500}
+#s16 .roles{position:absolute;left:120px;top:640px;display:flex;flex-direction:column;gap:10px;font-size:30px;font-weight:600}
+#s16 .roles b{font-weight:900}
+#s16 .qr{position:absolute;left:560px;top:600px;display:flex;align-items:center;gap:24px;background:#fff;color:var(--ink);border-radius:26px;padding:20px 30px 20px 20px;box-shadow:0 30px 60px -20px rgba(90,0,0,.55)}
+#s16 .qr .fr{border:4px solid var(--red);border-radius:18px;padding:10px;line-height:0}
+#s16 .qr img{width:176px;height:176px;image-rendering:pixelated;display:block}
+#s16 .qr b{display:block;font-size:34px;font-weight:900;letter-spacing:-.02em;color:var(--red)}
+#s16 .qr span{display:block;font-size:24px;font-weight:700;margin-top:6px}
+#s16 .qr small{display:block;font-size:19px;font-weight:500;opacity:.6;margin-top:10px}
+
+/* ---------- Без анимаций ---------- */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.slide [data-a]{opacity:1}}
+
+/* ---------- Печать в PDF: каждый слайд — страница 1920×1080 ---------- */
+@page{size:1920px 1080px;margin:0}
+@media print{
+  html,body{height:auto;overflow:visible;background:#fff}
+  #stage{position:static;display:block}
+  #deck{position:static;transform:none!important;width:1920px;height:auto}
+  .slide{position:relative;opacity:1!important;visibility:visible!important;transform:none!important;width:1920px;height:1080px;page-break-after:always;break-after:page}
+  .slide [data-a]{opacity:1!important;animation:none!important}
+  .slide [data-a=ribbon]{transform:rotate(-4deg) skewX(-10deg)}
+  *,*::before,*::after{animation-play-state:paused!important;transition:none!important}
+  .marquee .track{animation:none!important}
+  #progress,#counter,#wipe,#notes,#hint{display:none!important}
+  .grain{display:none}
+  .hcard{backdrop-filter:none;border:2.5px solid transparent;background:linear-gradient(#18181f,#18181f) padding-box,var(--holo) border-box}
+  .light .hcard,.red .hcard{background:linear-gradient(#fff,#fff) padding-box,var(--holo) border-box}
+  .hcard::before,.hcard::after{display:none}
+  .tilt{will-change:auto!important;transform:none!important}
+  .hcard{box-shadow:none!important}
+}
+
+/* ===================== 29.11: новое ===================== */
+/* кот-камео: на каждом слайде выглядывает свой анимированный кот */
+.cameo{position:absolute;right:40px;bottom:-30px;width:210px;z-index:5;pointer-events:none;opacity:0;transform:translateY(120%) rotate(8deg)}
+.slide.active .cameo{animation:peek 1.1s cubic-bezier(.3,1.5,.4,1) .9s both}
+.cameo img{width:100%;display:block;filter:drop-shadow(0 20px 30px rgba(0,0,0,.35))}
+@keyframes peek{from{opacity:0;transform:translateY(120%) rotate(8deg)}to{opacity:1;transform:translateY(0) rotate(0)}}
+.cameo.left{right:auto;left:40px}
+/* кот, бегущий по шторке перехода */
+@keyframes roll{from{rotate:-200deg}to{rotate:160deg}}
+
+/* ---------- окна и телефоны ---------- */
+.browser{border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 50px 90px -30px rgba(0,0,0,.75)}
+.browser .bar{height:36px;background:#1d1d24;display:flex;align-items:center;gap:8px;padding:0 14px}
+.browser .bar i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.browser .bar i:nth-child(2){background:#febc2e}.browser .bar i:nth-child(3){background:#28c840}
+.browser .bar span{margin-left:12px;font:500 14px ui-monospace,Menlo,monospace;color:#9a9aa8}
+.browser img,.browser video{display:block;width:100%}
+.phone{position:relative;border-radius:52px;padding:14px;background:linear-gradient(145deg,#2c2c34,#0d0d12);box-shadow:0 50px 90px -25px rgba(0,0,0,.8),inset 0 0 0 2px rgba(255,255,255,.12)}
+.phone{border-radius:56px;padding:11px}
+.phone::before{content:"";position:absolute;left:50%;top:21px;width:31%;height:7%;max-height:26px;transform:translateX(-50%);border-radius:20px;background:#000;z-index:3}
+.phone .scr{border-radius:40px;overflow:hidden;background:#fff;aspect-ratio:390/844;display:flex;flex-direction:column}
+.phone .scr::before{content:"";flex:none;aspect-ratio:390/47;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 47'%3E%3Ctext x='52' y='32' font-family='-apple-system,Helvetica,Arial' font-weight='600' font-size='17' fill='%23000'%3E9:41%3C/text%3E%3Cg fill='%23000'%3E%3Crect x='290' y='24' width='3' height='5' rx='1'/%3E%3Crect x='295' y='21' width='3' height='8' rx='1'/%3E%3Crect x='300' y='18' width='3' height='11' rx='1'/%3E%3Crect x='305' y='15' width='3' height='14' rx='1'/%3E%3Cpath d='M320 19.5a11 11 0 0 1 15 0l-1.6 1.7a8.6 8.6 0 0 0-11.8 0zM323.3 23a6.3 6.3 0 0 1 8.4 0l-1.6 1.7a4 4 0 0 0-5.2 0zM327.5 28.5l-2-2a2.8 2.8 0 0 1 4 0z'/%3E%3Crect x='343.5' y='16.5' width='24' height='12' rx='3.5' fill='none' stroke='%23000' stroke-opacity='.4'/%3E%3Crect x='345.5' y='18.5' width='20' height='8' rx='2'/%3E%3Crect x='368.5' y='20.5' width='1.6' height='4' rx='.8' fill-opacity='.4'/%3E%3C/g%3E%3C/svg%3E") center/100% 100% no-repeat}
+.phone .scr::after{content:"";flex:none;aspect-ratio:390/133;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 133'%3E%3Crect width='390' height='133' fill='%23f6f6f8'/%3E%3Crect width='390' height='.6' fill='%23000' fill-opacity='.18'/%3E%3Crect x='12' y='9' width='366' height='44' rx='12' fill='%23fff' stroke='%23000' stroke-opacity='.06'/%3E%3Ctext x='30' y='37' font-family='-apple-system,Helvetica,Arial' font-size='15' font-weight='600' fill='%23000'%3EAA%3C/text%3E%3Ctext x='195' y='37' text-anchor='middle' font-family='-apple-system,Helvetica,Arial' font-size='16' fill='%23000'%3Elocalhost%3C/text%3E%3Cpath d='M352 24a8 8 0 1 0 2.4 5.8' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M349 20l4 4-4.6 2.4z' fill='%23000'/%3E%3Cg fill='none' stroke='%23007aff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M40 70l-8 8 8 8'/%3E%3Cpath d='M110 70l8 8-8 8' stroke-opacity='.35'/%3E%3Cpath d='M195 66v14M189 71l6-6 6 6M187 76h-3v13h22V76h-3'/%3E%3Cpath d='M266 71c4-2 8-2 11 1 3-3 7-3 11-1v15c-4-2-8-2-11 1-3-3-7-3-11-1z'/%3E%3Crect x='339' y='69' width='14' height='14' rx='2.5'/%3E%3Cpath d='M344 69v-3h12v12h-3'/%3E%3C/g%3E%3Crect x='128' y='118' width='134' height='5' rx='2.5' fill='%23000'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+.phone .scr img,.phone .scr video{display:block;width:100%;flex:1;min-height:0;object-fit:cover;object-position:top}
+.light .phone{box-shadow:0 50px 90px -30px rgba(0,0,0,.45),inset 0 0 0 2px rgba(255,255,255,.12)}
+
+/* ---------- 2. Опрос ---------- */
+.survey{display:grid;grid-template-columns:420px 1fr 520px;gap:40px;margin-top:40px}
+.roles{display:flex;flex-direction:column;gap:14px}
+.roles .r{display:flex;align-items:center;gap:18px;background:#fff;border-radius:18px;padding:16px 22px}
+.roles .r b{font-size:50px;font-weight:900;letter-spacing:-.04em;min-width:86px;color:var(--red)}
+.roles .r span{font-size:22px;font-weight:600;line-height:1.2}
+.bars{display:flex;flex-direction:column;gap:16px}
+.bars .k{font-size:16px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.55}
+.bar2{display:grid;grid-template-columns:1fr 84px;align-items:center;gap:14px}
+.bar2 .t{font-size:22px;font-weight:600;margin-bottom:6px}
+.bar2 .tr{height:22px;border-radius:11px;background:rgba(0,0,0,.08);overflow:hidden}
+.bar2 .tr i{display:block;height:100%;width:0;border-radius:11px;background:linear-gradient(90deg,var(--red),#ff7a59);transition:width 1.4s var(--ease)}
+.slide.active .bar2 .tr i{width:var(--w)}
+.bar2 .v{font-size:34px;font-weight:900;letter-spacing:-.03em;text-align:right}
+.insight{display:flex;flex-direction:column;gap:14px}
+.insight .hcard{padding:20px 24px}
+.insight .hcard b{font-size:40px;font-weight:900;letter-spacing:-.03em;color:var(--red);display:block;line-height:1}
+.insight .hcard p{font-size:20px;line-height:1.3;margin-top:6px}
+.insight .hcard p em{font-style:normal;font-weight:800}
+
+/* ---------- 3. Фишка ---------- */
+.vs{display:grid;grid-template-columns:1fr 140px 1fr;gap:0;margin-top:30px;align-items:stretch}
+.vs .side2{border-radius:28px;padding:26px 34px;display:flex;flex-direction:column;gap:12px}
+.vs .old{background:rgba(255,255,255,.06);border:1.5px dashed rgba(255,255,255,.25)}
+.vs .new{background:#fff;color:var(--ink);box-shadow:0 40px 80px -30px rgba(239,49,36,.6)}
+.vs .lbl2{font-size:17px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.6}
+.vs h3{font-size:40px;font-weight:900;letter-spacing:-.03em;line-height:1}
+.vs ul{list-style:none;display:flex;flex-direction:column;gap:12px}
+.vs li{font-size:22px;line-height:1.3;padding-left:34px;position:relative}
+.vs .old li::before{content:"−";position:absolute;left:0;top:-2px;font-weight:900;color:#ff7a59;font-size:28px}
+.vs .new li::before{content:"✓";position:absolute;left:0;top:0;font-weight:900;color:#1a9e4b}
+.vs .npv2{margin-top:auto;display:flex;align-items:baseline;gap:14px}
+.vs .npv2 b{font-size:64px;font-weight:900;letter-spacing:-.05em;line-height:.9}
+.vs .old .npv2 b{color:#ff7a59}.vs .new .npv2 b{color:#1a9e4b}
+.vs .npv2 span{font-size:20px;opacity:.7;line-height:1.25}
+.vs .mid{display:grid;place-items:center;position:relative}
+.vs .mid .arrow{width:110px;height:110px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-size:56px;font-weight:900;color:#fff;box-shadow:0 0 0 0 rgba(239,49,36,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 40px rgba(239,49,36,0)}100%{box-shadow:0 0 0 0 rgba(239,49,36,0)}}
+.gains{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:22px}
+.gains div{background:rgba(255,255,255,.08);border-radius:20px;padding:18px 22px}
+.gains b{display:block;font-size:40px;font-weight:900;letter-spacing:-.04em;color:var(--lime);line-height:1}
+.gains em{font-style:normal;font-size:19px;line-height:1.3;opacity:.85;display:block;margin-top:8px}
+
+/* ---------- 4. Ассистент вживую ---------- */
+.aiwrap{display:grid;grid-template-columns:960px 280px 1fr;gap:34px;margin-top:40px;align-items:start}
+.steps2{display:flex;flex-direction:column;gap:12px;counter-reset:s}
+.steps2 div{position:relative;padding:10px 14px 10px 58px;border-radius:16px;background:rgba(255,255,255,.07);font-size:17px;line-height:1.28;transition:background .4s,transform .4s}
+.steps2 div::before{counter-increment:s;content:counter(s);position:absolute;left:14px;top:50%;margin-top:-17px;width:34px;height:34px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-weight:900;font-size:18px}
+.steps2 div b{display:block;font-size:20px}
+.steps2 div.on{background:rgba(168,240,0,.16);transform:translateX(-8px)}
+.steps2 code{font:600 14px ui-monospace,Menlo,monospace;color:var(--lime)}
+
+/* ---------- 5. Две дороги ---------- */
+.lanes{position:relative;margin-top:30px;height:600px}
+.lanes svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.lanes .ln2{fill:none;stroke-width:5;stroke-linecap:round;stroke-dasharray:14 12;animation:flowdash 1s linear infinite}
+.lanes .node{position:absolute;width:250px;padding:18px 20px;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 24px 50px -24px rgba(0,0,0,.55)}
+.lanes .node b{display:block;font-size:23px;font-weight:900;letter-spacing:-.02em;line-height:1.1;margin-bottom:6px}
+.lanes .node p{font-size:18px;line-height:1.3;opacity:.75}
+.lanes .node .chip{font-size:15px;padding:4px 12px;margin-bottom:10px}
+.lanes .node.ai{outline:3px solid var(--lime)}
+.lanes .node.end{background:var(--ink);color:#fff}
+.dot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--lime);box-shadow:0 0 18px var(--lime);offset-rotate:0deg}
+.slide.active .dot{animation:travel 5.5s linear infinite}
+@keyframes travel{from{offset-distance:0%}to{offset-distance:100%}}
+
+/* ---------- 6. Демо ---------- */
+.demo2{display:grid;grid-template-columns:1fr 1120px;gap:44px;margin-top:30px}
+.chap{display:flex;flex-direction:column;gap:7px}
+.chap button{all:unset;cursor:pointer;display:grid;grid-template-columns:62px 118px 1fr;gap:10px;align-items:center;padding:9px 14px;border-radius:14px;font-size:19px;line-height:1.2;background:rgba(255,255,255,.06);transition:background .3s}
+.chap button:hover{background:rgba(255,255,255,.14)}
+.chap button.on{background:rgba(239,49,36,.35)}
+.chap button i{font:700 15px ui-monospace,Menlo,monospace;opacity:.6;font-style:normal}
+.chap button em{font-style:normal;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:7px;text-align:center}
+.chap em.c{background:var(--lime);color:#000}.chap em.a{background:var(--blue)}.chap em.b{background:#fff;color:#000}.chap em.i{background:var(--red)}
+
+/* ---------- 7. Экраны ---------- */
+.duo{position:relative;height:740px;margin-top:20px}
+.duo .pair{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .6s}
+.duo .pair.on{opacity:1}
+.duo .pair .browser{position:absolute;left:0;top:40px;width:1080px;transform:translateX(-60px) rotateY(8deg);transition:transform 1s var(--ease)}
+.duo .pair .phone{position:absolute;left:1030px;top:16px;width:310px;transform:translateY(80px) rotate(6deg);transition:transform 1s cubic-bezier(.3,1.4,.4,1) .1s}
+.duo .pair.on .browser{transform:none}
+.duo .pair.on .phone{transform:rotate(-3deg)}
+.duo .pair .browser img{height:640px;object-fit:cover;object-position:top}
+.tabs{display:flex;flex-direction:column;gap:12px;position:absolute;right:120px;top:290px;width:310px}
+.tabs button{all:unset;cursor:pointer;padding:16px 20px;border-radius:16px;background:#fff;font-size:22px;font-weight:800;position:relative;overflow:hidden}
+.tabs button span{display:block;font-size:16px;font-weight:600;opacity:.6;margin-top:4px}
+.tabs button::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--red)}
+.tabs button.on{background:var(--ink);color:#fff}
+.tabs button.on::after{animation:fillbar var(--dur,4.5s) linear forwards}
+@keyframes fillbar{to{width:100%}}
+
+/* ---------- 11. Тесты: ассистент ---------- */
+.stats.five{grid-template-columns:1.3fr 1fr 1fr 1fr}.stats.five .big{font-size:150px}
+
+/* ---------- 14. Коты ---------- */
+.catrow{position:absolute;left:120px;right:120px;top:360px;display:flex;justify-content:space-between;align-items:flex-end}
+.catrow figure{text-align:center;width:300px}
+.catrow img{height:260px;display:block;margin:0 auto;filter:drop-shadow(0 20px 30px rgba(0,0,0,.5))}
+.catrow figcaption{font-size:24px;font-weight:700;margin-top:8px;opacity:.85;line-height:1.25}
+.catrow figcaption span{display:block;font-weight:500;opacity:.65;font-size:18px}
+
+@media print{.cameo{opacity:1!important;transform:none!important}.duo .pair:not(:first-child){display:none}.duo .pair:first-child{opacity:1}.bar2 .tr i{width:var(--w)!important}#wipe .cat{display:none}}
+
+#s16 .cw{right:110px;bottom:40px}#s16 .cw .cat{height:660px}
+.catrow{left:120px}.marquee{left:120px!important}
+#s15b .crew{display:flex;justify-content:center;gap:120px;margin-top:70px}
+#s15b .crew figure{margin:0;display:flex;flex-direction:column;align-items:center;text-align:center}
+#s15b .crew .ph{position:relative;width:400px;height:400px}
+#s15b .crew .disc{inset:0;width:auto;height:auto}
+#s15b .crew img{position:absolute;inset:14px;width:372px;height:372px;border-radius:50%;object-fit:cover;border:8px solid #0c0c10;box-shadow:0 40px 70px -20px rgba(0,0,0,.7)}
+#s15b .crew figcaption{margin-top:34px}
+#s15b .crew figcaption b{display:block;font-size:56px;font-weight:900;letter-spacing:-.02em}
+#s15b .crew figcaption span{display:inline-block;margin-top:12px;padding:8px 22px;border-radius:40px;background:var(--red);font-size:26px;font-weight:700}
+</style>
+</head>
+<body>
+<div id="stage"><div id="deck">
+
+<!-- ===================== 1. ТИТУЛ ===================== -->
+<section class="slide" id="s1">
+  <div class="bg aurora"><div class="b b1"></div><div class="b b2"></div><div class="b b3"></div></div>
+  <div class="slab" style="width:900px;height:200px;left:-300px;bottom:-150px;opacity:.9" data-a="slab"></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа Хак 2026 · <b>Финал</b></span><span>Кейс «Умный кредитный кабинет предпринимателя»</span></div>
+  <div class="ribbon" data-a="ribbon"><span>Агентский канал</span></div>
+  <div class="brand">
+    <div class="h1" data-a="up">Альфа</div>
+    <div class="h1" data-a="up"><span class="w2 sheen" data-t="Вовремя">Вовремя</span></div>
+  </div>
+  <p class="lead" data-a="up">Кредитный кабинет малого бизнеса, где <b>агент готовит заявку</b>, <b>клиент подтверждает</b>, а <b>банк решает</b> — по одной заявке и одной истории.</p>
+  <div class="team" data-a="fade"><i class="dot"></i>Команда «Моя дикая Кассандра»<span class="small">· данные синтетические · стенд собран из main</span></div>
+  <div class="hero">
+    <div class="glow"></div><div class="disc" data-a="zoom"></div>
+    <div class="cw" data-a="pop"><img class="cat float" src="assets/cat/alfakot-wave.webp" alt="Альфакот машет лапой"></div>
+    <div data-a="right" style="position:absolute;inset:0">
+      <div class="bankcard black tilt"><div class="n">Альфа <i>Вовремя</i></div><div class="chipx"></div><div class="num">2200 •••• 1038</div></div>
+      <div class="bankcard tilt"><div class="n">Альфа <i>Вовремя</i></div><div class="chipx"></div><div class="num">2200 •••• 2026</div><img src="assets/alfakot-face.webp" alt=""></div>
+    </div>
+  </div>
+  <aside class="notes" data-time="0:00–0:20">Добрый день! Мы команда «Моя дикая Кассандра», наш продукт — «Альфа Вовремя», кредитный кабинет для малого бизнеса. Агент готовит заявку, клиент её подтверждает, банк принимает решение. Сверх задания мы сделали ИИ-ассистента банка, о нём расскажу чуть дальше.</aside>
+</section>
+
+<section class="slide light" id="s2">
+  <div class="slab" style="width:560px;height:110px;right:-170px;bottom:-40px" data-a="slab"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>01 · Исследование</span></div>
+  <h2 class="h2" data-a="up">93 человека рассказали, что им мешает взять кредит</h2>
+  <div class="survey">
+    <div class="roles">
+      <div class="r" data-a="left"><b data-count="36">36</b><span>владельцев и руководителей малого бизнеса, ИП</span></div>
+      <div class="r" data-a="left"><b data-count="24">24</b><span>кредитных агента и брокера</span></div>
+      <div class="r" data-a="left"><b data-count="20">20</b><span>бухгалтеров и финансистов</span></div>
+      <div class="r" data-a="left"><b data-count="13">13</b><span>сотрудников банка</span></div>
+    </div>
+    <div class="bars" data-a="up">
+      <div class="k">Главная сложность при получении кредита</div>
+      <div class="bar2"><div><div class="t">Понять условия и итоговую стоимость</div><div class="tr"><i style="--w:100%"></i></div></div><div class="v">22%</div></div>
+      <div class="bar2"><div><div class="t">Непонятно, на каком этапе заявка</div><div class="tr"><i style="--w:91%"></i></div></div><div class="v">20%</div></div>
+      <div class="bar2"><div><div class="t">Долго ждать решения</div><div class="tr"><i style="--w:86%"></i></div></div><div class="v">19%</div></div>
+      <div class="bar2"><div><div class="t">Отказ без понятной причины</div><div class="tr"><i style="--w:59%"></i></div></div><div class="v">13%</div></div>
+      <div class="bar2"><div><div class="t">Вводить одни и те же данные</div><div class="tr"><i style="--w:59%"></i></div></div><div class="v">13%</div></div>
+      <div class="bar2"><div><div class="t">Собрать документы</div><div class="tr"><i style="--w:59%"></i></div></div><div class="v">13%</div></div>
+    </div>
+    <div class="insight">
+      <div class="hcard tilt" data-a="right"><b>37%</b><p>не доверяют агенту → <em>доступ только по согласию клиента, отзыв в один клик</em></p></div>
+      <div class="hcard tilt" data-a="right"><b>37%</b><p>просят подсказать, какие нужны документы → <em>ассистент находит пробелы в досье</em></p></div>
+      <div class="hcard tilt" data-a="right"><b>31%</b><p>ждали деньги дольше недели → <em>экспресс-заявку стенд одобряет за 8 с</em></p></div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:22px" data-a="fade"><span class="tag fact">Опрос</span>&nbsp; Google Forms, 28–29.11, 93 ответа (docs/survey-results.md). &nbsp;<span class="tag hyp">Допущение</span>&nbsp; пороги метрик пилота проверим на контрольной группе.</p>
+  <div class="cameo"><img src="assets/cat/alfakot-inspect.webp" alt=""></div>
+  <aside class="notes" data-time="0:20–0:40">Мы опросили 93 человека: владельцев бизнеса, агентов, бухгалтеров и сотрудников банков. Чаще всего мешает непонятная стоимость кредита, неизвестный статус заявки и долгое ожидание. Ещё 37% не доверяют агенту, поэтому агент получает доступ только с согласия клиента, а клиент отзывает его в один клик. Столько же просят подсказать, какие нужны документы. Это делает ассистент.</aside>
+</section>
+
+<section class="slide light" id="s2b">
+  <div class="slab" style="width:560px;height:110px;right:-170px;bottom:-40px" data-a="slab"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>02 · Кому и что мешает</span></div>
+  <h2 class="h2" data-a="up">Три роли — три разные боли</h2>
+  <p class="lead" data-a="up">На каждую проблему — функция продукта и метрика, по которой пилот покажет результат.</p>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-top:36px">
+    <div class="hcard need tilt" data-a="up">
+      <div class="who"><b>Агент</b><span class="chip a">много клиентов</span></div>
+      <div class="lbl">Проблема</div><p>Заявки клиентов на разных этапах; приходится уточнять, сколько он получит за транши</p>
+      <div class="lbl">Функция</div><p>Кабинет агента: статусы, следующий шаг и начисления по каждой заявке</p>
+      <div class="metric"><div class="v">≥ 8 из 10</div><div class="d">агентов верно называют начисление без подсказки</div></div>
+    </div>
+    <div class="hcard need tilt" data-a="up">
+      <div class="who"><b>Клиент МСБ</b><span class="chip c">без экспертизы</span></div>
+      <div class="lbl">Проблема</div><p>Бросает анкету, когда приходится заново вводить данные</p>
+      <div class="lbl">Функция</div><p>Автозаполнение, симулятор условий и черновик, который готовит агент</p>
+      <div class="metric"><div class="v">≥ 60%</div><div class="d">доходимость «начал → отправил» (ориентир сейчас — 55%)</div></div>
+    </div>
+    <div class="hcard need tilt" data-a="up">
+      <div class="who"><b>Банк</b><span class="chip b">риск и нагрузка</span></div>
+      <div class="lbl">Проблема</div><p>Нужно вовремя заметить, что заёмщику становится тяжело платить</p>
+      <div class="lbl">Функция</div><p>Скоринг по денежному потоку и ранние сигналы по кредиту после выдачи</p>
+      <div class="metric"><div class="v">30+ ≤ рынка</div><div class="d">доля просрочки 30+ в пилоте не выше сопоставимого рынка</div></div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:26px" data-a="fade"><span class="tag hyp">Допущение</span>&nbsp; Пороги — наши ориентиры по опросу и открытым публикациям (партнёрская программа и условия кредита Альфа-Банка, обзор Банка России); проверим в пилоте.</p>
+  <div class="cameo" style="top:110px;bottom:auto;right:110px;width:170px"><img src="assets/cat/alfakot-wave2.webp" alt=""></div>
+  <aside class="notes" data-time="0:40–1:00">Из опроса и открытых публикаций выходят три боли. У агента много клиентов на разных этапах: ему нужно видеть статусы, следующий шаг и сколько он заработает. Клиент бросает анкету, когда данные приходится вводить заново. Банку важно вовремя заметить, что заёмщику становится тяжело платить. На каждую боль есть функция продукта и метрика пилота.</aside>
+</section>
+
+<section class="slide red" id="s5">
+  <div class="slab" style="width:1400px;height:420px;left:-300px;bottom:-260px;background:#b51a10" data-a="slab"></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>03 · Единый процесс</span></div>
+  <h2 class="h2" data-a="up" style="font-size:70px;max-width:none">Одна заявка проходит через три роли</h2>
+  <div class="lanes">
+    <svg viewBox="0 0 1680 600" preserveAspectRatio="none">
+      <path id="pa" class="ln2" stroke="#fff" d="M250 80 H330 M580 80 H640 Q700 80 700 180 V280"/>
+      <path id="pb" class="ln2" stroke="#A8F000" d="M250 480 H330 M580 480 H640 Q700 480 700 380 V280"/>
+      <path class="ln2" stroke="#fff" d="M700 280 H760 M1010 280 H1070 M1320 280 H1380"/>
+    </svg>
+    <div class="node" data-a="left" style="left:0;top:10px"><span class="chip a">Агент</span><b>Доступ по согласию</b><p>запрос по ИНН, клиент подтверждает права и срок</p></div>
+    <div class="node" data-a="left" style="left:330px;top:10px"><span class="chip a">Агент</span><b>Черновик</b><p>продукт, документы, 8 фоновых проверок</p></div>
+    <div class="node ai" data-a="left" style="left:0;top:400px"><span class="chip c">Клиент + ИИ</span><b>Сообщение, выписка</b><p>гейт темы и длины до модели</p></div>
+    <div class="node ai" data-a="left" style="left:330px;top:400px"><span class="chip c">ИИ-ассистент</span><b>Досье</b><p>пробелы, вопросы, расчёт движком банка</p></div>
+    <div class="node" data-a="up" style="left:760px;top:200px"><span class="chip c">Клиент</span><b>Сверяет и даёт согласия</b><p>устаревшую редакцию подтвердить нельзя</p></div>
+    <div class="node" data-a="up" style="left:1070px;top:200px"><span class="chip b">Банк</span><b>Конвейер и аналитик</b><p>авто, контроферта, от 50 млн — две подписи</p></div>
+    <div class="node end" data-a="up" style="left:1380px;top:200px;width:300px"><span class="chip c">Клиент</span><b>Подпись и выдача</b><p>агенту 0,5% от банка<br>или клиенту возврат 0,5%</p></div>
+    <i class="dot" style="offset-path:path('M250 80 H640 Q700 80 700 180 V280 H1380')"></i>
+    <i class="dot" style="offset-path:path('M250 480 H640 Q700 480 700 380 V280 H1380');animation-delay:-2.7s"></i>
+  </div>
+  <div class="rule" style="margin-top:0">
+    <div data-a="up">Решение <b>всегда за банком</b>. Отправляет и подписывает <b>только клиент</b>.</div>
+    <div data-a="up">У агента <b>отдельный кабинет</b>: десятки клиентов, свои права и сессия. Ассистент — <b>вкладка у клиента</b>.</div>
+  </div>
+  <div class="cameo" style="top:600px;bottom:auto;right:80px;width:150px"><img src="assets/cat/alfakot-think.webp" alt=""></div>
+  <aside class="notes" data-time="1:00–1:15">В банк ведут два входа. Агент работает только после согласия клиента и готовит черновик, а проверки идут в фоне. Ассистент собирает досье из сообщения. Дальше путь общий: клиент сверяет заявку и даёт согласия, банк решает автоматически или руками аналитика, крупные решения подписывают двое. Клиент подписывает договор. Агент получает полпроцента от банка, а клиент, который пришёл через ассистента, получает их обратно себе.</aside>
+</section>
+
+
+<section class="slide" id="s3">
+  <div class="bg aurora"><div class="b b1"></div><div class="b b2"></div></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>04 · Наша фишка</span></div>
+  <h2 class="h2" data-a="up" style="font-size:70px;max-width:1450px">ИИ-ассистент заменит посредника: банк <span class="holo-text">экономит</span>, клиент не ждёт</h2>
+  <div class="vs">
+    <div class="side2 old" data-a="left">
+      <div class="lbl2">Сегодня · агент-посредник</div>
+      <h3>Банк платит 0,5%</h3>
+      <ul><li>0,5% с каждой выдачи, до 150 тыс. ₽</li><li>агентов надо найти, обучить и проверять</li><li>работает в рабочее время, клиент ждёт ответа</li><li>доступ к данным клиента у постороннего человека</li></ul>
+      <div class="npv2"><b>−1,2</b><span>млн ₽ NPV канала<br>окупается, если ≥ 82,5% выдач дополнительные</span></div>
+    </div>
+    <div class="mid" data-a="pop"><div class="arrow">→</div></div>
+    <div class="side2 new" data-a="right">
+      <div class="lbl2" style="color:var(--red);opacity:1">Альфа Вовремя · ИИ-ассистент банка</div>
+      <h3>0 ₽ комиссии, работает круглосуточно</h3>
+      <ul><li>досье из сообщения и выписки 1С</li><li>сам находит пробелы и задаёт вопросы</li><li>пересказывает решение банка в чате</li><li>отправляет только клиент, решает только банк</li></ul>
+      <div class="npv2"><b>+5,5</b><span>млн ₽ NPV канала<br>окупается при любой доле дополнительных выдач</span></div>
+    </div>
+  </div>
+  <div class="gains">
+    <div data-a="up"><b><span data-count="1.5" data-dec="1">1,5</span> с</b><em>от сообщения до полного досье <span class="tag fact" style="font-size:12px">стенд</span></em></div>
+    <div data-a="up"><b><span data-count="8">8</span> с</b><em>от «Отправить» до одобрения экспресс-кредита <span class="tag fact" style="font-size:12px">стенд</span></em></div>
+    <div data-a="up"><b>Фаза 1</b><em>годы 1–2: эти 0,5% возвращаем клиенту, поэтому ему выгоднее ассистент, чем агент</em></div>
+    <div data-a="up"><b>Фаза 2</b><em><code>CashbackRate=0</code>: возврат выключен, 0,5% остаются банку</em></div>
+  </div>
+  <p class="small" style="margin-top:16px" data-a="fade"><span class="tag fact">Измерено</span>&nbsp; локальный стенд, режим правил. &nbsp;<span class="tag hyp">Прогноз</span>&nbsp; NPV — модель business/model.py, проверим в пилоте.</p>
+  <div class="cameo" style="top:140px;bottom:auto;right:90px;width:200px"><img src="assets/cat/alfakot-piggy.webp" alt=""></div>
+  <aside class="notes" data-time="1:15–1:35">Теперь наша фишка сверх задания. Банк платит посреднику полпроцента с каждой выдачи, и по нашей модели агентский канал даёт минус 1,2 миллиона. ИИ-ассистент делает ту же работу: досье из сообщения и выписки готово за полторы секунды. Первые два года эти полпроцента возвращаем клиенту, потом они остаются банку. Прогноз модели — плюс 5,5 миллиона.</aside>
+</section>
+
+<section class="slide" id="s4">
+  <div class="bg aurora"><div class="b b2"></div><div class="b b3"></div></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>05 · Как работает ассистент</span></div>
+  <h2 class="h2" data-a="up" style="font-size:70px;max-width:none">Одна фраза — и досье готово</h2>
+  <div class="aiwrap">
+    <div class="browser" data-a="left"><div class="bar"><i></i><i></i><i></i><span>/app/ai-agent · кофейня «Зерно»</span></div><video data-auto src="assets/video/ai-desktop.mp4" poster="assets/video/ai-desktop-poster.webp" muted loop playsinline preload="auto"></video></div>
+    <div class="phone" data-a="pop"><div class="scr"><video data-auto src="assets/video/mobile-ai.mp4" poster="assets/video/mobile-ai-poster.webp" muted loop playsinline preload="auto"></video></div></div>
+    <div class="steps2" data-steps>
+      <div data-a="right"><b>Клиент пишет, что нужно</b>или прикладывает выписку 1С/CSV</div>
+      <div data-a="right"><b>Гейт до модели</b>до 500 символов; не о кредите — ответ без LLM <code>AiAgentGuard</code></div>
+      <div data-a="right"><b>Разбор и расчёт</b>сумма, срок, цель — <code>NeedParser</code>; платёж считает движок банка</div>
+      <div data-a="right"><b>Досье = черновик</b>клиент сам даёт согласия и отправляет</div>
+      <div data-a="right"><b>Банк решает</b>ассистент пересказывает ответ в чате</div>
+      <div data-a="right"><b>Выдача → возврат 0,5%</b>по траншам — с каждого</div>
+    </div>
+  </div>
+  <div class="cameo" style="right:60px;width:200px"><img src="assets/cat/alfakot-hourglass.webp" alt=""></div>
+  <aside class="notes" data-time="1:35–1:50">Клиент пишет одну фразу. Гейт отсекает всё, что не о кредите, ещё до модели. Сумму, срок и цель разбирает ассистент, а платёж считает движок банка. Досье — это обычный черновик: отправляет клиент, решает банк. На телефоне всё то же самое.</aside>
+</section>
+
+<section class="slide light" id="s7">
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>06 · Компьютер и телефон</span></div>
+  <h2 class="h2" data-a="up" style="font-size:70px;max-width:none">Те же экраны — на компьютере и в телефоне</h2>
+  <div class="duo" data-a="fade">
+    <div class="pair on"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>/agent/clients/…/applications/…</span></div><img src="assets/screens/agent-draft-d.webp" alt=""></div><div class="phone"><div class="scr"><img src="assets/screens/agent-draft-m.webp" alt=""></div></div></div>
+    <div class="pair"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>/app/applications/…</span></div><img src="assets/screens/client-confirm-d.webp" alt=""></div><div class="phone"><div class="scr"><img src="assets/screens/client-confirm-m.webp" alt=""></div></div></div>
+    <div class="pair"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>/app/simulator</span></div><img src="assets/screens/calc-d.webp" alt=""></div><div class="phone"><div class="scr"><img src="assets/screens/calc-m.webp" alt=""></div></div></div>
+    <div class="pair"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>bank · /backoffice/</span></div><img src="assets/screens/bank-queue-d.webp" alt=""></div><div class="phone"><div class="scr"><img src="assets/screens/bank-queue-m.webp" alt=""></div></div></div>
+    <div class="pair"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>/app/ai-agent</span></div><img src="assets/screens/ai-chat-d.webp" alt=""></div><div class="phone"><div class="scr"><img src="assets/screens/ai-dossier-m.webp" alt=""></div></div></div>
+    <div class="pair"><div class="browser"><div class="bar"><i></i><i></i><i></i><span>/</span></div><img src="assets/screens/landing-d.webp" alt=""></div><div class="phone"><div class="scr"><img src="assets/screens/landing-m.webp" alt=""></div></div></div>
+  </div>
+  <div class="tabs" data-a="right">
+    <button class="on">Агент<span>проверки черновика</span></button>
+    <button>Клиент<span>подтверждает заявку агента</span></button>
+    <button>Калькулятор<span>тот же движок, что у заявки</span></button>
+    <button>Банк<span>очередь и конвейер</span></button>
+    <button>ИИ-ассистент<span>чат и досье</span></button>
+    <button>Лендинг<span>отдельный вход</span></button>
+  </div>
+  <div class="cameo" style="right:120px;width:190px"><img src="assets/cat/alfakot-phone.webp" alt=""></div>
+  <aside class="notes" data-time="1:50–2:00">Все экраны адаптивные, отдельного приложения нет. Слева компьютер, справа телефон 390 пикселей: черновик агента, подтверждение клиента, калькулятор, банк, ассистент и лендинг. Снимки сделаны со стенда.</aside>
+</section>
+<section class="slide" id="s9">
+  <div class="bg aurora"><div class="b b1" style="opacity:.35"></div><div class="b b2"></div></div>
+  <div class="grain"></div>
+  <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="hg" x1="0" x2="1"><stop offset="0" stop-color="#ff5fd2"/><stop offset=".5" stop-color="#36c9ff"/><stop offset="1" stop-color="#a8f000"/></linearGradient></defs></svg>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>07 · Архитектура и стек</span></div>
+  <h2 class="h2" data-a="up" style="font-size:66px;max-width:none">Схема модулей</h2>
+  <div class="arch" style="margin-top:60px">
+    <div class="layer" data-a="left"><div class="ln">Кто</div><div class="row"><div class="box"><b>Агент</b></div><div class="box"><b>Клиент + ИИ-ассистент</b></div><div class="box" style="flex:.82"><b>Аналитик · менеджер</b></div></div></div>
+    <div class="pipe" data-a="fade"><svg preserveAspectRatio="none" viewBox="0 0 930 20"><path d="M120 0V20M340 0V20M830 0V20"/></svg></div>
+    <div class="layer" data-a="left"><div class="ln">Вход</div><div class="row"><div class="box pub" style="flex:2"><b>Публичный шлюз · nginx · TLS</b><small>лендинг · /app · /agent</small></div><div class="box bank" style="flex:.82"><b>Банковский шлюз</b><small>закрыт снаружи</small></div></div></div>
+    <div class="pipe" data-a="fade"><svg preserveAspectRatio="none" viewBox="0 0 930 20"><path d="M120 0V20M340 0V20M830 0V20"/></svg></div>
+    <div class="layer" data-a="left"><div class="ln">.NET 10</div><div class="row"><div class="box"><b>api-agent</b></div><div class="box ai"><b>api-client</b><small>AiAgentGuard → AiCreditAgent</small></div><div class="box"><b>worker · jobs</b><small>очередь, проверки</small></div><div class="box"><b>api-bank</b></div></div></div>
+    <div class="pipe" data-a="fade"><svg preserveAspectRatio="none" viewBox="0 0 930 20"><path d="M120 0V20M340 0V20M560 0V20M830 0V20"/></svg></div>
+    <div class="layer" data-a="left"><div class="ln">Данные</div><div class="row"><div class="box" style="flex:2"><b>PostgreSQL 17</b><small>заявки · кредиты · мандаты · договоры агентов · возвраты</small></div><div class="box" style="flex:1"><b>S3 · SeaweedFS</b><small>документы, снимки</small></div></div></div>
+    <div class="pipe" data-a="fade"><svg preserveAspectRatio="none" viewBox="0 0 930 20"><path d="M230 0V20M560 0V20M830 0V20"/></svg></div>
+    <div class="layer" data-a="left"><div class="ln">Вокруг</div><div class="row"><div class="box mock"><b>Моки</b><small>ЕГРЮЛ, ФНС, ГИР БО, БКИ, РКО, АБС</small></div><div class="box ai"><b>Qwen3 4B · Ollama</b><small>открытые веса; без GPU — правила</small></div><div class="box"><b>Наблюдаемость</b><small>Prometheus, Grafana, Loki, Tempo</small></div></div></div>
+  </div>
+  <div class="side">
+    <div data-a="right"><h5>Стек</h5><div class="stack"><span>ASP.NET Core 10</span><span>EF Core</span><span>React 18 + Vite</span><span>@alfalab/core-components</span><span>PostgreSQL 17</span><span>Docker Compose · 19 контейнеров</span><span>142 метода API</span></div></div>
+    <div class="hcard" data-a="right"><h5>Отдельные процессы</h5><p>У агента, клиента и банка — свои API. Остановили API, а заявка всё равно получила решение <b>за 6,5 с</b>.</p></div>
+    <div class="hcard" data-a="right"><h5>ИИ помогает, но не решает</h5><p>Qwen3 4B работает локально. <b>Решение и платёж считает движок банка.</b></p></div>
+  </div>
+  <div class="cameo" style="right:120px;width:170px"><img src="assets/cat/alfakot-keyboard.webp" alt=""></div>
+  <aside class="notes" data-time="2:00–2:20">На схеме — модули системы. У клиента, агента и банка свои API, отдельно работают worker, jobs и миграции. Банковский шлюз закрыт снаружи. Ассистент встроен в клиентский API: сначала гейт, затем агент, который собирает досье. Модель Qwen3 4B с открытыми весами работает локально. Она помогает разобрать сообщение, но платёж и решение считает движок банка. На сервере без видеокарты работают правила, и сценарий от этого не ломается.</aside>
+</section>
+
+
+<section class="slide" id="s11">
+  <div class="bg aurora"><div class="b b1" style="opacity:.3"></div><div class="b b3"></div></div>
+  <div class="slab lime" style="width:560px;height:90px;left:-200px;bottom:-34px;opacity:.95" data-a="slab"></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>08 · Проверка качества</span></div>
+  <h2 class="h2" data-a="up">Каждую ошибку ловит свой уровень тестов</h2>
+  <div class="stats five">
+    <div class="stat" data-a="up"><div class="big" data-count="1058">1058</div><div class="d">тестов бэкенда<span>xUnit, PostgreSQL в Testcontainers</span></div></div>
+    <div class="stat" data-a="up"><div class="big" data-count="161">161</div><div class="d">тестов фронтенда<span>Vitest</span></div></div>
+    <div class="stat" data-a="up"><div class="big" data-count="117">117</div><div class="d">сквозных тестов<span>API + Chromium</span></div></div>
+    <div class="stat" data-a="up"><div class="big" data-count="15">15</div><div class="d">тестов ассистента<span>гейт: 14 случаев темы и «смены правил», досье, возврат по траншам</span></div></div>
+  </div>
+  <div class="proofs">
+    <div class="hcard" data-a="up"><b>Неполные и неверные данные</b><p>В досье не хватает полей — ассистент спрашивает. Нет согласий — 422. Устаревшая редакция — 409. Сбой БКИ — заявка ждёт, а не падает.</p></div>
+    <div class="hcard" data-a="up"><b>Сквозной сценарий</b><p>Все 10 глав прошёл Playwright на сборке main: ассистент, агент, контроферта, вторая подпись, выдача, отзыв доступа.</p></div>
+    <div class="hcard" data-a="up"><b>Отказы</b><p>Перезапуск PostgreSQL, остановка API, восстановление из копии за 26 с — задания не теряются.</p></div>
+  </div>
+  <div class="cameo" style="top:120px;bottom:auto;right:110px;width:200px"><img src="assets/cat/alfakot-inspect.webp" alt=""></div>
+  <div class="tick" aria-hidden="true"><div class="track"><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span><span>Каждую ошибку ловим до клиента</span></div></div>
+  <aside class="notes" data-time="2:20–2:40">Тесты разбиты по уровням: 1058 на бэкенде с настоящим PostgreSQL, 161 на фронте и 117 сквозных. Для ассистента есть 15 тестов. Гейт проверяем на 14 случаях, включая попытки сменить правила, ещё тесты на сборку досье и возврат по траншам. Сквозной сценарий целиком прошёл автоматический браузер. Отдельно проверяем неполные данные, устаревшие редакции и сбои.</aside>
+</section>
+
+<section class="slide red" id="s12">
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>09 · Обратная связь жюри</span></div>
+  <h2 class="h2" data-a="up">18 замечаний: у каждого «Что изменили → Как проверить»</h2>
+  <div class="jgrid">
+    <div class="jt" data-a="pop"><b>J1</b><p>Банк сам предлагает кредит: менеджер, воронка</p></div>
+    <div class="jt key" data-a="pop"><b>J2</b><p>Выдача траншами и совет «частями или сразу»</p></div>
+    <div class="jt key" data-a="pop"><b>J3</b><p>Жизнь кредита: график, просрочка, досрочное</p></div>
+    <div class="jt key" data-a="pop"><b>J4</b><p>Лендинг, клиент, агент и банк — отдельные входы</p></div>
+    <div class="jt" data-a="pop"><b>J5</b><p>У недоступной кнопки видна причина</p></div>
+    <div class="jt" data-a="pop"><b>J6</b><p>Документация сверяется с кодом: 83 → 0 расхождений</p></div>
+    <div class="jt" data-a="pop"><b>J7</b><p>Worker и миграции — отдельные процессы</p></div>
+    <div class="jt key" data-a="pop"><b>J8</b><p>Кабинет агента работает от доступа до выплаты</p></div>
+    <div class="jt" data-a="pop"><b>J9</b><p>C4 «как есть / без ограничений», 10 ADR</p></div>
+    <div class="jt" data-a="pop"><b>J10</b><p>Документы и снимки — в S3</p></div>
+    <div class="jt key" data-a="pop"><b>J11</b><p>Публичный и банковский шлюзы разделены</p></div>
+    <div class="jt" data-a="pop"><b>J12</b><p>24 метрики, 5 дашбордов, 7 алертов</p></div>
+    <div class="jt" data-a="pop"><b>J13</b><p>Тестовая документация: что, как, почему</p></div>
+    <div class="jt" data-a="pop"><b>J14</b><p>Изолированные e2e в случайном порядке</p></div>
+    <div class="jt" data-a="pop"><b>J15</b><p>Требования связаны с проверками</p></div>
+    <div class="jt" data-a="pop"><b>J16</b><p>11 багов кабинета, калькулятора и овердрафта</p></div>
+    <div class="jt" data-a="pop"><b>J17</b><p>Фоновые проверки черновика агента</p></div>
+    <div class="jt" data-a="pop"><b>J18</b><p>Уровни автономии ИИ: журнал и откат</p></div>
+  </div>
+  <div class="jfoot">
+    <div data-a="up"><b>18 / 18</b>исправлены и проверены на стенде; отчёт — docs/jury-report.md</div>
+    <div data-a="up"><b>J4 · J9 · J11</b>приняты ещё и на сервере организаторов</div>
+    <div data-a="up"><b>+10</b>правок по замечаниям с очных чекпоинтов — на следующем слайде</div>
+    <div data-a="up"><b>83 → 0</b>расхождений документации с кодом, сверяет CI</div>
+  </div>
+  <div class="cameo" style="top:160px;bottom:auto;right:100px;width:330px"><img src="assets/cat/alfakot-confetti.webp" alt=""></div>
+  <aside class="notes" data-time="2:40–2:55">Мы закрыли все 18 записанных замечаний жюри и проверили каждое на стенде. Для каждого в отчёте есть строка: что изменили и как проверить. Три замечания приняты ещё и на сервере организаторов. Главное здесь: кабинет агента работает от доступа до выплаты, у кредита есть жизнь после выдачи и транши, шлюзы разделены, а документацию сверяет CI.</aside>
+</section>
+
+<section class="slide" id="s12c">
+  <div class="bg aurora"><div class="b b2" style="opacity:.35"></div><div class="b b3"></div></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>10 · Очные чекпоинты</span></div>
+  <h2 class="h2" data-a="up">Ещё 10 правок по замечаниям<br><span class="lime">с&nbsp;очных чекпоинтов</span></h2>
+  <div class="cgrid">
+    <div class="hcard" data-a="pop"><i>Ч1</i><b>ИИ-ассистент</b><p>Досье из одной фразы и выписки, решение банка — в чате</p></div>
+    <div class="hcard" data-a="pop"><i>Ч2</i><b>Проверка форм</b><p>Каждая форма ввода проверяется в интерфейсе и на сервере</p></div>
+    <div class="hcard" data-a="pop"><i>Ч3</i><b>Поручительство Корпорации МСП</b><p>Покрывает до 50% суммы и меняет решение движка</p></div>
+    <div class="hcard" data-a="pop"><i>Ч4</i><b>Клиент — агент — банк</b><p>Трёхсторонние отношения: договор, выплаты, налоги во всех кабинетах</p></div>
+    <div class="hcard" data-a="pop"><i>Ч5</i><b>Формат документов</b><p>Расширение, MIME, сигнатура файла и лимит размера</p></div>
+    <div class="hcard" data-a="pop"><i>Ч6</i><b>Сортировки для агента</b><p>По срочности, сначала новые, сначала крупные</p></div>
+    <div class="hcard" data-a="pop"><i>Ч7</i><b>Архив кредитов</b><p>Закрытые кредиты и завершённые заявки — отдельно</p></div>
+    <div class="hcard" data-a="pop"><i>Ч8</i><b>Альфакот в ассистенте</b><p>Маскот встречает в чате и стоит у каждого ответа</p></div>
+    <div class="hcard" data-a="pop"><i>Ч9</i><b>Уведомления</b><p>Помечаются прочитанными сами, когда их открыли</p></div>
+    <div class="hcard" data-a="pop"><i>Ч10</i><b>Предложения из бэк-офиса</b><p>Сделать и отозвать предложение по каждому клиенту</p></div>
+  </div>
+  <div class="cameo" style="right:40px;bottom:-60px;width:160px"><img src="assets/cat/alfakot-keyboard.webp" alt=""></div>
+  <div class="tick" aria-hidden="true"><div class="track" style="animation-direction:reverse"><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span><span>Замечание жюри → правка → проверка на стенде</span></div></div>
+  <aside class="notes" data-time="2:55–3:10">На очных чекпоинтах жюри давало замечания по ходу показа — их тоже закрыли. Добавили ИИ-ассистента, проверку всех форм и формата документов, кредит с поручительством Корпорации МСП, трёхсторонние отношения клиент — агент — банк. Агенту — сортировки заявок, клиенту — архив закрытых кредитов, Альфакот теперь живёт в ассистенте, уведомления читаются сами, а менеджер может сделать и отозвать предложение по каждому клиенту.</aside>
+</section>
+
+<section class="slide light" id="s10">
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>11 · Рост и стоимость</span></div>
+  <h2 class="h2" data-a="up">Знаем, где упрёмся и сколько стоит пилот</h2>
+  <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:60px;margin-top:44px">
+    <div class="scale">
+      <div class="hcard sc tilt" data-a="up"><div class="k">Агенты</div><div class="v">100</div><div class="u">активных агентов · 20 запросов/с</div><p>p95 &gt; 300 мс и CPU &gt; 70% в двух прогонах → вторая реплика <b>api-agent</b></p></div>
+      <div class="hcard sc tilt" data-a="up"><div class="k">Клиенты</div><div class="v">500</div><div class="u">активных клиентов · 50 запросов/с</div><p>Те же пороги → реплика <b>api-client</b>, затем проверка запросов к БД</p></div>
+      <div class="hcard sc tilt" data-a="up"><div class="k">Заявки</div><div class="v">200</div><div class="u">подач · 20 одновременно</div><p>Очередь старше 60 с → второй worker. Дальше Kafka вместо outbox</p></div>
+      <div class="hcard sc tilt" data-a="up"><div class="k">LLM ассистента</div><div class="v">8</div><div class="u">генераций в минуту на экземпляр</div><p>Гейт отсекает лишнее до модели, расчёты делают правила. Пик пилота ≈ 10/мин → 2 экземпляра</p></div>
+    </div>
+    <div data-a="zoom" style="display:flex;flex-direction:column;align-items:center;gap:36px">
+      <div class="donut"><div><b style="font-size:42px">400 тыс.</b><span class="small">₽ в месяц, 24×7,<br>без LLM</span></div></div>
+      <div class="legend">
+        <div><i style="background:var(--red)"></i><b>400 тыс. ₽</b> — базовый бюджет: API, worker, PostgreSQL, S3, бэкапы, мониторинг; ассистент на правилах</div>
+        <div><i style="background:var(--violet)"></i><b>+600 тыс. ₽</b> — два GPU после пилота, если замер подтвердит пользу модели</div>
+        <div class="small">Для сравнения: агенту банк платил бы 0,5% с каждой выдачи.</div>
+      </div>
+    </div>
+  </div>
+  <p class="small" style="margin-top:28px" data-a="fade"><span class="tag fact">Измерено</span>&nbsp; нагрузочный прогон на 200 заявок с моками. &nbsp;<span class="tag hyp">Допущение</span>&nbsp; пороги и бюджет уточним по тарифам банка.</p>
+  <div class="cameo" style="right:70px;width:160px"><img src="assets/cat/alfakot-calc.webp" alt=""></div>
+  <aside class="notes" data-time="3:10–3:25">Мы заранее посчитали, где упрёмся. Сто агентов и пятьсот клиентов дают 20 и 50 запросов в секунду, и для каждого узла есть порог, после которого добавляем реплику. Ассистенту видеокарта не обязательна: гейт отсекает лишние сообщения, расчёты делают правила. Базовый бюджет — 400 тысяч в месяц. Две видеокарты добавим, только если пилот покажет пользу модели.</aside>
+</section>
+<section class="slide light" id="s13">
+  <div class="slab" style="width:800px;height:200px;left:-260px;bottom:-70px" data-a="slab"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>12 · Ценность для банка</span></div>
+  <h2 class="h2" data-a="up">Прогноз отдельно, измерения отдельно</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:70px;margin-top:36px">
+    <div>
+      <div data-a="up"><span class="tag hyp">Прогноз модели</span></div>
+      <div class="npv" data-a="zoom" style="margin-top:18px"><span data-count="26" data-dec="1">26,0</span><small> млн ₽</small></div>
+      <p class="lead" data-a="up" style="font-size:27px">NPV продукта без каналов продаж. Он держится на сокращении ручного разбора, поэтому в пилоте эту долю меряем <b>первой</b>.</p>
+      <div class="hcard" data-a="up" style="margin-top:24px"><p style="font-size:23px;line-height:1.35"><b>Каналы считаем отдельно.</b> Агенты: NPV <b>−1,2 млн ₽</b>, окупаются при ≥ 82,5% дополнительных выдач. ИИ-ассистент: <b>+5,5 млн ₽</b> — нет комиссии и затрат на агентов, после фазы 1 банк оставляет 0,5% себе.</p></div>
+    </div>
+    <div>
+      <div data-a="up" style="font-size:16px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:10px">Пилот: 6 месяцев, 10% клиентов, контрольная группа</div>
+      <div class="kpi" data-a="up">
+        <div>Доходимость «начал → отправил»</div><div class="from">55%</div><div class="to">≥ 60%</div>
+        <div>Ручной разбор заявок</div><div class="from">40%</div><div class="to">≤ 25%</div>
+        <div>Агенты верно называют начисление</div><div class="from">—</div><div class="to">≥ 8 из 10</div>
+        <div>Просрочка 30+ по каналу</div><div class="from">рынок</div><div class="to">не выше</div>
+      </div>
+      <p class="small" style="margin-top:18px" data-a="fade">Исходные значения — гипотезы, замерим до старта. Риск по выданным кредитам виден через 3–6 месяцев.</p>
+    </div>
+  </div>
+  <div class="cameo" style="right:70px;width:200px"><img src="assets/cat/alfakot-hourglass.webp" alt=""></div>
+  <aside class="notes" data-time="3:25–3:40">Теперь деньги. Отчётный NPV продукта — 26 миллионов, но это прогноз модели. Каналы мы считаем отдельно: агенты дают минус 1,2 миллиона, ассистент — плюс 5,5. В пилоте сравним ассистента, агентов и контрольную группу. Смотреть будем на доходимость, долю ручного разбора, понятность начислений агентам и просрочку.</aside>
+</section>
+
+
+<section class="slide" id="s15">
+  <div class="bg aurora"><div class="b b2"></div><div class="b b3"></div></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>13 · План развития</span></div>
+  <h2 class="h2" data-a="up">От прототипа к пилоту, затем к замене посредников</h2>
+  <div class="road" style="grid-template-columns:repeat(4,1fr)">
+    <div class="ph" data-a="up"><span class="m">Месяцы 1–2</span><h4>Настоящий доступ</h4><ul><li>Вход сотрудников через OIDC банка</li><li>Права агента через МЧД</li><li>Электронная подпись вместо кнопки</li></ul></div>
+    <div class="ph" data-a="up"><span class="m">Месяцы 3–4</span><h4>Реальные данные</h4><ul><li>БКИ и СМЭВ через шлюз</li><li>АБС в песочнице: выдача и проводки</li><li>Модель ассистента на GPU, замер качества</li></ul></div>
+    <div class="ph" data-a="up"><span class="m">Месяцы 5–6</span><h4>Пилот</h4><ul><li>10% клиентов и контрольная группа</li><li>Ассистент и агенты параллельно</li><li>Решение по метрикам пилота</li></ul></div>
+    <div class="ph" data-a="up"><span class="m">Год 2–3</span><h4>Фаза 2</h4><ul><li>Возврат клиенту выключен — 0,5% у банка</li><li>Посредников заменяет ассистент</li><li>Сложные сделки — специалист банка</li></ul></div>
+  </div>
+  <div class="res">
+    <div class="hcard" data-a="up"><div class="k">Ресурсы</div><p>Инфраструктура пилота — около 400 тыс. ₽/мес, работа по правилам. Два GPU по 300 тыс. ₽/мес — только если пилот подтвердит пользу модели.</p></div>
+    <div class="hcard" data-a="up"><div class="k">Снять ограничения</div><p>Синтетические данные, моки источников и АБС, подпись кнопкой, один сервер вместо двух ЦОД.</p></div>
+    <div class="hcard" data-a="up"><div class="k">Успех</div><p>Доходимость ≥ 60%, ручной разбор ≤ 25%, просрочка не выше рынка.</p></div>
+  </div>
+  <div class="cameo" style="bottom:-30px;right:40px;width:150px"><img src="assets/cat/alfakot-piggy.webp" alt=""></div>
+  <aside class="notes" data-time="3:40–3:53">План развития. Первые два месяца: настоящий вход, права агента через МЧД и электронная подпись. Месяцы три и четыре: реальные данные из БКИ и СМЭВ, АБС в песочнице и замер качества модели на видеокарте. Пятый и шестой месяцы: пилот на десяти процентах клиентов, ассистент и агенты работают параллельно, есть контрольная группа. Если пилот подтвердит эффект, на втором-третьем году возврат клиенту выключаем, и ассистент заменяет посредников. Сложные сделки остаются у специалиста банка.</aside>
+</section>
+
+<section class="slide" id="s14">
+  <div class="bg aurora"><div class="b b1"></div><div class="b b2" style="opacity:.3"></div></div>
+  <div class="slab" style="width:1400px;height:260px;left:-420px;bottom:120px;opacity:.85" data-a="slab"></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>14 · Бренд и кампания</span></div>
+  <div class="ribbon" data-a="ribbon"><span>Альфакот</span></div>
+  <h2 class="h2" data-a="up" style="margin-top:26px;font-size:72px;max-width:none">Лицо продукта и кампания <span class="sheen" data-t="«вовремя»">«вовремя»</span></h2>
+  <p class="lead" data-a="up" style="font-size:27px;max-width:none;margin-top:12px">Поговорки о деньгах и времени. Тот же кот встречает клиента в кабинете и отвечает в ассистенте.</p>
+  <div class="mascot"><div class="glow"></div><div class="disc" data-a="zoom"></div><div class="cw" data-a="pop"><img class="float" src="assets/alfakot-hello-wave.webp" alt="Альфакот машет лапой"></div></div>
+  <div class="posters">
+    <figure data-a="up" style="left:0;top:40px;transform:rotate(-9deg)"><img src="assets/dolg-platezhom-krasen-ostanovka.webp" alt="Долг платежом красен"></figure>
+    <figure data-a="up" style="left:150px;top:0;transform:rotate(-3deg);z-index:2"><img src="assets/kot-za-hvost-tumba.webp" alt="Не тяни кота за хвост"></figure>
+    <figure data-a="up" style="left:300px;top:24px;transform:rotate(4deg);z-index:3"><img src="assets/dengi-schyot-lyubyat-metro.webp" alt="Деньги счёт любят"></figure>
+    <figure data-a="up" style="left:450px;top:-6px;transform:rotate(-2deg);z-index:4"><img src="assets/ne-kot-v-meshke-ostanovka.webp" alt="Не кот в мешке"></figure>
+    <figure data-a="up" style="left:600px;top:30px;transform:rotate(8deg);z-index:5;width:180px"><img src="assets/deneg-kot-naplakal-stories.webp" alt="Денег кот наплакал"></figure>
+  </div>
+  <div class="cards" data-a="right">
+    <div class="frame tilt"><img src="assets/card-designs.png" alt="Четыре дизайна карт с Альфакотом"></div>
+    <div class="cap"><b>Дизайн карт</b>Красная с Альфакотом, чёрная и белая с тиснением, крупный план маскота</div>
+  </div>
+  <div class="marquee" data-a="fade"><div class="track">
+    <img src="assets/chyorny-den-mediafasad.webp" alt=""><img src="assets/kot-za-hvost.webp" alt=""><img src="assets/lozhka-k-obedu.webp" alt=""><img src="assets/myshi-v-plyas.webp" alt=""><img src="assets/ne-kot-v-meshke-banner.webp" alt="">
+    <img src="assets/chyorny-den-mediafasad.webp" alt=""><img src="assets/kot-za-hvost.webp" alt=""><img src="assets/lozhka-k-obedu.webp" alt=""><img src="assets/myshi-v-plyas.webp" alt=""><img src="assets/ne-kot-v-meshke-banner.webp" alt="">
+  </div></div>
+  <p class="small" style="position:absolute;right:120px;bottom:12px;font-size:16px" data-a="fade">Концепт для хакатона · изображения сгенерированы</p>
+  <aside class="notes" data-time="3:53–4:03">У продукта есть лицо — Альфакот. Мы придумали кампанию на поговорках: «Долг платежом красен — заплати вовремя», «Не тяни кота за хвост». Есть афиши, билборды, сторис и четыре дизайна карты. Тот же кот встречает клиента в кабинете и отвечает в ассистенте. Это концепт, картинки сгенерированы.</aside>
+</section>
+<section class="slide" id="s15b">
+  <div class="bg aurora"><div class="b b1"></div><div class="b b2"></div><div class="b b3"></div></div>
+  <div class="slab" style="width:900px;height:160px;right:-300px;bottom:-70px;opacity:.85" data-a="slab"></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>15 · Команда</span></div>
+  <div class="ribbon" data-a="ribbon"><span>Моя дикая Кассандра</span></div>
+  <h2 class="h2" data-a="up" style="margin-top:26px;font-size:84px;max-width:none">Над проектом работали</h2>
+  <div class="crew">
+    <figure data-a="pop"><div class="ph"><div class="disc"></div><img src="assets/team/maksim.webp" alt="Максим"></div><figcaption><b>Максим</b><span>SRE и бэкенд</span></figcaption></figure>
+    <figure data-a="pop"><div class="ph"><div class="disc"></div><img src="assets/team/aleksandr.webp" alt="Александр"></div><figcaption><b>Александр</b><span>ML</span></figcaption></figure>
+    <figure data-a="pop"><div class="ph"><div class="disc"></div><img src="assets/team/alisa.webp" alt="Алиса"></div><figcaption><b>Алиса</b><span>ML и фронтенд</span></figcaption></figure>
+  </div>
+  <div class="cameo" style="top:130px;bottom:auto;right:120px;width:160px"><img src="assets/cat/alfakot-wave2.webp" alt=""></div>
+  <div class="tick" aria-hidden="true"><div class="track"><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span><span>Кредит, который приходит вовремя</span></div></div>
+  <aside class="notes" data-time="4:03–4:09">Над проектом работали Максим — SRE и бэкенд, Александр — ML, и я, Алиса, — ML и фронтенд.</aside>
+</section>
+
+<section class="slide red" id="s16">
+  <div class="slab dark" style="width:1500px;height:420px;left:-360px;top:-200px;opacity:.14" data-a="slab"></div>
+  <div class="grain"></div>
+  <div class="top" data-a="fade"><span>Альфа <b>Вовремя</b></span><span>Команда «Моя дикая Кассандра»</span></div>
+  <div class="disc" data-a="zoom" style="position:absolute"></div>
+  <div class="h1" data-a="up">Спасибо!</div>
+  <p class="lead" data-a="up" style="font-size:44px;font-weight:800;opacity:1">Кредит, который приходит <span style="background:#fff;color:var(--red);padding:0 14px;border-radius:10px">вовремя</span></p>
+  <div class="roles" data-a="up"><div><b>Максим</b> — SRE и бэкенд</div><div><b>Александр</b> — ML</div><div><b>Алиса</b> — ML и фронтенд</div></div>
+  <div class="qr" data-a="pop"><div class="fr"><img src="assets/qr-stand.png" alt="QR-код стенда"></div><div><b>Стенд</b><span>212.113.117.237:3000</span><small>Наведите камеру</small></div></div>
+  <div class="links" data-a="up"><div>github.com/fafakaj/alpha_hack</div><span>docs/jury-report.md · docs/survey-results.md · docs/demo.md</span></div>
+  <div class="cw" data-a="pop"><img class="cat float" src="assets/cat/alfakot-final.webp" alt="Альфакот"></div>
+  <aside class="notes" data-time="4:09–4:15">Спасибо! Готовы ответить на вопросы.</aside>
+</section>
+
+</div></div>
+<div id="wipe"></div>
+<div id="progress"></div>
+<div id="counter"></div>
+<div id="hint">← → листать · N заметки · F полный экран</div>
+<div id="notes"><div class="t"><span id="nt"></span><span id="timer">00:00</span></div><div id="nb"></div></div>
+
+<script>
+(() => {
+  const deck = document.getElementById('deck');
+  const slides = [...document.querySelectorAll('.slide')];
+  const prog = document.getElementById('progress'), counter = document.getElementById('counter');
+  const wipe = document.getElementById('wipe'), notes = document.getElementById('notes');
+  let cur = -1, t0 = null;
+
+  // порядковый номер для каскадной анимации
+  slides.forEach(s => s.querySelectorAll('[data-a]').forEach((el, i) => el.style.setProperty('--i', i)));
+
+  function fit(){
+    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+    deck.style.transform = `scale(${k}) translate(-50%,-50%)`;
+  }
+  addEventListener('resize', fit); fit();
+
+  const fmt = (v, dec) => v.toLocaleString('ru-RU', {minimumFractionDigits: dec, maximumFractionDigits: dec});
+  function countUp(s){
+    s.querySelectorAll('[data-count]').forEach(el => {
+      const to = +el.dataset.count, dec = +(el.dataset.dec || 0), dur = 1400, st = performance.now();
+      const step = now => { const p = Math.min(1, (now - st) / dur), e = 1 - Math.pow(1 - p, 4);
+        el.textContent = fmt(to * e, dec); if (p < 1) requestAnimationFrame(step); };
+      el.textContent = fmt(0, dec); setTimeout(() => requestAnimationFrame(step), 350);
+    });
+  }
+
+  function show(n, animate = true){
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === cur) return;
+    const swap = () => {
+      slides.forEach((s, i) => s.classList.toggle('active', i === n));
+      cur = n; countUp(slides[n]); media(slides[n]);
+      prog.style.width = ((n + 1) / slides.length * 100) + '%';
+      counter.textContent = String(n + 1).padStart(2, '0') + ' / ' + slides.length;
+      const a = slides[n].querySelector('aside.notes');
+      document.getElementById('nt').textContent = 'Слайд ' + (n + 1) + (a && a.dataset.time ? ' · ' + a.dataset.time : '');
+      document.getElementById('nb').textContent = a ? a.textContent : '';
+      history.replaceState(null, '', '#' + (n + 1));
+    };
+    if (animate && cur !== -1 && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go');
+      wipe.onanimationend = () => wipe.classList.remove('go');
+      setTimeout(swap, 380);
+    } else swap();
+  }
+
+  addEventListener('keydown', e => {
+    if (['ArrowRight','PageDown',' ','Enter'].includes(e.key)) { e.preventDefault(); show(cur + 1); }
+    else if (['ArrowLeft','PageUp','Backspace'].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+    else if (e.key === 'Home') show(0); else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') notes.classList.toggle('on');
+    else if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    else if (e.key === 't' || e.key === 'е') { t0 = Date.now(); }
+  });
+  addEventListener('click', e => { if (e.target.closest('a,#notes,button,video,.tabs')) return; show(cur + (e.clientX > innerWidth * 0.25 ? 1 : -1)); });
+  let tx = null;
+  addEventListener('touchstart', e => tx = e.touches[0].clientX, {passive: true});
+  addEventListener('touchend', e => { if (tx === null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) show(cur + (dx < 0 ? 1 : -1)); tx = null; });
+
+  // ---- 29.11: видео, главы скринкаста, шаги ассистента, карусель экранов ----
+  const cast = document.getElementById('cast');
+  const chapters = [...document.querySelectorAll('.chap button')];
+  if (cast) chapters.forEach(b => b.addEventListener('click', () => { cast.currentTime = +b.dataset.t; cast.play(); }));
+  if (cast) cast.addEventListener('timeupdate', () => { let k = -1; chapters.forEach((b, i) => { if (cast.currentTime >= +b.dataset.t - .05) k = i; }); chapters.forEach((b, i) => b.classList.toggle('on', i === k)); });
+  const aiVid = document.querySelector('#s4 video'), aiSteps = [...document.querySelectorAll('[data-steps] > div')];
+  const stepAt = [0, 3.5, 6, 9, 13, 18];
+  aiVid.addEventListener('timeupdate', () => { let k = 0; stepAt.forEach((t, i) => { if (aiVid.currentTime >= t) k = i; }); aiSteps.forEach((d, i) => d.classList.toggle('on', i === k)); });
+  const pairs = [...document.querySelectorAll('.duo .pair')], tabs = [...document.querySelectorAll('.tabs button')];
+  let pi = 0, ptimer = null;
+  function pick(i){ pi = (i + pairs.length) % pairs.length; pairs.forEach((p, j) => p.classList.toggle('on', j === pi));
+    tabs.forEach((t, j) => { t.classList.remove('on'); if (j === pi) { void t.offsetWidth; t.classList.add('on'); } }); }
+  tabs.forEach((t, i) => t.addEventListener('click', () => { pick(i); restart(); }));
+  function restart(){ clearInterval(ptimer); ptimer = setInterval(() => pick(pi + 1), 3000); }
+  function media(s){
+    document.querySelectorAll('video').forEach(v => { if (!s.contains(v)) v.pause(); });
+    s.querySelectorAll('video[data-auto]').forEach(v => { v.currentTime = 0; v.play().catch(() => {}); });
+    if (cast && s.contains(cast)) { cast.currentTime = 0; cast.play().catch(() => {}); }
+    clearInterval(ptimer); if (s.id === 's7') { pick(0); restart(); }
+  }
+
+
+  // наклон карточек и блик за курсором
+  document.querySelectorAll('.tilt').forEach(el => {
+    const base = el.style.transform || getComputedStyle(el).transform;
+    const keep = base && base !== 'none' ? base : '';
+    el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.transform = `${keep} perspective(1000px) rotateX(${(0.5 - y) * 10}deg) rotateY(${(x - 0.5) * 12}deg) translateZ(0)`;
+      el.style.setProperty('--mx', x * 100 + '%'); el.style.setProperty('--my', y * 100 + '%');
+    });
+    el.addEventListener('pointerleave', () => { el.style.transform = keep; });
+  });
+
+  // таймер выступления в заметках: стартует с первого перелистывания
+  setInterval(() => { if (t0 === null && cur > 0) t0 = Date.now(); if (t0 === null) return;
+    const s = Math.floor((Date.now() - t0) / 1000); document.getElementById('timer').textContent =
+      String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 500);
+
+  show((parseInt(location.hash.slice(1)) || 1) - 1, false);
+})();
+</script>
+</body>
+</html>
