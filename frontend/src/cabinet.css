@@ -1889,22 +1889,138 @@ body {
 /* ---------- Вход аналитика ---------- */
 .bank-login {
   display: grid;
-  place-items: center;
+  place-items: start center;
   min-height: 70vh;
+  padding-top: 56px;
 }
-.bank-login form {
-  width: min(440px, 100%);
-  display: grid;
-  gap: 16px;
-  padding: 32px;
-  animation: cardIn 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+/* Вход сотрудника — та же карточка, что вход в кабинет клиента (.ob-card): форма и шрифты общие, цвета — чёрные */
+.bank-login-card {
+  width: min(600px, 100%);
 }
-.bank-login h1 {
+.bank-login-card > p.muted {
   margin: 0;
-  font-size: 26px;
+  font-size: 16px;
+  line-height: 1.45;
 }
-.bank-login p {
+.bank-login-card.ob-card::before {
+  background: linear-gradient(90deg, #0b0b0c, #8a8b93 50%, #0b0b0c);
+}
+.bank-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 26px 0 0;
+  padding: 0;
+  border: 0;
+}
+.bank-roles legend {
+  display: block;
+  margin-bottom: 10px;
+}
+/* Роль — плитка как «Кто вы в компании?» у клиента; сам переключатель скрыт, но остаётся радиокнопкой */
+.bank-roles label {
+  position: relative;
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #f4f5f7;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.bank-roles label:hover {
+  background: #eceef1;
+}
+.bank-roles label.on {
+  background: #0b0b0c;
+  color: #fff;
+}
+.bank-roles input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.bank-roles label:has(input:focus-visible) {
+  outline: 2px solid #0b0b0c;
+  outline-offset: 2px;
+}
+.bank-roles b {
+  font-size: 16px;
+}
+.bank-roles small {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.bank-roles label.on small {
+  color: rgba(255, 255, 255, 0.65);
+}
+.bank-login-card .ob-field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.bank-login-card .ob-field input:focus {
+  border-color: #0b0b0c;
+  box-shadow: 0 0 0 3px rgba(11, 11, 12, 0.12);
+}
+.bank-password {
+  position: relative;
+  display: flex;
+}
+.bank-password input {
+  padding-right: 150px;
+}
+.bank-password .link-btn {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.bank-login-card .ob-error {
+  margin: 12px 0 0;
+}
+.bank-login-card .ob-actions {
+  align-items: flex-start;
+  gap: 20px;
+}
+.bank-login-card .ob-actions > p {
   margin: 0;
+  max-width: 300px;
+}
+/* Главная кнопка бэк-офиса — форма кнопки онбординга, цвет чёрный */
+.ob-card .btn.dark {
+  background: #0b0b0c;
+  color: #fff;
+  white-space: nowrap;
+}
+.ob-card .btn.dark:hover:not(:disabled, [aria-disabled='true']) {
+  background: #2a2a2d;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(11, 11, 12, 0.22);
+}
+.ob-card .btn.dark:hover:not(:disabled, [aria-disabled='true']) svg {
+  transform: translateX(3px);
+}
+.ob-card .btn.dark[aria-disabled='true'],
+.ob-card .btn.dark:disabled {
+  background: #b9bcc4;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .bank-login {
+    padding-top: 16px;
+  }
+  .bank-login-card .ob-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .bank-login-card .btn.dark {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 
@@ -3780,4 +3896,53 @@ body:has(.demo-bar) {
     gap: 8px;
     flex-wrap: wrap;
   }
+}
+
+/* ---------- Бэк-офис: форма полей и шрифты как в кабинете клиента, цвета — чёрные ---------- */
+.shell.bank .content .card h2 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.shell.bank .content .label {
+  font-size: 14px;
+}
+/* Выпадающие списки и поля — залитые скруглённые поля, как поля Альфы у клиента */
+.shell.bank .page select:not([class]),
+.shell.bank .loan-field select {
+  min-height: 48px;
+  padding: 12px 40px 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background-color: rgba(15, 25, 55, 0.07);
+  background-position: right 16px center;
+  font-size: 16px;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.shell.bank .page select:not([class]):hover,
+.shell.bank .loan-field select:hover {
+  background-color: rgba(15, 25, 55, 0.11);
+}
+.shell.bank .loan-field textarea,
+.shell.bank textarea.uw-comment,
+.shell.bank .page:not(.bank-login) input:not([type], [class]),
+.shell.bank .page:not(.bank-login) input[type='text']:not([class]) {
+  border: 0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: rgba(15, 25, 55, 0.07);
+  font: inherit;
+  font-size: 16px;
+  transition: box-shadow 0.2s;
+}
+.shell.bank .page select:not([class]):focus-visible,
+.shell.bank .loan-field select:focus-visible,
+.shell.bank .loan-field textarea:focus,
+.shell.bank textarea.uw-comment:focus,
+.shell.bank .page:not(.bank-login) input:not([type], [class]):focus,
+.shell.bank .page:not(.bank-login) input[type='text']:not([class]):focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #0b0b0c;
 }

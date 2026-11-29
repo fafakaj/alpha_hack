@@ -1,5 +1,5 @@
-import { GatedButton } from '../access/Gated';
-import { Input } from '@alfalab/core-components/input';
+import { GatedNativeButton } from '../access/Gated';
+import { ArrowIcon } from './Icons';
 import { useState, type FormEvent } from 'react';
 
 const DEMO = import.meta.env.VITE_DEMO === 'true';
@@ -38,39 +38,50 @@ export function BankLogin({ onLogin }: { onLogin: (login: string, password: stri
     }
   };
 
+  // Форма — как вход в кабинет клиента (карточка онбординга), цвета — чёрные, как у бэк-офиса
   return (
     <main className="page bank-login">
-      <form className="card" onSubmit={submit}>
+      <form className="ob-card bank-login-card" onSubmit={submit} aria-busy={busy || undefined}>
         <h1>Вход для сотрудников банка</h1>
         <p className="muted">Аналитик рассматривает заявки и показывает клиентам предложения, менеджер работает с предложениями, маркетолог ведёт кампании. После входа вы увидите разделы своей роли.</p>
         {DEMO && (
-          <fieldset className="loan-behaviour">
-            <legend className="label">Роль на демо-стенде</legend>
+          <fieldset className="bank-roles">
+            <legend className="inn-label">Роль на демо-стенде</legend>
             {DEMO_ROLES.map(([value, name, what]) => (
               <label key={value} className={login === value ? 'on' : ''}>
                 <input type="radio" name="bank-role" checked={login === value} onChange={() => setLogin(value)} />
-                <span>
-                  <b>{name}</b> <small className="muted">· {what}</small>
-                </span>
+                <b>{name}</b>
+                <small>{what}</small>
               </label>
             ))}
           </fieldset>
         )}
-        <Input block size={56} label="Логин" value={login} onChange={(_, { value }) => setLogin(value)} autoComplete="username" />
-        <Input
-          block size={56} label="Пароль" type={showPassword ? 'text' : 'password'}
-          value={password} onChange={(_, { value }) => setPassword(value)}
-          autoComplete="current-password" error={error ?? undefined}
-          rightAddons={<button type="button" className="link-btn" onClick={() => setShowPassword(!showPassword)}>
-            {showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-          </button>}
-        />
-        <GatedButton view="accent" size={56} block type="submit" loading={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
-          Войти
-        </GatedButton>
-        {DEMO && <p className="small muted">
-          Демо-стенд: логины <b>analyst</b>, <b>manager</b>, <b>marketing</b>, пароль <b>alfa-demo</b> (задаются в .env). Предложения клиентам показывают аналитик и менеджер. В банке здесь будет единый вход сотрудника (OIDC).
-        </p>}
+        <label className="ob-field">
+          <span>Логин</span>
+          <input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" disabled={busy} />
+        </label>
+        <div className="ob-field">
+          <label htmlFor="bank-password">Пароль</label>
+          <span className="bank-password">
+            <input
+              id="bank-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password" disabled={busy}
+              aria-invalid={error ? true : undefined} aria-describedby={error ? 'bank-login-error' : undefined}
+            />
+            <button type="button" className="link-btn" onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+            </button>
+          </span>
+        </div>
+        {error && <p className="ob-error" id="bank-login-error" role="alert">{error}</p>}
+        <div className="ob-actions">
+          {DEMO ? <p className="small muted">
+            Демо-стенд: логины <b>analyst</b>, <b>manager</b>, <b>marketing</b>, пароль <b>alfa-demo</b> (задаются в .env). В банке здесь будет единый вход сотрудника (OIDC).
+          </p> : <span />}
+          <GatedNativeButton className="btn dark" disabled={busy} reason={!login.trim() ? 'Введите логин' : !password ? 'Введите пароль' : null}>
+            Войти <ArrowIcon size={18} />
+          </GatedNativeButton>
+        </div>
       </form>
     </main>
   );
