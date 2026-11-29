@@ -5,6 +5,14 @@ import type { CreditProduct, Decision, Persona, ProductId } from './types';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+export function paymentCoverage(decision: Decision) {
+  const minimum = decision.breakdown?.minDscr ?? 1.25;
+  // Код учитывает точное покрытие. Число в ответе уже округлено до сотых.
+  const reason = decision.reasons.find(r => r.code === 'DSCR_LOW' || r.code === 'DSCR_THIN' || r.code === 'DSCR_OK');
+  const sufficient = reason ? reason.code === 'DSCR_OK' : decision.dscr >= minimum;
+  return { minimum, sufficient, reason };
+}
+
 export interface Draft {
   amount: number | string;
   term: number | string;

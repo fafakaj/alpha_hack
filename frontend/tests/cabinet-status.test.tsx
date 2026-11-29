@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ProductsGate } from '../src/shared/ui/LayoutParts';
 import { Notifications } from '../src/shared/ui/Notifications';
 import { AgentPlanSummary } from '../src/shared/ui/AgentPlanSummary';
-import { Alternatives, DecisionPassport, RiskStats } from '../src/shared/ui/DecisionPassport';
+import { Alternatives, DecisionPassport, paymentCushion, RiskStats } from '../src/shared/ui/DecisionPassport';
 import { allProducts, productById } from '../src/shared/domain/products';
 import type { Decision } from '../src/shared/domain/types';
 
@@ -56,6 +56,36 @@ const decision: Decision = {
   limit: 300_000, offer, alternatives: [{ title: 'Уменьшить сумму', offer, umbrella: false, dscr: 1.45 }],
   advice: ['Рассмотрите меньшую сумму'], policyVersion: '1', modelVersion: '1',
 };
+
+it.each([
+  { dscr: 0.9, code: 'DSCR_LOW', sign: '−' },
+  { dscr: 1.03, code: 'DSCR_THIN', sign: '−' },
+  { dscr: 1.25, code: 'DSCR_THIN', sign: '−' }, // округлённое значение чуть ниже порога
+  { dscr: 1.25, code: 'DSCR_OK', sign: '+' },
+  { dscr: 1.27, code: 'DSCR_OK', sign: '+' },
+])('Покрытие $dscr ($code): знак в калькуляторе соответствует порогу', ({ dscr, code, sign }) => {
+  const reason = { code, text: 'Покрытие платежей', points: 15, impact: 'positive' as const };
+  const result: Decision = { ...decision, outcome: 'REJECTED', dscr, reasons: [reason] };
+  render(<><DecisionPassport decision={result} compact /><RiskStats decision={result} /></>);
+  const row = screen.getByText(/Покрытие платежей/).closest('li')!;
+  expect(row.querySelector('.sign')?.textContent).toBe(sign);
+  const below = sign === '−';
+  expect(row.textContent?.includes('Ниже минимума банка (×1,25)')).toBe(below);
+  expect(screen.getByText('Запас на платежи').nextElementSibling?.classList.contains('warn')).toBe(below);
+  expect(paymentCushion(result).includes('хватает с запасом')).toBe(!below);
+});
+
+it('Показывает ограничение с нулём баллов среди пяти причин и сохраняет баллы в отчёте аналитика', () => {
+  const reasons = Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${i}`, text: `Фактор ${i}`, points: 20, impact: 'positive' as const }));
+  const coverage = { code: 'DSCR_THIN', text: 'Покрытие платежей', points: 0, impact: 'neutral' as const };
+  const result = { ...decision, reasons: [...reasons, coverage] };
+  const { rerender } = render(<DecisionPassport decision={result} compact />);
+  const row = screen.getByText(/Покрытие платежей/).closest('li')!;
+  expect(row.closest('ul')?.children).toHaveLength(5);
+  expect(row.querySelector('.sign')?.textContent).toBe('−');
+  rerender(<DecisionPassport decision={{ ...result, reasons: [{ ...coverage, points: 15, impact: 'positive' }] }} showTech />);
+  expect(screen.getByText('+15').closest('li')?.querySelector('.sign')?.textContent).toBe('+');
+});
 
 it('J15-R3. Клиент выбирает показанные условия и видит объяснение оценки', () => {
   const pick = vi.fn();

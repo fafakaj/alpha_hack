@@ -15,7 +15,7 @@ import { IconTile, type GlyphIcon } from '../../shared/ui/Glyph';
 import { CollateralFields, completePledge, pledgeFromParams, pledgeParams, type PledgeDraft } from '../../shared/ui/CollateralFields';
 import { AnimatedNumber } from '../../shared/ui/Motion';
 import { OverdraftCost, overdraftCostLine } from '../../shared/ui/OverdraftCost';
-import { applyChoices, clamp, counterOfferHint, draftFor, fastProbeAmount, limitZones, sliderStep, parseCreditValue, type ApplyChoice, type Draft } from '../../shared/domain/calculator';
+import { applyChoices, clamp, counterOfferHint, draftFor, fastProbeAmount, limitZones, paymentCoverage, sliderStep, parseCreditValue, type ApplyChoice, type Draft } from '../../shared/domain/calculator';
 import { LimitScale, RouteChoice } from './FastLimit';
 import { LimitExplainer } from './LimitExplainer';
 import { formatPercent, formatRub, formatRubShort } from '../../shared/domain/money';
@@ -107,6 +107,7 @@ export function Simulator() {
   const sim = useSimulation(persona.company.inn, { productId, amount, termMonths: term, collateral, umbrella, pledge: fullPledge }, !termsError);
   const { offline, rejected, decisionProduct } = sim;
   const decision = termsError ? undefined : sim.decision;
+  const coverage = decision && paymentCoverage(decision);
   const fresh = !termsError && sim.fresh;
   // Клиент другого банка: отказ по отраслевой оценке потока — не окончательный, конвейер попросит выписку
   const needsStatementOnly = decision?.needsStatement === true && decision.outcome === 'REJECTED';
@@ -366,7 +367,7 @@ export function Simulator() {
               <DecisionPassport decision={decision.needsStatement ? { ...decision, advice: decision.advice.slice(1) } : decision} compact />
             </div>
           </div>
-          {decision.modelVersion && (
+          {decision.modelVersion && coverage && (
             <div>
               <h2>Как банк оценил бизнес</h2>
               <dl className="card calc-metrics">
@@ -377,8 +378,8 @@ export function Simulator() {
                 </div>
                 <div>
                   <dt>{decision.outcome === 'COUNTER_OFFER' ? 'Запас на платежи при запрошенной сумме' : 'Запас на платежи'}</dt>
-                  <dd className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</dd>
-                  <dd className="calc-metric-note">Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×1,25 — {paymentCushion(decision)}</dd>
+                  <dd className={coverage.sufficient ? undefined : 'warn'}>×{ratio(decision.dscr)}</dd>
+                  <dd className="calc-metric-note">Во сколько раз деньги бизнеса покрывают все платежи по кредитам. Банку нужно от ×{ratio(coverage.minimum)} — {paymentCushion(decision)}</dd>
                 </div>
                 {decision.outcome !== 'REJECTED' && (
                   // Лимит политики, а не только расчёт по потоку: у овердрафта его чаще ограничивает оборот

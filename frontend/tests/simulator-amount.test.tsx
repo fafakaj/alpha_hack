@@ -21,7 +21,7 @@ vi.mock('../src/shared/state/useSimulation', () => ({
     state.requests.push(request);
     const minimum = request.productId === 'secured' ? 5_000_000 : 1_000_000;
     return { fresh: state.fresh, decisionProduct: request.productId, decision: {
-      outcome: 'MANUAL_REVIEW', limit: minimum, alternatives: [], advice: [], stopFactors: [], dscr: 1.3,
+      outcome: 'MANUAL_REVIEW', limit: minimum, alternatives: [], reasons: [], advice: [], stopFactors: [], dscr: 1.3,
       offer: { amount: minimum, termMonths: 120, rate: 0.2, monthlyPayment: 100_000, overpayment: 1_000_000 },
     } };
   },

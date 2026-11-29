@@ -1,4 +1,5 @@
 import { overdraftCostLine } from './OverdraftCost';
+import { paymentCoverage } from '../domain/calculator';
 import { formatPercent, formatRub, formatRubShort } from '../domain/money';
 import type { Alternative, Decision } from '../domain/types';
 
@@ -22,15 +23,19 @@ export function reliability(decision: Decision): string {
 
 /** Запас потока на платежи простыми словами */
 export function paymentCushion(decision: Decision): string {
+  const coverage = paymentCoverage(decision);
+  if (!coverage.sufficient) {
+    if (coverage.reason?.code === 'DSCR_LOW' || decision.dscr < 1) return 'денег на все платежи не хватает';
+    return 'платежи покрыты, но запас ниже минимума банка';
+  }
   if (decision.dscr >= 2) return `денег хватает с большим запасом (×${ratio(decision.dscr)})`;
-  if (decision.dscr >= 1.25) return `денег хватает с запасом (×${ratio(decision.dscr)})`;
-  if (decision.dscr >= 1) return 'денег хватает впритык';
-  return 'денег на все платежи не хватает';
+  return `денег хватает с запасом (×${ratio(decision.dscr)})`;
 }
 
 /** Как банк оценил бизнес — для клиента: надёжность, запас на платежи и сколько можно взять */
 export function RiskStats({ decision }: { decision: Decision }) {
   if (!decision.modelVersion) return null;
+  const coverage = paymentCoverage(decision);
   // Лимит политики (поток, оборот, максимум продукта), а не только расчёт по потоку
   const more = decision.offer && decision.limit > decision.offer.amount;
   return (
@@ -39,9 +44,9 @@ export function RiskStats({ decision }: { decision: Decision }) {
         <span className="label">Надёжность бизнеса</span>
         <b>{reliability(decision)}</b>
       </span>
-      <span title="Во сколько раз денежный поток бизнеса покрывает все платежи по кредитам, включая новый. Банку нужно от 1,25">
+      <span title={`Во сколько раз денежный поток бизнеса покрывает все платежи по кредитам, включая новый. Банку нужно от ×${ratio(coverage.minimum)}`}>
         <span className="label">{decision.outcome === 'COUNTER_OFFER' ? 'Запас на платежи по запросу' : 'Запас на платежи'}</span>
-        <b className={decision.dscr < 1.25 ? 'warn' : undefined}>×{ratio(decision.dscr)}</b>
+        <b className={coverage.sufficient ? undefined : 'warn'}>×{ratio(decision.dscr)}</b>
       </span>
       {more && (
         <span title="Лимит по политике банка: меньшее из того, что бизнес может обслуживать на этот срок с запасом, лимита по обороту и максимума продукта">
@@ -89,7 +94,11 @@ export function Alternatives({ decision, onPick }: { decision: Decision; onPick?
  * После решения аналитика advice — его решение, а причины остаются от автоматической оценки.
  */
 export function DecisionPassport({ decision, compact = false, showTech = false }: { decision: Decision; compact?: boolean; showTech?: boolean }) {
+  const coverage = paymentCoverage(decision);
   const reasons = compact ? decision.reasons.filter((r) => r.points !== 0).slice(0, 5) : decision.reasons;
+  if (compact && !showTech && !coverage.sufficient && coverage.reason && !reasons.includes(coverage.reason)) {
+    reasons.splice(4, 1, coverage.reason);
+  }
   const counter = decision.outcome === 'COUNTER_OFFER';
   const byUnderwriter = decision.decidedBy === 'underwriter';
   const reasonsTitle = byUnderwriter
@@ -117,19 +126,24 @@ export function DecisionPassport({ decision, compact = false, showTech = false }
       <div>
         <div className="label">{reasonsTitle}</div>
         <ul className="reasons" style={{ marginTop: 6 }}>
-          {reasons.map((r) => (
-            <li key={r.code}>
-              {/* Нейтральный факт (0 баллов) — учтён, но балл не двигает: галочка без знака и без «0» */}
-              <span className={`sign ${r.impact}`} aria-hidden="true">
-                {r.impact === 'positive' ? '+' : r.impact === 'negative' ? '−' : '✓'}
-              </span>
-              <span>
-                {r.impact === 'neutral' && <span className="sr-only">Учтено: </span>}
-                {r.text}
-              </span>
-              <span className="pts">{showTech && r.points !== 0 ? `${r.points > 0 ? '+' : ''}${r.points}` : ''}</span>
-            </li>
-          ))}
+          {reasons.map((r) => {
+            const isCoverage = !showTech && r === coverage.reason;
+            const impact = isCoverage ? (coverage.sufficient ? 'positive' : 'negative') : r.impact;
+            return (
+              <li key={r.code}>
+                <span className={`sign ${impact}`} aria-hidden="true">
+                  {impact === 'positive' ? '+' : impact === 'negative' ? '−' : '✓'}
+                </span>
+                <span>
+                  {impact === 'neutral' && <span className="sr-only">Учтено: </span>}
+                  {r.text}
+                  {isCoverage && !coverage.sufficient && `. Ниже минимума банка (×${ratio(coverage.minimum)}).`}
+                  {isCoverage && !coverage.sufficient && decision.dscr === coverage.minimum && ' Показатель на экране округлён.'}
+                </span>
+                <span className="pts">{showTech && r.points !== 0 ? `${r.points > 0 ? '+' : ''}${r.points}` : ''}</span>
+              </li>
+            );
+          })}
         </ul>
       </div>
       {/* Советы движка обращены к клиенту («Обычно это занимает…») — аналитику не показываем; его же решение — показываем */}
